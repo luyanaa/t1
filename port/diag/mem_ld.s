@@ -1,0 +1,15 @@
+#define THREAD_MASK 0x1
+	.section .text
+	.global main
+main:
+	set	buf, %o0
+	ldx	[%o0], %g3
+	cmp	%g3, %g2
+	bne	bad
+	 nop
+	ta	0x00
+	 nop
+bad:	ta	0x01
+	 nop
+	.align 8
+buf:	.word 0,0

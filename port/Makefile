@@ -465,6 +465,8 @@ $(BUILD)/cmp_top_env.vvp: filelist $(ROOT)/$(ENV_SRC) $(ROOT)/$(CMP_DRAM_F) \
 		port/env/mem_backdoor.v \
 		port/env/monitor_min.v \
 		-DIVPORT_NO_MON $(DIMM_DEFS) $(IOBDG_DEFS) -DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT \
+		$(L2MEM_DEF) \
+		$(EXTRA_DEFS) \
 		-L $(ROOT)/port/pli/sjm -m sjm \
 		-o $(BUILD)/cmp_top_env.vvp \
 		-I. -Iport/tb -Iport/env -Iport/env/dram -Iverif/env/cmp

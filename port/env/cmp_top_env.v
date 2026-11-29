@@ -40,6 +40,17 @@ module cmp_top;
   assign J_CLK[1] = ~j_clk;
   always #500 j_clk_r = ~j_clk_r;   // ~1 GHz JBus clock
 
+  // Workaround: drive the three IOP gclks straight from the TB clock, bypassing
+  // the CTU/PLL clock spine (which dead-locks in this env).  +tb_gclk only.
+  initial begin
+    if ($test$plusargs("tb_gclk")) begin
+      force cmp_top.iop.cmp_gclk  = j_clk_r;
+      force cmp_top.iop.jbus_gclk = j_clk_r;
+      force cmp_top.iop.dram_gclk = j_clk_r;
+      $display("[cmp_top_env] +tb_gclk: cmp/jbus/dram gclk forced from TB clock");
+    end
+  end
+
   //---------------------------------------------------------------
   // Static / reset inputs
   //---------------------------------------------------------------
@@ -579,8 +590,12 @@ module cmp_top;
         $display("[cmp_top_env] start_clk_cl observed at %0t", $time);
     end
     #1000;
-    J_RST_L     = 1'b1;
-    $display("[cmp_top_env] J_RST_L deasserted at %0t (after clocks up)", $time);
+    if ($test$plusargs("hold_jbus_rst")) begin
+      $display("[cmp_top_env] J_RST_L HELD LOW (+hold_jbus_rst)", $time);
+    end else begin
+      J_RST_L     = 1'b1;
+      $display("[cmp_top_env] J_RST_L deasserted at %0t (after clocks up)", $time);
+    end
   end
 
   //---------------------------------------------------------------
@@ -945,6 +960,25 @@ module cmp_top;
     st_pend = 1'b0; st_pa = 40'b0; st_data = 64'b0; st_thr = 2'b0; st_p = 2'b0;
   end
 
+  // L2-owned stores: snoop the sctag px2 packet and hand it to the main
+  // loop, which records + ST_ACKs it once the CPX bus is free.
+  reg l2st_q;
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_VLD] !== 1'b1)
+      l2st_q <= 1'b0;
+    if (!$test$plusargs("real_cpx") && !st_pend && !l2st_q &&
+        cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_VLD] === 1'b1 &&
+        (cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00001 ||
+         cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00111)) begin
+      l2st_q <= 1'b1;
+      st_pend = 1'b1;
+      st_pa   = cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_AD_HI:`PCX_AD_LO];
+      st_data = cmp_top.iop.sctag0.pcx_sctag_data_px2[63:0];
+      st_thr  = cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_TH_HI:`PCX_TH_LO];
+      st_p    = cmp_top.iop.sctag0.pcx_sctag_data_px2[108:107];
+    end
+  end
+
   task boot_bus_hold;
     integer k;
     begin
@@ -994,8 +1028,10 @@ module cmp_top;
       force cmp_top.iop.sparc0.cpx_spc_data_cx2     = pkt;
       force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b1;
       repeat (8) @(posedge cmp_top.iop.cmp_gclk);
-      force cmp_top.iop.sparc0.cpx_spc_data_cx2     = 145'b0;
-      force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b0;
+      if ($test$plusargs("real_cpx")) release cmp_top.iop.sparc0.cpx_spc_data_cx2;
+      else force cmp_top.iop.sparc0.cpx_spc_data_cx2     = 145'b0;
+      if ($test$plusargs("real_cpx")) release cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2;
+      else force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b0;
     end
   endtask
 
@@ -1008,8 +1044,10 @@ module cmp_top;
     force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b1;
     repeat (3) @(posedge cmp_top.iop.cmp_gclk);
     // Park the core CPX input so it does not see a stale packet.
-    force cmp_top.iop.sparc0.cpx_spc_data_cx2     = 145'b0;
-    force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b0;
+    if ($test$plusargs("real_cpx")) release cmp_top.iop.sparc0.cpx_spc_data_cx2;
+    else force cmp_top.iop.sparc0.cpx_spc_data_cx2     = 145'b0;
+    if ($test$plusargs("real_cpx")) release cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2;
+      else force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b0;
     $display("[cmp_top_env] POR thread0 reset packet injected at %0t", $time);
 
     //------------------------------------------------------------------
@@ -1028,8 +1066,18 @@ module cmp_top;
       reg [1:0]  req_thr;
       reg [1:0]  lane;
       reg [4:0]  rqtype;
+      reg        l2st_q;
+      reg [39:0] l2pa;
+      reg [63:0] l2dat;
+      reg [1:0]  l2thr, l2pid;
+      if (!$test$plusargs("oldserve")) begin
+        // non-blocking queue responder (default; +oldserve reverts)
+        repeat (2000000) @(posedge cmp_top.iop.cmp_gclk);
+      end else
       for (guard = 0; guard < 2000000; guard = guard + 1) begin
         @(posedge cmp_top.iop.cmp_gclk);
+        if (cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_VLD] !== 1'b1)
+          l2st_q = 1'b0;
         if (st_pend) begin
           // A store that arrived while we were holding a fetch/load
           // response.  Record and ack it now that the bus is free.
@@ -1070,8 +1118,10 @@ module cmp_top;
           force cmp_top.iop.sparc0.cpx_spc_data_cx2     = ifill_pkt;
           force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b1;
           boot_bus_hold;
-          force cmp_top.iop.sparc0.cpx_spc_data_cx2     = 145'b0;
-          force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b0;
+          if ($test$plusargs("real_cpx")) release cmp_top.iop.sparc0.cpx_spc_data_cx2;
+      else force cmp_top.iop.sparc0.cpx_spc_data_cx2     = 145'b0;
+          if ($test$plusargs("real_cpx")) release cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2;
+      else force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b0;
           $display("[cmp_top_env] BOOT IFILL_RET delivered at %0t (thr=%b)",
                    $time, req_thr);
           // Keep serving: every fetch is a fresh uncached IMISS.
@@ -1090,8 +1140,10 @@ module cmp_top;
            force cmp_top.iop.sparc0.cpx_spc_data_cx2     = ifill_pkt;
            force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b1;
            boot_bus_hold;
-           force cmp_top.iop.sparc0.cpx_spc_data_cx2     = 145'b0;
-           force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b0;
+           if ($test$plusargs("real_cpx")) release cmp_top.iop.sparc0.cpx_spc_data_cx2;
+      else force cmp_top.iop.sparc0.cpx_spc_data_cx2     = 145'b0;
+           if ($test$plusargs("real_cpx")) release cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2;
+      else force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b0;
           end else if (rqtype == 5'b00001 || rqtype == 5'b00111) begin
            // STORE / STQ: record it (thread_status_mem is the diag verdict)
            // and ack so the store buffer drains.
@@ -1292,5 +1344,712 @@ module cmp_top;
     end
   end
 `endif // DDR_DBG
+
+
+`ifdef L2_TRACE
+  // First-packet probe on the tag bank: is the PCX request itself defined?
+  integer l2_tr_n = 0;
+  always @(posedge iop.cmp_gclk) begin
+    if (l2_tr_n < 80 &&
+        (cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_VLD] !== 1'b0)) begin
+      l2_tr_n = l2_tr_n + 1;
+      $display("L2TR t=%0t vld=%b rq=%b ad=%h iqsel=%b iqvld=%b iqvbit=%b mbc=%b stall=%b",
+               $time,
+               cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_VLD],
+               cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_RQ_HI:`PCX_RQ_LO],
+               cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_AD_HI:`PCX_AD_LO],
+               cmp_top.iop.sctag0.arbctl_iqsel_px2,
+               cmp_top.iop.sctag0.iq_arbctl_vld_px2,
+               cmp_top.iop.sctag0.iq_arbctl_vbit_px2,
+               cmp_top.iop.sctag0.arbctl_mb_camen_px2,
+               cmp_top.iop.sctag0.sctag_pcx_stall_pq);
+    end
+  end
+`endif
+
+  // Experiment: force L2 ON (CSR L2_control bit0 = 0).  The design sets this
+  // bit to 1 at POR by design, and the diag image never clears it.
+  initial begin
+    #200000;
+    force cmp_top.iop.sctag0.csr.csr_l2_control_reg_0_l = 1'b1;
+  end
+`ifdef L2_TRACE2
+  // Probe A: every valid packet arriving at bank0 after 4us (does the store arrive?)
+  integer l2pkt_n0 = 0;
+  always @(posedge iop.cmp_gclk) begin
+    if (l2pkt_n0 < 12 && $time >= 4000000 &&
+        cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_VLD] === 1'b1) begin
+      l2pkt_n0 = l2pkt_n0 + 1;
+      $display("L2PKT b0 t=%0t rq=%b ad=%h way=%b temp=%b sls=%b mbs=%b wbf=%b",
+        $time,
+        cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_RQ_HI:`PCX_RQ_LO],
+        cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_AD_HI:`PCX_AD_LO],
+        cmp_top.iop.sctag0.tagctl.scdata_way_sel_c2,
+        cmp_top.iop.sctag0.tagctl.temp_way_sel_c2,
+        cmp_top.iop.sctag0.arbctl.sel_lkup_stalled_tag_px2,
+        cmp_top.iop.sctag0.arbctl.mbsel_px2,
+        cmp_top.iop.sctag0.arbctl.wbctl_arbctl_full_px1);
+    end
+  end
+  // Probe G2: event-based DRAM read request / fill return / write / ack
+  integer l2rqa_n = 0, l2rt_n = 0, l2wr_n = 0, l2ak_n = 0;
+  always @(posedge cmp_top.iop.sctag0_dram02_rd_req_d1) begin
+    if (l2rqa_n < 30) begin
+      l2rqa_n = l2rqa_n + 1;
+      $display("L2RQ2 t=%0t ad=%h id=%h dummy=%b", $time,
+        cmp_top.iop.sctag0_dram02_addr_d1, cmp_top.iop.sctag0_dram02_rd_req_id_d1[2:0],
+        cmp_top.iop.sctag0_dram02_rd_dummy_req_d1);
+    end
+  end
+  // Probe H2: fill-beat and miss-buffer write detail
+  integer l2h2_n = 0;
+  always @(posedge iop.cmp_gclk) begin
+    if (l2h2_n < 120 && $time >= 5180000 && $time <= 5400000) begin
+      l2h2_n = l2h2_n + 1;
+      $display("L2H2 t=%0t rs=%0d dv=%b cid=%h mbv=%h ins=%h wr=%b nwr=%h ack=%b pk=%b lp=%b lw=%b avail=%b",
+        $time, 2'd0,
+        cmp_top.iop.dram02_sctag0_data_vld_r0,
+        cmp_top.iop.dram02_sctag0_chunk_id_r0,
+        cmp_top.iop.sctag0.mbctl.mb_data_vld,
+        cmp_top.iop.sctag0.mbctl.insert_ptr_c8,
+        cmp_top.iop.sctag0.mbctl.mbdata_wr_en_c8,
+        cmp_top.iop.sctag0.tagctl.sctag_scbuf_fbwr_wen_r1,
+        cmp_top.iop.sctag0.tagctl.ff_scbuf_fbwr_wen_r2.q,
+        cmp_top.iop.dram02_sctag0_wr_ack,
+        cmp_top.iop.sctag0.mbctl.dram_pick,
+        cmp_top.iop.sctag0.mbctl.l2_pick,
+        cmp_top.iop.sctag0.mbctl.l2_wait,
+        cmp_top.iop.sctag0.mbctl.fbctl_mbctl_entry_avail);
+    end
+  end
+  always @(posedge cmp_top.iop.scbuf0_dram02_data_vld_r5_d1) begin
+    if (l2wr_n < 30) begin
+      l2wr_n = l2wr_n + 1;
+      $display("L2WR t=%0t dat=%h", $time, cmp_top.iop.scbuf0_dram02_wr_data_r5_d1);
+    end
+  end
+  always @(posedge cmp_top.iop.dram02_sctag0_rd_ack) begin
+    if (l2ak_n < 30) begin
+      l2ak_n = l2ak_n + 1;
+      $display("L2AK t=%0t rd_ack=1 wr_ack=%b", $time, cmp_top.iop.dram02_sctag0_wr_ack);
+    end
+  end
+  // Probe F: ready_miss chain at the moment lq first goes X
+  integer l2rm_n = 0;
+  always @(posedge iop.cmp_gclk) begin
+    if (l2rm_n < 30 && $time >= 4735000 && $time <= 4752000) begin
+      l2rm_n = l2rm_n + 1;
+      $display("L2RM t=%0t r1=%b r2=%b c0=%b c2=%b dv=%b byp=%b dmp=%b rld=%b st=%b nfl=%b dec=%h mir=%h lqi=%h",
+        $time,
+        cmp_top.iop.sctag0.fbctl.fbf_ready_miss_r1,
+        cmp_top.iop.sctag0.mbctl.ready_miss_r2,
+        cmp_top.iop.sctag0.fbctl.dram_count_state0,
+        cmp_top.iop.sctag0.fbctl.dram_count_state2,
+        cmp_top.iop.sctag0.fbctl.dram_data_vld_r0_d1,
+        cmp_top.iop.sctag0.fbctl.l2_bypass_mode_on_d1,
+        cmp_top.iop.sctag0.fbctl.l2_dir_map_on_d1,
+        cmp_top.iop.sctag0.fbctl.ready_ld_r0_d1,
+        cmp_top.iop.sctag0.fbctl.fb_stinst,
+        cmp_top.iop.sctag0.fbctl.fb_nofill,
+        cmp_top.iop.sctag0.fbctl.dec_rdreq_id_r0_d1,
+        cmp_top.iop.sctag0.mbctl.mb_miss_rdy_r2,
+        cmp_top.iop.sctag0.mbctl.mb_l2_ready_in);
+    end
+  end
+  // Probe E: fbctl DRAM return-id path around the first fill return
+  integer l2fb_n = 0;
+  always @(posedge iop.cmp_gclk) begin
+    if (l2fb_n < 40 && $time >= 4680000 && $time <= 4760000) begin
+      l2fb_n = l2fb_n + 1;
+      $display("L2FB t=%0t rid1=%h dec1=%h rmiss1=%b enc=%h m1=%h m2=%h m4=%h m7=%h rmiss2=%b ret=%h sent=%h fb0=%h",
+        $time,
+        cmp_top.iop.sctag0.fbctl.dram_rd_req_id_r0_d1,
+        cmp_top.iop.sctag0.fbctl.dec_rdreq_id_r0_d1,
+        cmp_top.iop.sctag0.fbctl.fbf_ready_miss_r1,
+        cmp_top.iop.sctag0.fbctl.fbf_enc_ld_mbid_r1,
+        cmp_top.iop.sctag0.fbctl.mux1_mbid_r1,
+        cmp_top.iop.sctag0.fbctl.mux2_mbid_r1,
+        cmp_top.iop.sctag0.fbctl.mbid4,
+        cmp_top.iop.sctag0.fbctl.mbid7,
+        cmp_top.iop.sctag0.mbctl.ready_miss_r2,
+        cmp_top.iop.dram02_sctag0_rd_req_id_r0,
+        cmp_top.iop.sctag0_dram02_rd_req_id_buf2,
+        cmp_top.iop.sctag0.fbctl.dram_sctag_rd_req_id_r0);
+    end
+  end
+  // Probe D: first cycles where mb_l2_ready_qual goes X (root of l2_pick X)
+  integer l2rq_n = 0;
+  always @(posedge iop.cmp_gclk) begin
+    if (l2rq_n < 8 && $time >= 2000 &&
+        (^cmp_top.iop.sctag0.mbctl.mb_l2_ready_qual) === 1'bx) begin
+      l2rq_n = l2rq_n + 1;
+      $display("L2RQ t=%0t lq=%h lqi=%h lqr=%h rdma=%h inp=%b rvpx0=%b cnt=%h set=%b stc=%b rset=%b mir=%h fbd=%h mbd=%h wbd=%h rdd=%h cas=%h csr=%h po1=%b lp1=%b mvl=%h cmid=%h",
+        $time,
+        cmp_top.iop.sctag0.mbctl.mb_l2_ready_qual,
+        cmp_top.iop.sctag0.mbctl.mb_l2_ready_in,
+        cmp_top.iop.sctag0.mbctl.mb_l2_ready,
+        cmp_top.iop.sctag0.mbctl.mb_rdma,
+        cmp_top.iop.sctag0.tagctl.rdma_vld_px0_p_in,
+        cmp_top.iop.sctag0.tagctl.rdma_vld_px0_p,
+        cmp_top.iop.sctag0.tagctl.rdma_cnt,
+        cmp_top.iop.sctag0.tagctl.set_rdma_reg_vld_c3,
+        cmp_top.iop.sctag0.tagctl.oqctl_st_complete_c7,
+        cmp_top.iop.sctag0.tagctl.reset_rdma_vld_px0_p_in,
+        cmp_top.iop.sctag0.mbctl.mb_miss_rdy_r2,
+        cmp_top.iop.sctag0.mbctl.fb_dep_rdy_c5,
+        cmp_top.iop.sctag0.mbctl.mb_dep_rdy_c4,
+        cmp_top.iop.sctag0.mbctl.wbb_dep_rdy_d1,
+        cmp_top.iop.sctag0.mbctl.rdmat_dep_rdy_d1,
+        cmp_top.iop.sctag0.mbctl.cas2_or_pst_rdy_c8,
+        cmp_top.iop.sctag0.mbctl.csr_inst_rdy,
+        cmp_top.iop.sctag0.mbctl.picker_out_d1,
+        cmp_top.iop.sctag0.mbctl.l2_pick_d1,
+        cmp_top.iop.sctag0.mbctl.mb_valid,
+        cmp_top.iop.sctag0.mbctl.csr_mbid);
+    end
+  end
+  // Probe C: DRAM request/ack path around the store window
+  integer l2dr_n = 0;
+  always @(posedge iop.cmp_gclk) begin
+    if (l2dr_n < 60 && $time >= 5190000 && $time <= 5210000) begin
+      l2dr_n = l2dr_n + 1;
+      $display("L2DR t=%0t req=%b ad=%h ack=%b ack1=%b pend=%b dpk=%b dpk2=%b lp=%b lw=%b mdr=%h avail=%b lq=%h ev=%h tc=%h dv=%h rw8=%b rw7=%b q=%b",
+        $time,
+        cmp_top.iop.sctag0_dram02_rd_req_buf2,
+        cmp_top.iop.sctag0_dram02_addr_buf2,
+        cmp_top.iop.dram02_sctag0_rd_ack,
+        cmp_top.iop.sctag0.mbctl.dram_sctag_rd_ack_d1,
+        cmp_top.iop.sctag0.mbctl.dram_ack_pend_state,
+        cmp_top.iop.sctag0.mbctl.dram_pick,
+        cmp_top.iop.sctag0.mbctl.dram_pick_2,
+        cmp_top.iop.sctag0.mbctl.l2_pick,
+        cmp_top.iop.sctag0.mbctl.l2_wait,
+        cmp_top.iop.sctag0.mbctl.mb_dram_ready,
+        cmp_top.iop.sctag0.mbctl.fbctl_mbctl_entry_avail,
+        cmp_top.iop.sctag0.mbctl.mb_l2_ready_qual,
+        cmp_top.iop.sctag0.mbctl.mb_evict_ready,
+        cmp_top.iop.sctag0.mbctl.mb_tecc_ready,
+        cmp_top.iop.sctag0.mbctl.mb_data_vld,
+        cmp_top.iop.sctag0.mbctl.mb_rewrite_en_c8,
+        cmp_top.iop.sctag0.mbctl.mb_rewrite_en_c7,
+        cmp_top.iop.sctag0.mbctl.picker_out_qual);
+    end
+  end
+  // Probe B: first cycles where mbctl pick chain is X
+  integer l2mb_n = 0;
+  always @(posedge iop.cmp_gclk) begin
+    if (l2mb_n < 6 && $time >= 1000 &&
+        ((^cmp_top.iop.sctag0.mbctl.l2_wait) === 1'bx ||
+         (^cmp_top.iop.sctag0.mbctl.l2_pick) === 1'bx ||
+         (^cmp_top.iop.sctag0.mbctl.picker_out_qual) === 1'bx ||
+         (^cmp_top.iop.sctag0.mbctl.dram_pick_2) === 1'bx ||
+         (^cmp_top.iop.sctag0.mbctl.mb_rewrite_en_c8) === 1'bx)) begin
+      l2mb_n = l2mb_n + 1;
+      $display("L2MB t=%0t wait=%b pick=%b qual=%b dram=%b rew=%b vec=%b rstb=%b ack=%b ack1=%b pend=%b dpk=%b avail=%b mdr=%b",
+        $time,
+        cmp_top.iop.sctag0.mbctl.l2_wait,
+        cmp_top.iop.sctag0.mbctl.l2_pick,
+        cmp_top.iop.sctag0.mbctl.picker_out_qual,
+        cmp_top.iop.sctag0.mbctl.dram_pick_2,
+        cmp_top.iop.sctag0.mbctl.mb_rewrite_en_c8,
+        cmp_top.iop.sctag0.mbctl.l2_pick_vec,
+        cmp_top.iop.sctag0.arbctl.dbb_rst_l,
+        cmp_top.iop.sctag0.mbctl.dram_sctag_rd_ack,
+        cmp_top.iop.sctag0.mbctl.dram_sctag_rd_ack_d1,
+        cmp_top.iop.sctag0.mbctl.dram_ack_pend_state,
+        cmp_top.iop.sctag0.mbctl.dram_pick,
+        cmp_top.iop.sctag0.mbctl.fbctl_mbctl_entry_avail,
+        cmp_top.iop.sctag0.mbctl.mb_dram_ready);
+    end
+  end
+  // Catch the first cycles where any bank's data way select goes X, and
+  // dump the whole C2 chain of that bank at the same edge.
+  integer l2x_n0 = 0, l2x_n1 = 0, l2x_n2 = 0, l2x_n3 = 0;
+  always @(posedge iop.cmp_gclk) begin
+    if (l2x_n0 < 20 && ((^cmp_top.iop.sctag0.tagctl.scdata_way_sel_c2) === 1'bx ||
+        ($time >= 5180000 && $time <= 5189000))) begin
+      l2x_n0 = l2x_n0 + 1;
+      $display("L2X b0 t=%0t vld=%b rq=%b ad=%h way=%b unq=%b temp=%b hit=%b lru=%b ev=%b vlddp=%b tagsel=%b ivld=%b mbhit=%b sh=%b rd=%b wr=%b idx=%h ttag=%h wsel=%b ben=%b qws=%b se=%b tws=%b lkt=%b sls=%b m3a=%h adc1=%h prev=%b mul=%b ims=%b scl=%b evv=%b fil=%b inv=%b l2d=%b l2t=%b l2v=%b tecc=%b decc=%b cken=%b rst=%b iv11=%b iv26=%b ivpx=%b st2=%b mbs=%b fbs=%b sns=%b ivb=%b mbv=%b mbc1=%b mbf1=%b wbf=%b",
+               $time,
+               cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_VLD],
+               cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_RQ_HI:`PCX_RQ_LO],
+               cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_AD_HI:`PCX_AD_LO],
+               cmp_top.iop.sctag0.tagctl.scdata_way_sel_c2,
+               cmp_top.iop.sctag0.tagctl.way_sel_unqual_c2_n,
+               cmp_top.iop.sctag0.tagctl.temp_way_sel_c2,
+               cmp_top.iop.sctag0.tagctl.hit_way_vld_c2,
+               cmp_top.iop.sctag0.tagctl.lru_way_sel_c3,
+               cmp_top.iop.sctag0.tagctl.evict_unqual_vld_c3,
+               cmp_top.iop.sctag0.tagctl.vuad_dp_valid_c2,
+               cmp_top.iop.sctag0.tagctl.tag_way_sel_c2,
+               cmp_top.iop.sctag0.tagctl.arbctl_waysel_inst_vld_c2,
+               cmp_top.iop.sctag0.tagctl.mbctl_tagctl_hit_unqual_c2,
+               cmp_top.iop.sctag0.tag.subbank01.sehold,
+               cmp_top.iop.sctag0.tag.subbank01.rden_d1,
+               cmp_top.iop.sctag0.tag.subbank01.wren_d1,
+               cmp_top.iop.sctag0.tag.subbank01.index_d1,
+               cmp_top.iop.sctag0.tag.subbank01.temp_tag_way0,
+               cmp_top.iop.sctag0.tag.subbank01.wayselect0,
+               cmp_top.iop.sctag0.tagctl.bist_data_enable_c1,
+               cmp_top.iop.sctag0.tagctl.qual_way_sel_c1,
+               cmp_top.iop.sctag0.tag.subbank01.se,
+               cmp_top.iop.sctag0.tag.subbank01.temp_wayselect0,
+               cmp_top.iop.sctag0.tag.subbank01.lkuptag,
+               cmp_top.iop.sctag0.arbaddrdp.sel_lkup_stalled_tag_px2,
+               cmp_top.iop.sctag0.arbaddrdp.mux3_addr_px2,
+               cmp_top.iop.sctag0.arbaddrdp.arbdp_addr_c1,
+               cmp_top.iop.sctag0.arbctl.arbctl_prev_stall_c1,
+               cmp_top.iop.sctag0.arbctl.arbctl_multi_cyc_c1,
+               cmp_top.iop.sctag0.arbctl.imiss_stall_op_c1inc1,
+               cmp_top.iop.sctag0.arbctl.same_col_stall_c1,
+               cmp_top.iop.sctag0.arbctl.arbctl_evict_vld_c2,
+               cmp_top.iop.sctag0.arbctl.arbctl_fill_vld_c2,
+               cmp_top.iop.sctag0.arbctl.inval_inst_vld_c2,
+               cmp_top.iop.sctag0.arbctl.inst_l2data_vld_c2,
+               cmp_top.iop.sctag0.arbctl.inst_l2tag_vld_c2,
+               cmp_top.iop.sctag0.arbctl.inst_l2vuad_vld_c2,
+               cmp_top.iop.sctag0.arbctl.inc_tag_ecc_cnt_c2,
+               cmp_top.iop.sctag0.arbctl.data_ecc_active_c4,
+               cmp_top.iop.ctu_sctag0_cmp_cken,
+               cmp_top.iop.sctag0.arbctl.dbb_rst_l,
+               cmp_top.iop.sctag0.arbctl.arbctl_inst_vld_c1_1,
+               cmp_top.iop.sctag0.arbctl.arbctl_inst_vld_c2_6,
+               cmp_top.iop.sctag0.arbctl.arbctl_inst_vld_px2,
+               cmp_top.iop.sctag0.arbctl.arbctl_stall_c2,
+               cmp_top.iop.sctag0.arbctl.mbsel_px2,
+               cmp_top.iop.sctag0.arbctl.fbsel_px2,
+               cmp_top.iop.sctag0.arbctl.snpsel_px2,
+               cmp_top.iop.sctag0.arbctl.iq_arbctl_vbit_px2,
+               cmp_top.iop.sctag0.arbctl.mbctl_arbctl_vld_px1,
+               cmp_top.iop.sctag0.arbctl.mbsel_c1,
+               cmp_top.iop.sctag0.arbctl.mbf_valid_px1,
+               cmp_top.iop.sctag0.arbctl.wbctl_arbctl_full_px1);
+    end
+    if (l2x_n1 < 6 && (^cmp_top.iop.sctag1.tagctl.scdata_way_sel_c2) === 1'bx) begin
+      l2x_n1 = l2x_n1 + 1;
+      $display("L2X b1 t=%0t vld=%b rq=%b ad=%h way=%b unq=%b temp=%b hit=%b lru=%b ev=%b vlddp=%b tagsel=%b ivld=%b mbhit=%b",
+               $time,
+               cmp_top.iop.sctag1.pcx_sctag_data_px2[`PCX_VLD],
+               cmp_top.iop.sctag1.pcx_sctag_data_px2[`PCX_RQ_HI:`PCX_RQ_LO],
+               cmp_top.iop.sctag1.pcx_sctag_data_px2[`PCX_AD_HI:`PCX_AD_LO],
+               cmp_top.iop.sctag1.tagctl.scdata_way_sel_c2,
+               cmp_top.iop.sctag1.tagctl.way_sel_unqual_c2_n,
+               cmp_top.iop.sctag1.tagctl.temp_way_sel_c2,
+               cmp_top.iop.sctag1.tagctl.hit_way_vld_c2,
+               cmp_top.iop.sctag1.tagctl.lru_way_sel_c3,
+               cmp_top.iop.sctag1.tagctl.evict_unqual_vld_c3,
+               cmp_top.iop.sctag1.tagctl.vuad_dp_valid_c2,
+               cmp_top.iop.sctag1.tagctl.tag_way_sel_c2,
+               cmp_top.iop.sctag1.tagctl.arbctl_waysel_inst_vld_c2,
+               cmp_top.iop.sctag1.tagctl.mbctl_tagctl_hit_unqual_c2);
+    end
+    if (l2x_n2 < 6 && (^cmp_top.iop.sctag2.tagctl.scdata_way_sel_c2) === 1'bx) begin
+      l2x_n2 = l2x_n2 + 1;
+      $display("L2X b2 t=%0t vld=%b rq=%b ad=%h way=%b unq=%b temp=%b hit=%b lru=%b ev=%b vlddp=%b tagsel=%b ivld=%b mbhit=%b",
+               $time,
+               cmp_top.iop.sctag2.pcx_sctag_data_px2[`PCX_VLD],
+               cmp_top.iop.sctag2.pcx_sctag_data_px2[`PCX_RQ_HI:`PCX_RQ_LO],
+               cmp_top.iop.sctag2.pcx_sctag_data_px2[`PCX_AD_HI:`PCX_AD_LO],
+               cmp_top.iop.sctag2.tagctl.scdata_way_sel_c2,
+               cmp_top.iop.sctag2.tagctl.way_sel_unqual_c2_n,
+               cmp_top.iop.sctag2.tagctl.temp_way_sel_c2,
+               cmp_top.iop.sctag2.tagctl.hit_way_vld_c2,
+               cmp_top.iop.sctag2.tagctl.lru_way_sel_c3,
+               cmp_top.iop.sctag2.tagctl.evict_unqual_vld_c3,
+               cmp_top.iop.sctag2.tagctl.vuad_dp_valid_c2,
+               cmp_top.iop.sctag2.tagctl.tag_way_sel_c2,
+               cmp_top.iop.sctag2.tagctl.arbctl_waysel_inst_vld_c2,
+               cmp_top.iop.sctag2.tagctl.mbctl_tagctl_hit_unqual_c2);
+    end
+    if (l2x_n3 < 6 && (^cmp_top.iop.sctag3.tagctl.scdata_way_sel_c2) === 1'bx) begin
+      l2x_n3 = l2x_n3 + 1;
+      $display("L2X b3 t=%0t vld=%b rq=%b ad=%h way=%b unq=%b temp=%b hit=%b lru=%b ev=%b vlddp=%b tagsel=%b ivld=%b mbhit=%b",
+               $time,
+               cmp_top.iop.sctag3.pcx_sctag_data_px2[`PCX_VLD],
+               cmp_top.iop.sctag3.pcx_sctag_data_px2[`PCX_RQ_HI:`PCX_RQ_LO],
+               cmp_top.iop.sctag3.pcx_sctag_data_px2[`PCX_AD_HI:`PCX_AD_LO],
+               cmp_top.iop.sctag3.tagctl.scdata_way_sel_c2,
+               cmp_top.iop.sctag3.tagctl.way_sel_unqual_c2_n,
+               cmp_top.iop.sctag3.tagctl.temp_way_sel_c2,
+               cmp_top.iop.sctag3.tagctl.hit_way_vld_c2,
+               cmp_top.iop.sctag3.tagctl.lru_way_sel_c3,
+               cmp_top.iop.sctag3.tagctl.evict_unqual_vld_c3,
+               cmp_top.iop.sctag3.tagctl.vuad_dp_valid_c2,
+               cmp_top.iop.sctag3.tagctl.tag_way_sel_c2,
+               cmp_top.iop.sctag3.tagctl.arbctl_waysel_inst_vld_c2,
+               cmp_top.iop.sctag3.tagctl.mbctl_tagctl_hit_unqual_c2);
+    end
+    end
+  // Probe K: who is oscillating at the freeze?
+  integer ncmp_n = 0;
+  always @(cmp_top.iop.cmp_gclk) begin
+    if (ncmp_n < 600 && $time >= 6100000) begin
+      ncmp_n = ncmp_n + 1;
+      $display("NCMP t=%0t v=%b", $time, cmp_top.iop.cmp_gclk);
+    end
+  end
+  integer njbus_n = 0;
+  always @(cmp_top.iop.jbus_gclk) begin
+    if (njbus_n < 600 && $time >= 6100000) begin
+      njbus_n = njbus_n + 1;
+      $display("NJBUS t=%0t v=%b", $time, cmp_top.iop.jbus_gclk);
+    end
+  end
+  integer ndram_n = 0;
+  always @(cmp_top.iop.dram_gclk) begin
+    if (ndram_n < 600 && $time >= 6100000) begin
+      ndram_n = ndram_n + 1;
+      $display("NDRAM t=%0t v=%b", $time, cmp_top.iop.dram_gclk);
+    end
+  end
+  integer npll_n = 0;
+  always @(cmp_top.iop.ctu.u_pll.pll_clk_out) begin
+    if (npll_n < 600 && $time >= 6100000) begin
+      npll_n = npll_n + 1;
+      $display("NPLL t=%0t v=%b", $time, cmp_top.iop.ctu.u_pll.pll_clk_out);
+    end
+  end
+  integer nstclk_n = 0;
+  always @(cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkgn.start_clk_cl) begin
+    if (nstclk_n < 600 && $time >= 6100000) begin
+      nstclk_n = nstclk_n + 1;
+      $display("NSTCLK t=%0t v=%b", $time, cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkgn.start_clk_cl);
+    end
+  end
+  integer ngrst_n = 0;
+  always @(cmp_top.iop.cmp_grst_out_l) begin
+    if (ngrst_n < 600 && $time >= 6100000) begin
+      ngrst_n = ngrst_n + 1;
+      $display("NGRST t=%0t v=%b", $time, cmp_top.iop.cmp_grst_out_l);
+    end
+  end
+  integer ndcken_n = 0;
+  always @(cmp_top.iop.ctu_ddr0_dram_cken) begin
+    if (ndcken_n < 600 && $time >= 6100000) begin
+      ndcken_n = ndcken_n + 1;
+      $display("NDCKEN t=%0t v=%b", $time, cmp_top.iop.ctu_ddr0_dram_cken);
+    end
+  end
+  integer nsync_n = 0;
+  always @(cmp_top.iop.jbus_grst_l) begin
+    if (nsync_n < 600 && $time >= 6100000) begin
+      nsync_n = nsync_n + 1;
+      $display("NSYNC t=%0t v=%b", $time, cmp_top.iop.jbus_grst_l);
+    end
+  end
+
+  // Probe J: clock liveness (are the cluster clocks still running?)
+  integer clk_n = 0;
+  always @(posedge iop.cmp_gclk) begin
+    clk_n = clk_n + 1;
+    if (clk_n % 1000 == 0 && clk_n <= 40000)
+      $display("CLKLIVE n=%0d t=%0t cken_sctag0=%b cken_sparc0=%b dram_cken=%b jbus_cken=%b",
+        clk_n, $time,
+        cmp_top.iop.sctag0.cluster_cken,
+        cmp_top.iop.sparc0.cluster_cken,
+        cmp_top.iop.ctu_ddr0_dram_cken,
+        cmp_top.iop.ctu_iob_jbus_cken);
+  end
+`endif
+
+
+`ifdef L2_STB_TRACE
+integer stb_n;
+integer stb_hb;
+reg [31:0] stb_prev;
+initial begin stb_n = 0; stb_hb = 0; stb_prev = 32'hx; end
+always @(posedge cmp_top.iop.cmp_gclk) begin
+  if ($time >= 5150000 && $time <= 5600000) begin
+    stb_hb = stb_hb + 1;
+    if ((stb_hb % 250) == 0)
+       $display("STBH t=%0t vld=%b ack=%b e0=%b e1=%b",
+                $time, cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_vld,
+                cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_ack,
+                cmp_top.iop.sparc0.lsu.lsu_stb_empty[0],
+                cmp_top.iop.sparc0.lsu.lsu_stb_empty[1]);
+    if ((({cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_vld[7:0],
+           cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_ack[7:0],
+           cmp_top.iop.sparc0.cpx_spc_data_cx2[143:140],
+           cmp_top.iop.sparc0.cpx_spc_data_cx2[123],
+           cmp_top.iop.sparc0.lsu.lsu_stb_empty[0],
+           cmp_top.iop.sparc0.lsu.lsu_stb_empty[1]} !== stb_prev)) && (stb_n < 240)) begin
+       stb_prev = {cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_vld[7:0],
+                   cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_ack[7:0],
+                   cmp_top.iop.sparc0.cpx_spc_data_cx2[143:140],
+                   cmp_top.iop.sparc0.cpx_spc_data_cx2[123],
+                   cmp_top.iop.sparc0.lsu.lsu_stb_empty[0],
+                   cmp_top.iop.sparc0.lsu.lsu_stb_empty[1]};
+       stb_n = stb_n + 1;
+       $display("STB t=%0t vld=%b ack=%b empty0=%b empt1=%b cpx_t=%b cpx_v=%b",
+                $time, cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_vld,
+                cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_ack,
+                cmp_top.iop.sparc0.lsu.lsu_stb_empty[0],
+                cmp_top.iop.sparc0.lsu.lsu_stb_empty[1],
+                cmp_top.iop.sparc0.cpx_spc_data_cx2[143:140],
+                cmp_top.iop.sparc0.cpx_spc_data_cx2[123]);
+    end
+  end
+end
+`endif
+
+
+`ifdef L2_STB_TRACE
+integer pcx_n;
+reg [14:0] pcx_prev;
+initial begin pcx_n = 0; pcx_prev = 15'hx; end
+always @(posedge cmp_top.iop.cmp_gclk) begin
+  if ($time >= 5150000 && $time <= 5600000) begin
+    if (({cmp_top.iop.spc0_pcx_req_pq[4:0],
+          cmp_top.iop.pcx_spc0_grant_px[4:0],
+          cmp_top.iop.pcx_spc0_grant_px_buf1[4:0],
+          cmp_top.iop.spc0_pcx_data_pa[123]} !== pcx_prev) && (pcx_n < 300)) begin
+       pcx_prev = {cmp_top.iop.spc0_pcx_req_pq[4:0],
+                   cmp_top.iop.pcx_spc0_grant_px[4:0],
+                   cmp_top.iop.pcx_spc0_grant_px_buf1[4:0],
+                   cmp_top.iop.spc0_pcx_data_pa[123]};
+       pcx_n = pcx_n + 1;
+       $display("PCXT t=%0t req=%b gr=%b grb=%b pa_v=%b",
+                $time, cmp_top.iop.spc0_pcx_req_pq,
+                cmp_top.iop.pcx_spc0_grant_px,
+                cmp_top.iop.pcx_spc0_grant_px_buf1,
+                cmp_top.iop.spc0_pcx_data_pa[123]);
+    end
+  end
+end
+`endif
+
+
+`ifdef L2_STB_TRACE
+integer hs_n;
+reg [9:0] hs_prev;
+initial begin hs_n = 0; hs_prev = 10'hx; end
+always @(posedge cmp_top.iop.cmp_gclk) begin
+  if ($time >= 5150000 && $time <= 5600000) begin
+    if (({cmp_top.iop.sparc0.lsu.ifu_tlu_mb_inst_e,
+          cmp_top.iop.sparc0.lsu_ifu_stallreq,
+          cmp_top.iop.sparc0.ifu_tlu_flush_w,
+          cmp_top.iop.sparc0.lsu_tlu_early_flush_w,
+          cmp_top.iop.sparc0.lsu_ifu_flush_pipe_w,
+          cmp_top.iop.sparc0.lsu_exu_flush_pipe_w} !== hs_prev) && (hs_n < 300)) begin
+       hs_prev = {cmp_top.iop.sparc0.lsu.ifu_tlu_mb_inst_e,
+                  cmp_top.iop.sparc0.lsu_ifu_stallreq,
+                  cmp_top.iop.sparc0.ifu_tlu_flush_w,
+                  cmp_top.iop.sparc0.lsu_tlu_early_flush_w,
+                  cmp_top.iop.sparc0.lsu_ifu_flush_pipe_w,
+                  cmp_top.iop.sparc0.lsu_exu_flush_pipe_w};
+       hs_n = hs_n + 1;
+       $display("HS t=%0t mbe=%b stallreq=%b iflush=%b tflush=%b lfl=%b efl=%b",
+                $time, cmp_top.iop.sparc0.lsu.ifu_tlu_mb_inst_e,
+                cmp_top.iop.sparc0.lsu_ifu_stallreq,
+                cmp_top.iop.sparc0.ifu_tlu_flush_w,
+                cmp_top.iop.sparc0.lsu_tlu_early_flush_w,
+                cmp_top.iop.sparc0.lsu_ifu_flush_pipe_w,
+                cmp_top.iop.sparc0.lsu_exu_flush_pipe_w);
+    end
+  end
+end
+`endif
+
+
+`ifdef L2_STB_TRACE
+integer ldp_n;
+reg [3:0] ldp_prev;
+initial begin ldp_n = 0; ldp_prev = 4'hx; end
+always @(posedge cmp_top.iop.cmp_gclk) begin
+  if ($time >= 5050000 && $time <= 5600000) begin
+    if (({cmp_top.iop.sparc0.ifu_lsu_ld_inst_e,
+          cmp_top.iop.sparc0.lsu_exu_ldst_miss_g2,
+          cmp_top.iop.sparc0.lsu_exu_dfill_vld_g,
+          cmp_top.iop.sparc0.lsu_ifu_stallreq} !== ldp_prev) && (ldp_n < 200)) begin
+       ldp_prev = {cmp_top.iop.sparc0.ifu_lsu_ld_inst_e,
+                   cmp_top.iop.sparc0.lsu_exu_ldst_miss_g2,
+                   cmp_top.iop.sparc0.lsu_exu_dfill_vld_g,
+                   cmp_top.iop.sparc0.lsu_ifu_stallreq};
+       ldp_n = ldp_n + 1;
+       $display("LDP t=%0t lde=%b miss=%b dfill=%b stall=%b",
+                $time, cmp_top.iop.sparc0.ifu_lsu_ld_inst_e,
+                cmp_top.iop.sparc0.lsu_exu_ldst_miss_g2,
+                cmp_top.iop.sparc0.lsu_exu_dfill_vld_g,
+                cmp_top.iop.sparc0.lsu_ifu_stallreq);
+    end
+  end
+end
+`endif
+
+
+`ifdef L2_STB_TRACE
+integer pkt_n;
+initial pkt_n = 0;
+always @(posedge cmp_top.iop.cmp_gclk) begin
+  if ($time >= 5100000 && $time <= 5600000 && cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD]) begin
+    if (pkt_n < 300) begin
+      pkt_n = pkt_n + 1;
+      $display("PKT t=%0t dst=%b rq=%b ad=%h",
+               $time, cmp_top.iop.spc0_pcx_req_pq,
+               cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO],
+               cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO]);
+    end
+  end
+end
+`endif
+
+
+  //================================================================
+  // +qserve : non-blocking, queue-driven CPX responder.
+  //
+  // The legacy boot_fetch_serve loop holds the core's CPX input for 8
+  // cycles per fetch.  That blanks the bus for every L2 return
+  // (LOAD_RET / ST_ACK) that lands inside the window, which is exactly
+  // what stalls the L2 bring-up boot.  This responder decouples capture
+  // from response generation: requests are captured every cycle and
+  // responses are replayed from a small FIFO, so nothing is dropped and
+  // the bus is released whenever the queue is empty.
+  //
+  // Rules:
+  //   IFILL                -> IFILL_RET synthesised from the boot image
+  //   LOAD, pa[39:32]==ff  -> LOAD_RET  synthesised from the boot image
+  //   LOAD, other          -> not answered: the L2 (sctag) serves it
+  //   STORE, pa[39:32]==ff -> recorded, IO store, synthesise ST_ACK
+  //   STORE, other         -> recorded only: the L2 acks it
+  //================================================================
+  reg [144:0] q_pkt [0:7];
+  reg [2:0]   q_head, q_tail;
+  reg [3:0]   q_cnt;
+  reg [3:0]   q_hold;
+  reg         q_vld_d;
+  reg [39:0]  q_pa_d;
+  reg [4:0]   q_rq_d;
+
+  initial begin
+    q_head = 3'd0; q_tail = 3'd0; q_cnt = 4'd0;
+    q_hold = 4'd0; q_vld_d = 1'b0; q_pa_d = 40'h0; q_rq_d = 5'h0;
+  end
+
+  task q_push;
+    input [144:0] pkt;
+    begin
+      q_pkt[q_tail] = pkt;
+      q_tail = q_tail + 3'd1;
+      q_cnt  = q_cnt + 4'd1;
+    end
+  endtask
+
+  function [144:0] q_mk_ifill;
+    input [39:0] pa;
+    input [1:0]  thr;
+    reg [144:0] p;
+    begin
+      p = 145'b0;
+      p[`CPX_VLD] = 1'b1;
+      p[143:140]  = 4'b0001;              // IFILL_RET
+      p[`CPX_NC]  = 1'b1;
+      p[`CPX_TH_HI:`CPX_TH_LO] = thr;
+      p[`CPX_IF4B] = 1'b1;                // one 4B instruction
+      p[127:96] = 32'h0100_0000;
+      p[95:64]  = 32'h0100_0000;
+      p[63:32]  = 32'h0100_0000;
+      p[31:0]   = 32'h0100_0000;
+      case (pa[3:2])
+        2'd0: p[127:96] = boot_prog_word(pa);
+        2'd1: p[95:64]  = boot_prog_word(pa);
+        2'd2: p[63:32]  = boot_prog_word(pa);
+        2'd3: p[31:0]   = boot_prog_word(pa);
+      endcase
+      q_mk_ifill = p;
+    end
+  endfunction
+
+  function [144:0] q_mk_load;
+    input [39:0] pa;
+    input [1:0]  thr;
+    reg [144:0] p;
+    begin
+      p = 145'b0;
+      p[`CPX_VLD] = 1'b1;
+      p[143:140]  = 4'b0000;              // LOAD_RET
+      p[`CPX_NC]  = 1'b1;
+      p[`CPX_TH_HI:`CPX_TH_LO] = thr;
+      p[63:0] = boot_mem_read(pa);
+      q_mk_load = p;
+    end
+  endfunction
+
+  function [144:0] q_mk_stack;
+    input [1:0] thr;
+    input [1:0] pkt_id;
+    reg [144:0] p;
+    begin
+      p = 145'b0;
+      p[`CPX_VLD] = 1'b1;
+      p[143:140]  = 4'b0100;              // ST_ACK
+      p[`CPX_TH_HI:`CPX_TH_LO] = thr;
+      p[131:130] = pkt_id;
+      q_mk_stack = p;
+    end
+  endfunction
+
+  // ---- capture ----------------------------------------------------
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (!$test$plusargs("oldserve")) begin
+      q_vld_d <= (cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD] === 1'b1);
+      q_pa_d  <= cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO];
+      q_rq_d  <= cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO];
+      if ((cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD] === 1'b1) && (q_vld_d !== 1'b1)) begin
+        if (cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b10000) begin
+          $display("[cmp_top_env] Q IFILL  t=%0t pa=%h thr=%b",
+                   $time, cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO],
+                   cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO]);
+          q_push(q_mk_ifill(cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO],
+                            cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO]));
+        end else if (cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00000) begin
+          if (cmp_top.iop.spc0_pcx_data_pa[103:96] == 8'hff) begin
+            $display("[cmp_top_env] Q LOAD   t=%0t pa=%h (PROM, bench answers)",
+                     $time, cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO]);
+            q_push(q_mk_load(cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO],
+                             cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO]));
+          end else begin
+            $display("[cmp_top_env] Q LOAD   t=%0t pa=%h -> left to L2",
+                     $time, cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO]);
+          end
+        end else if ((cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00001) ||
+                     (cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00111)) begin
+          boot_store_record(cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO],
+                            cmp_top.iop.spc0_pcx_data_pa[63:0],
+                            cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO]);
+          if (cmp_top.iop.spc0_pcx_data_pa[103:96] == 8'hff) begin
+            q_push(q_mk_stack(cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO],
+                              cmp_top.iop.spc0_pcx_data_pa[108:107]));
+          end
+        end else begin
+          $display("[cmp_top_env] Q unhandled rq=%b pa=%h t=%0t",
+                   cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO],
+                   cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO], $time);
+        end
+      end
+    end
+  end
+
+  // ---- responder -------------------------------------------------
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (!$test$plusargs("oldserve")) begin
+      if (q_hold != 4'd0) begin
+        if (q_hold == 4'd1) begin
+          release cmp_top.iop.sparc0.cpx_spc_data_cx2;
+          release cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2;
+          q_hold <= 4'd0;
+        end else begin
+          q_hold <= q_hold - 4'd1;
+        end
+      end else if (q_cnt != 4'd0) begin
+        force cmp_top.iop.sparc0.cpx_spc_data_cx2 = q_pkt[q_head];
+        force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b1;
+        q_head = q_head + 3'd1;
+        q_cnt  = q_cnt - 4'd1;
+        q_hold <= 4'd4;
+        $display("[cmp_top_env] Q RESP   t=%0t rq=%b vld=%b",
+                 $time, q_pkt[q_head-3'd1][143:140], q_pkt[q_head-3'd1][`CPX_VLD]);
+      end
+    end
+  end
 
 endmodule
