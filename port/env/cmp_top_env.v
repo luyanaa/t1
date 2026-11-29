@@ -2269,4 +2269,66 @@ end
   end
 `endif
 
+`ifdef L2_MT_TRACE
+  // Miss-buffer side of the partitions: is the stuck load treated as a hit,
+  // an MB hit, is the MB near full, does the store's 64B merge ever complete?
+  reg [5:0] mt4_b0_d, mt4_b1_d;
+  integer mt4_n = 0;
+  wire [5:0] mt4_b0 = {cmp_top.iop.sctag0.arbctl.mbsel_px2,
+                       cmp_top.iop.sctag0.mbctl_hit_c3,
+                       cmp_top.iop.sctag0.mbctl_wr64_miss_comp_c3,
+                       cmp_top.iop.sctag0.mbf_insert_c4,
+                       cmp_top.iop.sctag0.mbf_delete_c4,
+                       cmp_top.iop.sctag0.mbctl_arbctl_cnt12_px2_prev};
+  wire [5:0] mt4_b1 = {cmp_top.iop.sctag1.arbctl.mbsel_px2,
+                       cmp_top.iop.sctag1.mbctl_hit_c3,
+                       cmp_top.iop.sctag1.mbctl_wr64_miss_comp_c3,
+                       cmp_top.iop.sctag1.mbf_insert_c4,
+                       cmp_top.iop.sctag1.mbf_delete_c4,
+                       cmp_top.iop.sctag1.mbctl_arbctl_cnt12_px2_prev};
+  initial begin mt4_b0_d = 6'b0; mt4_b1_d = 6'b0; end
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if ($time >= 6400000 && mt4_n < 140) begin
+      if (mt4_b0 !== mt4_b0_d) begin
+        mt4_b0_d <= mt4_b0;
+        mt4_n = mt4_n + 1;
+        $display("[MT4] t=%0t p0 mbsel=%b mhit=%b wr64=%b ins=%b del=%b nearfull=%b",
+                 $time, mt4_b0[5], mt4_b0[4], mt4_b0[3], mt4_b0[2], mt4_b0[1], mt4_b0[0]);
+      end
+      if (mt4_b1 !== mt4_b1_d) begin
+        mt4_b1_d <= mt4_b1;
+        mt4_n = mt4_n + 1;
+        $display("[MT4] t=%0t p1 mbsel=%b mhit=%b wr64=%b ins=%b del=%b nearfull=%b",
+                 $time, mt4_b1[5], mt4_b1[4], mt4_b1[3], mt4_b1[2], mt4_b1[1], mt4_b1[0]);
+      end
+    end
+  end
+`endif
+
+`ifdef L2_MT_TRACE
+  // After the stuck load: does the partition ever ask DRAM for the line, and
+  // is the fill buffer / miss buffer still holding something?
+  integer mt5_n0 = 0, mt5_n1 = 0;
+  reg mt5_r1_d, mt5_fb1_d;
+  initial begin mt5_r1_d = 1'b0; mt5_fb1_d = 1'b0; end
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if ($time >= 6900000) begin
+      if (cmp_top.iop.sctag1_dram13_rd_req_d1 === 1'b1 && mt5_r1_d !== 1'b1 &&
+          mt5_n1 < 20) begin
+        $display("[MT5] t=%0t p1 DRAM rd_req ad=%h id=%h", $time,
+                 cmp_top.iop.sctag1_dram13_addr_d1,
+                 cmp_top.iop.sctag1_dram13_rd_req_id_d1);
+        mt5_n1 = mt5_n1 + 1;
+      end
+      mt5_r1_d <= (cmp_top.iop.sctag1_dram13_rd_req_d1 === 1'b1);
+      if (cmp_top.iop.sctag0_dram02_rd_req_d1 === 1'b1 && mt5_n0 < 20) begin
+        mt5_n0 = mt5_n0 + 1;
+        $display("[MT5] t=%0t p0 DRAM rd_req ad=%h id=%h", $time,
+                 cmp_top.iop.sctag0_dram02_addr_d1,
+                 cmp_top.iop.sctag0_dram02_rd_req_id_d1);
+      end
+    end
+  end
+`endif
+
 endmodule
