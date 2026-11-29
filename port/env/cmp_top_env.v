@@ -2119,7 +2119,9 @@ end
           q_hold <= q_hold - 4'd1;
         end
       end else if (q_cnt != 4'd0 && q_idle_ct >= 5'd4 &&
-                 cmp_top.iop.sparc0.cpx_spc_data_cx2[`CPX_VLD] !== 1'b1) begin
+                 cmp_top.iop.sparc0.cpx_spc_data_cx2[`CPX_VLD] !== 1'b1 &&
+                 cmp_top.iop.sctag0_cpx_req_cq === 8'b0 &&
+                 cmp_top.iop.sctag1_cpx_req_cq === 8'b0) begin
         // Give real CPX traffic priority: while the L2 (or anything else)
         // drives a packet the bench must not force its own, otherwise the
         // forced rdy=1 makes the real sender believe its packet was
@@ -2233,6 +2235,36 @@ end
                  cmp_top.iop.sctag1_cpx_data_ca[`CPX_TH_HI:`CPX_TH_LO]);
       end
       mt2_c1_d <= (cmp_top.iop.sctag1_cpx_data_ca[`CPX_VLD] === 1'b1);
+    end
+  end
+`endif
+
+`ifdef L2_MT_TRACE
+  // Are the partitions *trying* to send to the core while the threads are
+  // stuck?  cpx_req_cq is the sctag's request to the CPX concentrator.
+  reg [7:0] mt3_q0_d, mt3_q1_d;
+  integer mt3_n = 0;
+  initial begin mt3_q0_d = 8'h0; mt3_q1_d = 8'h0; end
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if ($time >= 6500000 && mt3_n < 60) begin
+      if (cmp_top.iop.sctag0_cpx_req_cq !== mt3_q0_d) begin
+        mt3_q0_d <= cmp_top.iop.sctag0_cpx_req_cq;
+        mt3_n = mt3_n + 1;
+        $display("[MT3] t=%0t p0 req_cq=%b p1 req_cq=%b atom0=%b oqfull0=%b",
+                 $time, cmp_top.iop.sctag0_cpx_req_cq,
+                 cmp_top.iop.sctag1_cpx_req_cq,
+                 cmp_top.iop.sctag0_cpx_atom_cq,
+                 cmp_top.iop.sctag0.arbctl.oqctl_arbctl_full_px2);
+      end
+      if (cmp_top.iop.sctag1_cpx_req_cq !== mt3_q1_d) begin
+        mt3_q1_d <= cmp_top.iop.sctag1_cpx_req_cq;
+        mt3_n = mt3_n + 1;
+        $display("[MT3] t=%0t (p1) req_cq=%b p0 req_cq=%b atom1=%b oqfull1=%b",
+                 $time, cmp_top.iop.sctag1_cpx_req_cq,
+                 cmp_top.iop.sctag0_cpx_req_cq,
+                 cmp_top.iop.sctag1_cpx_atom_cq,
+                 cmp_top.iop.sctag1.arbctl.oqctl_arbctl_full_px2);
+      end
     end
   end
 `endif
