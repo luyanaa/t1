@@ -2331,4 +2331,48 @@ end
   end
 `endif
 
+`ifdef L2_MT_TRACE
+  // p1 miss-buffer state, cycle by cycle, across the store->load stall.
+  // dram_pick_prev needs: no pick in flight, dram ack not pending, a free
+  // fill-buffer entry, and at least one mb_dram_ready bit.  Print all of
+  // them together so one of them being stuck is immediately visible.
+  reg [63:0] mt6_d;
+  integer mt6_n = 0;
+  initial mt6_d = 64'h0;
+  wire [63:0] mt6_v = { cmp_top.iop.sctag1.mbctl.mb_valid[15:0],
+                        cmp_top.iop.sctag1.mbctl.mb_dram_ready[15:0],
+                        cmp_top.iop.sctag1.mbctl.mb_rdma[15:0],
+                        cmp_top.iop.sctag1.fbctl.fb_count[3:0],
+                        cmp_top.iop.sctag1.fbctl.l2_bypass_mode_on_d1,
+                        cmp_top.iop.sctag1.fbctl_mbctl_entry_avail,
+                        cmp_top.iop.sctag1.mbctl.dram_ack_pend_state,
+                        cmp_top.iop.sctag1.mbctl.dram_pick_prev,
+                        cmp_top.iop.sctag1.mbctl.dram_pick,
+                        cmp_top.iop.sctag1.mbctl.mbctl_hit_c2,
+                        cmp_top.iop.sctag1.tagctl_miss_unqual_c2,
+                        cmp_top.iop.sctag1.mbctl.dram_sctag_rd_ack_d1 };
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if ($time >= 6900000 && mt6_n < 90 && mt6_v !== mt6_d) begin
+      mt6_d <= mt6_v;
+      mt6_n = mt6_n + 1;
+      $display("[MT6] t=%0t valid=%b dready=%b rdma=%b fbc=%h byp=%b avail=%b ackp=%b pickp=%b pick=%b mbhit=%b miss=%b ackd=%b",
+               $time, mt6_v[59:44], mt6_v[43:28], mt6_v[27:12],
+               mt6_v[11:8], mt6_v[7], mt6_v[6], mt6_v[5], mt6_v[4],
+               mt6_v[3], mt6_v[2], mt6_v[1], mt6_v[0]);
+    end
+  end
+`endif
+
+`ifdef L2_FORCE_ON
+  // EXPERIMENT: the L2 powers up with L2_control bit0 = 1, i.e. "L2 off"
+  // (bypass) mode, in which the fill buffer is one entry deep and every
+  // access goes to DRAM.  Nothing in the diag images ever clears it, so
+  // every mem test so far ran in bypass mode.  Force the bit to 0 in both
+  // sctag partitions to see how the tests behave with the L2 actually on.
+  initial begin
+    force cmp_top.iop.sctag0.csr.csr_l2_control_reg_0_l = 1'b1;
+    force cmp_top.iop.sctag1.csr.csr_l2_control_reg_0_l = 1'b1;
+  end
+`endif
+
 endmodule
