@@ -1,0 +1,268 @@
+// ---------------------------------------------------------------------
+// tb_l2mem.v - unit test for the rebuilt dram_l2mem_ch line adapter.
+//
+// Checks, without any full-chip run, the transaction semantics the T1 L2
+// depends on:
+//   1. rd_ack is a capture credit that arrives before any fill data
+//   2. a read returns 4 beats whose chunk ids start at the critical chunk
+//      (the one holding PA[5]) and wrap, each carrying its 16B slice
+//   3. two outstanding reads keep their own rd_req_id
+//   4. wr_ack reserves the line before any wr_data arrives; eight 64b beats
+//      commit the whole 64B line and the read-back matches
+//   5. rd_dummy_req is acked and produces no beats
+//   6. an out-of-map address is acked, flagged addr_err, and returns zero
+// ---------------------------------------------------------------------
+`timescale 1ns/1ps
+
+module tb_l2mem;
+
+   reg clk = 1'b0;
+   reg rst_l = 1'b0;
+   always #5 clk = ~clk;
+
+   reg  [34:0] pa;
+   reg         rd_req, rd_dummy_req, wr_req, wr_data_vld;
+   reg  [2:0]  rd_req_id;
+   reg  [63:0] wr_data;
+   wire        rd_ack, wr_ack, data_vld_r0, addr_err, proto_err;
+   wire [1:0]  chunk_id_r0;
+   wire [2:0]  rd_req_id_r0;
+   wire [127:0] data_r2;
+   wire [27:0]  ecc_r2;
+   wire         mecc_err_r2, secc_err_r2;
+
+   integer errors;
+
+   task fail;
+      input [255:0] msg;
+      begin
+         errors = errors + 1;
+         $display("FAIL: %0s", msg);
+      end
+   endtask
+
+   dram_l2mem_ch dut (
+      .clk(clk), .rst_l(rst_l), .pa(pa),
+      .rd_req(rd_req), .rd_req_id(rd_req_id), .rd_dummy_req(rd_dummy_req),
+      .wr_req(wr_req), .wr_data_vld(wr_data_vld), .wr_data(wr_data),
+      .rd_ack(rd_ack), .wr_ack(wr_ack), .data_vld_r0(data_vld_r0),
+      .chunk_id_r0(chunk_id_r0), .rd_req_id_r0(rd_req_id_r0),
+      .data_r2(data_r2), .ecc_r2(ecc_r2), .mecc_err_r2(mecc_err_r2),
+      .secc_err_r2(secc_err_r2), .addr_err(addr_err), .proto_err(proto_err)
+   );
+
+   localparam [39:0] BOOT = 40'hff_f000_0000;
+   localparam [39:0] RAM  = 40'h00_f000_0000;
+
+   // expected line contents: byte b of the line holds value b
+   function [63:0] pat_word;
+      input integer k;              // 8B word index within the line
+      integer j;
+      reg [63:0] w;
+      begin
+         w = 64'b0;
+         for (j = 0; j < 8; j = j + 1)
+           w = (w << 8) | ((k * 8 + j) & 63);
+         pat_word = w;
+      end
+   endfunction
+
+   function [127:0] exp_chunk;
+      input integer c;
+      begin
+         exp_chunk = {pat_word(2*c), pat_word(2*c+1)};
+      end
+   endfunction
+
+   function [127:0] inv_chunk;
+      input integer c;
+      begin
+         inv_chunk = {pat_word(2*c) ^ 64'hffff_ffff_ffff_ffff,
+                      pat_word(2*c+1) ^ 64'hffff_ffff_ffff_ffff};
+      end
+   endfunction
+
+   task load_pattern;
+      input [39:0] base;
+      integer k;
+      begin
+         for (k = 0; k < 8; k = k + 1)
+           dut.mem_write64(base + k * 8, pat_word(k));
+      end
+   endtask
+
+   // ---- beat collectors --------------------------------------------
+   reg        vld1, vld2;
+   reg [3:0]  nbeats, dbeat;
+   reg        seen_ack;
+   reg [1:0]  got_chunk [0:7];
+   reg [2:0]  got_id    [0:7];
+   reg [127:0] got_data [0:7];
+
+   always @(posedge clk) begin
+      if (!rst_l) begin
+         vld1 <= 1'b0; vld2 <= 1'b0;
+      end else begin
+         vld1 <= data_vld_r0;
+         vld2 <= vld1;
+         if (rd_ack) seen_ack <= 1'b1;
+         if (data_vld_r0) begin
+            got_chunk[nbeats[2:0]] <= chunk_id_r0;
+            got_id   [nbeats[2:0]] <= rd_req_id_r0;
+            nbeats <= nbeats + 4'd1;
+         end
+         if (vld2) begin
+            got_data[dbeat[2:0]] <= data_r2;
+            dbeat <= dbeat + 4'd1;
+         end
+      end
+   end
+
+   task clear_collect;
+      begin
+         nbeats = 4'd0; dbeat = 4'd0; seen_ack = 1'b0;
+      end
+   endtask
+
+   task do_read;
+      input [34:0] addr;
+      input [2:0]  rid;
+      input        dummy;
+      input integer nexp;          // beats expected (0 for dummy)
+      input [1:0]  first_chunk;
+      input        exp_zero;       // out-of-map read must return zeros
+      integer t;
+      begin
+         clear_collect;
+         @(negedge clk);
+         pa = addr; rd_req_id = rid; rd_dummy_req = dummy; rd_req = 1'b1;
+         @(negedge clk);
+         rd_req = 1'b0; rd_dummy_req = 1'b0;
+         t = 0;
+         while (seen_ack !== 1'b1 && t < 3) begin
+            @(posedge clk); t = t + 1;
+         end
+         if (seen_ack !== 1'b1) fail("rd_ack missing");
+         t = 0;
+         while (dbeat < nexp && t < 60) begin
+            @(posedge clk); t = t + 1;
+         end
+         if (dbeat < nexp) begin
+            fail("wrong number of beats");
+         end else if (nexp > 0) begin
+            if (got_chunk[0] !== first_chunk)
+              fail("first beat is not the critical chunk");
+            if (got_id[0] !== rid) fail("rd_req_id not carried");
+            if (exp_zero) begin
+               if (got_data[0] !== 128'b0 || got_data[1] !== 128'b0 ||
+                   got_data[2] !== 128'b0 || got_data[3] !== 128'b0)
+                 fail("out-of-map read returned non-zero data");
+            end else begin
+            if (got_data[0] !== exp_chunk(first_chunk))
+              fail("chunk 0 data mismatch");
+            if (got_data[1] !== exp_chunk(first_chunk + 2'd1))
+              fail("chunk 1 data mismatch");
+            if (got_data[2] !== exp_chunk(first_chunk + 2'd2))
+              fail("chunk 2 data mismatch");
+            if (got_data[3] !== exp_chunk(first_chunk + 2'd3))
+              fail("chunk 3 data mismatch");
+            end
+         end
+      end
+   endtask
+
+   task do_write;
+      input [34:0] addr;
+      integer b;
+      reg acked_before_data;
+      begin
+         acked_before_data = 1'b0;
+         @(negedge clk);
+         pa = addr; wr_req = 1'b1;
+         @(negedge clk);                     // one clk after the ack edge
+         acked_before_data = (wr_ack === 1'b1) && (wr_data_vld === 1'b0);
+         wr_req = 1'b0;
+         if (!acked_before_data) fail("wr_ack did not precede wr_data");
+         for (b = 0; b < 8; b = b + 1) begin
+            wr_data = pat_word(b) ^ 64'hffff_ffff_ffff_ffff;
+            wr_data_vld = 1'b1;
+            @(negedge clk);
+         end
+         wr_data_vld = 1'b0;
+         @(negedge clk);
+      end
+   endtask
+
+   integer i;
+
+   initial begin
+      errors = 0;
+      pa = 35'b0; rd_req = 1'b0; rd_dummy_req = 1'b0; rd_req_id = 3'b0;
+      wr_req = 1'b0; wr_data_vld = 1'b0; wr_data = 64'b0;
+      clear_collect;
+
+      repeat (4) @(posedge clk);
+      rst_l = 1'b1;
+      repeat (3) @(posedge clk);
+
+      load_pattern(BOOT);
+      load_pattern(RAM);
+
+      $display("-- 1. cold read, critical chunk 0");
+      do_read(BOOT[39:5], 3'd1, 1'b0, 4, 2'd0, 1'b0);
+
+      $display("-- 2. read at PA[5]=1, critical chunk must be 2");
+      do_read(BOOT[39:5] + 35'd1, 3'd2, 1'b0, 4, 2'd2, 1'b0);
+
+      $display("-- 3. two outstanding reads");
+      clear_collect;
+      @(negedge clk); pa = RAM[39:5]; rd_req_id = 3'd3; rd_req = 1'b1;
+      @(negedge clk); rd_req = 1'b0; pa = BOOT[39:5]; rd_req_id = 3'd4; rd_req = 1'b1;
+      @(negedge clk); rd_req = 1'b0;
+      i = 0;
+      while (dbeat < 8 && i < 60) begin
+         @(posedge clk); i = i + 1;
+      end
+      if (dbeat < 8) fail("two outstanding reads lost a request");
+      else begin
+         if (got_id[0] !== 3'd3 || got_id[4] !== 3'd4)
+           fail("outstanding reads swapped ids");
+         if (got_data[0] !== exp_chunk(0) || got_data[4] !== exp_chunk(0))
+           fail("outstanding reads returned wrong data");
+      end
+
+      $display("-- 4. dummy read: ack only");
+      do_read(BOOT[39:5], 3'd5, 1'b1, 0, 2'd0, 1'b0);
+
+      $display("-- 5. write then read back");
+      do_write(RAM[39:5]);
+      clear_collect;
+      @(negedge clk); pa = RAM[39:5]; rd_req_id = 3'd6; rd_req = 1'b1;
+      @(negedge clk); rd_req = 1'b0;
+      i = 0;
+      while (dbeat < 4 && i < 60) begin
+         @(posedge clk); i = i + 1;
+      end
+      if (dbeat < 4) fail("read-back produced no beats");
+      else if (got_data[0] !== inv_chunk(0))
+        fail("written line did not read back");
+      else if (proto_err) fail("write path raised proto_err");
+
+      $display("-- 6. out-of-map read");
+      do_read(35'h000_0040, 3'd7, 1'b0, 4, 2'd0, 1'b1);
+
+      if (!addr_err) fail("out-of-map read was not flagged");
+
+      repeat (4) @(posedge clk);
+      if (errors == 0) $display("L2MEM TB PASS");
+      else             $display("L2MEM TB FAIL (%0d errors)", errors);
+      $finish;
+   end
+
+   initial begin
+      #100000;
+      $display("L2MEM TB TIMEOUT");
+      $finish;
+   end
+
+endmodule

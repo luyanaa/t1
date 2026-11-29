@@ -1,17 +1,44 @@
 `ifdef RTL_L2MEM_DRAM
 
 // ---------------------------------------------------------------------
-// dram_l2mem_ch - one L2 memory channel: 32B-granular request in, four
-// 16B fill beats out.  Backed by a 4 MB (PA[22:5]) 128-bit array.
+// dram_l2mem_ch - one L2 memory channel, rebuilt as a *line transaction*
+// adapter rather than a DRAM timing stub.
 //
-// Read:  rd_req (level) + pa[34:0]=PA[39:5] + rd_req_id
-//        -> rd_ack (1 clk) -> 4 beats: data_vld_r0 with chunk_id 0..3
-//        -> data_r2/ecc_r2 valid two clocks after data_vld_r0 (matches
-//           the r0 -> r1 -> r2 staging sctag does for the fill buffer).
-// Write: wr_req (level) + 64b beats on wr_data with wr_data_vld
-//        -> wr_ack when the beat stream ends.
+// Transaction semantics (matches what sctag_wbctl.v / sctag_mbctl.v
+// actually expect, see dram_l2if.v:940-1030 and :1340-1420):
+//
+//   read   rd_req (pulse) + pa=PA[39:5] + rd_req_id
+//          -> rd_ack  = "request captured" credit, one clk after the
+//             pulse, independent of how many fills are still streaming
+//          -> 4 fill beats, one per clk, tagged with rd_req_id_r0 and
+//             chunk_id_r0; the first beat is the 16B chunk containing
+//             the requested 32B (dram_l2if returns the critical chunk
+//             first and wraps, not a fixed 0..3 ramp)
+//          -> data_r2/ecc_r2 two clks after data_vld_r0 (the r0->r1->r2
+//             staging sctag does for the fill buffer)
+//          rd_dummy_req: ack only, no beats (opens no DRAM page in the
+//          real controller; here it must still be acknowledged or the
+//          mbctl entry leaks).
+//
+//   write  wr_req (level) -> wr_ack = "full 64B write buffer reserved",
+//          asserted BEFORE any data arrives (wbctl leaves state1 on
+//          dram_sctag_wr_ack_d1 and only then drives scbuf data, so an
+//          ack that waits for data deadlocks and can only be broken by a
+//          timeout).  Eight 64b beats then commit the whole line.
+//          AXI BVALID later maps onto this slot, never onto wr_ack.
+//
+// Address map is explicit and non-overlapping: a 1 MB window at
+// 0xfff0_0000_00 (boot image + diag text) and a 1 MB window at
+// 0x00f0_0000_00 (diag data).  Anything else is an address error: the
+// access is still acknowledged (or the L2 would hang) but returns zero
+// data and sets addr_err, instead of silently aliasing onto some other
+// line the way PA[22:5] truncation did.
 // ---------------------------------------------------------------------
-module dram_l2mem_ch (
+module dram_l2mem_ch #(
+   // PA[39:20] of each 1 MB window
+   parameter [19:0] BOOT_BASE = 20'hFFF00,   // 0xfff0_0000_00
+   parameter [19:0] RAM_BASE  = 20'h00F00    // 0x00f0_0000_00
+)(
    input         clk,
    input         rst_l,
    input  [34:0] pa,              // PA[39:5] (32B granular)
@@ -29,114 +56,254 @@ module dram_l2mem_ch (
    output [127:0] data_r2,
    output [27:0]  ecc_r2,
    output         mecc_err_r2,
-   output         secc_err_r2
+   output         secc_err_r2,
+   output         addr_err,        // sticky: access outside both windows
+   output         proto_err        // sticky: write abandoned mid-line
 );
 
-   // 128K x 128b = 4 MB window, indexed by PA[22:5] (32B chunks)
-   reg [127:0] mem [0:65535];
+   // 1 MB = 16384 lines of 64 B, one 512b word per line, big-endian:
+   // byte A+0 is [511:504], beat k (bytes A+8k..A+8k+7) is [511-64k -: 64].
+   localparam integer LINES = 16384;
+
+   reg [511:0] boot_mem [0:LINES-1];
+   reg [511:0] ram_mem  [0:LINES-1];
 
    integer i;
    initial begin
-      for (i = 0; i < 65536; i = i + 1) mem[i] = 128'b0;
+      for (i = 0; i < LINES; i = i + 1) begin
+         boot_mem[i] = 512'b0;
+         ram_mem[i]  = 512'b0;
+      end
    end
 
-   reg [2:0]  rstate;        // 0 idle, 1 ack, 2..5 beats 0..3
-   reg [16:0] rbase;         // PA[22:5] of the request
-   reg [2:0]  rid_q;
-   reg        wr_busy;
-   reg [16:0] wbase;
-   reg [2:0]  wbeat;
-   reg [3:0]  wto;
+   // ---------------------------------------------------------------
+   // Address decode
+   // ---------------------------------------------------------------
+   wire        in_boot = (pa[34:15] == BOOT_BASE);   // PA[39:20]
+   wire        in_ram  = (pa[34:15] == RAM_BASE);
+   wire        in_map  = in_boot | in_ram;
+   wire [13:0] line_idx = pa[14:1];          // PA[19:6]
+   wire [1:0]  crit_chunk = {pa[0], 1'b0};   // 16B chunk holding PA[5]
 
+   // ---------------------------------------------------------------
+   // Read side: capture queue + 4-beat fill engine
+   // ---------------------------------------------------------------
+   localparam integer QD = 4;                // outstanding fill requests
+
+   reg [13:0] q_idx [0:QD-1];
+   reg [2:0]  q_id  [0:QD-1];
+   reg [1:0]  q_s   [0:QD-1];
+   reg        q_dum [0:QD-1];
+   reg [1:0]  q_reg [0:QD-1];        // 1 = boot window, 0 = ram, 2 = no map
+   reg [1:0]  q_wr, q_rd;
+   reg [2:0]  q_cnt;
+
+   // serving state
+   reg        active;
+   reg [1:0]  beat;
+   reg [13:0] cur_idx;
+   reg [2:0]  cur_id;
+   reg [1:0]  cur_s;
+   reg        cur_dum;
+   reg [1:0]  cur_reg;
+
+   reg        ack_r, wack_r, addr_err_r, proto_err_r;
    reg [127:0] dp1, dp2;
-   reg         ack_r, wack_r;
+   reg  [511:0] cur_line;
+   reg [511:0] wshift;
+   reg [2:0]   wbeat;
+   reg [13:0]  wline_idx;
+   reg         wreg;
+   reg         wr_busy;
+   reg [4:0]   wto;
 
-   wire [16:0] rq_base  = pa[17:0];         // PA[22:5]
-   wire [2:0]  beat     = rstate - 3'd2;
-   wire [16:0] beat_idx = rbase + {15'b0, beat[1:0]};
-   wire [16:0] widx     = wbase + {15'b0, wbeat[2:1]};
-   wire [127:0] beat_data = mem[beat_idx];
+   wire q_push  = rd_req & (q_cnt != QD);
+   wire q_pop   = ~active & (q_cnt != 3'd0);
+   wire [1:0]  q_wr_nxt  = q_wr + 2'd1;
 
-   assign rd_ack        = ack_r;
-   assign wr_ack        = wack_r;
-   assign data_vld_r0   = (rstate >= 3'd2) && (rstate <= 3'd5);
-   assign chunk_id_r0   = beat[1:0];
-   assign rd_req_id_r0  = rid_q;
-   assign data_r2       = dp2;
-   assign ecc_r2        = 28'b0;
-   assign mecc_err_r2   = 1'b0;
-   assign secc_err_r2   = 1'b0;
+   assign rd_ack       = ack_r;
+   assign wr_ack       = wack_r;
+   assign data_vld_r0  = active & ~cur_dum;
+   assign chunk_id_r0  = cur_s + beat;
+   assign rd_req_id_r0 = cur_id;
+   assign data_r2      = dp2;
+   assign ecc_r2       = 28'b0;      // no DRAM ECC in this model
+   assign mecc_err_r2  = 1'b0;
+   assign secc_err_r2  = 1'b0;
+   assign addr_err     = addr_err_r;
+   assign proto_err    = proto_err_r;
 
-   // Power-up state: dram_gclk only starts after cmp_grst_l may already be
-   // released, so a purely synchronous reset would leave rstate X forever.
+   // 16B slice of the current line for the chunk being returned
+   wire [1:0] chunk_now = cur_s + beat;
+   reg [127:0] beat_data;
+   always @(*) begin
+      case (chunk_now)
+         2'd0: beat_data = cur_line[511:384];
+         2'd1: beat_data = cur_line[383:256];
+         2'd2: beat_data = cur_line[255:128];
+         default: beat_data = cur_line[127:0];
+      endcase
+   end
+
    initial begin
-      rstate = 3'd0; rbase = 17'b0; rid_q = 3'b0;
-      wr_busy = 1'b0; wbase = 17'b0; wbeat = 3'b0; wto = 4'b0;
-      ack_r = 1'b0; wack_r = 1'b0;
-      dp1 = 128'b0; dp2 = 128'b0;
+      active = 1'b0; beat = 2'd0; cur_idx = 14'b0; cur_id = 3'b0;
+      cur_s = 2'b0; cur_dum = 1'b0; cur_reg = 2'd0;
+      ack_r = 1'b0; wack_r = 1'b0; addr_err_r = 1'b0; proto_err_r = 1'b0;
+      dp1 = 128'b0; dp2 = 128'b0; cur_line = 512'b0;
+      wshift = 512'b0; wbeat = 3'd0; wline_idx = 14'b0; wreg = 1'b0;
+      wr_busy = 1'b0;
+      wto = 5'd0; q_wr = 2'd0; q_rd = 2'd0; q_cnt = 3'd0;
    end
 
    always @(posedge clk or negedge rst_l) begin
       if (!rst_l) begin
-         rstate <= 3'd0; rbase <= 17'b0; rid_q <= 3'b0;
-         wr_busy <= 1'b0; wbase <= 17'b0; wbeat <= 3'b0; wto <= 4'b0;
-         ack_r <= 1'b0; wack_r <= 1'b0;
-         dp1 <= 128'b0; dp2 <= 128'b0;
+         active <= 1'b0; beat <= 2'd0; cur_idx <= 14'b0; cur_id <= 3'b0;
+         cur_s <= 2'b0; cur_dum <= 1'b0; cur_reg <= 2'd0;
+         ack_r <= 1'b0; wack_r <= 1'b0; addr_err_r <= 1'b0;
+         proto_err_r <= 1'b0;
+         dp1 <= 128'b0; dp2 <= 128'b0; cur_line <= 512'b0;
+         wshift <= 512'b0; wbeat <= 3'd0; wline_idx <= 14'b0;
+         wr_busy <= 1'b0; wreg <= 1'b0; wto <= 5'd0;
+         q_wr <= 2'd0; q_rd <= 2'd0; q_cnt <= 3'd0;
       end else begin
          ack_r <= 1'b0;
          wack_r <= 1'b0;
 
-         // ---- read side ----------------------------------------------
-         if (rstate == 3'd0) begin
-            if (rd_req) begin
-               rbase <= rq_base;
-               rid_q <= rd_req_id;
-               rstate <= 3'd1;
-            end
-         end else if (rstate == 3'd1) begin
+         // ---- read capture -----------------------------------------------
+         // ack means "request is in the queue", not "data is on the bus"
+         // one counter, both edges of the same cycle: a push landing in the
+         // cycle a pop happens must not be lost
+         q_cnt <= q_cnt + (q_push ? 3'd1 : 3'd0) - (q_pop ? 3'd1 : 3'd0);
+         if (q_push) begin
             ack_r <= 1'b1;
-            rstate <= 3'd2;
-         end else if (rstate == 3'd5) begin
-            rstate <= 3'd0;
-         end else begin
-            rstate <= rstate + 3'd1;
+            q_wr  <= q_wr_nxt;
+            if (in_map) begin
+               q_idx[q_wr] <= line_idx;
+               q_id [q_wr] <= rd_req_id;
+               q_s  [q_wr] <= crit_chunk;
+            end else begin
+               // still queued (the L2 must get *some* completion), but the
+               // data is zero and the error is latched
+               q_idx[q_wr] <= 14'b0;
+               q_id [q_wr] <= rd_req_id;
+               q_s  [q_wr] <= crit_chunk;
+               addr_err_r  <= 1'b1;
+               $display("[dram_l2mem] %m: read outside map pa=%h t=%0t",
+                        {pa, 5'b0}, $time);
+            end
+            q_dum[q_wr] <= rd_dummy_req;
+            q_reg[q_wr] <= in_boot ? 2'd1 : (in_ram ? 2'd0 : 2'd2);
          end
 
-         // fill-data pipeline: r0 beat at T, data_r2 at T+2
+         // ---- fill engine -------------------------------------------------
+         if (!active) begin
+            if (q_cnt != 3'd0) begin
+               active  <= 1'b1;
+               beat    <= 2'd0;
+               cur_idx <= q_idx[q_rd];
+               cur_id  <= q_id [q_rd];
+               cur_s   <= q_s  [q_rd];
+               cur_dum <= q_dum[q_rd];
+               cur_reg  <= q_reg[q_rd];
+               // read the line in the pop cycle: it is wanted one clk later
+               cur_line <= (q_reg[q_rd] == 2'd2) ? 512'b0 :
+                           (q_reg[q_rd][0] ? boot_mem[q_idx[q_rd]]
+                                           : ram_mem [q_idx[q_rd]]);
+               q_rd    <= q_rd + 2'd1;
+            end
+         end else if (cur_dum) begin
+            active <= 1'b0;                  // dummy: ack only, no beats
+         end else if (beat == 2'd3) begin
+            active <= 1'b0;
+         end else begin
+            beat <= beat + 2'd1;
+         end
+
+         // fill-data pipeline: vld_r0 at T, data_r2 at T+2
          dp1 <= beat_data;
          dp2 <= dp1;
 
-         // ---- write side ---------------------------------------------
+         // ---- write side ---------------------------------------------------
+         // wr_ack reserves the line buffer; beats arrive afterwards
          if (!wr_busy) begin
-            if (wr_data_vld) begin
-               wr_busy <= 1'b1;
-               wbase   <= rq_base;
-               wbeat   <= 3'b1;
-               wto     <= 4'b0;
-               mem[rq_base] <= {mem[rq_base][127:64], wr_data};
+            if (wr_req) begin
+               wack_r    <= 1'b1;
+               wr_busy   <= 1'b1;
+               wline_idx <= line_idx;
+               wreg      <= in_boot;
+               wbeat     <= 3'd0;
+               wshift    <= 512'b0;
+               wto       <= 5'd0;
+               if (!in_map) begin
+                  addr_err_r <= 1'b1;
+                  $display("[dram_l2mem] %m: write outside map pa=%h t=%0t",
+                           {pa, 5'b0}, $time);
+               end
             end
          end else if (wr_data_vld) begin
-            wbeat <= wbeat + 3'b1;
-            wto   <= 4'b0;
-            // beat b (8B) fills half (b%2) of the 16B line (b/2)
-            if (wbeat[0])
-               mem[widx] <= {wr_data, mem[widx][63:0]};
-            else
-               mem[widx] <= {mem[widx][127:64], wr_data};
+            wto     <= 5'd0;
+            wshift  <= {wshift[447:0], wr_data};
+            wbeat   <= wbeat + 3'd1;
+            if (wbeat == 3'd7) begin
+               wr_busy <= 1'b0;
+               if (in_map) begin
+                  if (wreg)
+                     boot_mem[wline_idx] <= {wshift[447:0], wr_data};
+                  else
+                     ram_mem[wline_idx]  <= {wshift[447:0], wr_data};
+               end
+            end
          end else begin
-            wack_r  <= 1'b1;
-            wr_busy <= 1'b0;
-         end
-
-         if (!wr_busy && wr_req) begin
-            wto <= wto + 4'b1;
-            if (wto == 4'hf) begin
-               wack_r <= 1'b1;   // no data ever arrived: release the store
-               wto    <= 4'b0;
+            // no data for 32 clks: never silently drop a dirty line
+            wto <= wto + 5'd1;
+            if (wto == 5'd31) begin
+               wr_busy    <= 1'b0;
+               proto_err_r <= 1'b1;
+               $display("[dram_l2mem] %m: writeback abandoned after %0d beats t=%0t",
+                        wbeat, $time);
             end
          end
       end
    end
+
+   // ---- preload / back door -------------------------------------------
+   // diag2hex.py images are big-endian 64-bit words at PA/8.  The bench
+   // writes the image into *this* array (and not into a private copy), so
+   // instruction fetch and data reference the same physical memory.
+   task mem_write64;
+      input [39:0] bpa;
+      input [63:0] wdata;
+      reg [511:0] tmp;
+      integer sh;
+      begin
+         sh  = 64 * (7 - bpa[5:3]);
+         tmp = {448'b0, wdata} << sh;
+         if (bpa[39:20] == BOOT_BASE)
+            boot_mem[bpa[19:6]] = boot_mem[bpa[19:6]] | tmp;
+         else if (bpa[39:20] == RAM_BASE)
+            ram_mem[bpa[19:6]]  = ram_mem[bpa[19:6]]  | tmp;
+         else
+            $display("[dram_l2mem] %m: preload outside map pa=%h", bpa);
+      end
+   endtask
+
+   task mem_read64;
+      input  [39:0] bpa;
+      output [63:0] rdata;
+      reg [511:0] tmp;
+      integer sh;
+      begin
+         sh = 64 * (7 - bpa[5:3]);
+         if (bpa[39:20] == BOOT_BASE)
+            tmp = boot_mem[bpa[19:6]];
+         else if (bpa[39:20] == RAM_BASE)
+            tmp = ram_mem[bpa[19:6]];
+         else
+            tmp = 512'b0;
+         rdata = tmp >> sh;
+      end
+   endtask
+
 endmodule
 
 // =====================================================================
@@ -148,55 +315,55 @@ endmodule
 //
 // This replacement keeps the SAME module name and the SAME port list, so
 // iop.v needs no edit, drops the whole DDR PHY, and answers the L2 memory
-// port (sctag <-> scbuf handshake) from a flat word array with fixed
-// latency.  That handshake is the natural Wishbone/AXI4 attach point:
-// swapping `dram_l2mem_ch` for a bus master is the only change needed to
-// reach real memory later.
+// port (sctag <-> scbuf handshake) from the line model above.  That
+// handshake is the natural Wishbone/AXI4 attach point: `dram_l2mem_ch`
+// already speaks line transactions, so an AXI4 master only has to replace
+// the array behind it.
 // =====================================================================
 module dram (/*AUTOARG*/
    // Outputs
-   dram_io_addr0, dram_io_addr1, dram_io_bank0, dram_io_bank1, 
-   dram_io_cas0_l, dram_io_cas1_l, dram_io_channel_disabled0, 
-   dram_io_channel_disabled1, dram_io_cke0, dram_io_cke1, 
-   dram_io_clk_enable0, dram_io_clk_enable1, dram_io_cs0_l, 
-   dram_io_cs1_l, dram_io_data0_out, dram_io_data1_out, 
-   dram_io_drive_data0, dram_io_drive_data1, dram_io_drive_enable0, 
-   dram_io_drive_enable1, dram_io_pad_clk_inv0, dram_io_pad_clk_inv1, 
-   dram_io_pad_enable0, dram_io_pad_enable1, dram_io_ptr_clk_inv0, 
-   dram_io_ptr_clk_inv1, dram_io_ras0_l, dram_io_ras1_l, 
-   dram_io_write_en0_l, dram_io_write_en1_l, dram_sctag0_data_vld_r0, 
-   dram_sctag0_rd_ack, dram_sctag0_scb_mecc_err, 
-   dram_sctag0_scb_secc_err, dram_sctag0_wr_ack, 
-   dram_sctag1_data_vld_r0, dram_sctag1_rd_ack, 
-   dram_sctag1_scb_mecc_err, dram_sctag1_scb_secc_err, 
-   dram_sctag1_wr_ack, ucb_iob_data, ucb_iob_stall, ucb_iob_vld, 
-   dram_sctag0_chunk_id_r0, dram_sctag0_mecc_err_r2, 
-   dram_sctag0_rd_req_id_r0, dram_sctag0_secc_err_r2, 
-   dram_sctag1_chunk_id_r0, dram_sctag1_mecc_err_r2, 
-   dram_sctag1_rd_req_id_r0, dram_sctag1_secc_err_r2, 
-   dram_scbuf0_data_r2, dram_scbuf0_ecc_r2, dram_scbuf1_data_r2, 
-   dram_scbuf1_ecc_r2, dram_local_pt0_opened_bank, 
-   dram_local_pt1_opened_bank, dram_pt_max_banks_open_valid, 
-   dram_pt_max_time_valid, dram_pt_ucb_data, dram_clk_tr, dram_so, 
+   dram_io_addr0, dram_io_addr1, dram_io_bank0, dram_io_bank1,
+   dram_io_cas0_l, dram_io_cas1_l, dram_io_channel_disabled0,
+   dram_io_channel_disabled1, dram_io_cke0, dram_io_cke1,
+   dram_io_clk_enable0, dram_io_clk_enable1, dram_io_cs0_l,
+   dram_io_cs1_l, dram_io_data0_out, dram_io_data1_out,
+   dram_io_drive_data0, dram_io_drive_data1, dram_io_drive_enable0,
+   dram_io_drive_enable1, dram_io_pad_clk_inv0, dram_io_pad_clk_inv1,
+   dram_io_pad_enable0, dram_io_pad_enable1, dram_io_ptr_clk_inv0,
+   dram_io_ptr_clk_inv1, dram_io_ras0_l, dram_io_ras1_l,
+   dram_io_write_en0_l, dram_io_write_en1_l, dram_sctag0_data_vld_r0,
+   dram_sctag0_rd_ack, dram_sctag0_scb_mecc_err,
+   dram_sctag0_scb_secc_err, dram_sctag0_wr_ack,
+   dram_sctag1_data_vld_r0, dram_sctag1_rd_ack,
+   dram_sctag1_scb_mecc_err, dram_sctag1_scb_secc_err,
+   dram_sctag1_wr_ack, ucb_iob_data, ucb_iob_stall, ucb_iob_vld,
+   dram_sctag0_chunk_id_r0, dram_sctag0_mecc_err_r2,
+   dram_sctag0_rd_req_id_r0, dram_sctag0_secc_err_r2,
+   dram_sctag1_chunk_id_r0, dram_sctag1_mecc_err_r2,
+   dram_sctag1_rd_req_id_r0, dram_sctag1_secc_err_r2,
+   dram_scbuf0_data_r2, dram_scbuf0_ecc_r2, dram_scbuf1_data_r2,
+   dram_scbuf1_ecc_r2, dram_local_pt0_opened_bank,
+   dram_local_pt1_opened_bank, dram_pt_max_banks_open_valid,
+   dram_pt_max_time_valid, dram_pt_ucb_data, dram_clk_tr, dram_so,
    // Inputs
-   dram_other_pt_max_banks_open_valid, dram_other_pt_max_time_valid, 
-   dram_other_pt_ucb_data, dram_other_pt0_opened_bank, 
-   dram_other_pt1_opened_bank, io_dram0_data_in, io_dram0_data_valid, 
-   io_dram0_ecc_in, io_dram1_data_in, io_dram1_data_valid, 
-   io_dram1_ecc_in, iob_ucb_data, iob_ucb_stall, iob_ucb_vld, 
-   scbuf0_dram_data_mecc_r5, scbuf0_dram_data_vld_r5, 
-   scbuf0_dram_wr_data_r5, scbuf1_dram_data_mecc_r5, 
-   scbuf1_dram_data_vld_r5, scbuf1_dram_wr_data_r5, sctag0_dram_addr, 
-   sctag0_dram_rd_dummy_req, sctag0_dram_rd_req, 
-   sctag0_dram_rd_req_id, sctag0_dram_wr_req, sctag1_dram_addr, 
-   sctag1_dram_rd_dummy_req, sctag1_dram_rd_req, 
-   sctag1_dram_rd_req_id, sctag1_dram_wr_req, clspine_dram_rx_sync, 
-   clspine_dram_tx_sync, clspine_jbus_rx_sync, clspine_jbus_tx_sync, 
-   dram_gdbginit_l, clk_dram_jbus_cken, clk_dram_dram_cken, 
-   clk_dram_cmp_cken, clspine_dram_selfrsh, global_shift_enable, 
-   dram_si, jbus_gclk, dram_gclk, cmp_gclk, dram_adbginit_l, 
-   dram_arst_l, jbus_grst_l, dram_grst_l, cmp_grst_l, 
-   ctu_tst_scanmode, ctu_tst_pre_grst_l, ctu_tst_scan_disable, 
+   dram_other_pt_max_banks_open_valid, dram_other_pt_max_time_valid,
+   dram_other_pt_ucb_data, dram_other_pt0_opened_bank,
+   dram_other_pt1_opened_bank, io_dram0_data_in, io_dram0_data_valid,
+   io_dram0_ecc_in, io_dram1_data_in, io_dram1_data_valid,
+   io_dram1_ecc_in, iob_ucb_data, iob_ucb_stall, iob_ucb_vld,
+   scbuf0_dram_data_mecc_r5, scbuf0_dram_data_vld_r5,
+   scbuf0_dram_wr_data_r5, scbuf1_dram_data_mecc_r5,
+   scbuf1_dram_data_vld_r5, scbuf1_dram_wr_data_r5, sctag0_dram_addr,
+   sctag0_dram_rd_dummy_req, sctag0_dram_rd_req,
+   sctag0_dram_rd_req_id, sctag0_dram_wr_req, sctag1_dram_addr,
+   sctag1_dram_rd_dummy_req, sctag1_dram_rd_req,
+   sctag1_dram_rd_req_id, sctag1_dram_wr_req, clspine_dram_rx_sync,
+   clspine_dram_tx_sync, clspine_jbus_rx_sync, clspine_jbus_tx_sync,
+   dram_gdbginit_l, clk_dram_jbus_cken, clk_dram_dram_cken,
+   clk_dram_cmp_cken, clspine_dram_selfrsh, global_shift_enable,
+   dram_si, jbus_gclk, dram_gclk, cmp_gclk, dram_adbginit_l,
+   dram_arst_l, jbus_grst_l, dram_grst_l, cmp_grst_l,
+   ctu_tst_scanmode, ctu_tst_pre_grst_l, ctu_tst_scan_disable,
    ctu_tst_macrotest, ctu_tst_short_chain
    );
 
@@ -313,9 +480,9 @@ input			clspine_dram_tx_sync;	// To dramctl0 of dramctl.v, ...
 input			clspine_jbus_rx_sync;	// To dramctl0 of dramctl.v, ...
 input			clspine_jbus_tx_sync;	// To dramctl0 of dramctl.v, ...
 input			dram_gdbginit_l;	// Debug init for repeatability @jubs freq
-input           	clk_dram_jbus_cken;     // jbus clock enable 
-input           	clk_dram_dram_cken; 	// ddr clock enable 
-input           	clk_dram_cmp_cken;      // cmp clock enable 
+input           	clk_dram_jbus_cken;     // jbus clock enable
+input           	clk_dram_dram_cken; 	// ddr clock enable
+input           	clk_dram_cmp_cken;      // cmp clock enable
 input           	clspine_dram_selfrsh;   // signal from clk to put in self refresh @jbus freq
 input           	global_shift_enable;    // scan shift enable signal
 output          	dram_clk_tr;             // debug trigger @ jbus freq
@@ -332,9 +499,9 @@ input			dram_arst_l;		// active low async reset of rst_l
 input           	jbus_grst_l;            // active low reset signal
 input           	dram_grst_l;            // active low reset signal
 input           	cmp_grst_l;             // active low reset signal
-                                        	
-input			ctu_tst_scanmode;	
-input			ctu_tst_pre_grst_l;	
+
+input			ctu_tst_scanmode;
+input			ctu_tst_pre_grst_l;
 input			ctu_tst_scan_disable;
 input			ctu_tst_macrotest;
 input			ctu_tst_short_chain;
@@ -381,6 +548,9 @@ input			ctu_tst_short_chain;
    assign dram_clk_tr                  = 1'b0;
    assign dram_so                      = 1'b0;
 
+   wire l2mem_ch0_addr_err, l2mem_ch0_proto_err;
+   wire l2mem_ch1_addr_err, l2mem_ch1_proto_err;
+
    dram_l2mem_ch l2mem_ch0 (
       .clk              (cmp_gclk),
       .rst_l            (cmp_grst_l),
@@ -399,7 +569,9 @@ input			ctu_tst_short_chain;
       .data_r2          (dram_scbuf0_data_r2[127:0]),
       .ecc_r2           (dram_scbuf0_ecc_r2[27:0]),
       .mecc_err_r2      (dram_sctag0_mecc_err_r2),
-      .secc_err_r2      (dram_sctag0_secc_err_r2)
+      .secc_err_r2      (dram_sctag0_secc_err_r2),
+      .addr_err         (l2mem_ch0_addr_err),
+      .proto_err        (l2mem_ch0_proto_err)
    );
 
    dram_l2mem_ch l2mem_ch1 (
@@ -420,7 +592,9 @@ input			ctu_tst_short_chain;
       .data_r2          (dram_scbuf1_data_r2[127:0]),
       .ecc_r2           (dram_scbuf1_ecc_r2[27:0]),
       .mecc_err_r2      (dram_sctag1_mecc_err_r2),
-      .secc_err_r2      (dram_sctag1_secc_err_r2)
+      .secc_err_r2      (dram_sctag1_secc_err_r2),
+      .addr_err         (l2mem_ch1_addr_err),
+      .proto_err        (l2mem_ch1_proto_err)
    );
 endmodule
 `endif

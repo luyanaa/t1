@@ -191,6 +191,25 @@ fpu-unit: $(BUILD)/tb_fpu_unit.vvp
 		{ cat $(BUILD)/fpu_unit.log; exit 1; }
 	@tail -2 $(BUILD)/fpu_unit.log
 
+# -----------------------------------------------------------------------
+# L2 memory model unit test: the dram_l2mem_ch line-transaction semantics
+# (rd_ack as a capture credit, critical-chunk-first fills, wr_ack as a
+# write-buffer reservation before any data, explicit address map).  This
+# runs in a couple of seconds and pins down the contract an AXI4 master
+# has to reproduce later.
+# -----------------------------------------------------------------------
+$(BUILD)/tb_l2mem.vvp: $(ROOT)/port/tb/tb_l2mem.v $(ROOT)/design/sys/iop/dram/rtl/dram_l2mem.v
+	@mkdir -p $(BUILD)
+	cd $(ROOT) && $(IVERILOG) -g2005-sv -DRTL_L2MEM_DRAM \
+		-o $@ port/tb/tb_l2mem.v design/sys/iop/dram/rtl/dram_l2mem.v
+
+l2mem-unit: $(BUILD)/tb_l2mem.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_l2mem.vvp > $(BUILD)/l2mem_unit.log 2>&1 || \
+		{ cat $(BUILD)/l2mem_unit.log; exit 1; }
+	@grep -q "L2MEM TB PASS" $(BUILD)/l2mem_unit.log || \
+		{ cat $(BUILD)/l2mem_unit.log; exit 1; }
+	@tail -2 $(BUILD)/l2mem_unit.log
+
 ifeq ($(FPU),1)
 regress: smoke smoke-verilator diag-smoke fpu-unit
 	@echo "REGRESSION PASS (smoke x2 simulators + multi-thread diag + FPU unit)"
