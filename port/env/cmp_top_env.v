@@ -2094,6 +2094,18 @@ end
   end
 
   // ---- responder -------------------------------------------------
+  // q_idle_ct: consecutive cycles the real CPX data bus looked idle.
+  reg [4:0] q_idle_ct;
+  initial q_idle_ct = 5'd0;
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (!$test$plusargs("oldserve")) begin
+      if (q_hold == 4'd0 && por_busy == 1'b0 &&
+          cmp_top.iop.sparc0.cpx_spc_data_cx2[`CPX_VLD] !== 1'b1)
+        q_idle_ct <= (q_idle_ct == 5'd4) ? 5'd4 : (q_idle_ct + 5'd1);
+      else
+        q_idle_ct <= 5'd0;
+    end
+  end
   always @(posedge cmp_top.iop.cmp_gclk) begin
     if (!$test$plusargs("oldserve")) begin
       if (por_busy) begin
@@ -2106,7 +2118,12 @@ end
         end else begin
           q_hold <= q_hold - 4'd1;
         end
-      end else if (q_cnt != 4'd0) begin
+      end else if (q_cnt != 4'd0 && q_idle_ct >= 5'd4 &&
+                 cmp_top.iop.sparc0.cpx_spc_data_cx2[`CPX_VLD] !== 1'b1) begin
+        // Give real CPX traffic priority: while the L2 (or anything else)
+        // drives a packet the bench must not force its own, otherwise the
+        // forced rdy=1 makes the real sender believe its packet was
+        // consumed and it is silently lost.
         force cmp_top.iop.sparc0.cpx_spc_data_cx2 = q_pkt[q_head];
         force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b1;
         q_head = q_head + 3'd1;
@@ -2145,6 +2162,78 @@ end
     if (cmp_top.iop.sparc0.ifu_tlu_rstint_m !== mt_rsti_d)
       $display("[MT] t=%0t ifu_tlu_rstint_m=%b", $time,
                cmp_top.iop.sparc0.ifu_tlu_rstint_m);
+  end
+`endif
+
+`ifdef L2_MT_TRACE
+  // Multi-thread shared-L2 probes: which partition each request goes to,
+  // whether the DRAM model returns data for it, and whether the L2 answers
+  // the core.
+  integer mt2_p0 = 0, mt2_p1 = 0;
+  integer mt2_dv0 = 0, mt2_dv1 = 0, mt2_ak0 = 0, mt2_ak1 = 0;
+  integer mt2_r0 = 0, mt2_r1 = 0;
+  reg mt2_v0_d, mt2_v1_d, mt2_c0_d, mt2_c1_d;
+  initial begin
+    mt2_v0_d = 1'b0; mt2_v1_d = 1'b0; mt2_c0_d = 1'b0; mt2_c1_d = 1'b0;
+  end
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if ($time >= 4500000) begin
+      // inbound PCX requests, one print per packet
+      if (cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_VLD] === 1'b1 &&
+          mt2_v0_d !== 1'b1 && mt2_p0 < 16) begin
+        mt2_p0 = mt2_p0 + 1;
+        $display("[MT2] t=%0t p0 IN rq=%b ad=%h thr=%b", $time,
+                 cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_RQ_HI:`PCX_RQ_LO],
+                 cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_AD_HI:`PCX_AD_LO],
+                 cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_TH_HI:`PCX_TH_LO]);
+      end
+      mt2_v0_d <= (cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_VLD] === 1'b1);
+      if (cmp_top.iop.sctag1.pcx_sctag_data_px2[`PCX_VLD] === 1'b1 &&
+          mt2_v1_d !== 1'b1 && mt2_p1 < 16) begin
+        mt2_p1 = mt2_p1 + 1;
+        $display("[MT2] t=%0t p1 IN rq=%b ad=%h thr=%b", $time,
+                 cmp_top.iop.sctag1.pcx_sctag_data_px2[`PCX_RQ_HI:`PCX_RQ_LO],
+                 cmp_top.iop.sctag1.pcx_sctag_data_px2[`PCX_AD_HI:`PCX_AD_LO],
+                 cmp_top.iop.sctag1.pcx_sctag_data_px2[`PCX_TH_HI:`PCX_TH_LO]);
+      end
+      mt2_v1_d <= (cmp_top.iop.sctag1.pcx_sctag_data_px2[`PCX_VLD] === 1'b1);
+      // DRAM model data / ack
+      if (cmp_top.iop.dram02_sctag0_data_vld_r0 === 1'b1 && mt2_dv0 < 24) begin
+        mt2_dv0 = mt2_dv0 + 1;
+        $display("[MT2] t=%0t p0 DRAM dv", $time);
+      end
+      if (cmp_top.iop.dram13_sctag1_data_vld_r0 === 1'b1 && mt2_dv1 < 24) begin
+        mt2_dv1 = mt2_dv1 + 1;
+        $display("[MT2] t=%0t p1 DRAM dv", $time);
+      end
+      if (cmp_top.iop.dram02_sctag0_rd_ack === 1'b1 && mt2_ak0 < 16) begin
+        mt2_ak0 = mt2_ak0 + 1;
+        $display("[MT2] t=%0t p0 DRAM rd_ack wr_ack=%b", $time,
+                 cmp_top.iop.dram02_sctag0_wr_ack);
+      end
+      if (cmp_top.iop.dram13_sctag1_rd_ack === 1'b1 && mt2_ak1 < 16) begin
+        mt2_ak1 = mt2_ak1 + 1;
+        $display("[MT2] t=%0t p1 DRAM rd_ack wr_ack=%b", $time,
+                 cmp_top.iop.dram13_sctag1_wr_ack);
+      end
+      // L2 -> core replies
+      if (cmp_top.iop.sctag0_cpx_data_ca[`CPX_VLD] === 1'b1 &&
+          mt2_c0_d !== 1'b1 && mt2_r0 < 16) begin
+        mt2_r0 = mt2_r0 + 1;
+        $display("[MT2] t=%0t p0 OUT rq=%b thr=%b", $time,
+                 cmp_top.iop.sctag0_cpx_data_ca[`CPX_RQ_HI:`CPX_RQ_LO],
+                 cmp_top.iop.sctag0_cpx_data_ca[`CPX_TH_HI:`CPX_TH_LO]);
+      end
+      mt2_c0_d <= (cmp_top.iop.sctag0_cpx_data_ca[`CPX_VLD] === 1'b1);
+      if (cmp_top.iop.sctag1_cpx_data_ca[`CPX_VLD] === 1'b1 &&
+          mt2_c1_d !== 1'b1 && mt2_r1 < 16) begin
+        mt2_r1 = mt2_r1 + 1;
+        $display("[MT2] t=%0t p1 OUT rq=%b thr=%b", $time,
+                 cmp_top.iop.sctag1_cpx_data_ca[`CPX_RQ_HI:`CPX_RQ_LO],
+                 cmp_top.iop.sctag1_cpx_data_ca[`CPX_TH_HI:`CPX_TH_LO]);
+      end
+      mt2_c1_d <= (cmp_top.iop.sctag1_cpx_data_ca[`CPX_VLD] === 1'b1);
+    end
   end
 `endif
 
