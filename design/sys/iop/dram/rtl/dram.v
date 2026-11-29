@@ -21,6 +21,7 @@
 
 `include "sys.h"
 
+`ifndef RTL_L2MEM_DRAM
 module dram (/*AUTOARG*/
    // Outputs
    dram_io_addr0, dram_io_addr1, dram_io_bank0, dram_io_bank1, 
@@ -993,4 +994,4 @@ endmodule // dram
 // Local Variables:
 // verilog-library-directories:("." "../../common/rtl")
 // End:
-
+`endif // RTL_L2MEM_DRAM

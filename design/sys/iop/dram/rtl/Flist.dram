@@ -19,6 +19,7 @@
 // 
 // ========== Copyright Header End ============================================
 dram_ucb.v
+dram_l2mem.v
 dram.v
 dramctl.v
 dram_addr_gen.v
