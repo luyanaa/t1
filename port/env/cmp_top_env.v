@@ -960,6 +960,15 @@ module cmp_top;
     st_pend = 1'b0; st_pa = 40'b0; st_data = 64'b0; st_thr = 2'b0; st_p = 2'b0;
   end
 
+  // Verdict accumulator: each thread's good-trap store is a one-hot TID in
+  // the low word, so OR the stores instead of letting the last writer win.
+  reg [3:0]  seen_thr_mask;
+  reg [31:0] fail_code;
+  reg        diag_done;
+  initial begin
+    seen_thr_mask = 4'b0; fail_code = 32'b0; diag_done = 1'b0;
+  end
+
   // L2-owned stores: snoop the sctag px2 packet and hand it to the main
   // loop, which records + ST_ACKs it once the CPX bus is free.
   reg l2st_q;
@@ -1009,9 +1018,12 @@ module cmp_top;
       // Standard T1 diag verdict word (same convention as port/tb/tb_diag.v):
       // one-hot TID in the low 32 bits, fail code in the upper 32 bits
       // (zero => good trap).
-      if (pa[39:0] == 40'hff_f002_0000)
-        $display("[cmp_top_env] DIAG %0s: thread_status_mem=%h",
-                 (data[63:32] == 32'h0) ? "PASS" : "FAIL", data);
+      if (pa[39:0] == 40'hff_f002_0000) begin
+        seen_thr_mask = seen_thr_mask | data[31:0];
+        if (data[63:32] != 32'h0) fail_code = fail_code | data[63:32];
+        $display("[cmp_top_env] DIAG %0s: thread_status_mem=%h (seen=%b)",
+                 (data[63:32] == 32'h0) ? "PASS" : "FAIL", data, seen_thr_mask);
+      end
     end
   endtask
 
@@ -1037,18 +1049,54 @@ module cmp_top;
 
   localparam [144:0] POR_RST_PKT_T0 =
       145'h1700000000000000000000000000000010001;
-  initial begin : por_thread0_reset
+
+  // Threads started by the POR sequence (+threads=N, default 1).
+  integer por_threads;
+  initial begin
+    por_threads = 1;
+    if ($value$plusargs("threads=%d", por_threads)) ;
+    if (por_threads > 4) por_threads = 4;
+    if (por_threads < 1) por_threads = 1;
+  end
+
+  // The POR reset packet is decoded per thread (tlu_tcl.v:1897-1903:
+  // por_rstint_g[thr] = (rstid_g == POR) & thread<thr>_rsel_g), so one
+  // packet per thread brings all of them out of reset.
+  reg por_busy;
+  initial por_busy = 1'b1;
+
+  task por_reset_one;
+    input [1:0] thr;
+    reg [144:0] pkt;
+    begin
+      pkt = POR_RST_PKT_T0;
+      // The reset/interrupt packet carries its target thread in the INT
+      // packet field thr[4:0] = cpx[12:8] ({cpuid[2:0], tid[1:0]}), not in
+      // CPX_TH: see tlu.h INT_THR_HI/LO and sparc_tlu_intdp.v:239-243.
+      pkt[12:8] = {3'b000, thr};
+      force cmp_top.iop.sparc0.cpx_spc_data_cx2     = pkt;
+      force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b1;
+      repeat (3) @(posedge cmp_top.iop.cmp_gclk);
+      // Park the core CPX input so it does not see a stale packet.
+      if ($test$plusargs("real_cpx")) release cmp_top.iop.sparc0.cpx_spc_data_cx2;
+      else force cmp_top.iop.sparc0.cpx_spc_data_cx2     = 145'b0;
+      if ($test$plusargs("real_cpx")) release cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2;
+      else force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b0;
+      $display("[cmp_top_env] POR reset packet injected for thread %0d at %0t",
+               thr, $time);
+      repeat (8) @(posedge cmp_top.iop.cmp_gclk);         // keep packets apart
+    end
+  endtask
+
+  initial begin : por_reset_all
+    integer t;
     while (cmp_top.iop.cmp_grst_out_l !== 1'b1) @(posedge cmp_top.iop.cmp_gclk);
     repeat (128) @(posedge cmp_top.iop.cmp_gclk);          // ~128 ns
-    force cmp_top.iop.sparc0.cpx_spc_data_cx2     = POR_RST_PKT_T0;
-    force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b1;
-    repeat (3) @(posedge cmp_top.iop.cmp_gclk);
-    // Park the core CPX input so it does not see a stale packet.
-    if ($test$plusargs("real_cpx")) release cmp_top.iop.sparc0.cpx_spc_data_cx2;
-    else force cmp_top.iop.sparc0.cpx_spc_data_cx2     = 145'b0;
-    if ($test$plusargs("real_cpx")) release cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2;
-      else force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b0;
-    $display("[cmp_top_env] POR thread0 reset packet injected at %0t", $time);
+    while (!$test$plusargs("oldserve") && (q_hold != 4'd0 || q_cnt != 4'd0))
+      @(posedge cmp_top.iop.cmp_gclk);                     // responder idle
+    for (t = 0; t < por_threads; t = t + 1)
+      por_reset_one(t);
+    por_busy = 1'b0;
 
     //------------------------------------------------------------------
     // BOOT ROM SERVING: the reset fetch (and every subsequent fetch) is an
@@ -1159,6 +1207,22 @@ module cmp_top;
     end
   end
 `endif
+
+  // Multi-thread verdict: PASS once every started thread has reported a
+  // good trap (one-hot OR'ed in seen_thr_mask); FAIL as soon as any thread
+  // reports a fail code.
+  wire [3:0] exp_thr_mask = (4'd1 << por_threads) - 4'd1;
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (!diag_done && fail_code != 32'h0) begin
+      diag_done = 1'b1;
+      $display("[cmp_top_env] DIAG FAIL (%0d thread(s)): fail_code=%h seen=%b",
+               por_threads, fail_code, seen_thr_mask);
+    end else if (!diag_done && seen_thr_mask == exp_thr_mask) begin
+      diag_done = 1'b1;
+      $display("[cmp_top_env] DIAG PASS (%0d thread(s)): seen=%b",
+               por_threads, seen_thr_mask);
+    end
+  end
 
   // Smoke window: stop after reset release + SJM trigger.
   // (jbus_grst_l deasserts a few us after POR - efc/efuse readout chain.)
@@ -2032,7 +2096,9 @@ end
   // ---- responder -------------------------------------------------
   always @(posedge cmp_top.iop.cmp_gclk) begin
     if (!$test$plusargs("oldserve")) begin
-      if (q_hold != 4'd0) begin
+      if (por_busy) begin
+        // POR packets own the core CPX input until all threads are released.
+      end else if (q_hold != 4'd0) begin
         if (q_hold == 4'd1) begin
           release cmp_top.iop.sparc0.cpx_spc_data_cx2;
           release cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2;
@@ -2051,5 +2117,35 @@ end
       end
     end
   end
+
+`ifdef L2_MT_TRACE
+  // Multi-thread bring-up probes: does each thread's POR reset packet reach
+  // the TLU interrupt path, and does the IFU ever acknowledge it?
+  reg [3:0] mt_prst_d, mt_rthr_d, mt_cpxq_d;
+  reg       mt_cpxv_d, mt_rsti_d;
+  initial begin
+    mt_prst_d = 4'b0; mt_rthr_d = 4'b0; mt_cpxq_d = 4'b0;
+    mt_cpxv_d = 1'b0; mt_rsti_d = 1'b0;
+  end
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    mt_prst_d <= cmp_top.iop.sparc0.tlu.tlu_por_rstint_g;
+    mt_rthr_d <= cmp_top.iop.sparc0.tlu_ifu_rstthr_i2;
+    mt_cpxv_d <= cmp_top.iop.sparc0.lsu_tlu_cpx_vld;
+    mt_cpxq_d <= cmp_top.iop.sparc0.lsu_tlu_cpx_req;
+    mt_rsti_d <= cmp_top.iop.sparc0.ifu_tlu_rstint_m;
+    if (cmp_top.iop.sparc0.tlu.tlu_por_rstint_g !== mt_prst_d)
+      $display("[MT] t=%0t por_rstint_g=%b (tlu per-thread POR reset)",
+               $time, cmp_top.iop.sparc0.tlu.tlu_por_rstint_g);
+    if (cmp_top.iop.sparc0.lsu_tlu_cpx_vld === 1'b1 && mt_cpxv_d !== 1'b1)
+      $display("[MT] t=%0t lsu_tlu_cpx req=%b", $time,
+               cmp_top.iop.sparc0.lsu_tlu_cpx_req);
+    if (cmp_top.iop.sparc0.tlu_ifu_rstthr_i2 !== mt_rthr_d)
+      $display("[MT] t=%0t tlu_ifu_rstthr_i2=%b", $time,
+               cmp_top.iop.sparc0.tlu_ifu_rstthr_i2);
+    if (cmp_top.iop.sparc0.ifu_tlu_rstint_m !== mt_rsti_d)
+      $display("[MT] t=%0t ifu_tlu_rstint_m=%b", $time,
+               cmp_top.iop.sparc0.ifu_tlu_rstint_m);
+  end
+`endif
 
 endmodule
