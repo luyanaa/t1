@@ -1266,7 +1266,7 @@ wire mbist_dcache_write_s = mbist_dcache_write;
 wire mbist_dcache_read_s  = mbist_dcache_read;
 `endif
 
-dff_s #(2) mbist_stge (
+dff_s_por0 #(2) mbist_stge (
    .din ({mbist_dcache_write_s, mbist_dcache_read_s}),
    .q   ({lsu_bist_wvld_e,    lsu_bist_rvld_e  }),
    .clk (clk),
@@ -1287,7 +1287,7 @@ dff_s #(2) mbist_stge (
 
 wire memref_e;
    
-dff_s #(1) stge_ad_e (
+dff_s_por0 #(1) stge_ad_e (
   .din (ifu_lsu_memref_d),
   .q   (memref_e),
   .clk (clk),
@@ -1315,7 +1315,7 @@ assign  sscan_data_14 =
                	ctu_sscan_tid[3] & (tlb_ld_inst3 | tlb_st_inst3) ;
 
    
-dff_s #(2) stg_d1 (
+dff_s_por0 #(2) stg_d1 (
   .din ({sscan_data_14,sscan_data_13}),
   .q   (lsu_sscan_data[14:13]),
   .clk (clk),
@@ -1332,7 +1332,7 @@ assign  flush_w_inst_vld_m =
         ifu_tlu_inst_vld_m &
 	~(dctl_flush_pipe_w & (thrid_m[1:0] == thrid_g[1:0])) ; // really lsu_flush_pipe_w
 
-dff_s  stgw_ivld (
+dff_s_por0  stgw_ivld (
         .din    (flush_w_inst_vld_m),
         .q      (lsu_inst_vld_w),
         .clk    (clk),
@@ -1347,7 +1347,7 @@ wire	ld_vld ;
 
    wire ifu_tlu_flush_fd_w_q, ifu_tlu_flush_fd2_w_q, ifu_tlu_flush_fd3_w_q;
    
-dff_s #(4) ifu_tlu_flush_stgw (
+dff_s_por0 #(4) ifu_tlu_flush_stgw (
         .din    ({ifu_tlu_flush_m,ifu_tlu_flush_m,     ifu_tlu_flush_m,      ifu_tlu_flush_m}     ),
         .q      ({ifu_lsu_flush_w,ifu_tlu_flush_fd_w_q,ifu_tlu_flush_fd2_w_q,ifu_tlu_flush_fd3_w_q}),
         .clk    (clk),
@@ -1371,7 +1371,7 @@ assign	lsu_ld_inst_vld_g[3] = ld_vld_w_flush & thread3_g ;
 //=========================================================================================
 
 wire	alt_space_e ;
-dff_s #(1) aspace_e (
+dff_s_por0 #(1) aspace_e (
         .din    (ifu_lsu_alt_space_d),
         .q      (alt_space_e),
         .clk    (clk),
@@ -1419,14 +1419,14 @@ assign thread3_ctxt =   ( demap_thread3 & tlb_demap_vld) |
 assign  altspace_ldst_e   = memref_e &  alt_space_e ;
 assign  non_altspace_ldst_e = memref_e & ~alt_space_e ;
 
-dff_s #(2) aspace_stgm (
+dff_s_por0 #(2) aspace_stgm (
         .din    ({altspace_ldst_e,non_altspace_ldst_e}),
         .q      ({altspace_ldst_m,non_altspace_ldst_m}),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );
 
-dff_s #(2) aspace_stgg (
+dff_s_por0 #(2) aspace_stgg (
         .din    ({altspace_ldst_m,non_altspace_ldst_m}),
         .q      ({altspace_ldst_g,non_altspace_ldst_g}),
         .clk    (clk),
@@ -1434,7 +1434,7 @@ dff_s #(2) aspace_stgg (
         );
 
 wire	[3:0]	tl_zero_d1 ;
-dff_s #(4) tlz_stgd1 (
+dff_s_por0 #(4) tlz_stgd1 (
         .din    (tlu_lsu_tl_zero[3:0]),
         .q      (tl_zero_d1[3:0]),
         .clk    (clk),
@@ -1454,7 +1454,7 @@ mux4ds  #(1) trap_level_zero_mux (
 );
 
 wire	thread_tl_zero_m ;
-dff_s #(1) ttlz_stgm (
+dff_s_por0 #(1) ttlz_stgm (
         .din    (thread_tl_zero),
         .q      (thread_tl_zero_m),
         .clk    (clk),
@@ -1483,7 +1483,7 @@ assign  thread_actxt =  tlb_demap_actxt & tlb_demap_vld ;
    assign thread_default = ~(thread_pctxt | thread_sctxt | thread_actxt);
    
 wire	[3:0]	pstate_am ;
-dff_s #(4) psam_stgd1 (
+dff_s_por0 #(4) psam_stgd1 (
         .din    (tlu_lsu_pstate_am[3:0]),
         .q      (pstate_am[3:0]),
         .clk    (clk),
@@ -1555,7 +1555,7 @@ assign  tlb_demap_vld = lsu_dtlb_dmp_vld_e ;
 
 // Switchout for threads. Force threads to swo if tlb operation does not occur for over 5 cycles.
 
-dff_s #(5) tlbop_stgd1 (
+dff_s_por0 #(5) tlbop_stgd1 (
         //.din    ({tlu_dtlb_wr_vld_g,tlu_dtlb_tag_rd_g,tlu_dtlb_data_rd_g,tlu_dtlb_dmp_vld_g,
         .din    ({local_dtlb_wr_vld_g,tlu_dtlb_tag_rd_g,tlu_dtlb_data_rd_g,tlu_dtlb_dmp_vld_g,
     tlu_dtlb_invalidate_all_g}),
@@ -1575,15 +1575,15 @@ assign tlbop_init =
   (~dtlb_inv_all_d1 & tlu_dtlb_invalidate_all_g) |
   (~dtlb_dmp_vld_d1 & tlu_dtlb_dmp_vld_g)) & ldst_in_pipe ;
 
-dff_s #(1) tlbinit_stgd1 ( .din    (tlbop_init), .q      (tlbop_init_d1),
+dff_s_por0 #(1) tlbinit_stgd1 ( .din    (tlbop_init), .q      (tlbop_init_d1),
         .clk    (clk), .se     (se),       .si (),          .so ());
-dff_s #(1) tlbinit_stgd2 ( .din    (tlbop_init_d1 &  ldst_in_pipe), .q      (tlbop_init_d2),
+dff_s_por0 #(1) tlbinit_stgd2 ( .din    (tlbop_init_d1 &  ldst_in_pipe), .q      (tlbop_init_d2),
         .clk    (clk), .se     (se),       .si (),          .so ());
-dff_s #(1) tlbinit_stgd3 ( .din    (tlbop_init_d2 &  ldst_in_pipe), .q      (tlbop_init_d3),
+dff_s_por0 #(1) tlbinit_stgd3 ( .din    (tlbop_init_d2 &  ldst_in_pipe), .q      (tlbop_init_d3),
         .clk    (clk), .se     (se),       .si (),          .so ());
-dff_s #(1) tlbinit_stgd4 ( .din    (tlbop_init_d3 &  ldst_in_pipe), .q      (tlbop_init_d4),
+dff_s_por0 #(1) tlbinit_stgd4 ( .din    (tlbop_init_d3 &  ldst_in_pipe), .q      (tlbop_init_d4),
         .clk    (clk), .se     (se),       .si (),          .so ());
-dff_s #(1) tlbinit_stgd5 ( .din    (tlbop_init_d4 &  ldst_in_pipe), .q      (tlbop_init_d5),
+dff_s_por0 #(1) tlbinit_stgd5 ( .din    (tlbop_init_d4 &  ldst_in_pipe), .q      (tlbop_init_d5),
         .clk    (clk), .se     (se),       .si (),          .so ());
 
 
@@ -1595,7 +1595,7 @@ assign  dtlb_done =   	lsu_dtlb_tag_rd_e | lsu_dtlb_data_rd_e |
 
 assign  dtlb_inv_all_e = tlu_dtlb_invalidate_all_g & ~(memref_e | dtlb_done_d1 | dtlb_done_d2) ;
 
-dff_s #(3) dn_stgd1 (
+dff_s_por0 #(3) dn_stgd1 (
         .din    ({dtlb_done,lsu_dtlb_tag_rd_e,lsu_dtlb_data_rd_e}),
         .q      ({dtlb_done_d1,tag_rd_vld_m,data_rd_vld_m}),
         .clk    (clk),
@@ -1605,7 +1605,7 @@ dff_s #(3) dn_stgd1 (
 wire	dtlb_inv_all_din ;
 assign	dtlb_inv_all_din = sehold ? dtlb_inv_all_m : dtlb_inv_all_e ;
 
-dff_s #(1) dinv_stgd1 (
+dff_s_por0 #(1) dinv_stgd1 (
         .din    (dtlb_inv_all_din),
         .q      (dtlb_inv_all_m),
         .clk    (clk),
@@ -1616,7 +1616,7 @@ assign  lsu_dtlb_invalid_all_m = dtlb_inv_all_m ;
 // added by sureshT
 assign  lsu_dtlb_invalid_all_l_m = ~lsu_dtlb_invalid_all_m;
 
-dff_s #(3) dn_stgd2 (
+dff_s_por0 #(3) dn_stgd2 (
         .din    ({dtlb_done_d1,tag_rd_vld_m,data_rd_vld_m}),
         .q      ({dtlb_done_d2,tag_rd_vld_g,data_rd_vld_g}),
         .clk    (clk),
@@ -1640,7 +1640,7 @@ assign  lsu_tlu_dtlb_done =
 //  State/ASI Registers.
 //=========================================================================================
 
-dff_s #(8) stctl_stg_e (
+dff_s_por0 #(8) stctl_stg_e (
         .din    ({ifu_tlu_sraddr_d[6:0],ifu_tlu_wsr_inst_d}),
         .q      ({lsu_sraddr_e[6:0],    lsu_wsr_inst_e}),
         .clk    (clk),
@@ -1659,14 +1659,14 @@ assign  asi_state_wr_en_e =
          lsu_sraddr_e[0] & 
          lsu_wsr_inst_e ; // write
    
-dff_s #(2) stctl_stg_m (
+dff_s_por0 #(2) stctl_stg_m (
         .din    ({asi_state_wr_en_e, alt_space_e}),
         .q      ({asi_state_wr_en_m, lsu_alt_space_m}),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );  
 
-dff_s #(2) stctl_stg_w (
+dff_s_por0 #(2) stctl_stg_w (
         .din    ({asi_state_wr_en_m, lsu_alt_space_m}),
         .q      ({asi_state_wr_en,   lsu_alt_space_g}),
         .clk    (clk),
@@ -1682,7 +1682,7 @@ dff_s #(2) stctl_stg_w (
 //         lsu_wsr_inst_w ; // write
 
 
-dff_s #(3) asi_stgw (
+dff_s_por0 #(3) asi_stgw (
         .din    ({tlu_lsu_asi_update_m,tlu_lsu_tid_m[1:0]}),
         .q      ({tlu_lsu_asi_update_g,tlu_lsu_tid_g[1:0]}),
         .clk    (clk),
@@ -1719,7 +1719,7 @@ assign  lsu_ifu_ldsta_internal_e = asi_internal_e ;
 //assign  lsu_ifu_ldsta_internal_e = asi_internal_e & ~ld_inst_vld_e  ;
 
 
-dff_s #(2)  stai_stgm (
+dff_s_por0 #(2)  stai_stgm (
         .din    ({sta_internal_e,lda_internal_e}),
         .q      ({sta_internal_m,lda_internal_m}),
         .clk    (clk),
@@ -1729,7 +1729,7 @@ dff_s #(2)  stai_stgm (
    wire stxa_internal_m;
    assign stxa_internal_m = sta_internal_m & ~(dtagv_diagnstc_asi_m | dc_diagnstc_asi_m);
    
-dff_s #(2)  stai_stgg (
+dff_s_por0 #(2)  stai_stgg (
         .din    ({stxa_internal_m, lda_internal_m}),
         .q      ({stxa_internal,   ldxa_internal}),
         .clk    (clk),
@@ -1741,7 +1741,7 @@ dff_s #(2)  stai_stgg (
    assign ldst_va_g[7:0] = lsu_ldst_va_g[7:0];
 
    wire	[7:0]	lsu_asi_state ;
-dff_s #(8)  asistate_stgg (
+dff_s_por0 #(8)  asistate_stgg (
         .din    (lsu_dctl_asi_state_m[7:0]),
         .q      (lsu_asi_state[7:0]),
         .clk    (clk),
@@ -1866,14 +1866,14 @@ assign dtlb_bypass_e =
 
 assign  lsu_dtlb_bypass_e = dtlb_bypass_e ; 
 wire  dcache_enable_m,dcache_enable_g ;
-dff_s #(2) dbyp_stgm (
+dff_s_por0 #(2) dbyp_stgm (
         .din    ({dtlb_bypass_e,lsu_dcache_enable}),
         .q      ({dtlb_bypass_m,dcache_enable_m}),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );  
 
-dff_s #(2) dbyp_stgg (
+dff_s_por0 #(2) dbyp_stgg (
         .din    ({dtlb_bypass_m,dcache_enable_m}),
         .q      ({lsu_dtlb_bypass_g,dcache_enable_g}),
         .clk    (clk),
@@ -1902,7 +1902,7 @@ assign lsu_ifu_itlb_en[3:0] =
 //=========================================================================================
 
 wire	iob_fwdpkt_vld ;
-dff_s  iobvld_stg (
+dff_s_por0  iobvld_stg (
         .din    (lsu_iobrdge_fwd_pkt_vld),
         .q      (iob_fwdpkt_vld),
         .clk    (clk),
@@ -1916,7 +1916,7 @@ assign dcache_iob_wr =
 assign dcache_iob_rd =
  lsu_iobrdge_tap_rq_type_b8[8] & lsu_iobrdge_tap_rq_type_b6_b3[6] & lsu_iobrdge_fwd_pkt_vld ;
 
-dff_s #(2) dcrw_stge (
+dff_s_por0 #(2) dcrw_stge (
         .din    ({dcache_iob_wr,dcache_iob_rd}),
         .q      ({dcache_iob_wr_e,dcache_iob_rd_e}),
         .clk    (clk),
@@ -1946,14 +1946,14 @@ assign  bist_tap_wr =
 ~lsu_iobrdge_tap_rq_type_b8[8] & lsu_iobrdge_tap_rq_type_b6_b3[5] & iob_fwdpkt_vld ;
 
 /*   
-dff_s #(2) bstrw_stge (
+dff_s_por0 #(2) bstrw_stge (
         .din    ({bist_tap_rd,bist_tap_wr}),
         .q      ({bist_tap_rd_en,bist_tap_wr_en}),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );  
 */
-dff_s #(1) bstrw_stge (
+dff_s_por0 #(1) bstrw_stge (
         .din    ({bist_tap_wr}),
         .q      ({bist_tap_wr_en}),
         .clk    (clk),
@@ -1966,14 +1966,14 @@ lsu_iobrdge_tap_rq_type_b8[8] & lsu_iobrdge_tap_rq_type_b6_b3[4] & iob_fwdpkt_vl
 assign  mrgn_tap_wr = 
 ~lsu_iobrdge_tap_rq_type_b8[8] & lsu_iobrdge_tap_rq_type_b6_b3[4] & iob_fwdpkt_vld ;
 /*
-dff_s #(2) mrgnrw_stge (
+dff_s_por0 #(2) mrgnrw_stge (
         .din    ({mrgn_tap_rd,mrgn_tap_wr}),
         .q      ({mrgn_tap_rd_en,mrgn_tap_wr_en}),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );  
 */
-dff_s #(1) mrgnrw_stge (
+dff_s_por0 #(1) mrgnrw_stge (
         .din    ({mrgn_tap_wr}),
         .q      ({mrgn_tap_wr_en}),
         .clk    (clk),
@@ -2005,7 +2005,7 @@ assign  dfture_tap_wr[2] =
 assign  dfture_tap_wr[3] = 
   ~lsu_iobrdge_tap_rq_type_b8[8] & dfture_access_vld & tap_thread[3] ;
 
-dff_s #(8) dftrw_stge (
+dff_s_por0 #(8) dftrw_stge (
         .din    ({dfture_tap_rd_default, dfture_tap_rd[2:0],dfture_tap_wr[3:0]}),
         .q    	({dfture_tap_rd_d1[3:0],                    dfture_tap_wr_en[3:0]}),
         .clk    (clk),
@@ -2025,7 +2025,7 @@ wire	bistctl_va_vld_m,bistctl_state_en_m;
 assign  bistctl_va_vld_m = (lsu_ldst_va_b7_b0_m[7:0] == 8'h00);
 assign  bistctl_state_en_m = (lsu_dctl_asi_state_m[7:0] == 8'h42) & bistctl_va_vld_m &
         lsu_alt_space_m ;
-dff_s  #(2) bistdcd_stw (
+dff_s_por0  #(2) bistdcd_stw (
         .din    ({bistctl_va_vld_m,bistctl_state_en_m}),
         .q    	({bistctl_va_vld,bistctl_state_en}),
         .clk    (clk),
@@ -2049,7 +2049,7 @@ wire	mrgnctl_va_vld_m,mrgnctl_state_en_m;
 assign  mrgnctl_va_vld_m = (lsu_ldst_va_b7_b0_m[7:0] == 8'h00);
 assign  mrgnctl_state_en_m = (lsu_dctl_asi_state_m[7:0] == 8'h44) & mrgnctl_va_vld_m &
         lsu_alt_space_m ;
-dff_s  #(2) mrgndcd_stw (
+dff_s_por0  #(2) mrgndcd_stw (
         .din    ({mrgnctl_va_vld_m,mrgnctl_state_en_m}),
         .q    	({mrgnctl_va_vld,mrgnctl_state_en}),
         .clk    (clk),
@@ -2067,7 +2067,7 @@ wire	ldiagctl_va_vld_m,ldiagctl_state_en_m;
 assign  ldiagctl_va_vld_m = (lsu_ldst_va_b7_b0_m[7:0] == 8'h10);
 assign  ldiagctl_state_en_m = (lsu_dctl_asi_state_m[7:0] == 8'h42) & ldiagctl_va_vld_m &
         lsu_alt_space_m ;
-dff_s  #(2) ldiagdcd_stw (
+dff_s_por0  #(2) ldiagdcd_stw (
         .din    ({ldiagctl_va_vld_m,ldiagctl_state_en_m}),
         .q    	({ldiagctl_va_vld,ldiagctl_state_en}),
         .clk    (clk),
@@ -2208,7 +2208,7 @@ assign  lsu_diagnstc_asi_rd_en  =  lsu_asi_rd_en | dtagv_diagnstc_rd_g  ; //Bug 
 //assign  lsu_diagnstc_asi_rd_en  =  lsu_asi_rd_en | dtagv_diagnstc_rd_g  | lsu_local_ldxa_tlbrd_sel_g;
 
 
-dff_s  #(1) lldxa_stw2 (
+dff_s_por0  #(1) lldxa_stw2 (
         .din    (lsu_diagnstc_asi_rd_en),
         .q      (lsu_asi_rd_en_w2),
         .clk    (clk),
@@ -2225,7 +2225,7 @@ assign	ldxa_tlbrd1_w2 = tlu_stxa_thread1_w2 & lsu_local_ldxa_tlbrd_sel_g ;
 assign	ldxa_tlbrd0_w2 = tlu_stxa_thread0_w2 & lsu_local_ldxa_tlbrd_sel_g ;
 
 // Bug 3959
-dff_s  #(4) tlbrd_stw3 (
+dff_s_por0  #(4) tlbrd_stw3 (
         .din    ({ldxa_tlbrd3_w2,ldxa_tlbrd2_w2,
         	ldxa_tlbrd1_w2,ldxa_tlbrd0_w2}),
         .q    	({ldxa_tlbrd3_w3,ldxa_tlbrd2_w3,
@@ -2242,7 +2242,7 @@ assign  lsu_asi_illgl_va_cmplt[1] = lsu_asi_illgl_va & ld_inst_vld_g & thread1_g
 assign  lsu_asi_illgl_va_cmplt[2] = lsu_asi_illgl_va & ld_inst_vld_g & thread2_g ;
 assign  lsu_asi_illgl_va_cmplt[3] = lsu_asi_illgl_va & ld_inst_vld_g & thread3_g ;
 
-dff_s  #(4) lsuillgl_stgw2(
+dff_s_por0  #(4) lsuillgl_stgw2(
         .din    (lsu_asi_illgl_va_cmplt[3:0]),
         .q      (lsu_asi_illgl_va_cmplt_w2[3:0]),
         .clk    (clk),
@@ -2262,7 +2262,7 @@ assign  dtag_rsel_dcd[3:0]  =  	{(lsu_ldst_va_b12_b11_m[12:11] == 2'b11),
                                	(lsu_ldst_va_b12_b11_m[12:11] == 2'b01),
                                 (lsu_ldst_va_b12_b11_m[12:11] == 2'b00)};
 //bug5994
-dffe_s #(4) dtag_hold (
+dffe_s_por0 #(4) dtag_hold (
         .din    (dtag_rsel_dcd[3:0]),
         .q      (dtag_rsel_hold[3:0]),
         .en     (sehold),
@@ -2323,7 +2323,7 @@ assign  vr_wtchpt_cmp_en_m =  // VA Read Watchpoint Enable
 //=========================================================================================
 //  Hit/Miss/Fill Control
 //=========================================================================================
-dff_s  #(10) stg_m (
+dff_s_por0  #(10) stg_m (
         .din    ({ld_inst_vld_e, st_inst_vld_e,ldst_sz_e[1:0],
     ifu_lsu_rd_e[4:0],ifu_lsu_ldst_fp_e}),
         .q      ({ld_inst_vld_m, st_inst_vld_m,ldst_sz_m[1:0],
@@ -2335,7 +2335,7 @@ dff_s  #(10) stg_m (
 wire    dcache_arry_data_sel_e;
 
 assign   dcache_arry_data_sel_e = lsu_bist_rvld_e | ld_inst_vld_e | dcache_iob_rd_e ;
-dff_s #(1) dcache_arry_data_sel_stgm (
+dff_s_por0 #(1) dcache_arry_data_sel_stgm (
   .din (dcache_arry_data_sel_e),
   .q   (dcache_arry_data_sel_m),
   .clk    (clk),
@@ -2343,7 +2343,7 @@ dff_s #(1) dcache_arry_data_sel_stgm (
 ); 
 
    
-dff_s  #(10) stg_g (
+dff_s_por0  #(10) stg_g (
         .din    ({ld_inst_vld_m, st_inst_vld_m,ldst_sz_m[1:0],
     ld_rd_m[4:0],fp_ldst_m}),
         .q      ({ld_inst_vld_unflushed, st_inst_vld_unflushed,ldst_sz_g[1:0],
@@ -2371,7 +2371,7 @@ assign  lsu_way_hit[3] = cache_way_hit_buf1[3] & dcache_enable_g ;
 // based on way_hit.
 
 wire  tlb_cam_hit_mod ;
-dff_s  stgcmiss_g (
+dff_s_por0  stgcmiss_g (
         .din    (tlb_cam_hit),
         .q      (tlb_cam_hit_mod),
         .clk    (clk),
@@ -2392,7 +2392,7 @@ wire nceen_pipe_m, nceen_pipe_g ;
 
    wire [3:0] lsu_nceen_d1;
    
-dff_s #(4) nceen_stg (
+dff_s_por0 #(4) nceen_stg (
    .din (ifu_lsu_nceen[3:0]),
    .q   (lsu_nceen_d1[3:0]),
    .clk (clk),
@@ -2404,7 +2404,7 @@ assign  nceen_pipe_m =
 (thread0_m & lsu_nceen_d1[0]) | (thread1_m & lsu_nceen_d1[1]) |
 (thread2_m & lsu_nceen_d1[2]) | (thread3_m & lsu_nceen_d1[3]) ;
 
-dff_s #(1)  stgg_een (
+dff_s_por0 #(1)  stgg_een (
         .din    (nceen_pipe_m),
         .q      (nceen_pipe_g),
         .clk  	(clk),
@@ -2423,14 +2423,14 @@ wire	dtlb_perror_en_w,dtlb_perror_en_w2,dtlb_perror_en_w3 ;
 assign	dtlb_perror_en_w = tte_data_perror_unc_en ;
 //assign	dtlb_perror_en_w = tte_data_perror_unc_en | tte_data_perror_corr_en ;
 
-dff_s #(1)  stgw2_perr (
+dff_s_por0 #(1)  stgw2_perr (
         .din    (dtlb_perror_en_w),
         .q      (dtlb_perror_en_w2),
         .clk  	(clk),
         .se     (se),       .si (),          .so ()
         );
 
-dff_s #(1)  stgw3_perr (
+dff_s_por0 #(1)  stgw3_perr (
         .din    (dtlb_perror_en_w2),
         .q      (dtlb_perror_en_w3),
         .clk  	(clk),
@@ -2524,14 +2524,14 @@ assign  lsu_ld_hit_wb   =
 assign  dtagv_diagnstc_rd_g = dtagv_diagnstc_asi_g & ld_inst_vld_g & lsu_alt_space_g ; 
 
 // Prefetch will swo thread if it does not miss in tlb.
-dff_s  stgm_prf (
+dff_s_por0  stgm_prf (
         .din    (ifu_lsu_pref_inst_e),
         .q      (pref_inst_m),
         .clk  (clk),
         .se     (se),       .si (),          .so ()
         );
 
-dff_s  stgg_prf (
+dff_s_por0  stgg_prf (
         .din    (pref_inst_m),
         .q      (pref_inst_g),
         .clk  (clk),
@@ -2567,7 +2567,7 @@ assign lsu_exu_dfill_vld_m =
 	~(ldxa_swo_annul & lsu_alt_space_m) & flush_w_inst_vld_m) | // in pipe
   intld_byp_data_vld_m ;	                                      // bypass
 
-dff_s #(1) dfill_vld_stgg (
+dff_s_por0 #(1) dfill_vld_stgg (
    .din (lsu_exu_dfill_vld_m),
    .q   (lsu_exu_dfill_vld_w2),
    .clk    (clk),
@@ -2584,7 +2584,7 @@ wire	bld_cnt_max_m,bld_cnt_max_g ;
 assign	bld_cnt_max_m = lsu_bld_cnt_m[2] & lsu_bld_cnt_m[1] & lsu_bld_cnt_m[0] ;
 
 wire	[1:0]	cpx_ld_err_m ;
-dff_s #(3) lderr_stgm (
+dff_s_por0 #(3) lderr_stgm (
    .din ({lsu_cpx_pkt_ld_err[1:0],bld_cnt_max_m}),
    .q   ({cpx_ld_err_m[1:0],bld_cnt_max_g}),
    .clk    (clk),
@@ -2607,7 +2607,7 @@ dffre_s #(2) blderr_ff (
         );
 
 wire	bld_helper_cmplt_g ;
-dff_s  bldh_stgg (
+dff_s_por0  bldh_stgg (
    .din (lsu_bld_helper_cmplt_m),
    .q   (bld_helper_cmplt_g),
    .clk    (clk),
@@ -2624,7 +2624,7 @@ wire	bld_squash_err_g,bld_squash_err_w2 ;
 // bld cnt should be vld till g
 assign	bld_squash_err_g = bld_helper_cmplt_g & ~bld_cnt_max_g ;
 
-dff_s #(3)  bldsq_stgw2 (
+dff_s_por0 #(3)  bldsq_stgw2 (
    .din ({bld_squash_err_g,bld_unc_err_pend_g,bld_corr_err_pend_g}),
    .q   ({bld_squash_err_w2,bld_unc_err_pend_w2,bld_corr_err_pend_w2}),
    .clk    (clk),
@@ -2636,7 +2636,7 @@ dff_s #(3)  bldsq_stgw2 (
 wire	stb_cam_hit_w2 ;
 wire	fld_vld_sync_no_camhit,fld_vld_sync_no_camhit_w2 ;
 wire	fld_vld_async,fld_vld_async_w2 ;
-dff_s  #(3) stbchit_stg (
+dff_s_por0  #(3) stbchit_stg (
         .din    ({stb_cam_hit,fld_vld_sync_no_camhit,fld_vld_async}),
         .q      ({stb_cam_hit_w2,fld_vld_sync_no_camhit_w2,fld_vld_async_w2}),
         .clk    (clk),
@@ -2664,14 +2664,14 @@ assign	lsu_ffu_ld_vld =
         .se     (1'b0),       .si (),          .so ()
         ); */
 
-dff_s  #(2) dtid_stgm (
+dff_s_por0  #(2) dtid_stgm (
         .din    (lsu_dfill_tid_e[1:0]),
         .q      (dfq_tid_m[1:0]),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );
 
-dff_s  #(2) dtid_stgg (
+dff_s_por0  #(2) dtid_stgg (
         .din    (dfq_tid_m[1:0]),
         .q      (dfq_tid_g[1:0]),
         .clk    (clk),
@@ -2821,14 +2821,14 @@ assign	pref_tlbmiss_cmplt[1] = pref_tlbmiss_g & thread1_g ;
 assign	pref_tlbmiss_cmplt[2] = pref_tlbmiss_g & thread2_g ;
 assign	pref_tlbmiss_cmplt[3] = pref_tlbmiss_g & thread3_g ;
 
-dff_s  #(4) pfcmpl_stgd1 (
+dff_s_por0  #(4) pfcmpl_stgd1 (
         .din    (pref_tlbmiss_cmplt[3:0]),
         .q      (pref_tlbmiss_cmplt_d1[3:0]),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );
 
-dff_s  #(4) pfcmpl_stgd2 (
+dff_s_por0  #(4) pfcmpl_stgd2 (
         .din    (pref_tlbmiss_cmplt_d1[3:0]),
         .q      (pref_tlbmiss_cmplt_d2[3:0]),
         .clk    (clk),
@@ -2935,7 +2935,7 @@ assign	ldst_cmplt_late_3 =
     pref_tlbmiss_cmplt_d2[3] |
     lsu_pcx_pref_issue[3];
 
-dff_s #(4) ldstcmplt_d1 (
+dff_s_por0 #(4) ldstcmplt_d1 (
         .din    ({ldst_cmplt_late_3,ldst_cmplt_late_2,ldst_cmplt_late_1,ldst_cmplt_late_0}),
         .q      ({ldst_cmplt_late_3_d1,ldst_cmplt_late_2_d1,
 		ldst_cmplt_late_1_d1,ldst_cmplt_late_0_d1}),
@@ -2964,7 +2964,7 @@ wire	asi_internal_ld_m,asi_internal_ld_g ;
 assign	asi_internal_ld_m =
 	asi_internal_m & ld_inst_vld_m & lsu_alt_space_m ;
 
-dff_s #(2) ldaswo_stgg (
+dff_s_por0 #(2) ldaswo_stgg (
         .din    ({ldxa_internal_swo_m,asi_internal_ld_m}),
         .q      ({ldxa_internal_swo_g,asi_internal_ld_g}),
         .clk    (clk),
@@ -3011,7 +3011,7 @@ assign	lsu_ifu_ldst_miss_w =
    assign lsu_ld_inst_vld_flush_w = lsu_inst_vld_w & ld_inst_vld_unflushed & ~dctl_flush_pipe_w ;
 
    
-dff_s #(1) lsu_ld_inst_vld_flush_stgw2 (
+dff_s_por0 #(1) lsu_ld_inst_vld_flush_stgw2 (
         .din    (lsu_ld_inst_vld_flush_w),
         .q      (lsu_ld_inst_vld_flush_w2),
         .clk    (clk),
@@ -3021,7 +3021,7 @@ dff_s #(1) lsu_ld_inst_vld_flush_stgw2 (
    
    wire   lsu_ifu_dc_parity_error_w2_q;
   
-dff_s #(1) lsu_ifu_dc_parity_error_stgw2 (
+dff_s_por0 #(1) lsu_ifu_dc_parity_error_stgw2 (
         .din    (lsu_ifu_dc_parity_error_w),
         .q      (lsu_ifu_dc_parity_error_w2_q),
         .clk    (clk),
@@ -3052,7 +3052,7 @@ assign  exu_ldst_miss_g_no_stb_cam_hit =
    wire ld_inst_vld_no_flush_w, ld_inst_vld_no_flush_w2;
    assign ld_inst_vld_no_flush_w = ld_inst_vld_unflushed & lsu_inst_vld_w;
    
-dff_s #(1) ld_inst_vld_no_flush_stgw2 (
+dff_s_por0 #(1) ld_inst_vld_no_flush_stgw2 (
         .din    (ld_inst_vld_no_flush_w),
         .q      (ld_inst_vld_no_flush_w2),
         .clk    (clk),
@@ -3061,7 +3061,7 @@ dff_s #(1) ld_inst_vld_no_flush_stgw2 (
    
    wire lsu_exu_ldst_miss_w2_tmp;
  
-dff_s #(1) exuldstmiss_stgw2 (
+dff_s_por0 #(1) exuldstmiss_stgw2 (
         .din    (exu_ldst_miss_g_no_stb_cam_hit),
         .q      (lsu_exu_ldst_miss_w2_tmp),
         .clk    (clk),
@@ -3091,7 +3091,7 @@ assign	lsu_bst_in_pipe_m = (st_inst_vld_m &  blk_asi_m & lsu_alt_space_m) ;
 wire	strm_asi, strm_asi_m ;
 assign	strm_asi_m = (lsu_dctl_asi_state_m[7:0]==8'h40) ;
 
-dff_s  strm_stgg (
+dff_s_por0  strm_stgg (
         .din    (strm_asi_m),
         .q      (strm_asi),
         .clk    (clk),
@@ -3111,21 +3111,21 @@ assign  dtlb_wr_cmplt1 = demap_thread1 & lsu_dtlb_wr_vld_e ;
 assign  dtlb_wr_cmplt2 = demap_thread2 & lsu_dtlb_wr_vld_e ;
 assign  dtlb_wr_cmplt3 = demap_thread3 & lsu_dtlb_wr_vld_e ;
 
-dff_s  dtlbw_stgd1 (
+dff_s_por0  dtlbw_stgd1 (
         .din    (lsu_dtlb_wr_vld_e),
         .q      (dtlb_wr_init_d1),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );
 
-dff_s  dtlbw_stgd2 (
+dff_s_por0  dtlbw_stgd2 (
         .din    (dtlb_wr_init_d1),
         .q      (dtlb_wr_init_d2),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );
 
-dff_s  dtlbw_stgd3 (
+dff_s_por0  dtlbw_stgd3 (
         .din    (dtlb_wr_init_d2),
         .q      (dtlb_wr_init_d3),
         .clk    (clk),
@@ -3133,7 +3133,7 @@ dff_s  dtlbw_stgd3 (
         );
 
 wire    dtlb_wr_init_d4 ;
-dff_s  dtlbw_stgd4 (
+dff_s_por0  dtlbw_stgd4 (
         .din    (dtlb_wr_init_d3),
         .q      (dtlb_wr_init_d4),
         .clk    (clk),
@@ -3162,7 +3162,7 @@ assign  stxa_stall_wr_cmplt3 =  (spu_lsu_stxa_ack & spu_stxa_thread3) |
 	(ifu_asi_store_cmplt_en_d1 & tlb_access_sel_thrd3_d1) |
 	dtlb_wr_cmplt3 ;
 
-dff_s  #(4) stxastall_stgd1 (
+dff_s_por0  #(4) stxastall_stgd1 (
         .din    ({stxa_stall_wr_cmplt3,stxa_stall_wr_cmplt2,
 		stxa_stall_wr_cmplt1,stxa_stall_wr_cmplt0}),
         .q    	({stxa_stall_wr_cmplt3_d1,stxa_stall_wr_cmplt2_d1,
@@ -3193,7 +3193,7 @@ assign  tlb_access_en3_e =
   (tlb_lng_ltncy_asi_e | wr_dc_diag_asi_e | wr_dtagv_diag_asi_e | ifu_nontlb_asi_e)  
     & thread3_e & alt_space_e ;
 
-dff_s  #(4) tlbac_stgm (
+dff_s_por0  #(4) tlbac_stgm (
         .din    ({tlb_access_en0_e,tlb_access_en1_e,tlb_access_en2_e,tlb_access_en3_e}),
         .q      ({tlb_access_en0_tmp,tlb_access_en1_tmp,tlb_access_en2_tmp,tlb_access_en3_tmp}),
         .clk    (clk),
@@ -3206,7 +3206,7 @@ assign	tlb_access_en1_m = tlb_access_en1_tmp & ldst_vld_m ;
 assign	tlb_access_en2_m = tlb_access_en2_tmp & ldst_vld_m ;
 assign	tlb_access_en3_m = tlb_access_en3_tmp & ldst_vld_m ;
 
-dff_s  #(4) tlbac_stgw (
+dff_s_por0  #(4) tlbac_stgw (
         .din    ({tlb_access_en0_m,tlb_access_en1_m,tlb_access_en2_m,tlb_access_en3_m}),
         .q      ({tlb_access_en0_unflushed,tlb_access_en1_unflushed,tlb_access_en2_unflushed,tlb_access_en3_unflushed}),
         .clk    (clk),
@@ -3273,7 +3273,7 @@ dffre_s #(2)  asiv_thrd0 (
         .se     (se),       .si (),          .so ()
         );
 
-dffe_s #(3)  asiv_thrd0_sec (
+dffe_s_por0 #(3)  asiv_thrd0_sec (
         .din    ({dc_diagnstc_asi_g,dtagv_diagnstc_asi_g,ifu_nontlb_asi_g}),
         .q      ({dc0_diagnstc_asi,dtagv0_diagnstc_asi,ifu_nontlb0_asi}),
         .en     (tlb_access_en0_g),
@@ -3293,7 +3293,7 @@ dffre_s #(2)  asiv_thrd1 (
         .se     (se),       .si (),          .so ()
         );
 
-dffe_s #(3)  asiv_thrd1_sec (
+dffe_s_por0 #(3)  asiv_thrd1_sec (
         .din    ({dc_diagnstc_asi_g,dtagv_diagnstc_asi_g,ifu_nontlb_asi_g}),
         .q      ({dc1_diagnstc_asi,dtagv1_diagnstc_asi,ifu_nontlb1_asi}),
         .en     (tlb_access_en1_g),
@@ -3313,7 +3313,7 @@ dffre_s #(2)  asiv_thrd2 (
         .se     (se),       .si (),          .so ()
         );
 
-dffe_s #(3)  asiv_thrd2_sec (
+dffe_s_por0 #(3)  asiv_thrd2_sec (
         .din    ({dc_diagnstc_asi_g,dtagv_diagnstc_asi_g,ifu_nontlb_asi_g}),
         .q      ({dc2_diagnstc_asi,dtagv2_diagnstc_asi,ifu_nontlb2_asi}),
         .en     (tlb_access_en2_g),
@@ -3333,7 +3333,7 @@ dffre_s #(2)  asiv_thrd3 (
         .se     (se),       .si (),          .so ()
         );
 
-dffe_s #(3)  asiv_thrd3_sec (
+dffe_s_por0 #(3)  asiv_thrd3_sec (
         .din    ({dc_diagnstc_asi_g,dtagv_diagnstc_asi_g,ifu_nontlb_asi_g}),
         .q      ({dc3_diagnstc_asi,dtagv3_diagnstc_asi,ifu_nontlb3_asi}),
         .en     (tlb_access_en3_g),
@@ -3439,7 +3439,7 @@ assign	asi_fifo3_rst = reset ;
 
 // Datapath :
 // fifo entry 0 is earliest. fifo entry 3 is latest.
-dffe_s #(2)  asiq_fifo_0 (
+dffe_s_por0 #(2)  asiq_fifo_0 (
         .din    (asi_fifo0_din[1:0]),
         .q      (asi_fifo0_q[1:0]),
         .en     (asi_fifo0_en),
@@ -3461,7 +3461,7 @@ assign	asi_sel_thrd1 = ~asi_fifo0_q[1] &  asi_fifo0_q[0] & (tlb_ld_inst1 | tlb_s
 assign	asi_sel_thrd2 =  asi_fifo0_q[1] & ~asi_fifo0_q[0] & (tlb_ld_inst2 | tlb_st_inst2) ;
 assign	asi_sel_thrd3 =  asi_fifo0_q[1] &  asi_fifo0_q[0] & (tlb_ld_inst3 | tlb_st_inst3) ;
 
-dffe_s #(2)  asiq_fifo_1 (
+dffe_s_por0 #(2)  asiq_fifo_1 (
         .din    (asi_fifo1_din[1:0]),
         .q      (asi_fifo1_q[1:0]),
         .en     (asi_fifo1_en),
@@ -3477,7 +3477,7 @@ dffre_s  asiqv_fifo_1 (
         .se     (se),       .si (),          .so ()
         );              
 
-dffe_s #(2)  asiq_fifo_2 (
+dffe_s_por0 #(2)  asiq_fifo_2 (
         .din    (asi_fifo2_din[1:0]),
         .q      (asi_fifo2_q[1:0]),
         .en     (asi_fifo2_en),
@@ -3493,7 +3493,7 @@ dffre_s   asiqv_fifo_2 (
         .se     (se),       .si (),          .so ()
         );              
 
-dffe_s #(2)  asiq_fifo_3 (
+dffe_s_por0 #(2)  asiq_fifo_3 (
         .din    (asi_fifo3_din[1:0]),
         .q      (asi_fifo3_q[1:0]),
         .en     (asi_fifo3_en),
@@ -3613,7 +3613,7 @@ assign  tlb_access_sel_thrd3 = ~rst_tri_en &
 //    tlb_ld_inst2 | tlb_st_inst2) & ~tlb_access_pending) | tlb_access_blocked) &
 //  ~asi_pend_non_thrd3 );
         
-dff_s  #(4) selt_stgd1 (
+dff_s_por0  #(4) selt_stgd1 (
         .din    ({tlb_access_sel_thrd3,tlb_access_sel_thrd2,
 		tlb_access_sel_thrd1,tlb_access_sel_thrd0}),
         .q     ({tlb_access_sel_thrd3_d1,tlb_access_sel_thrd2_d1,
@@ -3626,7 +3626,7 @@ dff_s  #(4) selt_stgd1 (
 assign  tlb_access_sel_default = rst_tri_en | ( 
         ~(tlb_access_sel_thrd2 | tlb_access_sel_thrd1 | tlb_access_sel_thrd0));
    
-dff_s  #(4) lsu_diagnstc_data_sel_ff (
+dff_s_por0  #(4) lsu_diagnstc_data_sel_ff (
         .din    ({tlb_access_sel_default,tlb_access_sel_thrd2,
 		tlb_access_sel_thrd1,tlb_access_sel_thrd0}),
         .q     ({lsu_diagnstc_data_sel[3:0]}),
@@ -3634,7 +3634,7 @@ dff_s  #(4) lsu_diagnstc_data_sel_ff (
         .se     (se),       .si (),          .so ()
         );
 
-dff_s  #(4) lsu_diagnstc_va_sel_ff (
+dff_s_por0  #(4) lsu_diagnstc_va_sel_ff (
         .din    ({tlb_access_sel_default,tlb_access_sel_thrd2,
 		tlb_access_sel_thrd1,tlb_access_sel_thrd0}),
         .q     ({lsu_diagnstc_va_sel[3:0]}),
@@ -3706,7 +3706,7 @@ assign  diag_wr_src = dtagv_diagnstc_wr_en | dc_diagnstc_wr_en ;
    wire diag_wr_src_with_rst;
    assign diag_wr_src_with_rst = diag_wr_src & ~lsu_diagnstc_wr_src_sel_e;
    
-dff_s  #(1) diagwr_d1 (
+dff_s_por0  #(1) diagwr_d1 (
         .din    (diag_wr_src_with_rst),
         .q      (diag_wr_src_d1),
         .clk    (clk),
@@ -3716,7 +3716,7 @@ dff_s  #(1) diagwr_d1 (
    wire diag_wr_src_d1_with_rst;
    assign diag_wr_src_d1_with_rst = diag_wr_src_d1 & ~lsu_diagnstc_wr_src_sel_e;
      
-dff_s  #(1) diagwr_d2 (
+dff_s_por0  #(1) diagwr_d2 (
         .din    (diag_wr_src_d1_with_rst),
         .q      (diag_wr_src_d2),
         .clk    (clk),
@@ -3733,7 +3733,7 @@ assign diag_wr_src_sel_din = diag_wr_src_d2 & ~(memref_e | lsu_dfq_vld);
    
 assign  lsu_diagnstc_wr_src_sel_e =  ~diag_wr_src_sel_d1 & diag_wr_src_sel_din ;
 
-dff_s  #(1) diagwrsel_d1 (
+dff_s_por0  #(1) diagwrsel_d1 (
         .din    (diag_wr_src_sel_din),
         .q      (diag_wr_src_sel_d1),
         .clk    (clk),
@@ -3769,7 +3769,7 @@ assign  ifu_asi_store =
 
 assign  ifu_asi_vld = lsu_ifu_asi_load | ifu_asi_store ;
 
-dff_s  #(2) iasiv_d1 (
+dff_s_por0  #(2) iasiv_d1 (
         .din    ({ifu_asi_vld,ifu_lsu_asi_ack}),
         .q      ({ifu_asi_vld_d1,ifu_asi_ack_d1}),
         .clk    (clk),
@@ -3780,7 +3780,7 @@ dff_s  #(2) iasiv_d1 (
 assign	lsu_ifu_asi_vld = ifu_asi_vld_d1 & ~ifu_asi_ack_d1 ;
 
 assign	ifu_asi_store_cmplt_en = ifu_asi_store & ifu_lsu_asi_ack ;
-dff_s  #(1) iasist_d1 (
+dff_s_por0  #(1) iasist_d1 (
         .din    (ifu_asi_store_cmplt_en),
         .q      (ifu_asi_store_cmplt_en_d1),
         .clk    (clk),
@@ -3806,7 +3806,7 @@ wire [3:0] no_spc_rmo_st ;
 // i-side invalidates are complete
 // ** flush bit needs to be added to dfq **
 
-dff_s  #(2) bsync_stgm (
+dff_s_por0  #(2) bsync_stgm (
         .din    ({ifu_tlu_mb_inst_e,ifu_tlu_flsh_inst_e}),
         .q      ({mbar_inst_m,flsh_inst_m}),
         .clk    (clk),
@@ -3817,7 +3817,7 @@ assign	lsu_flsh_inst_m = flsh_inst_m ;
 
 wire  mbar_inst_unflushed,flsh_inst_unflushed ;
 
-dff_s  #(2) bsync_stgg (
+dff_s_por0  #(2) bsync_stgg (
         .din    ({mbar_inst_m,flsh_inst_m}),
         .q      ({mbar_inst_unflushed,flsh_inst_unflushed}),
         .clk    (clk),
@@ -4044,14 +4044,14 @@ assign lsu_outstanding_rmo_st_max [3] = ackcnt3[3];
 
 // Thread staging can be optimized. 
 
-dff_s  #(2) thrid_stgd (
+dff_s_por0  #(2) thrid_stgd (
         .din    (ifu_lsu_thrid_s[1:0]),
         .q      (thrid_d[1:0]),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );
 
-dff_s  #(2) lsu_tlu_thrid_stgd (
+dff_s_por0  #(2) lsu_tlu_thrid_stgd (
         .din    (ifu_lsu_thrid_s[1:0]),
         .q      (lsu_tlu_thrid_d[1:0]),
         .clk    (clk),
@@ -4065,7 +4065,7 @@ assign  thread1_d = ~thrid_d[1] &  thrid_d[0] ;
 assign  thread2_d =  thrid_d[1] & ~thrid_d[0] ;
 assign  thread3_d =  thrid_d[1] &  thrid_d[0] ;
 
-dff_s  #(2) thrid_stge (
+dff_s_por0  #(2) thrid_stge (
         .din    (thrid_d[1:0]),
         .q      (thrid_e[1:0]),
         .clk    (clk),
@@ -4077,7 +4077,7 @@ assign  thread1_e = ~thrid_e[1] &  thrid_e[0] ;
 assign  thread2_e =  thrid_e[1] & ~thrid_e[0] ;
 assign  thread3_e =  thrid_e[1] &  thrid_e[0] ;
 
-dff_s  #(2) thrid_stgm (
+dff_s_por0  #(2) thrid_stgm (
         .din    (thrid_e[1:0]),
         .q      (thrid_m[1:0]),
         .clk    (clk),
@@ -4094,7 +4094,7 @@ bw_u1_buf_30x UZfix_thread1_m  ( .a(thread1_m),  .z(lsu_dctldp_thread1_m)  );
 bw_u1_buf_30x UZfix_thread2_m  ( .a(thread2_m),  .z(lsu_dctldp_thread2_m)  );
 bw_u1_buf_30x UZfix_thread3_m  ( .a(thread3_m),  .z(lsu_dctldp_thread3_m)  );
    
-dff_s  #(2) thrid_stgg (
+dff_s_por0  #(2) thrid_stgg (
         .din    (thrid_m[1:0]),
         .q      (thrid_g[1:0]),
         .clk    (clk),
@@ -4106,7 +4106,7 @@ assign  thread1_g = ~thrid_g[1] &  thrid_g[0] ;
 assign  thread2_g =  thrid_g[1] & ~thrid_g[0] ;
 assign  thread3_g =  thrid_g[1] &  thrid_g[0] ;
 
-dff_s  #(2) thrid_stgw2 (
+dff_s_por0  #(2) thrid_stgw2 (
         .din    (thrid_g[1:0]),
         .q      (thrid_w2[1:0]),
         .clk    (clk),
@@ -4118,7 +4118,7 @@ assign  thread1_w2 = ~thrid_w2[1] &  thrid_w2[0] ;
 assign  thread2_w2 =  thrid_w2[1] & ~thrid_w2[0] ;
 assign  thread3_w2 =  thrid_w2[1] &  thrid_w2[0] ;
 
-dff_s  #(2) thrid_stgw3 (
+dff_s_por0  #(2) thrid_stgw3 (
         .din    (thrid_w2[1:0]),
         .q      (thrid_w3[1:0]),
         .clk    (clk),
@@ -4162,7 +4162,7 @@ assign  ifu_ldxa_thread2_w2 =  ifu_lsu_ldxa_tid_w2[1] & ~ifu_lsu_ldxa_tid_w2[0] 
 assign  ifu_ldxa_thread3_w2 =  ifu_lsu_ldxa_tid_w2[1] &  ifu_lsu_ldxa_tid_w2[0] ;
 
 wire	[1:0]	ifu_nontlb_asi_tid ;
-dff_s  #(2) iasi_tid (
+dff_s_por0  #(2) iasi_tid (
         .din    (lsu_ifu_asi_thrid[1:0]),
         .q      (ifu_nontlb_asi_tid[1:0]),
         .clk    (clk),
@@ -4333,7 +4333,7 @@ assign  tlu_stxa_thread3_w2 =  tlu_lsu_stxa_ack_tid[1] &  tlu_lsu_stxa_ack_tid[0
 wire [3:0] hpv_priv_d1 ;
 wire [3:0] hpstate_en_d1 ;
 
-dff_s #(8) hpv_stgd1 (
+dff_s_por0 #(8) hpv_stgd1 (
         .din    ({tlu_lsu_hpv_priv[3:0],tlu_lsu_hpstate_en[3:0]}),
         .q    	({hpv_priv_d1[3:0],hpstate_en_d1[3:0]}),
         .clk    (clk),
@@ -4370,7 +4370,7 @@ mux4ds  #(1) hpstate_en_e_mux (
         .dout   (hpstate_en_e)
 );
    
-dff_s #(2) hpv_stgm (
+dff_s_por0 #(2) hpv_stgm (
         .din    ({hpv_priv_e, hpstate_en_e}),
         .q    	({hpv_priv_m, hpstate_en_m}),
         .clk    (clk),
@@ -4533,7 +4533,7 @@ assign  dw_size = dword_m;
 //SC assign  lsu_tlu_dmmu_miss_g = dmmu_miss_g ;
 
  wire  cam_real_m ;
- dff_s   real_stgm (
+ dff_s_por0   real_stgm (
          .din    (lsu_dtlb_cam_real_e),
          .q      (cam_real_m),
          .clk    (clk),
@@ -4561,7 +4561,7 @@ assign  ctxt_sel_e[2] =
 					   // nontranslating asi to select 11 in CT
 					   // field of dsfsr.
 
-dff_s  #(3) ctxsel (
+dff_s_por0  #(3) ctxsel (
         .din    (ctxt_sel_e[2:0]),
         .q      (lsu_tlu_ctxt_sel_m[2:0]),
         .clk    (clk),
@@ -4715,7 +4715,7 @@ assign  lsu_ifu_tlb_tag_ue  = asi_tte_tag_perror ; */
 
 // move parity error calculation to g stage
 
-dff_s  #(4) dva_vld_g_ff (
+dff_s_por0  #(4) dva_vld_g_ff (
          .din    (dva_vld_m[3:0]),
          .q      (dva_vld_g[3:0]),
         .clk    (clk),
@@ -4754,21 +4754,21 @@ assign  lsu_dcache_tag_perror_g =
 //=========================================================================================
 
 //bug6382/eco6621   
-dff_s #(2)  derrtrp_stgm (
+dff_s_por0 #(2)  derrtrp_stgm (
         .din    ({lsu_cpx_ld_dtag_perror_e & ~ignore_fill, lsu_cpx_ld_dcache_perror_e & ~ignore_fill}),
         .q      ({dtag_error_m,dcache_error_m}),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );  
 
-dff_s #(2)  derrtrp_stgg (
+dff_s_por0 #(2)  derrtrp_stgg (
         .din    ({dtag_error_m,dcache_error_m}),
         .q      ({dtag_error_g,dcache_error_g}),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );  
 
-dff_s #(2)  derrtrp_stgw2 (
+dff_s_por0 #(2)  derrtrp_stgw2 (
         .din    ({dtag_error_g,dcache_error_g}),
         .q      ({dtag_error_w2,dcache_error_w2}),
         .clk    (clk),
@@ -4781,21 +4781,21 @@ assign  lsu_ifu_dcache_tag_perror  = dtag_error_w2  ;
 assign  l2_unc_error_e  = lsu_cpx_pkt_ld_err[1] & l2fill_vld_e & ~ignore_fill  ; // Bug 4998
 assign  l2_corr_error_e = lsu_cpx_pkt_ld_err[0] & l2fill_vld_e & ~ignore_fill  ;
 
-dff_s #(2)  lerrtrp_stgm (
+dff_s_por0 #(2)  lerrtrp_stgm (
         .din    ({l2_unc_error_e,l2_corr_error_e}),
         .q      ({l2_unc_error_m,l2_corr_error_m}),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );  
 
-dff_s #(2)  lerrtrp_stgg (
+dff_s_por0 #(2)  lerrtrp_stgg (
         .din    ({l2_unc_error_m,l2_corr_error_m}),
         .q      ({l2_unc_error_g,l2_corr_error_g}),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );  
 
-dff_s #(2)  lerrtrp_stgw2 (
+dff_s_por0 #(2)  lerrtrp_stgw2 (
         .din    ({l2_unc_error_g,l2_corr_error_g}),
         .q      ({l2_unc_error_w2,l2_corr_error_w2}),
         .clk    (clk),
@@ -4831,14 +4831,14 @@ assign	unc_err_trap_e = fill_err_trap_e ;
        (dfill_thread3 & ifu_lsu_ceen[3])) ; */
 
 
-dff_s #(1)  errtrp_stgm (
+dff_s_por0 #(1)  errtrp_stgm (
         .din    ({unc_err_trap_e}),
         .q      ({unc_err_trap_m}),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );  
 
-dff_s #(1)  errtrp_stgg (
+dff_s_por0 #(1)  errtrp_stgg (
         .din    ({unc_err_trap_m}),
         .q      ({unc_err_trap_g}),
         .clk    (clk),
@@ -4846,14 +4846,14 @@ dff_s #(1)  errtrp_stgg (
         ); 
 
 // The tlu should source demap_thrid for all tlb operations !!!
-dff_s #(2)  filla_stgm (
+dff_s_por0 #(2)  filla_stgm (
         .din    ({lsu_dfill_tid_e[1:0]}),
         .q      ({dfill_tid_m[1:0]}),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         ); 
 
-dff_s #(2)  filla_stgg (
+dff_s_por0 #(2)  filla_stgg (
         .din    ({dfill_tid_m[1:0]}),
         .q      ({dfill_tid_g[1:0]}),
         .clk    (clk),
@@ -4874,14 +4874,14 @@ assign	spu_trap3 = spu_trap & spu_ldxa_thread3_w2 ;
 
 assign	spu_ttype[6:0]	= spu_lsu_int_w2 ? 7'h70 : 7'h32 ;
 
-dff_s #(2)   lfraw_stgw2 (
+dff_s_por0 #(2)   lfraw_stgw2 (
         .din    ({ld_inst_vld_g,fp_ldst_g}),
         .q      ({ld_inst_vld_w2,fp_ldst_w2}),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );
 
-dff_s #(2)   lfraw_stgw3 (
+dff_s_por0 #(2)   lfraw_stgw3 (
         .din    ({ld_stb_full_raw_w2, ld_inst_vld_w2}),
         .q      ({ld_stb_full_raw_w3, ld_inst_vld_w3}),
         .clk    (clk),
@@ -4904,21 +4904,21 @@ wire   fp_ldst_thrd0_w5,fp_ldst_thrd1_w5,fp_ldst_thrd2_w5,fp_ldst_thrd3_w5 ;
 
 //RAW read STB at W3 (changed from W2)
    
-dff_s #(4) fp_ldst_stg_w3 (
+dff_s_por0 #(4) fp_ldst_stg_w3 (
   .din ({fp_ldst_thrd0_w2,fp_ldst_thrd1_w2,fp_ldst_thrd2_w2,fp_ldst_thrd3_w2}),
   .q   ({fp_ldst_thrd0_w3,fp_ldst_thrd1_w3,fp_ldst_thrd2_w3,fp_ldst_thrd3_w3}),
   .clk    (clk),
   .se     (se),       .si (),          .so ()
   );
 
-dff_s #(4) fp_ldst_stg_w4 (
+dff_s_por0 #(4) fp_ldst_stg_w4 (
   .din ({fp_ldst_thrd0_w3,fp_ldst_thrd1_w3,fp_ldst_thrd2_w3,fp_ldst_thrd3_w3}),
   .q   ({fp_ldst_thrd0_w4,fp_ldst_thrd1_w4,fp_ldst_thrd2_w4,fp_ldst_thrd3_w4}),
   .clk    (clk),
   .se     (se),       .si (),          .so ()
   );
 
-dff_s #(4) fp_ldst_stg_w5 (
+dff_s_por0 #(4) fp_ldst_stg_w5 (
   .din ({fp_ldst_thrd0_w4,fp_ldst_thrd1_w4,fp_ldst_thrd2_w4,fp_ldst_thrd3_w4}),
   .q   ({fp_ldst_thrd0_w5,fp_ldst_thrd1_w5,fp_ldst_thrd2_w5,fp_ldst_thrd3_w5}),
   .clk    (clk),
@@ -4931,7 +4931,7 @@ wire	tte_data_perror_unc_w2,asi_tte_data_perror_w2,asi_tte_tag_perror_w2 ;
 // if nceen/ceen=0, then tte_data_perror* are not logged for trap generation. Earlier error-reporting
 // is however never screened off.
 // asi_tte* however has to be logged in order to report errors thru the asiQ. Traps must be squashed. 
-dff_s #(3) ltlbrd_w2 (
+dff_s_por0 #(3) ltlbrd_w2 (
   .din ({tte_data_perror_unc_en,asi_tte_data_perror,asi_tte_tag_perror}),
   .q   ({tte_data_perror_unc_w2,asi_tte_data_perror_w2,asi_tte_tag_perror_w2}),
   .clk    (clk),
@@ -4999,7 +4999,7 @@ wire [6:0]	misc_data_in ;
 wire [6:0]	misc_data0,misc_data1,misc_data2,misc_data3 ;
 wire		misc_sel ;
 wire [5:0]	rw_index_d1 ;
-dff_s #(6)  rwind_d1 (
+dff_s_por0 #(6)  rwind_d1 (
         .din    (tlu_dtlb_rw_index_g[5:0]),
         .q      (rw_index_d1[5:0]),
         .clk    (clk),
@@ -5008,7 +5008,7 @@ dff_s #(6)  rwind_d1 (
 assign	misc_sel = asi_tte_data_perror_w2 | asi_tte_tag_perror_w2 ;
 assign	misc_data_in[6:0] = misc_sel ? {1'b0,rw_index_d1[5:0]} : spu_ttype[6:0] ; 
 
-dffe_s #(9)  ldbyp0_other_ff (
+dffe_s_por0 #(9)  ldbyp0_other_ff (
         .din    ({fp_ldst_thrd0_w5,spu_trap0,misc_data_in[6:0]}),  //bug6525 fix2
         .q      ({ldbyp0_fpld,spubyp0_trap,misc_data0[6:0]}),
         .en     (ldbyp0_vld_en),
@@ -5062,7 +5062,7 @@ dffre_s #(1)  ldbyp1_vld_ff (
 assign	ldbyp1_vld = ldbyp1_vld_tmp & ~pend_atm_ld_ue[1] ;
 
 
-dffe_s #(9)  ldbyp1_other_ff (
+dffe_s_por0 #(9)  ldbyp1_other_ff (
         .din    ({fp_ldst_thrd1_w5,spu_trap1,misc_data_in[6:0]}),  //bug6525 fix2
         .q      ({ldbyp1_fpld,spubyp1_trap,misc_data1[6:0]}),
         .en     (ldbyp1_vld_en),
@@ -5115,7 +5115,7 @@ dffre_s #(1)  ldbyp2_vld_ff (
         );              
 assign	ldbyp2_vld = ldbyp2_vld_tmp & ~pend_atm_ld_ue[2] ;
 
-dffe_s #(9)  ldbyp2_other_ff (
+dffe_s_por0 #(9)  ldbyp2_other_ff (
         .din    ({fp_ldst_thrd2_w5,spu_trap2,misc_data_in[6:0]}),  //bug6525 fix2
         .q      ({ldbyp2_fpld,spubyp2_trap,misc_data2[6:0]}),
         .en     (ldbyp2_vld_en),
@@ -5167,7 +5167,7 @@ dffre_s #(1)  ldbyp3_vld_ff (
 assign	ldbyp3_vld = ldbyp3_vld_tmp & ~pend_atm_ld_ue[3] ;
 
 
-dffe_s #(9)  ldbyp3_other_ff (
+dffe_s_por0 #(9)  ldbyp3_other_ff (
         .din    ({fp_ldst_thrd3_w5,spu_trap3,misc_data_in[6:0]}),  //bug6525 fix2
         .q      ({ldbyp3_fpld,spubyp3_trap,misc_data3[6:0]}),
         .en     (ldbyp3_vld_en),
@@ -5190,14 +5190,14 @@ dffre_s #(5)  ldbyp3_err_ff (
 //assign  ld_any_byp_data_vld = 
 //  ldbyp0_vld | ldbyp1_vld | ldbyp2_vld | ldbyp3_vld ;
 
-dff_s #(4)   stgm_sqshcmplt (
+dff_s_por0 #(4)   stgm_sqshcmplt (
         .din    (squash_byp_cmplt[3:0]),
         .q      (squash_byp_cmplt_m[3:0]),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );  
 
-dff_s #(4)  stgg_sqshcmplt (
+dff_s_por0 #(4)  stgg_sqshcmplt (
         .din    (squash_byp_cmplt_m[3:0]),
         .q      (squash_byp_cmplt_g[3:0]),
         .clk    (clk),
@@ -5219,7 +5219,7 @@ assign  intld_byp_data_vld_e =
 	(intld_byp_cmplt[2]) |
 	(intld_byp_cmplt[3]) ;
 
-dff_s   stgm_ibvld (
+dff_s_por0   stgm_ibvld (
         .din    (intld_byp_data_vld_e),
         .q      (intld_byp_data_vld_m),
         .clk    (clk),
@@ -5228,7 +5228,7 @@ dff_s   stgm_ibvld (
 
 // to be removed - intld_byp_data_vld in lsu_mon.v
 /*
-dff_s   stgg_ibvld (
+dff_s_por0   stgg_ibvld (
         .din    (intld_byp_data_vld_m),
         .q      (intld_byp_data_vld),
         .clk    (clk),
@@ -5242,14 +5242,14 @@ assign	spubyp_trap_active_e =
 	(ld_thrd_byp_sel_e[2] & spubyp2_trap) |
 	(ld_thrd_byp_sel_e[3] & spubyp3_trap) ;
 
-dff_s   stgm_strmtrp (
+dff_s_por0   stgm_strmtrp (
         .din    (spubyp_trap_active_e),
         .q      (spubyp_trap_active_m),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );  
 
-dff_s   stgg_strmtrp (
+dff_s_por0   stgg_strmtrp (
         .din    (spubyp_trap_active_m),
         .q      (spubyp_trap_active_g),
         .clk    (clk),
@@ -5278,14 +5278,14 @@ assign  intld_byp_cmplt[1] = (ld_thrd_byp_sel_e[1] & ~(ldbyp1_fpld | squash_byp_
 assign  intld_byp_cmplt[2] = (ld_thrd_byp_sel_e[2] & ~(ldbyp2_fpld | squash_byp_cmplt[2])) ;
 assign  intld_byp_cmplt[3] = (ld_thrd_byp_sel_e[3] & ~(ldbyp3_fpld | squash_byp_cmplt[3])) ;
 
-dff_s #(2)  stgm_l2fv (
+dff_s_por0 #(2)  stgm_l2fv (
         .din    ({l2fill_vld_e,lsu_l2fill_fpld_e}),
         .q      ({l2fill_vld_m,l2fill_fpld_m}),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );  
 
-dff_s #(2) stgg_l2fv (
+dff_s_por0 #(2) stgg_l2fv (
         .din    ({l2fill_vld_m,l2fill_fpld_m}),
         .q      ({l2fill_vld_g,l2fill_fpld_g}),
         .clk    (clk),
@@ -5373,7 +5373,7 @@ assign  ldxa_illgl_va_cmplt[3] =
   (int_ldxa_ivld & thread3_w2) |
   lsu_asi_illgl_va_cmplt_w2[3] ; 
 
-dff_s #(4)  illglva_cmplt_d1 (
+dff_s_por0 #(4)  illglva_cmplt_d1 (
         .din    (ldxa_illgl_va_cmplt[3:0]),
         .q      (ldxa_illgl_va_cmplt_d1[3:0]),
         .clk    (clk),
@@ -5411,14 +5411,14 @@ assign	ldst_miss3 = lsu_ldst_miss_w2 & thread3_w2 ;
 wire	fraw_annul0_d1,fraw_annul1_d1,fraw_annul2_d1,fraw_annul3_d1 ;
 wire	ldst_miss0_d1,ldst_miss1_d1,ldst_miss2_d1,ldst_miss3_d1 ;
 
-dff_s #(4)  fraw_d1 (
+dff_s_por0 #(4)  fraw_d1 (
         .din    ({fraw_annul3,fraw_annul2,fraw_annul1,fraw_annul0}),
         .q      ({fraw_annul3_d1,fraw_annul2_d1,fraw_annul1_d1,fraw_annul0_d1}),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );  
 
-dff_s #(4)  ldstm_d1 (
+dff_s_por0 #(4)  ldstm_d1 (
         .din    ({ldst_miss3,ldst_miss2,ldst_miss1,ldst_miss0}),
         .q      ({ldst_miss3_d1,ldst_miss2_d1,ldst_miss1_d1,ldst_miss0_d1}),
         .clk    (clk),
@@ -5436,7 +5436,7 @@ assign	mref_vld1 = (memref_d | memref_e) & ~(lsu_ldst_miss_w2 & thread1_w2) ;
 assign	mref_vld2 = (memref_d | memref_e) & ~(lsu_ldst_miss_w2 & thread2_w2) ;
 assign	mref_vld3 = (memref_d | memref_e) & ~(lsu_ldst_miss_w2 & thread3_w2) ;
 
-dff_s #(4)  mrefv_d1 (
+dff_s_por0 #(4)  mrefv_d1 (
         .din    ({mref_vld3,mref_vld2,mref_vld1,mref_vld0}),
         .q      ({mref_vld3_d1,mref_vld2_d1,mref_vld1_d1,mref_vld0_d1}),
         .clk    (clk),
@@ -5499,7 +5499,7 @@ assign  lmq_byp_data_sel3[2] = ~(|lmq_byp_data_sel3[1:0]) & casa_g & thread3_g &
 assign  lmq_byp_data_sel3[3] = |lmq_byp_ldxa_sel3[2:0];
 
 
-dff_s #(4)  ff_lmq_byp_data_raw_sel_d1 (
+dff_s_por0 #(4)  ff_lmq_byp_data_raw_sel_d1 (
         .din    ({lmq_byp_data_sel3[0], lmq_byp_data_sel2[0],
                   lmq_byp_data_sel1[0], lmq_byp_data_sel0[0]}),
         .q      (lmq_byp_data_raw_sel_d1[3:0]),
@@ -5507,7 +5507,7 @@ dff_s #(4)  ff_lmq_byp_data_raw_sel_d1 (
         .se     (se),       .si (),          .so ()
         );  
 
-dff_s #(4)  ff_lmq_byp_data_raw_sel_d2 (
+dff_s_por0 #(4)  ff_lmq_byp_data_raw_sel_d2 (
         .din    (lmq_byp_data_raw_sel_d1[3:0]),
         .q      (lmq_byp_data_raw_sel_d2[3:0]),
         .clk    (clk),
@@ -5551,7 +5551,7 @@ assign ld_thrd_byp_sel_e[3] = ldbyp3_vld & lsu_irf_raw_byp_e &
     bw_u1_buf_30x UZsize_lsu_ld_thrd_byp_sel_e_b1 (.a(ld_thrd_byp_sel_e[1]), .z(lsu_ld_thrd_byp_sel_e[1]));  
     bw_u1_buf_30x UZsize_lsu_ld_thrd_byp_sel_e_b0 (.a(ld_thrd_byp_sel_e[0]), .z(lsu_ld_thrd_byp_sel_e[0]));  
    
-dff_s #(4)  tbyp_stgd1 (
+dff_s_por0 #(4)  tbyp_stgd1 (
         .din    (ld_thrd_byp_sel_e[3:0]),
         .q      (ld_thrd_byp_sel_m[3:0]),
         .clk    (clk),
@@ -5566,7 +5566,7 @@ assign ld_thrd_byp_mxsel_m[1]  =    ld_thrd_byp_sel_m[1] & ~rst_tri_en;
 assign ld_thrd_byp_mxsel_m[2]  =    ld_thrd_byp_sel_m[2] & ~rst_tri_en;
 assign ld_thrd_byp_mxsel_m[3]  =    (~|ld_thrd_byp_sel_m[2:0]) |  rst_tri_en;
    
-dff_s #(4)  tbyp_stgd2 (
+dff_s_por0 #(4)  tbyp_stgd2 (
         .din    (ld_thrd_byp_sel_m[3:0]),
         .q      (ld_thrd_byp_sel_g[3:0]),
         .clk    (clk),
@@ -5666,7 +5666,7 @@ assign	atm_st_unc_err_e =
 (atm_st_cmplt2 & pend_atm_ld_ue[2]) | 
 (atm_st_cmplt3 & pend_atm_ld_ue[3]) ; 
 
-dff_s #(5)  stgm_tlberr (
+dff_s_por0 #(5)  stgm_tlberr (
         .din    ({cam_perr_unc_e,asi_data_perr_e,
 		asi_tag_perr_e,ifu_unc_err_e,atm_st_unc_err_e}),
         .q      ({cam_perr_unc_m,asi_data_perr_m,
@@ -5676,7 +5676,7 @@ dff_s #(5)  stgm_tlberr (
         );  
 
 
-dff_s #(5)  stgg_tlberr (
+dff_s_por0 #(5)  stgg_tlberr (
         .din    ({cam_perr_unc_m,asi_data_perr_m,
 		asi_tag_perr_m,ifu_unc_err_m,atm_st_unc_err_m}),
         .q      ({cam_perr_unc_g,asi_data_perr_g,
@@ -5708,7 +5708,7 @@ assign	nceen_dfq_m =
 	(( dfq_tid_m[1] & ~dfq_tid_m[0]) & lsu_nceen_d1[2]) |
 	(( dfq_tid_m[1] &  dfq_tid_m[0]) & lsu_nceen_d1[3]) ;
 
-dff_s #(2)  trpen_stg (
+dff_s_por0 #(2)  trpen_stg (
         .din    ({nceen_m,nceen_dfq_m}),
         .q    	({nceen_g,nceen_dfq_g}),
         .clk    (clk),
@@ -5718,7 +5718,7 @@ dff_s #(2)  trpen_stg (
 
 // l2c/dram
 wire	atm_ld_w_uerr_m ;
-dff_s #(1)  atmldu_stm (
+dff_s_por0 #(1)  atmldu_stm (
         .din    (atm_ld_w_uerr),
         .q    	(atm_ld_w_uerr_m),
         .clk    (clk),
@@ -5731,7 +5731,7 @@ assign	pmem_unc_error_m =
 	~atm_ld_w_uerr_m ; //bug4048 - squash for atm ld with error.
 
 wire	pmem_unc_error_tmp ;
-dff_s #(1)  pmem_stg (
+dff_s_por0 #(1)  pmem_stg (
         .din    (pmem_unc_error_m),
         .q    	(pmem_unc_error_tmp),
         .clk    (clk),
@@ -5763,7 +5763,7 @@ wire [6:0]	async_ttype_m ;
 assign	async_ttype_m[6:0] =
 	spubyp_trap_active_m ? spubyp_ttype[6:0] : 7'h32 ;
 
-dff_s #(7)  attype_stg (
+dff_s_por0 #(7)  attype_stg (
         .din    (async_ttype_m[6:0]),
         .q      (async_ttype_g[6:0]),
         .clk    (clk),
@@ -5774,14 +5774,14 @@ wire [1:0]	async_err_tid_e,async_err_tid_m,async_err_tid_g ;
 assign	async_err_tid_e[0] = ld_thrd_byp_sel_e[1] | ld_thrd_byp_sel_e[3] ;
 assign	async_err_tid_e[1] = ld_thrd_byp_sel_e[3] | ld_thrd_byp_sel_e[2] ;
 
-dff_s #(2)  ldbyperr_stgm (
+dff_s_por0 #(2)  ldbyperr_stgm (
         .din    (async_err_tid_e[1:0]),
         .q      (async_err_tid_m[1:0]),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         ); 
 
-dff_s #(2)  ldbyperr_stgg (
+dff_s_por0 #(2)  ldbyperr_stgg (
         .din    (async_err_tid_m[1:0]),
         .q      (async_err_tid_g[1:0]),
         .clk    (clk),
@@ -5797,7 +5797,7 @@ assign	async_tid_g[1:0] =
 
 // Delay async_trp interface to TLU by a cycle.
 
-dff_s #(10)  asynctrp_stgw2 (
+dff_s_por0 #(10)  asynctrp_stgw2 (
         .din    ({async_ttype_vld_g,async_tid_g[1:0],async_ttype_g[6:0]}),
         .q      ({lsu_tlu_async_ttype_vld_w2,lsu_tlu_async_tid_w2[1:0],
 		lsu_tlu_async_ttype_w2[6:0]}),
@@ -5811,7 +5811,7 @@ dff_s #(10)  asynctrp_stgw2 (
 wire  sync_error_sel ;
 wire	memref_m ,memref_g;
    
-dff_s #(1) memref_stgg (
+dff_s_por0 #(1) memref_stgg (
         .din    (memref_m),
         .q    	(memref_g),
         .clk    (clk),
@@ -5868,7 +5868,7 @@ mux3ds #(2) err_tid_mx (
 // Can shift to m.
 //assign  lsu_tlu_derr_tid_g[1:0] = err_tid_g[1:0] ;
 
-dff_s #(2)  errad_stgg (
+dff_s_por0 #(2)  errad_stgg (
         .din    (err_tid_g[1:0]),
         .q      (lsu_ifu_error_tid[1:0]),
         .clk    (clk),
@@ -5891,7 +5891,7 @@ stxa_internal &
 					//lsu_inst_vld_w & ~dctl_flush_pipe_w ;
 
 // Need to add stxa's related to ifu non-tlb asi.
-dff_s  stxa_int_d1 (
+dff_s_por0  stxa_int_d1 (
         .din    (stxa_internal_cmplt),
         //.din    (stxa_internal & ~(stxa_stall_asi_g | tlb_lng_ltncy_asi_g) & lsu_inst_vld_w),
         .q      (stxa_internal_d1),
@@ -5899,7 +5899,7 @@ dff_s  stxa_int_d1 (
         .se     (se),       .si (),          .so ()
         );  
 
-dff_s  stxa_int_d2 (
+dff_s_por0  stxa_int_d2 (
         .din    (stxa_internal_d1),
         .q      (stxa_internal_d2),
         .clk    (clk),
@@ -5919,7 +5919,7 @@ assign	lfsr_incr =
 	ld_inst_vld_g & ~lsu_way_hit_or & ~ldxa_internal & 
 	~ncache_pcx_rq_g ; // must be cacheable
 
-dff_s  lfsrd1_ff (
+dff_s_por0  lfsrd1_ff (
         .din    (lfsr_incr),
         .q      (lfsr_incr_d1),
         .clk    (clk),
@@ -5969,7 +5969,7 @@ assign lsu_way_hit_or  =  |cache_way_hit_buf1[3:0]; // Bug 3940
 assign  ld_pcx_pkt_vld_e = ld_inst_vld_e & ~(ldsta_internal_e & alt_space_e);
 
 
-dff_s #(5)  pktctl_stgm (
+dff_s_por0 #(5)  pktctl_stgm (
         .din    ({ifu_lsu_ldst_dbl_e, ld_pcx_pkt_vld_e,
     ifu_lsu_casa_e,ifu_lsu_ldstub_e,ifu_lsu_swap_e}),
         .q      ({ldst_dbl_m, ld_pcx_pkt_vld_m,
@@ -5980,7 +5980,7 @@ dff_s #(5)  pktctl_stgm (
 
 assign  atomic_m = casa_m | ldstub_m | swap_m ;
 
-dff_s #(6) pktctl_stgg (
+dff_s_por0 #(6) pktctl_stgg (
         .din    ({ldst_dbl_m, ld_pcx_pkt_vld_m,
     casa_m,ldstub_m,swap_m,atomic_m}),
         .q      ({ldst_dbl_g, ld_pcx_pkt_vld_g,
@@ -5989,14 +5989,14 @@ dff_s #(6) pktctl_stgg (
         .se     (se),       .si (),          .so ()
         );  
 
-dff_s #(2) pktctl_stgw2 (
+dff_s_por0 #(2) pktctl_stgw2 (
         .din    ({ldd_force_l2access_g, atomic_g}),
         .q      ({ldd_force_l2access_w2,atomic_w2}),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );  
 
-dff_s #(2) pktctl_stgw3 (
+dff_s_por0 #(2) pktctl_stgw3 (
         .din    ({ldd_force_l2access_w2, atomic_w2}),
         .q      ({ldd_force_l2access_w3, atomic_w3}),
         .clk    (clk),
@@ -6056,7 +6056,7 @@ wire	asi_real_iomem_m,asi_real_iomem_g ;
 assign	asi_real_iomem_m = 
 (dtlb_bypass_m & (phy_use_ec_asi_m | phy_byp_ec_asi_m) & lsu_alt_space_m) ;
 
-dff_s #(1) stgg_asir (
+dff_s_por0 #(1) stgg_asir (
         .din    (asi_real_iomem_m),
         .q    	(asi_real_iomem_g),
         .clk    (clk),
@@ -6118,7 +6118,7 @@ assign  ld_pcx_pkt_g[`LMQ_WIDTH-1:40] =
 
 
 wire [2:0] dc_waddr_m ;
-dff_s #(4) stgm_addr (
+dff_s_por0 #(4) stgm_addr (
         .din    ({memref_e, dcache_wr_addr_e[2:0]}),
         .q    	({memref_m, dc_waddr_m[2:0]}),
         .clk    (clk),
@@ -6179,14 +6179,14 @@ mux4ds  #(1) pstate_cle_e_mux (
         .dout   (pstate_cle_e)
 );
 
-dff_s #(1) stgm_pstatecle (
+dff_s_por0 #(1) stgm_pstatecle (
         .din    (pstate_cle_e),
         .q      (pstate_cle_m),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );
    
-dff_s #(1) stgg_pstatecle (
+dff_s_por0 #(1) stgg_pstatecle (
         .din    (pstate_cle_m),
         .q      (pstate_cle_g),
         .clk    (clk),
@@ -6215,7 +6215,7 @@ wire    bendian_pred_m, bendian_pred_g ;
 assign  bendian_pred_m = (ld_inst_vld_m | st_inst_vld_m) ?
     ~l1hit_lendian_predict_m : lsu_l2fill_bendian_m ;
 
-dff_s #(1) stgg_bendpr(
+dff_s_por0 #(1) stgg_bendpr(
         .din    (bendian_pred_m),
         .q      (bendian_pred_g),
         .clk    (clk),
@@ -6226,7 +6226,7 @@ dff_s #(1) stgg_bendpr(
 assign  endian_mispred_g =  bendian_pred_g ^ ~l1hit_lendian_g ;
 
 // Staging for alignment on read from l1 or fill to l2.
-dff_s #(4) stgm_sz (
+dff_s_por0 #(4) stgm_sz (
         .din    ({ldst_byte,  ldst_hword,  ldst_word,  ldst_dword}),
         .q      ({byte_m,hword_m,word_m,dword_m}),
         .clk    (clk),
@@ -6363,14 +6363,14 @@ assign  dcache_byte_wr_en_e[15:0] = byte_wr_enable[15:0] ;
 //  Sign/Zero-Extension
 //=========================================================================================
 
-dff_s #(1) stgm_msb (
+dff_s_por0 #(1) stgm_msb (
        .din    ({lsu_l1hit_sign_extend_e}),
        .q      ({l1hit_sign_extend_m}),
        .clk    (clk),
        .se     (se),       .si (),          .so ()
        );  
 
-dff_s #(1) stgg_msb (
+dff_s_por0 #(1) stgg_msb (
        .din    ({l1hit_sign_extend_m}),
        .q      ({l1hit_sign_extend_g}),
        .clk    (clk),
@@ -6402,7 +6402,7 @@ assign  byp_dword_m = (ld_inst_vld_m) ? dword_m :  misc_dword_m ;
 assign  byp_hword_g = (|lsu_irf_byp_data_src[2:1]) ? misc_hword_g : hword_g ;
 assign  byp_word_g =  (|lsu_irf_byp_data_src[2:1]) ? misc_word_g : word_g ;*/
 
-dff_s #(1) bypsz_stgg(
+dff_s_por0 #(1) bypsz_stgg(
         .din   ({byp_word_m}),
         .q     ({byp_word_g}),
         .clk    (clk),
@@ -6925,7 +6925,7 @@ lsu_asi_decode asi_decode (/*AUTOINST*/
                            // Inputs
                            .asi_d       (asi_d[7:0]));
 
-dff_s #(31)  asidcd_stge (
+dff_s_por0 #(31)  asidcd_stge (
         .din    ({asi_internal_d,primary_asi_d,secondary_asi_d,nucleus_asi_d,
     lendian_asi_d, tlb_byp_asi_d, dcache_byp_asi_d,nofault_asi_d,
     tlb_lng_ltncy_asi_d,as_if_user_asi_d,atomic_asi_d, blk_asi_d,
@@ -6948,7 +6948,7 @@ assign	lsu_ffu_blk_asi_e = blk_asi_e & alt_space_e;
 assign  lsu_quad_asi_e = quad_asi_e ;
 
 wire	unimp_asi_tmp ;
-dff_s #(23)  asidcd_stgm (
+dff_s_por0 #(23)  asidcd_stgm (
         .din    ({asi_internal_e,dcache_byp_asi_e,nofault_asi_e,lendian_asi_e,tlb_lng_ltncy_asi_e,
     as_if_user_asi_e,atomic_asi_e, blk_asi_e,dc_diagnstc_asi_e,dtagv_diagnstc_asi_e,
     wr_only_asi_e, rd_only_asi_e,mmu_rd_only_asi_e,unimp_asi_e,dmmu_asi58_e, immu_asi50_e, quad_asi_e,binit_quad_asi_e,recognized_asi_e,
@@ -6979,7 +6979,7 @@ assign  unimp_m =  pa_wtchpt_unimp_m |
 assign	unimp_asi_m = unimp_asi_tmp | unimp_m ;
 assign	recognized_asi_m = recognized_asi_tmp | unimp_m ;
 
-dff_s #(12)  asidcd_stgg (
+dff_s_por0 #(12)  asidcd_stgg (
         .din    ({asi_internal_m,dcache_byp_asi_m, lendian_asi_m,tlb_lng_ltncy_asi_m,
   blk_asi_m,dc_diagnstc_asi_m,dtagv_diagnstc_asi_m,quad_asi_m,
   binit_quad_asi_m,recognized_asi_m,ifu_nontlb_asi_m,  intrpt_disp_asi_m}),
@@ -7000,7 +7000,7 @@ wire stdbl_m;
 //assign stdbl_m =  ldst_dbl_m & (~lsu_alt_space_m | (lsu_alt_space_m & ~blk_asi_m)) ;
 assign stdbl_m =  ldst_dbl_m ;
          
-dff_s #(4) ff_st_sz_m (
+dff_s_por0 #(4) ff_st_sz_m (
   .din ({hw_size, wd_size, dw_size, stdbl_m }),
   .q   ({st_sz_hw_g, st_sz_w_g, st_sz_dw_g, stdbl_g}),
   .clk (clk),                   
@@ -7024,7 +7024,7 @@ assign  st_w_or_dbl_le_g = ((st_sz_w_g | (stdbl_g & ~fp_ldst_g)) & ~bendian_g) &
 assign  st_x_le_g = (st_sz_dw_g & (~stdbl_g | fp_ldst_g)  & ~bendian_g) &  st_inst_vld_unflushed;
 
 wire blkst_m_tmp ;
-dff_s  stgm_bst (
+dff_s_por0  stgm_bst (
   .din (ffu_lsu_blk_st_e),
   .q   (blkst_m_tmp),
   .clk (clk),
@@ -7036,7 +7036,7 @@ assign	blkst_m = blkst_m_tmp & ~(st_inst_vld_m  | flsh_inst_m
 
 assign	lsu_blk_st_m = blkst_m ;
 
-dff_s  stgg_bst (
+dff_s_por0  stgg_bst (
   .din (blkst_m),
   .q   (blkst_g),
   .clk (clk),
@@ -7067,7 +7067,7 @@ assign lsu_snap_blk_st_m = snap_blk_st_m ;
 wire	snap_blk_st_local_m;
 assign	snap_blk_st_local_m = snap_blk_st_m & ifu_tlu_inst_vld_m ;
 
-dff_s  stgg_snap (
+dff_s_por0  stgg_snap (
   .din (snap_blk_st_local_m),
   .q   (snap_blk_st_g),
   .clk (clk),
@@ -7075,7 +7075,7 @@ dff_s  stgg_snap (
 );
 
 // output to be used in g-stage.
-dffe_s #(5) bst_state_g (
+dffe_s_por0 #(5) bst_state_g (
         .din    ({lsu_swap_sel_default_g, lsu_swap_sel_default_byte_7_2_g, lsu_st_hw_le_g,
 		lsu_st_w_or_dbl_le_g,lsu_st_x_le_g}),
         .q      ({bst_swap_sel_default_g, bst_swap_sel_default_byte_7_2_g,  bst_st_hw_le_g,
@@ -7090,7 +7090,7 @@ dffe_s #(5) bst_state_g (
 
    wire [39:10] blkst_pgnum_m;
    
-dffe_s #(30) bst_pg_g (
+dffe_s_por0 #(30) bst_pg_g (
         .din    (tlb_pgnum[39:10]),
         .q      (blkst_pgnum_m[39:10]),
         .en     (snap_blk_st_g),
@@ -7146,7 +7146,7 @@ wire 	[3:0]	pref_ackcnt_mx_incr, pref_ackcnt_mx_decr ;
 
    wire     lsu_pref_pcx_req_d1;
    
-dff_s #(1) pref_pcx_req_stg (
+dff_s_por0 #(1) pref_pcx_req_stg (
          .din (lsu_pref_pcx_req),
          .q   (lsu_pref_pcx_req_d1),
          .clk (clk),
@@ -7275,7 +7275,7 @@ mux4ds #(11) lmq_pcx_pkt_addr_mux (
        .dout({lmq_pcx_pkt_addr_din[10:0]})
 );
                     
-dffe_s #(11)  lmq_pcx_pkt_addr_ff (
+dffe_s_por0 #(11)  lmq_pcx_pkt_addr_ff (
            .din    ({lmq_pcx_pkt_addr_din[10:0]}),
            .q      ({lmq_pcx_pkt_addr[10:0]}),
            .en     (dfq_byp_ff_en),
@@ -7328,7 +7328,7 @@ assign waddr_enc[3:0] =
 
 //==============================================================
 /*
-dff_s  #(4) lsu_thread_stgg (
+dff_s_por0  #(4) lsu_thread_stgg (
         .din    ({thread3_m, thread2_m, thread1_m,thread0_m}),
         .q      (lsu_thread_g[3:0]),
         .clk    (clk),
@@ -7363,7 +7363,7 @@ mux4ds #(1) lmq_ldd_vld_mux (
        .dout({lmq_ldd_vld_din})
 );
                     
-dffe_s #(1)  lmq_ldd_vld_ff (
+dffe_s_por0 #(1)  lmq_ldd_vld_ff (
            .din    ({lmq_ldd_vld_din}),
            .q      ({lmq_ldd_vld}),
            .en     (dfq_byp_ff_en),
@@ -7393,7 +7393,7 @@ assign    lmq_l2fill_fp_din =
        dfq_byp_thrd_sel[2] & lmq2_l2fill_fpld | 
        dfq_byp_thrd_sel[3] & lmq3_l2fill_fpld ;
  
-dffe_s #(1) lmq_l2fill_fp_ff (
+dffe_s_por0 #(1) lmq_l2fill_fp_ff (
            .din (lmq_l2fill_fp_din),
            .q   (lsu_l2fill_fpld_e),
            .en  (dfq_byp_ff_en),
@@ -7408,7 +7408,7 @@ assign    lmq_ncache_ld_din =
        dfq_byp_thrd_sel[2] & lmq2_ncache_ld | 
        dfq_byp_thrd_sel[3] & lmq3_ncache_ld ;
  
-dffe_s #(1) lmq_ncache_ld_ff (
+dffe_s_por0 #(1) lmq_ncache_ld_ff (
            .din (lmq_ncache_ld_din),
            .q   (lsu_ncache_ld_e),
            .en  (dfq_byp_ff_en),
@@ -7432,7 +7432,7 @@ mux4ds #(2) lmq_ldfill_way_mux (
 );
    wire [1:0]      lmq_ldfill_way;
                     
-dffe_s #(2)  lmq_ldfill_way_ff (
+dffe_s_por0 #(2)  lmq_ldfill_way_ff (
            .din    ({lmq_ldfill_way_din[1:0]}),
            .q      ({lmq_ldfill_way[1:0]}),
            .en     (dfq_byp_ff_en),
@@ -7470,7 +7470,7 @@ mux4ds #(3) lmq_ld_rq_type_mux (
        .dout({lmq_ld_rq_type_din[2:0]})
 );
                     
-dffe_s #(3)  lmq_ld_rq_type_e_ff (
+dffe_s_por0 #(3)  lmq_ld_rq_type_e_ff (
            .din    ({lmq_ld_rq_type_din[2:0]}),
            .q      ({lmq_ld_rq_type_e[2:0]}),
            .en     (dfq_byp_ff_en),
@@ -7548,7 +7548,7 @@ assign byp_misc_sz_e[1:0] = (lmq_byp_misc_sel_e[0] ? lmq0_byp_misc_sz[1:0] : 2'b
                             (lmq_byp_misc_sel_e[3] ? lmq3_byp_misc_sz[1:0] : 2'b0) ;
    
                                 
-dff_s #(5)  lmq_byp_misc_stgm (
+dff_s_por0 #(5)  lmq_byp_misc_stgm (
            .din    ({byp_misc_addr_e[2:0], byp_misc_sz_e[1:0]}),
            .q      ({lsu_byp_misc_addr_m[2:0], lsu_byp_misc_sz_m[1:0]}),
            .clk    (clk),

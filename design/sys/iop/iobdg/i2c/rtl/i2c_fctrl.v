@@ -274,7 +274,7 @@ module i2c_fctrl (/*AUTOARG*/
    
    // Interrupt table read result buffer is empty if head == tail  
    assign     int_buf_empty = (int_buf_head == int_buf_tail);
-   dff_ns #(1) int_buf_empty_prev_ff (.din(int_buf_empty|~cpu_rst_l),
+   dff_ns_por0 #(1) int_buf_empty_prev_ff (.din(int_buf_empty|~cpu_rst_l),
 				      .clk(cpu_clk),
                                       .q(int_buf_empty_prev));
    
@@ -323,7 +323,7 @@ module i2c_fctrl (/*AUTOARG*/
 
    // IO buffer is empty if head == tail  
    assign     io_buf_empty = (io_buf_head == io_buf_tail);
-   dff_ns #(1) io_buf_empty_prev_ff (.din(io_buf_empty|~cpu_rst_l),
+   dff_ns_por0 #(1) io_buf_empty_prev_ff (.din(io_buf_empty|~cpu_rst_l),
 				     .clk(cpu_clk),
                                      .q(io_buf_empty_prev));
    

@@ -128,7 +128,7 @@ wire state_reset = reset | spu_mald_done | spu_wen_ma_unc_err_pulse |
 					local_stxa_abort; 
 
 // ------------------------------------------------------
-dff_s    #(1) idle_state_ff (
+dff_s_por0    #(1) idle_state_ff (
         .din(nxt_idle_state) , 
         .q(cur_idle_state),
         .clk (rclk), .se(se), .si(), .so()); 

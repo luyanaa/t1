@@ -129,11 +129,11 @@ module sparc_exu_ecl_eccctl (/*AUTOARG*/
    assign      ecl_ecc_rs2_use_rf_e = rs2_sel_rf_e & rs2_vld_e & ifu_exu_inst_vld_e;
    assign      ecl_ecc_rs3_use_rf_e = rs3_sel_rf_e & rs3_vld_e & ifu_exu_inst_vld_e; 
 
-   dff_s rs1_rf_dff(.din(ecl_byp_rcc_mux2_sel_rf), .clk(clk),
+   dff_s_por0 rs1_rf_dff(.din(ecl_byp_rcc_mux2_sel_rf), .clk(clk),
                   .q(rs1_sel_rf_e), .se(se), .si(), .so());
-   dff_s rs2_rf_dff(.din(ecl_byp_rs2_mux2_sel_rf), .clk(clk),
+   dff_s_por0 rs2_rf_dff(.din(ecl_byp_rs2_mux2_sel_rf), .clk(clk),
                   .q(rs2_sel_rf_e), .se(se), .si(), .so());
-   dff_s rs3_rf_dff(.din(ecl_byp_rs3_mux2_sel_rf), .clk(clk),
+   dff_s_por0 rs3_rf_dff(.din(ecl_byp_rs3_mux2_sel_rf), .clk(clk),
                   .q(rs3_sel_rf_e), .se(se), .si(), .so());
 
    assign      vld_rs3_ce_e = ecc_ecl_rs3_ce & ~cancel_rs3_ecc_e;
@@ -146,11 +146,11 @@ module sparc_exu_ecl_eccctl (/*AUTOARG*/
    assign    flag_ecc_ce_e = detect_ce_e & ~ifu_exu_disable_ce_e;
 
    // Pass along signal to fix errors
-   dff_s byp_sel_ecc_e2m(.din(flag_ecc_ce_e), .clk(clk), .q(ecl_byp_sel_ecc_m),
+   dff_s_por0 byp_sel_ecc_e2m(.din(flag_ecc_ce_e), .clk(clk), .q(ecl_byp_sel_ecc_m),
                        .se(se), .si(), .so());
-   dff_s ecc_ue_e2m(.din(flag_ecc_ue_e), .clk(clk), .q(exu_ifu_ecc_ue_m),
+   dff_s_por0 ecc_ue_e2m(.din(flag_ecc_ue_e), .clk(clk), .q(exu_ifu_ecc_ue_m),
                   .se(se), .si(), .so());
-   dff_s nceen_e2m(.din(ifu_exu_nceen_e), .clk(clk), .q(nceen_m), .se(se), .si(), .so());
+   dff_s_por0 nceen_e2m(.din(ifu_exu_nceen_e), .clk(clk), .q(nceen_m), .se(se), .si(), .so());
    assign    ue_trap_m = exu_ifu_ecc_ue_m & nceen_m;
    // only report ce (and replay) if no ue
    assign      exu_ifu_ecc_ce_m = ecl_byp_sel_ecc_m & ~exu_ifu_ecc_ue_m;
@@ -163,11 +163,11 @@ module sparc_exu_ecl_eccctl (/*AUTOARG*/
    assign      sel_rs2_e = ~ecc_ecl_rs1_ce & ecc_ecl_rs2_ce;
    assign      sel_rs3_e = ~(ecc_ecl_rs1_ce | ecc_ecl_rs2_ce);
    
-   dff_s ecc_sel_rs1_dff(.din(sel_rs1_e), .clk(clk), .q(sel_rs1_m),
+   dff_s_por0 ecc_sel_rs1_dff(.din(sel_rs1_e), .clk(clk), .q(sel_rs1_m),
                        .se(se), .si(), .so());
-   dff_s ecc_sel_rs2_dff(.din(sel_rs2_e), .clk(clk), .q(sel_rs2_m),
+   dff_s_por0 ecc_sel_rs2_dff(.din(sel_rs2_e), .clk(clk), .q(sel_rs2_m),
                        .se(se), .si(), .so());
-   dff_s ecc_sel_rs3_dff(.din(sel_rs3_e), .clk(clk), .q(sel_rs3_m),
+   dff_s_por0 ecc_sel_rs3_dff(.din(sel_rs3_e), .clk(clk), .q(sel_rs3_m),
                        .se(se), .si(), .so());
    // Make selects one hot
    assign      safe_sel_rs1_m = sel_rs1_m | rst_tri_en;
@@ -199,11 +199,11 @@ module sparc_exu_ecl_eccctl (/*AUTOARG*/
                           .sel1(ecl_ecc_log_rs2_m),
                           .sel2(ecl_ecc_log_rs3_m));
 
-   dff_s #(3) cwp_d2e(.din(rml_ecl_cwp_d[2:0]), .clk(clk), .q(cwp_e[2:0]),
+   dff_s_por0 #(3) cwp_d2e(.din(rml_ecl_cwp_d[2:0]), .clk(clk), .q(cwp_e[2:0]),
                     .se(se), .si(), .so());
-   dff_s #(3) cwp_e2m(.din(cwp_e[2:0]), .clk(clk), .q(cwp_m[2:0]),
+   dff_s_por0 #(3) cwp_e2m(.din(cwp_e[2:0]), .clk(clk), .q(cwp_m[2:0]),
                     .se(se), .si(), .so());
-   dff_s #(2) gl_e2m(.din(rml_ecl_gl_e[1:0]), .clk(clk), .q(gl_m[1:0]),
+   dff_s_por0 #(2) gl_e2m(.din(rml_ecl_gl_e[1:0]), .clk(clk), .q(gl_m[1:0]),
                    .se(se), .si(), .so());
 
    // Syndrome needs to know if it was really a ce or ue
@@ -221,15 +221,15 @@ module sparc_exu_ecl_eccctl (/*AUTOARG*/
    // (don't bother to check kill_w
    assign      inj_irferr_m = wb_eccctl_spec_wen_next & ifu_exu_inj_irferr;
    assign      ecl_byp_ecc_mask_m_l = ~(ifu_exu_ecc_mask[7:0] & {8{inj_irferr_m}});
-   dff_s inj_irferr_m2w(.din(inj_irferr_m), .clk(clk), .q(inj_irferr_w),
+   dff_s_por0 inj_irferr_m2w(.din(inj_irferr_m), .clk(clk), .q(inj_irferr_w),
                       .se(se), .si(), .so());
    assign      exu_ifu_inj_ack = inj_irferr_w;
 
    // Pipeline Flops
-   dff_s rs1_ue_e2m(.din(ecc_ecl_rs1_ue), .clk(clk), .q(rs1_ue_m), .se(se), .si(), .so());
-   dff_s rs1_ce_e2m(.din(ecc_ecl_rs1_ce), .clk(clk), .q(rs1_ce_m), .se(se), .si(), .so());
-   dff_s rs2_ue_e2m(.din(ecc_ecl_rs2_ue), .clk(clk), .q(rs2_ue_m), .se(se), .si(), .so());
-   dff_s rs2_ce_e2m(.din(ecc_ecl_rs2_ce), .clk(clk), .q(rs2_ce_m), .se(se), .si(), .so());
-   dff_s rs3_ue_e2m(.din(vld_rs3_ue_e), .clk(clk), .q(rs3_ue_m), .se(se), .si(), .so());
+   dff_s_por0 rs1_ue_e2m(.din(ecc_ecl_rs1_ue), .clk(clk), .q(rs1_ue_m), .se(se), .si(), .so());
+   dff_s_por0 rs1_ce_e2m(.din(ecc_ecl_rs1_ce), .clk(clk), .q(rs1_ce_m), .se(se), .si(), .so());
+   dff_s_por0 rs2_ue_e2m(.din(ecc_ecl_rs2_ue), .clk(clk), .q(rs2_ue_m), .se(se), .si(), .so());
+   dff_s_por0 rs2_ce_e2m(.din(ecc_ecl_rs2_ce), .clk(clk), .q(rs2_ce_m), .se(se), .si(), .so());
+   dff_s_por0 rs3_ue_e2m(.din(vld_rs3_ue_e), .clk(clk), .q(rs3_ue_m), .se(se), .si(), .so());
    
 endmodule // sparc_exu_ecl_eccctl

@@ -122,13 +122,13 @@ assign lsu_tlu_tte_pg_sz_g[2:0] = {pg_sz_b2,pg_sz_b1,pg_sz_b0} ;
    assign   clk =rclk;
    
 wire  dtlb_bypass_m ;
-dff_s #(1) dtlb_bypass_stgm  (
+dff_s_por0 #(1) dtlb_bypass_stgm  (
   .din    (lsu_dtlb_bypass_e), .q (dtlb_bypass_m),
   .clk    (clk), 
   .se     (se), .si (), .so ()
   );
 
-dff_s #(1) ld_inst_vld_stgm  (
+dff_s_por0 #(1) ld_inst_vld_stgm  (
   .din    (ifu_lsu_ld_inst_e), .q (ld_inst_vld_m),
   .clk    (clk), 
   .se     (se), .si (), .so ()

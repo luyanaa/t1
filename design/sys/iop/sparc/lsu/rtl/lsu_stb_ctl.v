@@ -268,7 +268,7 @@ wire    	pcx_rq_for_stb_d2,pcx_req_squash_d2 ;
 // deadlock has to be broken between oldest and youngest entry when the
 // queue is full. The dfq ptr is used to mark oldest
 
-dff_s #(2)  rq_stgd1       (
+dff_s_por0 #(2)  rq_stgd1       (
         .din    ({pcx_rq_for_stb_d1,pcx_req_squash}), 
         .q    	({pcx_rq_for_stb_d2,pcx_req_squash_d2}), 
         .clk    (clk),
@@ -276,7 +276,7 @@ dff_s #(2)  rq_stgd1       (
         );
 
 wire	ffu_bst_wr_g ;
-dff_s #(1)  ff_bstg       (
+dff_s_por0 #(1)  ff_bstg       (
         .din    (lsu_blk_st_m),
         .q    	(ffu_bst_wr_g),
         .clk    (clk),
@@ -292,21 +292,21 @@ assign	full_flush_st_g = (stb_flush_st_g | (lsu_stbctl_flush_pipe_w & ~ffu_bst_w
 wire      tlb_cam_hit_g, tlb_hit_g;
 wire      dtlb_bypass_m, dtlb_bypass_g ;
 
-dff_s #(1)  ff_dtlb_bypass_m       (
+dff_s_por0 #(1)  ff_dtlb_bypass_m       (
         .din    (lsu_dtlb_bypass_e),
         .q    	(dtlb_bypass_m),
         .clk    (clk),
         .se     (se), .si     (), .so ()
         );
 
-dff_s #(1)  ff_dtlb_bypass_g       (
+dff_s_por0 #(1)  ff_dtlb_bypass_g       (
         .din    (dtlb_bypass_m),
         .q    	(dtlb_bypass_g),
         .clk    (clk),
         .se     (se), .si     (), .so ()
         );
 
-dff_s #(1)  ff_tlb_cam_hit_g       (
+dff_s_por0 #(1)  ff_tlb_cam_hit_g       (
         .din    (tlb_cam_hit),
         .q    	(tlb_cam_hit_g),
         .clk    (clk),
@@ -395,7 +395,7 @@ assign	st_vld_squash_g = any_inflight_iss_g & full_flush_st_g ;
 
 wire st_pcx_rq_kill_tmp,st_vld_squash_tmp ;
 wire st_dtlb_perr_w2 ;
-dff_s #(5)  stkill_stgd1       (
+dff_s_por0 #(5)  stkill_stgd1       (
         .din    ({st_pcx_rq_kill_g,st_vld_squash_g,
 		any_inflight_iss_g,pick_inflight_iss_g,st_dtlb_perr_g}), 
 	.q      ({st_pcx_rq_kill_tmp,st_vld_squash_tmp,
@@ -471,14 +471,14 @@ assign	dec_rptr_dfq[6]	=  stb_rptr_dfq[2] &  stb_rptr_dfq[1] & ~stb_rptr_dfq[0] 
 assign	dec_rptr_dfq[7]	=  stb_rptr_dfq[2] &  stb_rptr_dfq[1] &  stb_rptr_dfq[0] ;
 
 // Stge dfq ptr and dq vld by 2-cycles to appropriate invalidation pt
-dff_s #(9)  dq_stgd1       (
+dff_s_por0 #(9)  dq_stgd1       (
         .din    ({dec_rptr_dfq[7:0],st_ack_dq_stb}), 
 	.q      ({dqptr_d1[7:0],dq_vld_d1}),
         .clk    (clk),
         .se     (se), .si     (), .so ()
         );
 
-dff_s #(9)  dq_stgd2       (
+dff_s_por0 #(9)  dq_stgd2       (
         .din    ({dqptr_d1[7:0],dq_vld_d1}), 
 	.q      ({dqptr_d2[7:0],dq_vld_d2}),
         .clk    (clk),
@@ -503,7 +503,7 @@ assign  stb_wptr_new[3:0]       =       (full_flush_st_g | st_dtlb_perr_g) ?
                                                         stb_wptr_prev[3:0] :
                                                         stb_wptr[3:0] + {3'b0, stb_cam_wvld_m} ;
 
-dff_s  wvld_stgg       (
+dff_s_por0  wvld_stgg       (
         .din    (stb_cam_wvld_m), .q      (stb_cam_wvld_g),
         .clk    (clk),
         .se     (se), .si     (), .so ()
@@ -539,7 +539,7 @@ assign	dec_wptr_m[5] =  stb_wptr_m[2] & ~stb_wptr_m[1] &  stb_wptr_m[0] ;
 assign	dec_wptr_m[6] =  stb_wptr_m[2] &  stb_wptr_m[1] & ~stb_wptr_m[0] ;	
 assign	dec_wptr_m[7] =  stb_wptr_m[2] &  stb_wptr_m[1] &  stb_wptr_m[0] ;
 
-dff_s #(8)  dwptr_stgg       (
+dff_s_por0 #(8)  dwptr_stgg       (
         .din    (dec_wptr_m[7:0]), .q      (dec_wptr_g[7:0]),
         .clk    (clk),
         .se     (se), .si     (), .so ()
@@ -565,7 +565,7 @@ assign	stb_wrptr_prev[2:0]	= stb_wptr_prev[2:0] ;
 wire	[3:0]	stb_wptr_w2 ;
 
 // Count should not include stores in pipe-stages 'g' or before.
-dff_s #(4)  wptr_stgw2       (
+dff_s_por0 #(4)  wptr_stgw2       (
         .din    (stb_wptr[3:0]), .q      (stb_wptr_w2[3:0]),
         .clk    (clk),
         .se     (se), .si     (), .so ()
@@ -576,7 +576,7 @@ assign	lsu_stbcnt[3:0] =  (stb_wptr_w2[3:0] - stb_rptr_dfq[3:0]) ;
 // Performance Cntr Info
 wire	stb_full_w2 ;
 assign	stb_full_w2 = lsu_stbcnt[2] & lsu_stbcnt[1] & lsu_stbcnt[0] ;
-dff_s   sfull (
+dff_s_por0   sfull (
         .din    (stb_full_w2), .q      (stb_full),
         .clk    (clk),
         .se     (se), .si     (), .so ()
@@ -637,7 +637,7 @@ assign  stb_crnt_ack_id[2] = dec_ackptr[4] | dec_ackptr[5] |
 wire   [2:0]  stb_alt_addr_g;
 wire          stb_alt_sel_g;
 
-dff_s #(4) ff_alt_addr_g       (
+dff_s_por0 #(4) ff_alt_addr_g       (
         .din    ({stb_alt_sel,stb_alt_addr[2:0]}), 
         .q      ({stb_alt_sel_g,stb_alt_addr_g[2:0]}),
         .clk    (clk),
@@ -645,7 +645,7 @@ dff_s #(4) ff_alt_addr_g       (
         );
 
 wire  flsh_inst_g;
-dff_s #(1) ff_flsh_inst_g       (
+dff_s_por0 #(1) ff_flsh_inst_g       (
         .din    (flsh_inst_m),
         .q      (flsh_inst_g),
         .clk    (clk),
@@ -718,7 +718,7 @@ assign  stb_l2bnk_addr_b2[7]  =
                         tlb_pgnum_io_g ;
 
 
-dff_s  rqsel_stgg       (
+dff_s_por0  rqsel_stgg       (
         .din    (pcx_rq_for_stb), .q      (pcx_rq_for_stb_d1),
         .clk    (clk),
         .se     (se), .si     (), .so ()
@@ -892,7 +892,7 @@ dff_s  rqsel_stgg       (
                                   (~stb_state_rst[7:0] & stb_state_vld[7:0]);
   
    wire	[7:0] stb_state_vld_tmp ; 
-   dff_s #(8)  ff_stb_state_vld       (
+   dff_s_por0 #(8)  ff_stb_state_vld       (
         .din    (stb_state_vld_din[7:0]), 
         .q      (stb_state_vld_tmp[7:0]    ),
         .clk    (clk),
@@ -902,7 +902,7 @@ dff_s  rqsel_stgg       (
    assign stb_state_vld[7:0] = stb_state_vld_tmp[7:0] & ~flush_vld_w2[7:0] ;
 
    wire	[7:0] stb_state_vld_set_w2 ;
-   dff_s #(8)  ff_stb_state_vld_set       (
+   dff_s_por0 #(8)  ff_stb_state_vld_set       (
         .din    (stb_state_vld_set[7:0]), 
         .q      (stb_state_vld_set_w2[7:0]    ),
         .clk    (clk),
@@ -919,7 +919,7 @@ dff_s  rqsel_stgg       (
    wire [7:0]  st_scm_vld ;
    assign st_scm_vld[7:0] = stb_state_vld_din[7:0] & ~stb_state_rmo[7:0] ;
    
-   dff_s #(8)  ff_st_scm_vld       (
+   dff_s_por0 #(8)  ff_st_scm_vld       (
         .din    (st_scm_vld[7:0]), 
         .q      (stb_state_vld_out[7:0]    ),
         .clk    (clk),
@@ -936,7 +936,7 @@ dff_s  rqsel_stgg       (
    //assign stb_state_ced_din[7:0] = stb_state_ced_set[7:0] | 
    //                               (~stb_state_rst[7:0] & stb_state_ced[7:0]);
    
-   dff_s #(8)  ff_stb_state_ced       (
+   dff_s_por0 #(8)  ff_stb_state_ced       (
         .din    (stb_state_ced_din[7:0]), 
         .q      (stb_state_ced[7:0]    ),
         .clk    (clk),
@@ -948,7 +948,7 @@ dff_s  rqsel_stgg       (
    assign stb_state_ack_din[7:0] = stb_state_ack_set[7:0] | 
                                   (~stb_state_rst[7:0] & stb_state_ack[7:0]);
    
-   dff_s #(8)  ff_stb_state_ack       (
+   dff_s_por0 #(8)  ff_stb_state_ack       (
         .din    (stb_state_ack_din[7:0]), 
         .q      (stb_state_ack[7:0]    ),
         .clk    (clk),
@@ -968,7 +968,7 @@ dff_s  rqsel_stgg       (
   assign stb_state_io_din[7:0]  =  (stb_state_vld_set[7:0] & {8{stb_non_l2bnk_g}}) |
                                    (~stb_state_rst[7:0] & stb_state_io[7:0]);
 
-   dff_s #(8)  ff_stb_state_io       (
+   dff_s_por0 #(8)  ff_stb_state_io       (
         .din    (stb_state_io_din[7:0]), 
         .q      (stb_state_io[7:0]    ),
         .clk    (clk),

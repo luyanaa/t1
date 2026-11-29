@@ -164,7 +164,7 @@ module iobdg_dbg_portb (/*AUTOARG*/
    // Data
    assign 	dbg_data_a1 = dbg_en ? mux_data[47:0] : 48'b0;
 
-   dff_ns #(48) dbg_data_ff (.din(dbg_data_a1),
+   dff_ns_por0 #(48) dbg_data_ff (.din(dbg_data_a1),
 			     .clk(clk),
 			     .q(dbg_data));
    
@@ -208,7 +208,7 @@ module iobdg_dbg_portb (/*AUTOARG*/
 			      (dbg_counter0_on & ((dbg_cnt0_vo & mux_vld)|~dbg_cnt0_vo)) |
 			      (dbg_counter1_on & ((dbg_cnt1_vo & mux_vld)|~dbg_cnt1_vo)));
 			   
-   dff_ns #(1) dbg_vld_ff (.din(dbg_vld_a1),
+   dff_ns_por0 #(1) dbg_vld_ff (.din(dbg_vld_a1),
 			   .clk(clk),
 			   .q(dbg_vld));
    

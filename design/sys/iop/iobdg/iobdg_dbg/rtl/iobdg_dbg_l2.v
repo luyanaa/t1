@@ -182,32 +182,32 @@ module iobdg_dbg_l2 (/*AUTOARG*/
     * Convert frequency for control registers that need to be used
     * in the CPU clk domain
     *****************************************************************/
-   dffe_ns #(1) creg_dbg_l2_vis_ctrl_en_ff (.din(creg_dbg_l2_vis_ctrl[3]),
+   dffe_ns_por0 #(1) creg_dbg_l2_vis_ctrl_en_ff (.din(creg_dbg_l2_vis_ctrl[3]),
 					    .en(rx_sync),
 					    .clk(cpu_clk),
 					    .q(creg_dbg_l2_vis_ctrl_en));
    
-   dffe_ns #(64) creg_dbg_l2_vis_maska_ff (.din(creg_dbg_l2_vis_maska_s),
+   dffe_ns_por0 #(64) creg_dbg_l2_vis_maska_ff (.din(creg_dbg_l2_vis_maska_s),
 					   .en(rx_sync),
 					   .clk(cpu_clk),
 					   .q(creg_dbg_l2_vis_maska));
    
-   dffe_ns #(64) creg_dbg_l2_vis_maskb_ff (.din(creg_dbg_l2_vis_maskb_s),
+   dffe_ns_por0 #(64) creg_dbg_l2_vis_maskb_ff (.din(creg_dbg_l2_vis_maskb_s),
 					   .en(rx_sync),
 					   .clk(cpu_clk),
 					   .q(creg_dbg_l2_vis_maskb));
    
-   dffe_ns #(64) creg_dbg_l2_vis_cmpa_ff (.din(creg_dbg_l2_vis_cmpa_s),
+   dffe_ns_por0 #(64) creg_dbg_l2_vis_cmpa_ff (.din(creg_dbg_l2_vis_cmpa_s),
 					  .en(rx_sync),
 					  .clk(cpu_clk),
 					  .q(creg_dbg_l2_vis_cmpa));
    
-   dffe_ns #(64) creg_dbg_l2_vis_cmpb_ff (.din(creg_dbg_l2_vis_cmpb_s),
+   dffe_ns_por0 #(64) creg_dbg_l2_vis_cmpb_ff (.din(creg_dbg_l2_vis_cmpb_s),
 					  .en(rx_sync),
 					  .clk(cpu_clk),
 					  .q(creg_dbg_l2_vis_cmpb));
    
-   dffe_ns #(64) creg_dbg_l2_vis_trig_delay_ff (.din(creg_dbg_l2_vis_trig_delay_s),
+   dffe_ns_por0 #(64) creg_dbg_l2_vis_trig_delay_ff (.din(creg_dbg_l2_vis_trig_delay_s),
 						.en(rx_sync),
 						.clk(cpu_clk),
 						.q(creg_dbg_l2_vis_trig_delay));
@@ -225,11 +225,11 @@ module iobdg_dbg_l2 (/*AUTOARG*/
 				  .q(l2_timestamp));
 
    // flop debug buses coming from L2
-   dff_ns #(40) l2_dbgbus_01_d1_ff (.din(l2_dbgbus_01),
+   dff_ns_por0 #(40) l2_dbgbus_01_d1_ff (.din(l2_dbgbus_01),
 				    .clk(cpu_clk),
 				    .q(l2_dbgbus_01_d1));
 
-   dff_ns #(40) l2_dbgbus_23_d1_ff (.din(l2_dbgbus_23),
+   dff_ns_por0 #(40) l2_dbgbus_23_d1_ff (.din(l2_dbgbus_23),
 				    .clk(cpu_clk),
 				    .q(l2_dbgbus_23_d1));
 
@@ -247,7 +247,7 @@ module iobdg_dbg_l2 (/*AUTOARG*/
 
    assign 	l2_dbgbus_vld = (dbg_en_01_d1 | dbg_en_23_d1) & l2_dbgbus[39] & creg_dbg_l2_vis_ctrl_en;
 				
-   dff_ns #(39) l2_dbgbus_d1_ff (.din(l2_dbgbus[38:0]),
+   dff_ns_por0 #(39) l2_dbgbus_d1_ff (.din(l2_dbgbus[38:0]),
 				 .clk(cpu_clk),
 				 .q(l2_dbgbus_d1));
 
@@ -366,7 +366,7 @@ module iobdg_dbg_l2 (/*AUTOARG*/
    assign 	l2_vis_buf_rd_lo_l = ~l2_vis_buf_rd_lo;
    assign 	l2_vis_buf_rd_hi_l = ~l2_vis_buf_rd_hi;
    
-   dff_ns #(1) l2_vis_buf_empty_d1_ff (.din(l2_vis_buf_empty|~rst_l),
+   dff_ns_por0 #(1) l2_vis_buf_empty_d1_ff (.din(l2_vis_buf_empty|~rst_l),
 				       .clk(clk),
 				       .q(l2_vis_buf_empty_d1));
 
@@ -380,7 +380,7 @@ module iobdg_dbg_l2 (/*AUTOARG*/
 				.rst_l(rst_l),
 				.q(l2_dbg_vld));
 
-   dff_ns #(`IOB_L2_VIS_BUF_WIDTH) l2_vis_buf_dout_d1_ff (.din(l2_vis_buf_dout),
+   dff_ns_por0 #(`IOB_L2_VIS_BUF_WIDTH) l2_vis_buf_dout_d1_ff (.din(l2_vis_buf_dout),
 							  .clk(clk),
 							  .q(l2_vis_buf_dout_d1));
 

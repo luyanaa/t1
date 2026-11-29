@@ -103,7 +103,7 @@ module c2i_sdp (/*AUTOARG*/
    /*****************************************************************
     * Flop data from CPU buffer
     *****************************************************************/
-   dffe_ns #(`PCX_WIDTH) pcx_packet_ff (.din(cpu_buf_dout),
+   dffe_ns_por0 #(`PCX_WIDTH) pcx_packet_ff (.din(cpu_buf_dout),
 					.en(cpu_buf_rd),
 					.clk(clk),
 					.q(pcx_packet));

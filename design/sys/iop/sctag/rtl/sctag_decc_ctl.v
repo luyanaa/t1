@@ -162,52 +162,52 @@ assign  data_uncorr_err_c7 =  |(uncorr_err_c7[3:0]) ;
 
 
 
-dff_s   #(1)    ff_bist_en_c2
+dff_s_por0   #(1)    ff_bist_en_c2
               (.q   (bist_data_enable_c2), .din (bist_data_enable_c1),
                .clk (rclk), .se(se), .si  (), .so  ()) ;
-dff_s   #(1)    ff_bist_en_c3
+dff_s_por0   #(1)    ff_bist_en_c3
               (.q   (bist_data_enable_c3), .din (bist_data_enable_c2),
                .clk (rclk), .se(se), .si  (), .so  ()) ;
-dff_s   #(1)    ff_bist_en_c4
+dff_s_por0   #(1)    ff_bist_en_c4
               (.q   (bist_data_enable_c4), .din (bist_data_enable_c3),
                .clk (rclk), .se(se), .si  (), .so  ()) ;
-dff_s   #(1)    ff_bist_en_c5
+dff_s_por0   #(1)    ff_bist_en_c5
               (.q   (bist_data_enable_c5), .din (bist_data_enable_c4),
                .clk (rclk), .se(se), .si  (), .so  ()) ;
-dff_s   #(1)    ff_bist_en_c6
+dff_s_por0   #(1)    ff_bist_en_c6
               (.q   (bist_data_enable_c6), .din (bist_data_enable_c5),
                .clk (rclk), .se(se), .si  (), .so  ()) ;
 
 
-dff_s   #(2)   ff_bist_waddr_c2
+dff_s_por0   #(2)   ff_bist_waddr_c2
               (.q   (bist_data_waddr_c2[1:0]), .din (bist_data_waddr_c1[1:0]),
                .clk (rclk), .se(se), .si  (), .so  ()) ;
-dff_s   #(2)   ff_bist_waddr_c3
+dff_s_por0   #(2)   ff_bist_waddr_c3
               (.q   (bist_data_waddr_c3[1:0]), .din (bist_data_waddr_c2[1:0]),
                .clk (rclk), .se(se), .si  (), .so  ()) ; 
-dff_s   #(2)   ff_bist_waddr_c4
+dff_s_por0   #(2)   ff_bist_waddr_c4
               (.q   (bist_data_waddr_c4[1:0]), .din (bist_data_waddr_c3[1:0]),
                .clk (rclk), .se(se), .si  (), .so  ()) ;
-dff_s   #(2)   ff_bist_waddr_c5
+dff_s_por0   #(2)   ff_bist_waddr_c5
               (.q   (bist_data_waddr_c5[1:0]), .din (bist_data_waddr_c4[1:0]),
                .clk (rclk), .se(se), .si  (), .so  ()) ;
-dff_s   #(2)   ff_bist_waddr_c6
+dff_s_por0   #(2)   ff_bist_waddr_c6
               (.q   (bist_data_waddr_c6[1:0]), .din (bist_data_waddr_c5[1:0]),
                .clk (rclk), .se(se), .si  (), .so  ()) ;
 
 
 
-dff_s   #(1)   ff_decc_uncorr_err_c8
+dff_s_por0   #(1)   ff_decc_uncorr_err_c8
               (.q   (decc_uncorr_err_c8), .din (data_uncorr_err_c7),
                .clk (rclk), .se(se), .si  (), .so  ()) ;
 
 
-dff_s   #(1)   ff_data_corr_err_c8 
+dff_s_por0   #(1)   ff_data_corr_err_c8 
 		(.q   (data_corr_err_c8), .din (data_corr_err_c7),
                		.clk (rclk), .se(se), .si  (), .so  ()
 		) ;
 
-dff_s   #(1)   ff_spc_rd_vld_c8 
+dff_s_por0   #(1)   ff_spc_rd_vld_c8 
 		(.q   (spc_rd_vld_c8), .din (tagctl_spc_rd_vld_c7),
                		.clk (rclk), .se(se), .si  (), .so  ()
 		) ;
@@ -219,7 +219,7 @@ assign	scr_data_corr_err_c7 = (((corr_err_c7[3] | corr_err_c7[2]) & ~tagctl_decc
 				((corr_err_c7[1] | corr_err_c7[0]) & tagctl_decc_addr3_c7)
 			) & tagctl_scrub_rd_vld_c7 ;
 
-dff_s   #(1)   ff_decc_scrd_corr_err_c8
+dff_s_por0   #(1)   ff_decc_scrd_corr_err_c8
               	(.q   (decc_scrd_corr_err_c8), .din (scr_data_corr_err_c7),
                		.clk (rclk), .se(se), .si  (), .so  ()
 		) ;
@@ -228,23 +228,23 @@ assign  scr_data_uncorr_err_c7 = (((uncorr_err_c7[3] | uncorr_err_c7[2]) & ~tagc
                                   ((uncorr_err_c7[1] | uncorr_err_c7[0]) & tagctl_decc_addr3_c7)
                                   ) & tagctl_scrub_rd_vld_c7 ;
 
-dff_s   #(1)    ff_decc_scrd_uncorr_err_c8
+dff_s_por0   #(1)    ff_decc_scrd_uncorr_err_c8
               (.q   (decc_scrd_uncorr_err_c8), .din (scr_data_uncorr_err_c7),
                .clk (rclk), .se(se), .si  (), .so  ()) ;
 
 
 
-dff_s   #(1)   ff_fbctl_spc_rd_vld_c8
+dff_s_por0   #(1)   ff_fbctl_spc_rd_vld_c8
               	(.q   (fbctl_spc_rd_vld_c8), .din (fbctl_spc_rd_vld_c7),
                		.clk (rclk), .se(se), .si  (), .so  ()
 		) ;
 
-dff_s   #(1)   ff_fbctl_spc_corr_err_c8
+dff_s_por0   #(1)   ff_fbctl_spc_corr_err_c8
               	(.q   (fbctl_spc_corr_err_c8), .din (fbctl_spc_corr_err_c7),
                		.clk (rclk), .se(se), .si  (), .so  ()
 		) ;
 
-dff_s   #(1)   ff_fbctl_spc_uncorr_err_c8
+dff_s_por0   #(1)   ff_fbctl_spc_uncorr_err_c8
               	(.q   (fbctl_spc_uncorr_err_c8), .din (fbctl_spc_uncorr_err_c7),
                		.clk (rclk), .se(se), .si  (), .so  ()
 		) ;
@@ -257,7 +257,7 @@ assign	decc_spcfb_uncorr_err_c8    = (decc_uncorr_err_c8 & fbctl_spc_rd_vld_c8) 
 				fbctl_spc_uncorr_err_c8;
 
 
-dff_s   #(1)   ff_bsc_rd_vld_c8
+dff_s_por0   #(1)   ff_bsc_rd_vld_c8
               	(.q   (bsc_rd_vld_c8), .din (tagctl_bsc_rd_vld_c7),
                		.clk (rclk), .se(se), .si  (), .so  ()
 		) ;
@@ -273,11 +273,11 @@ assign	decc_bscd_uncorr_err_c8  = decc_uncorr_err_c8 & bsc_rd_vld_c8;
 // error_ceen and error_nceen are the register bits for enabling the reporting
 // of the correctable and uncorrectable error respectively.
 
-dff_s   #(1)    ff_error_ceen_d1
+dff_s_por0   #(1)    ff_error_ceen_d1
               (.q   (error_ceen_d1), .din (error_ceen),
                .clk (rclk), .se(se), .si  (), .so  ()) ;
 
-dff_s   #(1)    ff_error_nceen_d1
+dff_s_por0   #(1)    ff_error_nceen_d1
               (.q   (error_nceen_d1), .din (error_nceen), .clk (rclk),
                .se(se), .si  (), .so  ()) ;
 
@@ -299,7 +299,7 @@ assign  retdp_err_c7[1] = (data_uncorr_err_c7 | fbctl_spc_uncorr_err_c7)   &
 assign  retdp_err_c7[2] = 1'b0 ;  // RSVD
 
 
-dff_s   #(3)    ff_retdp_err_c8
+dff_s_por0   #(3)    ff_retdp_err_c8
               (.q   (retdp_err_c8[2:0]), .din (retdp_err_c7[2:0]), .clk (rclk),
                .se(se), .si  (), .so  ()) ;
 
@@ -319,7 +319,7 @@ dff_s   #(3)    ff_retdp_err_c8
 //////////////////////////////////////////////////////////////////////////
 
 // arbdp_waddr_c6[1:0] is the Address bit[3:2] of the regular instruction.
-dff_s   #(2)    ff_waddr_c7
+dff_s_por0   #(2)    ff_waddr_c7
               (.q   (waddr_c7[1:0]),
                .din (arbdp_waddr_c6[1:0]),
                .clk (rclk),
@@ -335,25 +335,25 @@ assign diag_addr_c7 = {waddr_c7[1], arbdp_addr22_c7} ;
 
 
 
-dff_s   #(1)    ff_decc_active_c4
+dff_s_por0   #(1)    ff_decc_active_c4
               (.q   (data_ecc_active_c4),
                .din (data_ecc_active_c3),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
-dff_s   #(1)    ff_decc_active_c5
+dff_s_por0   #(1)    ff_decc_active_c5
               (.q   (data_ecc_active_c5),
                .din (data_ecc_active_c4),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
-dff_s   #(1)    ff_decc_active_c6
+dff_s_por0   #(1)    ff_decc_active_c6
               (.q   (data_ecc_active_c6),
                .din (data_ecc_active_c5),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
-dff_s   #(1)    ff_decc_active_c7
+dff_s_por0   #(1)    ff_decc_active_c7
               (.q   (data_ecc_active_c7),
                .din (data_ecc_active_c6),
                .clk (rclk),
@@ -371,7 +371,7 @@ assign dword_sel_c7 = (diag_addr_c7[1] & ~data_ecc_active_c7)
 // so the data needs to be muxed 4:1. The 4to1 muxing is done in two stages
 // of 2to1 muxing using the address bit[3:2] as the select signals.
 
-dff_s   #(1)    ff_diag_data_vld_c7 
+dff_s_por0   #(1)    ff_diag_data_vld_c7 
 		(.q   (diag_data_vld_c7), .din (arbctl_inst_l2data_vld_c6), 
 		.clk (rclk), .se(se), .si  (), .so  ()) ;
 
@@ -384,7 +384,7 @@ assign  sel_higher_word_c6 = (diag_addr_c7[0]       & sel_diag_c7) |
                              (bist_data_waddr_c6[0] & sel_bist_c6) |
                              (arbdp_waddr_c6[0]     & sel_def_c6) ;
 
-dff_s   #(1)    ff_sel_higher_word_c7
+dff_s_por0   #(1)    ff_sel_higher_word_c7
               (.q   (sel_higher_word_c7), .din (sel_higher_word_c6),
                .clk (rclk), .se(se), .si  (), .so  ()) ;
 
@@ -393,7 +393,7 @@ assign  sel_higher_dword_c6 = (diag_addr_c7[1]       & sel_diag_c7) |
                               (bist_data_waddr_c6[1] & sel_bist_c6) |
                               (arbdp_waddr_c6[1]     & sel_def_c6) ;
 
-dff_s   #(1)    ff_sel_higher_dword_c7
+dff_s_por0   #(1)    ff_sel_higher_dword_c7
               (.q   (sel_higher_dword_c7), .din (sel_higher_dword_c6),
                .clk (rclk), .se(se), .si  (), .so  ()) ;
 

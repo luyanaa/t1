@@ -143,7 +143,7 @@ clken_buf  clk_buf  (.clk(clk_1), .rclk(rclk), .enb_l(sehold), .tmb_l(~se));
 
 
 // reduced the width of this flop.
-dff_s     #(`TAG_WIDTH-6)  ff_wrdata_tag_c1  	
+dff_s_por0     #(`TAG_WIDTH-6)  ff_wrdata_tag_c1  	
 		(.din(arbdp_tagdata_px2[`TAG_WIDTH-1:6]), .clk(clk_1),
                .q(wrdata_tag_c1[`TAG_WIDTH-1:6]), .se(se), .si(), .so());
 
@@ -186,7 +186,7 @@ mux2ds #(32) mux_cam_addr_c3 ( .dout (lkup_addr_c3[39:8]),
 assign  tagdp_lkup_addr_c3[39:10] = lkup_addr_c3[39:10] ;
 
 
-dff_s  #(30)  ff_tagdp_lkup_addr_c4  (.din(tagdp_lkup_addr_c3[39:10]), .clk(rclk),
+dff_s_por0  #(30)  ff_tagdp_lkup_addr_c4  (.din(tagdp_lkup_addr_c3[39:10]), .clk(rclk),
               .q(tagdp_lkup_addr_c4[39:10]), .se(se), .si(), .so());
 
 
@@ -216,13 +216,13 @@ mux4ds	#(`TAG_WIDTH)	mux_lru_tag (.dout (tagdp_evict_tag_c3[`TAG_WIDTH-1:0]),
 //------------------------------------------------------------------------------------------
 //////////////////////////////////////////////////////////////////////////////////////////////
 
-dff_s  #(`TAG_WIDTH)  ff_tagdp_evict_tag_c4  (.din(tagdp_evict_tag_c3[`TAG_WIDTH-1:0]), .clk(rclk),
+dff_s_por0  #(`TAG_WIDTH)  ff_tagdp_evict_tag_c4  (.din(tagdp_evict_tag_c3[`TAG_WIDTH-1:0]), .clk(rclk),
                    .q(tagdp_evict_tag_c4[`TAG_WIDTH-1:0]), .se(se), .si(), .so());
 
-dff_s  #(`TAG_WIDTH)  ff_tagdp_diag_data_c6  (.din(tagdp_evict_tag_c4[`TAG_WIDTH-1:0]), .clk(rclk),
+dff_s_por0  #(`TAG_WIDTH)  ff_tagdp_diag_data_c6  (.din(tagdp_evict_tag_c4[`TAG_WIDTH-1:0]), .clk(rclk),
                    .q(tagdp_diag_data_c6[`TAG_WIDTH-1:0]), .se(se), .si(), .so());
 
-dff_s  #(`TAG_WIDTH)  ff_tagdp_diag_data_c7  (.din(tagdp_diag_data_c6[`TAG_WIDTH-1:0]), .clk(rclk),
+dff_s_por0  #(`TAG_WIDTH)  ff_tagdp_diag_data_c7  (.din(tagdp_diag_data_c6[`TAG_WIDTH-1:0]), .clk(rclk),
                    .q(tagdp_diag_data_c7[`TAG_WIDTH-1:0]), .se(se), .si(), .so());
 
 
@@ -231,32 +231,32 @@ dff_s  #(`TAG_WIDTH)  ff_tagdp_diag_data_c7  (.din(tagdp_diag_data_c6[`TAG_WIDTH
 // logic and flops are pushed to one side.
 /////////////////////////////////////////////
 
-dff_s     #(6)    ff_ecc_c2     (.din(tag_acc_ecc_c1[5:0]), .clk(rclk),
+dff_s_por0     #(6)    ff_ecc_c2     (.din(tag_acc_ecc_c1[5:0]), .clk(rclk),
              .q(tag_acc_ecc_c2[5:0]), .se(se), .si(), .so());
 
-dff_s     #(6)    ff_ecc_c3     (.din(tag_acc_ecc_c2[5:0]), .clk(rclk),
+dff_s_por0     #(6)    ff_ecc_c3     (.din(tag_acc_ecc_c2[5:0]), .clk(rclk),
              .q(tag_acc_ecc_c3[5:0]), .se(se), .si(), .so());
 
-dff_s     #(6)    ff_ecc_c4     (.din(tag_acc_ecc_c3[5:0]), .clk(rclk),
+dff_s_por0     #(6)    ff_ecc_c4     (.din(tag_acc_ecc_c3[5:0]), .clk(rclk),
              .q(tag_acc_ecc_c4[5:0]), .se(se), .si(), .so());
 
-dff_s     #(6)    ff_ecc_c5     (.din(tag_acc_ecc_c4[5:0]), .clk(rclk),
+dff_s_por0     #(6)    ff_ecc_c5     (.din(tag_acc_ecc_c4[5:0]), .clk(rclk),
              .q(tag_acc_ecc_c5[5:0]), .se(se), .si(), .so());
 
-dff_s     #(6)    ff_ecc_c6     (.din(tag_acc_ecc_c5[5:0]), .clk(rclk),
+dff_s_por0     #(6)    ff_ecc_c6     (.din(tag_acc_ecc_c5[5:0]), .clk(rclk),
              .q(tag_acc_ecc_c6[5:0]), .se(se), .si(), .so());
 
-dff_s     #(6)    ff_ecc_c7     (.din(tag_acc_ecc_c6[5:0]), .clk(rclk),
+dff_s_por0     #(6)    ff_ecc_c7     (.din(tag_acc_ecc_c6[5:0]), .clk(rclk),
              .q(tag_acc_ecc_c7[5:0]), .se(se), .si(), .so());
 
-dff_s     #(6)    ff_ecc_c8     (.din(tag_acc_ecc_c7[5:0]), .clk(rclk),
+dff_s_por0     #(6)    ff_ecc_c8     (.din(tag_acc_ecc_c7[5:0]), .clk(rclk),
              .q(mbdata_inst_tecc_c8[5:0]), .se(se), .si(), .so());
 
 
 assign	lkup_row_addr_dcd_c3[2:0] = lkup_addr_c3[10:8];
 assign	lkup_row_addr_icd_c3[2:0] = lkup_addr_c3[10:8];
 
-dff_s  #(1)  ff_addr11_c4  (.din(lkup_addr_c3[11]), .clk(rclk),
+dff_s_por0  #(1)  ff_addr11_c4  (.din(lkup_addr_c3[11]), .clk(rclk),
 		  .q(tagdp_lkup_addr11_c4), .se(se), .si(), .so());
 
 

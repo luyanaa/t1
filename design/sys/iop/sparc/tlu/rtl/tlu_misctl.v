@@ -203,7 +203,7 @@ assign clk = rclk;
 //	TSA data capture
 //=========================================================================================
 
-dff_s #(`TSA_CCR_WIDTH) dff_tsa0_ccr_m (
+dff_s_por0 #(`TSA_CCR_WIDTH) dff_tsa0_ccr_m (
     .din (tsa0_rdata_ccr[`TSA_CCR_WIDTH-1:0]),
     .q   (tsa0_ccr_m[`TSA_CCR_WIDTH-1:0]),
     .clk (clk),
@@ -212,7 +212,7 @@ dff_s #(`TSA_CCR_WIDTH) dff_tsa0_ccr_m (
     .so  ()
 );
 
-dff_s #(`TSA_CWP_WIDTH) dff_tsa0_cwp_m (
+dff_s_por0 #(`TSA_CWP_WIDTH) dff_tsa0_cwp_m (
     .din (tsa0_rdata_cwp[`TSA_CWP_WIDTH-1:0]),
     .q   (tsa0_cwp_m[`TSA_CWP_WIDTH-1:0]),
     .clk (clk),
@@ -221,7 +221,7 @@ dff_s #(`TSA_CWP_WIDTH) dff_tsa0_cwp_m (
     .so  ()
 );
 
-dff_s #(`TLU_ASI_STATE_WIDTH) dff_lsu_asi_m (
+dff_s_por0 #(`TLU_ASI_STATE_WIDTH) dff_lsu_asi_m (
     .din (tsa0_rdata_asi[`TLU_ASI_STATE_WIDTH-1:0]),
     .q   (tsa0_asi_m[`TLU_ASI_STATE_WIDTH-1:0]),
     .clk (clk),
@@ -230,7 +230,7 @@ dff_s #(`TLU_ASI_STATE_WIDTH) dff_lsu_asi_m (
     .so  ()
     );
 
-dff_s #(`TSA_PSTATE_WIDTH) dff_tsa0_pstate_m (
+dff_s_por0 #(`TSA_PSTATE_WIDTH) dff_tsa0_pstate_m (
     .din (tsa0_rdata_pstate[`TSA_CCR_WIDTH-1:0]),
     .q   (tsa0_pstate_m[`TSA_PSTATE_WIDTH-1:0]),
     .clk (clk),
@@ -239,7 +239,7 @@ dff_s #(`TSA_PSTATE_WIDTH) dff_tsa0_pstate_m (
     .so  ()
 );
 
-dff_s #(`TSA_GLOBAL_WIDTH) dff_tsa0_gl_m (
+dff_s_por0 #(`TSA_GLOBAL_WIDTH) dff_tsa0_gl_m (
     .din (tsa0_rdata_gl[`TSA_GLOBAL_WIDTH-1:0]),
     .q   (tsa0_gl_m[`TSA_GLOBAL_WIDTH-1:0]),
     .clk (clk),
@@ -248,7 +248,7 @@ dff_s #(`TSA_GLOBAL_WIDTH) dff_tsa0_gl_m (
     .so  ()
 );
 
-dff_s #(47) dff_tsa0_pc_m (
+dff_s_por0 #(47) dff_tsa0_pc_m (
     .din (tsa0_rdata_pc[46:0]),
     .q   (tsa0_pc_m[46:0]),
     .clk (clk),
@@ -257,7 +257,7 @@ dff_s #(47) dff_tsa0_pc_m (
     .so  ()
 );
 
-dff_s #(`TSA_TTYPE_WIDTH) dff_tsa1_ttype_m (
+dff_s_por0 #(`TSA_TTYPE_WIDTH) dff_tsa1_ttype_m (
     .din (tsa1_rdata_ttype[`TSA_TTYPE_WIDTH-1:0]), 
 	.q   (tsa1_ttype_m[`TSA_TTYPE_WIDTH-1:0]),
     .clk (clk),
@@ -266,7 +266,7 @@ dff_s #(`TSA_TTYPE_WIDTH) dff_tsa1_ttype_m (
     .so  ()
 );
 
-dff_s #(`TSA_HTSTATE_WIDTH) dff_tsa1_htstate_m (
+dff_s_por0 #(`TSA_HTSTATE_WIDTH) dff_tsa1_htstate_m (
     .din (tsa1_rdata_htstate[`TSA_HTSTATE_WIDTH-1:0]), 
 	.q   (tsa1_htstate_m[`TSA_HTSTATE_WIDTH-1:0]),
     .clk (clk),
@@ -275,7 +275,7 @@ dff_s #(`TSA_HTSTATE_WIDTH) dff_tsa1_htstate_m (
     .so  ()
 );
 
-dff_s #(47) dff_tsa1_npc_m (
+dff_s_por0 #(47) dff_tsa1_npc_m (
     .din (tsa1_rdata_npc[46:0]),
     .q   (tsa1_npc_m[46:0]),
     .clk (clk),
@@ -298,7 +298,7 @@ assign tlu_lsu_asi_m[`TLU_ASI_STATE_WIDTH-1:0] =
 // modified/added for timing violations
 // moved the logic from exu to tlu due to timing violations
 
-dff_s #(`TLU_THRD_NUM) dff_thrd_sel_m (
+dff_s_por0 #(`TLU_THRD_NUM) dff_thrd_sel_m (
     .din (tlu_thrd_rsel_e[`TLU_THRD_NUM-1:0]),
 	.q   (thrd_sel_m[`TLU_THRD_NUM-1:0]),
     .clk (clk),
@@ -333,7 +333,7 @@ assign tlu_cwp_no_change_m = cwp_no_change_m;
 // staging the tsa_rd_vld signal
 // moved to tlu_tcl for timing 
 /* 
-dff_s dff_tsa_rd_vld_e ( 
+dff_s_por0 dff_tsa_rd_vld_e ( 
     .din (tsa_rd_vld),
 	.q   (tsa_rd_vld_e),
     .clk (clk),
@@ -343,7 +343,7 @@ dff_s dff_tsa_rd_vld_e (
 );
 */
 
-dff_s dff_tsa_rd_vld_m (
+dff_s_por0 dff_tsa_rd_vld_m (
     .din (tsa_rd_vld_e),
 	.q   (tsa_rd_vld_m),
     .clk (clk),
@@ -403,7 +403,7 @@ assign sscan_tt3_din[`TSA_TTYPE_WIDTH-1:0] =
             tlu_final_ttype_w2[`TSA_TTYPE_WIDTH-1:0] :
             tsa1_ttype_m[`TSA_TTYPE_WIDTH-1:0];  
 //
-dffe_s #(`TSA_TTYPE_WIDTH) dffe_sscan_tt0_data (
+dffe_s_por0 #(`TSA_TTYPE_WIDTH) dffe_sscan_tt0_data (
     .din (sscan_tt0_din[`TSA_TTYPE_WIDTH-1:0]), 
     .q   (sscan_tt0_data[`TSA_TTYPE_WIDTH-1:0]),
     .en  (sscan_ttype_en[0]), 
@@ -413,7 +413,7 @@ dffe_s #(`TSA_TTYPE_WIDTH) dffe_sscan_tt0_data (
     .so  ()
 );
 
-dffe_s #(`TSA_TTYPE_WIDTH) dffe_sscan_tt1_data (
+dffe_s_por0 #(`TSA_TTYPE_WIDTH) dffe_sscan_tt1_data (
     .din (sscan_tt1_din[`TSA_TTYPE_WIDTH-1:0]), 
     .q   (sscan_tt1_data[`TSA_TTYPE_WIDTH-1:0]),
     .en  (sscan_ttype_en[1]), 
@@ -423,7 +423,7 @@ dffe_s #(`TSA_TTYPE_WIDTH) dffe_sscan_tt1_data (
     .so  ()
 );
 
-dffe_s #(`TSA_TTYPE_WIDTH) dffe_sscan_tt2_data (
+dffe_s_por0 #(`TSA_TTYPE_WIDTH) dffe_sscan_tt2_data (
     .din (sscan_tt2_din[`TSA_TTYPE_WIDTH-1:0]), 
     .q   (sscan_tt2_data[`TSA_TTYPE_WIDTH-1:0]),
     .en  (sscan_ttype_en[2]), 
@@ -433,7 +433,7 @@ dffe_s #(`TSA_TTYPE_WIDTH) dffe_sscan_tt2_data (
     .so  ()
 );
 
-dffe_s #(`TSA_TTYPE_WIDTH) dffe_sscan_tt3_data (
+dffe_s_por0 #(`TSA_TTYPE_WIDTH) dffe_sscan_tt3_data (
     .din (sscan_tt3_din[`TSA_TTYPE_WIDTH-1:0]), 
     .q   (sscan_tt3_data[`TSA_TTYPE_WIDTH-1:0]),
     .en  (sscan_ttype_en[3]), 
@@ -479,7 +479,7 @@ mux2ds #(49) mx_trap_pc_w1 (
        .dout (trap_pc_w1[48:0])
 );           
 //
-dff_s #(49) dff_trap_pc_w2 (
+dff_s_por0 #(49) dff_trap_pc_w2 (
     .din (trap_pc_w1[48:0]), 	
     .q   (trap_pc_w2[48:0]),
     .clk (clk),
@@ -498,7 +498,7 @@ mux2ds #(49) mx_trap_npc_w1 (
        .dout (trap_npc_w1[48:0])
 );           
 //
-dff_s #(49) dff_trap_npc_w2 (
+dff_s_por0 #(49) dff_trap_npc_w2 (
     .din (trap_npc_w1[48:0]), 	
     .q   (trap_npc_w2[48:0]),
     .clk (clk),
@@ -515,7 +515,7 @@ assign tlu_ifu_trapnpc_w2[48:0] = trap_npc_w2[48:0];
 // On done, npc will become pc. 
 // modified for timing
 //
-dff_s #(47) dff_tsa0_pc_w (
+dff_s_por0 #(47) dff_tsa0_pc_w (
     .din (tsa0_pc_m[46:0]), 	
     .q   (tsa0_pc_w[46:0]),
     .clk (clk),
@@ -524,7 +524,7 @@ dff_s #(47) dff_tsa0_pc_w (
     .so  ()
 );
 
-dff_s #(49) dff_ifu_pc_w (
+dff_s_por0 #(49) dff_ifu_pc_w (
     .din (ifu_tlu_pc_m[48:0]), 	
     .q   (ifu_pc_w[48:0]),
     .clk (clk),
@@ -550,7 +550,7 @@ assign tlu_pc_new_w[48:0] = pc_new_w[48:0];
 // On done, npc will stay npc. The valid to the IFU will
 // not be signaled along with npc for a done. 
 // modified for timing
-dff_s #(47) dff_tsa1_npc_w (
+dff_s_por0 #(47) dff_tsa1_npc_w (
     .din (tsa1_npc_m[46:0]), 	
     .q   (tsa1_npc_w[46:0]),
     .clk (clk),

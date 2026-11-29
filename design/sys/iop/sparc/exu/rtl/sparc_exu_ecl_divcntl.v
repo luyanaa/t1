@@ -177,7 +177,7 @@ module sparc_exu_ecl_divcntl (/*AUTOARG*/
                                     mdqctl_divcntl_muldone);
    
    // state flop
-   dff_s #(6) divstate_dff(.din(next_state[5:0]), .clk(clk), .q(div_state[5:0]), .se(se), .si(),
+   dff_s_por0 #(6) divstate_dff(.din(next_state[5:0]), .clk(clk), .q(div_state[5:0]), .se(se), .si(),
                     .so());
 
    // output logic and state decode
@@ -260,7 +260,7 @@ module sparc_exu_ecl_divcntl (/*AUTOARG*/
                             .in1(q_next_nocout[0]),
                             .sel(div_ecl_cout64));
 
-   dff_s q_dff(.din(q_next), .clk(clk), .q(ecl_div_newq), .se(se), .si(),
+   dff_s_por0 q_dff(.din(q_next), .clk(clk), .q(ecl_div_newq), .se(se), .si(),
                .so());
 
 
@@ -287,7 +287,7 @@ module sparc_exu_ecl_divcntl (/*AUTOARG*/
                             .in1(sub_next_nocout[0]),
                             .sel(div_ecl_cout64));
    
-   dff_s sub_dff(.din(sub_next), .clk(clk), .q(subtract), .se(se), .si(),
+   dff_s_por0 sub_dff(.din(sub_next), .clk(clk), .q(subtract), .se(se), .si(),
                .so());
 
    assign        ecl_div_subtract_l = ~subtract;
@@ -312,7 +312,7 @@ module sparc_exu_ecl_divcntl (/*AUTOARG*/
    assign new_zero_rem_with_zero = ~ecl_div_ld_inputs & (~div_ecl_d_62 | ecl_div_almostlast_cycle);
    assign new_zero_rem_no_zero = zero_rem_q & new_zero_rem_with_zero;
    assign zero_rem_d = (detect_zero)? new_zero_rem_with_zero: new_zero_rem_no_zero;
-   dff_s zero_rem_dff(.din(zero_rem_d), .clk(clk), .q(zero_rem_q),
+   dff_s_por0 zero_rem_dff(.din(zero_rem_d), .clk(clk), .q(zero_rem_q),
                     .se(se), .si(), .so());
    
 /* -----\/----- EXCLUDED -----\/-----
@@ -328,7 +328,7 @@ module sparc_exu_ecl_divcntl (/*AUTOARG*/
                                                 ~divisor_sign &div_ecl_d_62&~new_zero_rem_no_zero |
                                                 divisor_sign &div_ecl_d_62&new_zero_rem_no_zero);
    assign last_cin_next = (detect_zero)? last_cin_with_zero: last_cin_no_zero;
-   dff_s last_cin_dff(.din(last_cin_next), .clk(clk), .q(last_cin),
+   dff_s_por0 last_cin_dff(.din(last_cin_next), .clk(clk), .q(last_cin),
                     .se(se), .si(), .so());
    
    ///////////////////////////////
@@ -343,9 +343,9 @@ module sparc_exu_ecl_divcntl (/*AUTOARG*/
    wire   large_neg_ovfl;
    assign inputs_neg_d = div_ecl_dividend_msb & div_ecl_divisorin_31;
    assign large_neg_ovfl = inputs_neg_q & ~gencc_in_msb_l_d1;
-   dffe_s inputs_neg_dff(.din(inputs_neg_d), .clk(clk), .q(inputs_neg_q), 
+   dffe_s_por0 inputs_neg_dff(.din(inputs_neg_d), .clk(clk), .q(inputs_neg_q), 
                        .en(ecl_div_ld_inputs), .se(se), .si(), .so());
-   dff_s #(5) cc_sig_dff(.din({div_ecl_upper32_equal, div_ecl_gencc_in_msb_l,
+   dff_s_por0 #(5) cc_sig_dff(.din({div_ecl_upper32_equal, div_ecl_gencc_in_msb_l,
                              div_ecl_gencc_in_31, ecl_div_sel_div, div_ecl_low32_nonzero}),
                          .q({upper32_equal_d1, gencc_in_msb_l_d1,
                              gencc_in_31_d1, sel_div_d1, low32_nonzero_d1}),
@@ -376,15 +376,15 @@ module sparc_exu_ecl_divcntl (/*AUTOARG*/
    assign next_muls_c = (div_state[`RUN]) ? div_ecl_cout32: muls_c;
 
    assign        muls_rs1_data_31_m = ~muls_rs1_31_m_l;
-   dff_s #(3) muls_overlow_dff(.din({muls_rs1_data_31_m, rs2_data_31_m, div_ecl_adder_out_31}),
+   dff_s_por0 #(3) muls_overlow_dff(.din({muls_rs1_data_31_m, rs2_data_31_m, div_ecl_adder_out_31}),
                              .q({muls_rs1_data_31_w, rs2_data_31_w, div_adder_out_31_w}),
                              .clk(clk), .se(se), .si(), .so());
    assign ovfl_32 = ((muls_rs1_data_31_w & rs2_data_31_w & ~div_adder_out_31_w) |
                      (~muls_rs1_data_31_w & ~rs2_data_31_w & div_adder_out_31_w));
    assign next_muls_v = (div_state[`FIX_OVFL]) ? ovfl_32: muls_v;
-   dff_s muls_c_dff(.din(next_muls_c), .clk(clk), .q(muls_c),
+   dff_s_por0 muls_c_dff(.din(next_muls_c), .clk(clk), .q(muls_c),
                   .se(se), .si(), .so());
-   dff_s muls_v_dff(.din(next_muls_v), .clk(clk), .q(muls_v),
+   dff_s_por0 muls_v_dff(.din(next_muls_v), .clk(clk), .q(muls_v),
                   .se(se), .si(), .so());
   
    // negative

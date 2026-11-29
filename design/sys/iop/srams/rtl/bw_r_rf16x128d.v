@@ -53,6 +53,15 @@ module bw_r_rf16x128d(/*AUTOARG*/
 
    // memory array
    reg [127:0]  inq_ary [15:0];
+`ifdef RTL_L2_POR_INIT
+   // Simulation-only POR clear: an FPGA BRAM comes out of configuration
+   // zeroed.  See bw_r_l2t.v for the same treatment on the tag arrays.
+   integer por_i;
+   initial begin
+      for (por_i = 0; por_i < 16; por_i = por_i + 1)
+         inq_ary[por_i] = 128'b0;
+   end
+`endif
 
    // internal variable
    integer      i;

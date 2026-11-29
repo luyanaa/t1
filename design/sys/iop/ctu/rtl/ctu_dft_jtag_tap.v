@@ -317,7 +317,7 @@ ctu_and2 u_and2_clock_dr
 //--------------------
 // NEGEDGE
 //--------------------
-dff_ns #(1) u_dffsl_tap_state_reset_negedge
+dff_ns_por0 #(1) u_dffsl_tap_state_reset_negedge
    ( .din (next_tap_state_reset_negedge),
      .clk (tck_l),
      .q (tap_state_reset_negedge)

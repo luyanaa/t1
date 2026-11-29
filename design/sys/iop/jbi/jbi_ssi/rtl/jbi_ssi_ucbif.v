@@ -468,13 +468,13 @@ assign ucbif_ucb_int_type = `UCB_INT;
 // Async -> JBUS
 //----------------------
 
-dff_ns #(1) u_dff_io_jbi_ext_int_l_pre_sync
+dff_ns_por0 #(1) u_dff_io_jbi_ext_int_l_pre_sync
    (.din(io_jbi_ext_int_l),
     .clk(clk),
     .q(io_jbi_ext_int_l_pre_sync)
     );
 
-dff_ns #(1) u_dff_io_jbi_ext_int_l_sync
+dff_ns_por0 #(1) u_dff_io_jbi_ext_int_l_sync
    (.din(io_jbi_ext_int_l_pre_sync),
     .clk(clk),
     .q(io_jbi_ext_int_l_sync)
@@ -483,67 +483,67 @@ dff_ns #(1) u_dff_io_jbi_ext_int_l_sync
 //*******************************************************************************
 // DFF Instantiations
 //*******************************************************************************
-dff_ns #(`JBI_SSI_CSR_TOUT_WIDTH) u_dff_timeout_reg
+dff_ns_por0 #(`JBI_SSI_CSR_TOUT_WIDTH) u_dff_timeout_reg
    (.din(next_timeout_reg),
     .clk(clk),
     .q(timeout_reg) 
     );
 
-dff_ns #(1) u_dff_log_parity_reg
+dff_ns_por0 #(1) u_dff_log_parity_reg
    (.din(next_log_parity_reg),
     .clk(clk),
     .q(log_parity_reg) 
     );
 
-dff_ns #(1) u_dff_log_tout_reg
+dff_ns_por0 #(1) u_dff_log_tout_reg
    (.din(next_log_tout_reg),
     .clk(clk),
     .q(log_tout_reg) 
     );
 
-dff_ns #(1) u_dff_ext_int_l
+dff_ns_por0 #(1) u_dff_ext_int_l
    (.din(io_jbi_ext_int_l_sync),
     .clk(clk),
     .q(ext_int_l) 
     );
 
-dff_ns #(1) u_dff_ext_int_l_d1
+dff_ns_por0 #(1) u_dff_ext_int_l_d1
    (.din(ext_int_l),
     .clk(clk),
     .q(ext_int_l_d1) 
     );
 
-dff_ns #(1) u_dff_ext_int_l_d2
+dff_ns_por0 #(1) u_dff_ext_int_l_d2
    (.din(ext_int_l_d1),
     .clk(clk),
     .q(ext_int_l_d2) 
     );
 
-dff_ns #(1) u_dff_ext_int_l_d3
+dff_ns_por0 #(1) u_dff_ext_int_l_d3
    (.din(ext_int_l_d2),
     .clk(clk),
     .q(ext_int_l_d3) 
     );
 
-dff_ns #(1) u_dff_ext_int_l_d4
+dff_ns_por0 #(1) u_dff_ext_int_l_d4
    (.din(ext_int_l_d3),
     .clk(clk),
     .q(ext_int_l_d4) 
     );
 
-dff_ns #(1) u_dff_ext_int_l_d5
+dff_ns_por0 #(1) u_dff_ext_int_l_d5
    (.din(ext_int_l_d4),
     .clk(clk),
     .q(ext_int_l_d5) 
     );
 
-dff_ns #(1) u_dff_ext_int_l_d6
+dff_ns_por0 #(1) u_dff_ext_int_l_d6
    (.din(ext_int_l_d5),
     .clk(clk),
     .q(ext_int_l_d6) 
     );
 
-dff_ns #(1) u_dff_ext_int_l_d7
+dff_ns_por0 #(1) u_dff_ext_int_l_d7
    (.din(ext_int_l_d6),
     .clk(clk),
     .q(ext_int_l_d7) 

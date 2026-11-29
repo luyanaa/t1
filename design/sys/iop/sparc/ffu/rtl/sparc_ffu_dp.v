@@ -162,14 +162,14 @@ module sparc_ffu_dp (/*AUTOARG*/
    assign        reset = ~ctl_dp_rst_l;
    assign        clk= rclk;
 
-   dff_s #(64) cpx_reg(.din(cpx_fpu_data[63:0]),
+   dff_s_por0 #(64) cpx_reg(.din(cpx_fpu_data[63:0]),
 			               .q   (fpu_ffu_data[63:0]),
 			               .clk (clk), .se(se), .si(), .so());
 
    // flop for lsu data.  the data is flopped in ffu, but the vld is flopped in the lsu.
    // This is for timing reasons on the valid bit and Sanjay didn't want to redo the
    // lsu dp for the data portion
-   dff_s #(64) lsu_data_dff(.din(lsu_ffu_ld_data[63:0]), .clk(clk), .q(lsu_ffu_ld_data_d1[63:0]),
+   dff_s_por0 #(64) lsu_data_dff(.din(lsu_ffu_ld_data[63:0]), .clk(clk), .q(lsu_ffu_ld_data_d1[63:0]),
                           .se(se), .si(), .so());
    assign dp_ctl_ld_fcc[7:0] = {lsu_ffu_ld_data_d1[37:32], lsu_ffu_ld_data_d1[11:10]};
    
@@ -258,11 +258,11 @@ module sparc_ffu_dp (/*AUTOARG*/
                            .sel2 (ctl_dp_rs2_sel_fpu_lsu),
                            .sel3 (ctl_dp_rs2_keep_data));
    
-   dff_s #(64) rs2_rd_dff(.din (rs2_rd_data_next[63:0]), 
+   dff_s_por0 #(64) rs2_rd_dff(.din (rs2_rd_data_next[63:0]), 
 			                  .q   (rs2_rd_data[63:0]),
 			                  .clk (clk), .se(se), .si(), .so());
    assign dp_vis_rs2_data[63:0] = rs2_rd_data[63:0];
-   dff_s #(64) write_data_dff(.din(rs2_rd_data[63:0]),
+   dff_s_por0 #(64) write_data_dff(.din(rs2_rd_data[63:0]),
                             .q(write_data[63:0]),
                             .clk(clk), .se(se), .si(), .so());
    
@@ -275,7 +275,7 @@ module sparc_ffu_dp (/*AUTOARG*/
                            .in1  (new_frf_data[63:0]),
                            .sel  (ctl_dp_new_rs1));
    
-   dff_s #(64) rs1_dff(.din (rs1_data_next[63:0]), 
+   dff_s_por0 #(64) rs1_dff(.din (rs1_data_next[63:0]), 
 		                 .q   (rs1_data[63:0]),
 		                 .clk (clk), .se(se), .si(), .so());
    assign dp_vis_rs1_data[63:0] = rs1_data[63:0];
@@ -362,7 +362,7 @@ module sparc_ffu_dp (/*AUTOARG*/
                                 .cflag(dp_ctl_synd_out_high[5:0]));
 
    
-   dff_s #(64) ecc_corr_data(.din(corr_data_next[63:0]), .q(corr_data[63:0]),
+   dff_s_por0 #(64) ecc_corr_data(.din(corr_data_next[63:0]), .q(corr_data[63:0]),
                            .clk(clk), .se(se), .si(), .so());
 
 

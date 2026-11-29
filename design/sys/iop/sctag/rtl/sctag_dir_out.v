@@ -75,7 +75,7 @@ assign	parity_vld_prev = (row1_parity ^ row2_parity)
 			( rd_data_sel_c6_top | rd_data_sel_c6_bottom);
 
 
-dff_s   #(1) ff_parity_vld
+dff_s_por0   #(1) ff_parity_vld
               (.q   (parity_vld),
                .din (parity_vld_prev),
                .clk (rclk),

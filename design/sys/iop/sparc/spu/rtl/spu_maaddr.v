@@ -300,7 +300,7 @@ wire [6:0] j_ptr_data;
 // ---------------------------------------------------------------
 // ---------------------------------------------------------------
 
-dffe_s  #(48) maaddr_reg_ff  (
+dffe_s_por0  #(48) maaddr_reg_ff  (
         .din(spu_madp_maaddr_reg_in[47:0]) ,
         .q(spu_madp_maaddr_reg[47:0]),
         .en(spu_mactl_iss_pulse_pre),
@@ -733,7 +733,7 @@ wire spu_maaddr_memindx_outofrange = (spu_maaddr_memindx[7] & spu_maaddr_memindx
 wire spu_maaddr_memindx_outofrange_sehold = sehold ? spu_maaddr_memindx_outofrange_q :
 							spu_maaddr_memindx_outofrange;
 
-dff_s #(1) spu_maaddr_memindx_outofrange_ff (
+dff_s_por0 #(1) spu_maaddr_memindx_outofrange_ff (
         .din(spu_maaddr_memindx_outofrange_sehold) ,
         .q(spu_maaddr_memindx_outofrange_q),
         .clk (rclk), .se(1'b0),.si (),.so ()
@@ -745,7 +745,7 @@ wire spu_maaddr_memindx_0_q;
 wire spu_maaddr_memindx_0_sehold = sehold ? spu_maaddr_memindx_0_q :
 						spu_maaddr_memindx_0;
 
-dff_s #(1) mem_indx_0_ff (
+dff_s_por0 #(1) mem_indx_0_ff (
         .din(spu_maaddr_memindx_0_sehold) ,
         .q(spu_maaddr_memindx_0_q),
         .clk (rclk), .se(1'b0),.si (),.so ()
@@ -845,7 +845,7 @@ assign spu_maaddr_halfpnt_set = halfpnt_set ;
   
 wire halfpnt_set_pulse,halfpnt_set_q;
 
-dff_s  #(1) halfpnt_set_pulse_ff (
+dff_s_por0  #(1) halfpnt_set_pulse_ff (
         .din(halfpnt_set) ,
         .q(halfpnt_set_q),
         .clk (rclk), .se(se), .si(), .so());
@@ -1040,7 +1040,7 @@ dffre_s  #(3) i_equ_stuff_pre_ff (
 wire [6:0] iminusj_ptr_pre;
 assign iminusj_ptr_pre[6:0] = i_ptr[6:0] + ~jj_ptr[6:0] + 7'b0000001;
 
-dff_s  #(7) iminusj_ff (
+dff_s_por0  #(7) iminusj_ff (
         .din(iminusj_ptr_pre[6:0]) ,
         .q(iminusj_ptr[6:0]),
         .clk (rclk), .se(se), .si(), .so());
@@ -1127,7 +1127,7 @@ assign max_mod64_reached = &es_ptr[5:0];
 
 assign spu_maaddr_esmod64 = max_mod64_reached;
 
-dff_s  #(1) mod64_pulse_ff (
+dff_s_por0  #(1) mod64_pulse_ff (
         .din(max_mod64_reached) ,
         .q(max_mod64_reached_q),
         .clk (rclk), .se(se), .si(), .so());

@@ -527,7 +527,7 @@ module sparc_ifu_errctl(/*AUTOARG*/
 // Basic pipeline signals
 //-----------------------
    // thr_s1 also contains asi tid
-   dff_s #(2) tidd_reg(.din (ifu_lsu_thrid_s),
+   dff_s_por0 #(2) tidd_reg(.din (ifu_lsu_thrid_s),
 		                 .q   (tid_d),
 		                 .clk (clk), .se(se), .si(), .so());
 
@@ -536,15 +536,15 @@ module sparc_ifu_errctl(/*AUTOARG*/
    assign thr_d[2] =  tid_d[1] & ~tid_d[0];
    assign thr_d[3] =  tid_d[1] &  tid_d[0];
 
-   dff_s #(4) thre_reg(.din (thr_d),
+   dff_s_por0 #(4) thre_reg(.din (thr_d),
 		                 .q   (thr_e),
 		                 .clk (clk), .se(se), .si(), .so());
    assign thr_d1 = thr_e;
 
-   dff_s #(4) thrm_reg(.din (thr_e),
+   dff_s_por0 #(4) thrm_reg(.din (thr_e),
 		                 .q   (thr_m),
 		                 .clk (clk),  .se(se), .si(), .so());
-   dff_s #(4) thrw_reg(.din (thr_m),
+   dff_s_por0 #(4) thrw_reg(.din (thr_m),
 		                 .q   (thr_w),
 		                 .clk (clk),  .se(se), .si(), .so());
 
@@ -557,7 +557,7 @@ module sparc_ifu_errctl(/*AUTOARG*/
    // longer desired, since we have added the flop below to stage all
    // the lsu signals.  However, the design is not changed, to save
    // the extra effort in physical composition to rip up the errdp.
-   dff_s #(10) lspipe_reg(.din ({lsu_ifu_dtlb_data_su,        
+   dff_s_por0 #(10) lspipe_reg(.din ({lsu_ifu_dtlb_data_su,        
                                lsu_ifu_dtlb_data_ue,        
                                lsu_ifu_dtlb_tag_ue,         
                                lsu_ifu_dcache_data_perror,  
@@ -580,7 +580,7 @@ module sparc_ifu_errctl(/*AUTOARG*/
    assign any_priv_state = tlu_lsu_pstate_priv | tlu_hpstate_priv;
    
    //Bug 6821: added so that lsu ue's errors pickup the delayed priv level
-   dff_s #(4) lsu_priv_reg(.din (any_priv_state),
+   dff_s_por0 #(4) lsu_priv_reg(.din (any_priv_state),
                         .q   (any_lsu_ue_priv_state),
                         .clk (clk), .se(se), .si(), .so());
    
@@ -593,11 +593,11 @@ module sparc_ifu_errctl(/*AUTOARG*/
    // thread from spu
    // From Farnad: tid is ready several cycles before everything else.
    // In the ifu, I will assume 1 cycle before
-   dff_s #(2) sptid_reg(.din (spu_ifu_ttype_tid_w2),
+   dff_s_por0 #(2) sptid_reg(.din (spu_ifu_ttype_tid_w2),
                       .q   (spu_tid_w2),
                       .clk (clk), .se(se), .so(), .si());
    
-   dff_s #(2) spe1_reg(.din ({spu_ifu_unc_err_w1, 
+   dff_s_por0 #(2) spe1_reg(.din ({spu_ifu_unc_err_w1, 
                             spu_ifu_mamem_err_w1}),
                       .q   ({spu_unc_err_w2,
                              spu_mamem_err_w2}),
@@ -609,7 +609,7 @@ module sparc_ifu_errctl(/*AUTOARG*/
    assign thr_spu_err[3] =  spu_tid_w2[1] &  spu_tid_w2[0];
 
    // thread from ifq
-   dff_s #(2) ifqthr_reg(.din (ifq_erb_l2err_tid),
+   dff_s_por0 #(2) ifqthr_reg(.din (ifq_erb_l2err_tid),
                        .q   (l2ierr_tid),
                        .clk (clk), .se(se), .so(), .si());
    
@@ -626,12 +626,12 @@ module sparc_ifu_errctl(/*AUTOARG*/
    assign itlb_feterr_s1 = (erd_erc_tlbd_pe_s1[0] ^ erd_erc_tlbd_pe_s1[1]) & 
 			                       fcl_erb_immuevld_s1;
    assign erb_ifq_itlberr_s1 = itlb_feterr_s1 & nceen_d;
-   dff_s #(1) itfete_ff(.din (itlb_feterr_s1),
+   dff_s_por0 #(1) itfete_ff(.din (itlb_feterr_s1),
 		                  .q   (tlb_feterr_d1),
 		                  .clk (clk), .se(se), .si(), .so());
 
    assign itlb_errtr_s1_l = ~erb_ifq_itlberr_s1;
-   dff_s #(1) itume_ff(.din (itlb_errtr_s1_l),
+   dff_s_por0 #(1) itume_ff(.din (itlb_errtr_s1_l),
 		                 .q   (itlb_errtr_d1_l),
 		                 .clk (clk), .se(se), .si(), .so());
    
@@ -651,7 +651,7 @@ module sparc_ifu_errctl(/*AUTOARG*/
    assign insterr_s1 = (erd_erc_fetpe_s1 | erd_erc_nirpe_s1) &
                          fcl_erb_ievld_s1;
    
-   dff_s #(1)  feterr_ff(.din (insterr_s1),
+   dff_s_por0 #(1)  feterr_ff(.din (insterr_s1),
 		                   .q   (insterr_d1),
 		                   .clk (clk), .se(se), .si(), .so());
 //   dff #(1)  nirerr_ff(.din (erd_erc_nirpe_s1),
@@ -664,13 +664,13 @@ module sparc_ifu_errctl(/*AUTOARG*/
    assign insterr_qual_d1 = insterr_d1 & ~tlb_feterr_d1;
 
    // tag errors
-   dff_s #(4)  vld_reg(.din (icv_itlb_valid_f),
+   dff_s_por0 #(4)  vld_reg(.din (icv_itlb_valid_f),
 		                 .q   (valid_s1),
 		                 .clk (clk), .se(se), .si(), .so());
    assign alltag_err_s1 = erd_erc_tagpe_s1 & valid_s1;
 
    assign ictagerr_s1 = (|alltag_err_s1[3:0]) & fcl_erb_tevld_s1;
-   dff_s #(1)  itagerr_ff(.din (ictagerr_s1),
+   dff_s_por0 #(1)  itagerr_ff(.din (ictagerr_s1),
 		                    .q   (ictagerr_d1),
 		                    .clk (clk), .se(se), .si(), .so());
 
@@ -708,10 +708,10 @@ module sparc_ifu_errctl(/*AUTOARG*/
    assign  itlb_dataerr_s1 = (erd_erc_tlbd_pe_s1[0] ^ erd_erc_tlbd_pe_s1[1]) & 
 			                         asi_tdevld_s1;
 
-   dff_s #(1) itdate_ff(.din (itlb_dataerr_s1),
+   dff_s_por0 #(1) itdate_ff(.din (itlb_dataerr_s1),
 		                  .q   (asi_daterr_d1),
 		                  .clk (clk), .se(se), .si(), .so());
-   dff_s #(1) ittage_ff(.din (itlb_tagerr_s1),
+   dff_s_por0 #(1) ittage_ff(.din (itlb_tagerr_s1),
 		                  .q   (asi_tagerr_d1),
 		                  .clk (clk), .se(se), .si(), .so());
 
@@ -724,10 +724,10 @@ module sparc_ifu_errctl(/*AUTOARG*/
 //------------------------------
 // RF errors
 //------------------------------   
-   dff_s #(1) irfu_ff(.din (exu_ifu_ecc_ue_m),
+   dff_s_por0 #(1) irfu_ff(.din (exu_ifu_ecc_ue_m),
 		                .q   (irf_ue_unq),
 		                .clk (clk), .se (se), .si(), .so());
-   dff_s #(1) irfc_ff(.din (exu_ifu_ecc_ce_m),
+   dff_s_por0 #(1) irfc_ff(.din (exu_ifu_ecc_ce_m),
 		                .q   (irf_ce_unq),
 		                .clk (clk), .se (se), .si(), .so());
    assign  irf_ce_w = irf_ce_unq & ifu_tlu_inst_vld_w;
@@ -823,13 +823,13 @@ module sparc_ifu_errctl(/*AUTOARG*/
 		                 ~any_ue_vld |
 	                   imt & ~({4{imt_wrt_data}} & asi_wrt_err_stat);
 
-   dff_s #(2) ffu_err_reg(.din ({ffu_ifu_ecc_ce_w2,
+   dff_s_por0 #(2) ffu_err_reg(.din ({ffu_ifu_ecc_ce_w2,
                                ffu_ifu_ecc_ue_w2}),
                         .q   ({ffu_ce_w3,
                                ffu_ue_w3}),
                         .clk (clk), .se(se), .si(), .so());
 
-   dff_s #(2) fptid_reg(.din (ffu_ifu_tid_w2[1:0]),
+   dff_s_por0 #(2) fptid_reg(.din (ffu_ifu_tid_w2[1:0]),
 		                  .q   (ffu_tid_w3[1:0]),
 		                  .clk (clk),  .se(se), .si(), .so());
 
@@ -885,7 +885,7 @@ module sparc_ifu_errctl(/*AUTOARG*/
 //   assign imdc_nxt =  mov_ely_reg_w & ~any_err_vld & early_imdc |
 //	                    imdc & ~({4{imdc_wrt_data}} & asi_wrt_err_stat);
    
-   dff_s #(64) errvec_reg(.din ({imt_nxt, imdu_nxt, idc_nxt, itc_nxt, 
+   dff_s_por0 #(64) errvec_reg(.din ({imt_nxt, imdu_nxt, idc_nxt, itc_nxt, 
 			                         iru_nxt, irc_nxt, fru_nxt, frc_nxt,
   	                           dmt_nxt, dmdu_nxt, dmsu_nxt, ddc_nxt, dtc_nxt, 
 			                         ldau_nxt, ncu_nxt, mau_nxt}),
@@ -1028,22 +1028,22 @@ module sparc_ifu_errctl(/*AUTOARG*/
 		                    .se  (se), .si(), .so());
 
    // pipeline progress
-   dff_s #(1) clre_ff(.din (fcl_erb_inst_issue_d),
+   dff_s_por0 #(1) clre_ff(.din (fcl_erb_inst_issue_d),
                     .q   (clr_elyff_e),
                     .clk (clk), .se(se), .si(), .so());
    assign early_err_vec_e = (any_iferr_vld | early_l2ce) & thr_e;
    assign clr_err_qual_e = (|early_err_vec_e[3:0]) & clr_elyff_e;
    
-   dff_s #(1) clrm_ff(.din (clr_err_qual_e),
+   dff_s_por0 #(1) clrm_ff(.din (clr_err_qual_e),
                     .q   (clr_elyff_m),
                     .clk (clk), .se(se), .si(), .so());
-   dff_s #(1) clrw_ff(.din (clr_elyff_m),
+   dff_s_por0 #(1) clrw_ff(.din (clr_elyff_m),
                     .q   (clr_elyff_w),
                     .clk (clk), .se(se), .si(), .so());
 
    // fix for 6142 and 6159
    // delay err reg clear by one cycle to prevent clearing your own errors
-   dff_s #(4) clree_reg(.din (fcl_erb_clear_iferr),
+   dff_s_por0 #(4) clree_reg(.din (fcl_erb_clear_iferr),
                       .q   (clear_iferr_d1),
                       .clk (clk), .se(se), .si(), .so());
    
@@ -1189,7 +1189,7 @@ module sparc_ifu_errctl(/*AUTOARG*/
                      thr_d[2] & nceen[2] |
                      thr_d[3] & nceen[3]);
    
-   dff_s #(1) nce_ff(.din (nceen_d),
+   dff_s_por0 #(1) nce_ff(.din (nceen_d),
                    .q   (ifu_exu_nceen_e),
                    .clk (clk), .se(se), .si(), .so());
 
@@ -1203,7 +1203,7 @@ module sparc_ifu_errctl(/*AUTOARG*/
                          any_spu_ce |
 			                   any_lsu_ce) & ceen;
 
-   dff_s #(4) ceint_reg(.din (ce_trapvec),
+   dff_s_por0 #(4) ceint_reg(.din (ce_trapvec),
 		                  .q   (erb_fcl_ce_trapvec),
 		                  .clk (clk), .se(se), .si(), .so());
 
@@ -1212,7 +1212,7 @@ module sparc_ifu_errctl(/*AUTOARG*/
 
    assign erb_fcl_spu_uetrap = any_spu_ue & nceen;
    
-   dff_s #(4) ueint_reg(.din (ue_trapvec),
+   dff_s_por0 #(4) ueint_reg(.din (ue_trapvec),
 		                  .q   (erb_fcl_ue_trapvec),
 		                  .clk (clk), .se(se), .si(), .so());
 
@@ -1268,7 +1268,7 @@ module sparc_ifu_errctl(/*AUTOARG*/
 //  ASI Stuff
 //--------------------------
 
-   dff_s #(2) asiways_reg(.din (ifq_erb_asiway_f),
+   dff_s_por0 #(2) asiways_reg(.din (ifq_erb_asiway_f),
 		                    .q   (asi_way_s1),
 		                    .clk (clk), .se(se), .si(), .so());
 
@@ -1284,10 +1284,10 @@ module sparc_ifu_errctl(/*AUTOARG*/
    assign asi_thr_i2[2] =  ifq_fcl_asi_tid_bf[1] & ~ifq_fcl_asi_tid_bf[0];
    assign asi_thr_i2[3] =  ifq_fcl_asi_tid_bf[1] &  ifq_fcl_asi_tid_bf[0];
 
-   dff_s #(2) asi_tids_reg(.din (fcl_erb_asi_tid_f),
+   dff_s_por0 #(2) asi_tids_reg(.din (fcl_erb_asi_tid_f),
 			                    .q   (asi_tid_s1),
 			                    .clk (clk), .se(se), .si(), .so());
-   dff_s #(2) asi_tidw2_reg(.din (asi_tid_s1),
+   dff_s_por0 #(2) asi_tidw2_reg(.din (asi_tid_s1),
 			                    .q   (asi_tid_w2),
 			                    .clk (clk), .se(se), .si(), .so());
    assign ifu_lsu_ldxa_tid_w2 = asi_tid_w2;
@@ -1306,64 +1306,64 @@ module sparc_ifu_errctl(/*AUTOARG*/
 
    
    // F stage flops
-   dff_s #(1) asi_en_ff(.din (ifq_erb_asi_erren_i2),
+   dff_s_por0 #(1) asi_en_ff(.din (ifq_erb_asi_erren_i2),
 		                  .q   (asi_erren_f),
 		                  .clk (clk), .se(se), .si(), .so());
 
-   dff_s #(1) asi_stat_ff(.din (ifq_erb_asi_errstat_i2),
+   dff_s_por0 #(1) asi_stat_ff(.din (ifq_erb_asi_errstat_i2),
 		                    .q   (asi_errstat_f),
 		                    .clk (clk), .se(se), .si(), .so());
 
-   dff_s #(1) asi_addr_ff(.din (ifq_erb_asi_erraddr_i2),
+   dff_s_por0 #(1) asi_addr_ff(.din (ifq_erb_asi_erraddr_i2),
 		                    .q   (asi_erraddr_f),
 		                    .clk (clk), .se(se), .si(), .so());
 
-   dff_s #(1) asi_inj_ff(.din (ifq_erb_asi_errinj_i2),
+   dff_s_por0 #(1) asi_inj_ff(.din (ifq_erb_asi_errinj_i2),
 		                   .q   (asi_errinj_f),
 		                   .clk (clk), .se(se), .si(), .so());
 
-   dff_s #(1) asi_im_ff(.din (ifq_erb_asi_imask_i2),
+   dff_s_por0 #(1) asi_im_ff(.din (ifq_erb_asi_imask_i2),
 		                  .q   (asi_imask_f),
 		                  .clk (clk), .se(se), .si(), .so());
 
    // S stage Flops
-   dff_s #(1) asi_ens_ff(.din (asi_erren_f),
+   dff_s_por0 #(1) asi_ens_ff(.din (asi_erren_f),
 		                   .q   (asi_erren_s),
 		                   .clk (clk), .se(se), .si(), .so());
 
-   dff_s #(1) asi_stats_ff(.din (asi_errstat_f),
+   dff_s_por0 #(1) asi_stats_ff(.din (asi_errstat_f),
 		                     .q   (asi_errstat_s),
 		                     .clk (clk), .se(se), .si(), .so());
 
-   dff_s #(1) asi_addrs_ff(.din (asi_erraddr_f),
+   dff_s_por0 #(1) asi_addrs_ff(.din (asi_erraddr_f),
 		                     .q   (asi_erraddr_s),
 		                     .clk (clk), .se(se), .si(), .so());
 
-   dff_s #(1) asi_injs_ff(.din (asi_errinj_f),
+   dff_s_por0 #(1) asi_injs_ff(.din (asi_errinj_f),
 		                    .q   (asi_errinj_s),
 		                    .clk (clk), .se(se), .si(), .so());
 
-   dff_s #(1) asi_ims_ff(.din (asi_imask_f),
+   dff_s_por0 #(1) asi_ims_ff(.din (asi_imask_f),
 		                   .q   (asi_imask_s),
 		                   .clk (clk), .se(se), .si(), .so());
 
    // ASI Reads
    // All ASI reads except TLB
-   dff_s #(1) asi_rdf_ff(.din (ifq_fcl_asird_bf),
+   dff_s_por0 #(1) asi_rdf_ff(.din (ifq_fcl_asird_bf),
 		                   .q   (asird_f),
 		                   .clk (clk), .se(se), .si(), .so());
-   dff_s #(1) asi_rds_ff(.din (asird_f),
+   dff_s_por0 #(1) asi_rds_ff(.din (asird_f),
 		                   .q   (asird_s),
 		                   .clk (clk), .se(se), .si(), .so());
 
    // fwd reads
-   dff_s #(1) fwd_rdf_ff(.din (ifq_erb_fwdrd_bf),
+   dff_s_por0 #(1) fwd_rdf_ff(.din (ifq_erb_fwdrd_bf),
 		                   .q   (fwdrd_f),
 		                   .clk (clk), .se(se), .si(), .so());
-   dff_s #(1) fwd_rds_ff(.din (fwdrd_f),
+   dff_s_por0 #(1) fwd_rds_ff(.din (fwdrd_f),
 		                   .q   (fwdrd_s),
 		                   .clk (clk), .se(se), .si(), .so());
-   dff_s #(1) fwd_rdd_ff(.din (fwdrd_s),
+   dff_s_por0 #(1) fwd_rdd_ff(.din (fwdrd_s),
 		                   .q   (fwdrd_d),
 		                   .clk (clk), .se(se), .si(), .so());
 
@@ -1372,14 +1372,14 @@ module sparc_ifu_errctl(/*AUTOARG*/
 
    
    // asi reads from icache
-   dff_s #(1) ic_rdts_ff(.din (ifq_erb_rdtag_f),
+   dff_s_por0 #(1) ic_rdts_ff(.din (ifq_erb_rdtag_f),
 		                   .q   (rdtag_s),
 		                   .clk (clk), .se(se), .si(), .so());
 
    // forward requests also read instruction memory
    assign rdinst_f = fwdrd_f | ifq_erb_rdinst_f;
    
-   dff_s #(1) ic_rdds_ff(.din (rdinst_f),
+   dff_s_por0 #(1) ic_rdds_ff(.din (rdinst_f),
 		                   .q   (rdinst_s),
 		                   .clk (clk), .se(se), .si(), .so());
 
@@ -1415,7 +1415,7 @@ module sparc_ifu_errctl(/*AUTOARG*/
    assign ldxa_data_vld_s = fcl_erb_itlbrd_vld_s | asird_s;
 //   assign ifu_lsu_ldxa_data_vld_w1 = ldxa_data_vld_s;
    
-   dff_s #(1) asirdd_ff(.din (ldxa_data_vld_s),
+   dff_s_por0 #(1) asirdd_ff(.din (ldxa_data_vld_s),
                       .q   (ldxa_data_vld_d),
                       .clk (clk),
                       .se  (se), .si(), .so());

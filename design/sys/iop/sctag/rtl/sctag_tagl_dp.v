@@ -75,17 +75,17 @@ wire	[`TAG_WIDTH-1:0] way5_tag_c3;
 
 zzpar32 p0_way0         ( .z(parity_c2[0]), .d({4'b0,way0_tag_c2[`TAG_WIDTH-1:0]}));
 
-dff_s  #(`TAG_WIDTH)  ff_tag_way0_c3  (.din(way0_tag_c2[`TAG_WIDTH-1:0]), .clk(rclk),
+dff_s_por0  #(`TAG_WIDTH)  ff_tag_way0_c3  (.din(way0_tag_c2[`TAG_WIDTH-1:0]), .clk(rclk),
 	                    .q(way0_tag_c3[`TAG_WIDTH-1:0]), .se(se), .si(), .so());
 
 zzpar32 p0_way1         ( .z(parity_c2[1]), .d({4'b0,way1_tag_c2[`TAG_WIDTH-1:0]}));
 
-dff_s  #(`TAG_WIDTH)  ff_tag_way1_c3  (.din(way1_tag_c2[`TAG_WIDTH-1:0]), .clk(rclk),
+dff_s_por0  #(`TAG_WIDTH)  ff_tag_way1_c3  (.din(way1_tag_c2[`TAG_WIDTH-1:0]), .clk(rclk),
 	                    .q(way1_tag_c3[`TAG_WIDTH-1:0]), .se(se), .si(), .so());
 
 zzpar32 p0_way2         ( .z(parity_c2[2]), .d({4'b0,way2_tag_c2[`TAG_WIDTH-1:0]}));
 
-dff_s  #(`TAG_WIDTH)  ff_tag_way2_c3  (.din(way2_tag_c2[`TAG_WIDTH-1:0]), .clk(rclk),
+dff_s_por0  #(`TAG_WIDTH)  ff_tag_way2_c3  (.din(way2_tag_c2[`TAG_WIDTH-1:0]), .clk(rclk),
 	                    .q(way2_tag_c3[`TAG_WIDTH-1:0]), .se(se), .si(), .so());
 
 
@@ -108,17 +108,17 @@ mux3ds	#(`TAG_WIDTH)	mux_tag_triad1 (.dout (tag_triad1_c3[`TAG_WIDTH-1:0]),
 
 zzpar32 p0_way3         ( .z(parity_c2[3]), .d({4'b0,way3_tag_c2[`TAG_WIDTH-1:0]}));
 
-dff_s  #(`TAG_WIDTH)  ff_tag_way3_c3  (.din(way3_tag_c2[`TAG_WIDTH-1:0]), .clk(rclk),
+dff_s_por0  #(`TAG_WIDTH)  ff_tag_way3_c3  (.din(way3_tag_c2[`TAG_WIDTH-1:0]), .clk(rclk),
 	                    .q(way3_tag_c3[`TAG_WIDTH-1:0]), .se(se), .si(), .so());
 
 zzpar32 p0_way4         ( .z(parity_c2[4]), .d({4'b0,way4_tag_c2[`TAG_WIDTH-1:0]}));
 
-dff_s  #(`TAG_WIDTH)  ff_tag_way4_c3  (.din(way4_tag_c2[`TAG_WIDTH-1:0]), .clk(rclk),
+dff_s_por0  #(`TAG_WIDTH)  ff_tag_way4_c3  (.din(way4_tag_c2[`TAG_WIDTH-1:0]), .clk(rclk),
 	                    .q(way4_tag_c3[`TAG_WIDTH-1:0]), .se(se), .si(), .so());
 
 zzpar32 p0_way5         ( .z(parity_c2[5]), .d({4'b0,way5_tag_c2[`TAG_WIDTH-1:0]}));
 
-dff_s  #(`TAG_WIDTH)  ff_tag_way5_c3  (.din(way5_tag_c2[`TAG_WIDTH-1:0]), .clk(rclk),
+dff_s_por0  #(`TAG_WIDTH)  ff_tag_way5_c3  (.din(way5_tag_c2[`TAG_WIDTH-1:0]), .clk(rclk),
 	                    .q(way5_tag_c3[`TAG_WIDTH-1:0]), .se(se), .si(), .so());
 
 

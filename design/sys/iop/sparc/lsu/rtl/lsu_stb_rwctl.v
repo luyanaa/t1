@@ -328,7 +328,7 @@ wire	stb_not_empty ;
 // Scan-only flops.
 
 wire	[8:0]	stb_rdata_ramc_b8t0_so ;
-dff_s #(9)  scmscan_ff (
+dff_s_por0 #(9)  scmscan_ff (
         .din    (stb_rdata_ramc_b8t0[8:0]),
         .q      (stb_rdata_ramc_b8t0_so[8:0]),
         .clk    (clk),
@@ -357,7 +357,7 @@ assign  flush_w_inst_vld_m =
         ifu_tlu_inst_vld_m_bf0 &
         ~(lsu_stbrwctl_flush_pipe_w & (thrid_m[1:0] == thrid_g[1:0])) ; // really lsu_flush_pipe_w
 
-dff_s  stgw_ivld (
+dff_s_por0  stgw_ivld (
         .din    (flush_w_inst_vld_m),
         .q      (lsu_inst_vld_w),
         .clk    (clk),
@@ -421,7 +421,7 @@ assign	lsu_stb_data_final_sel_m = ~(ldst_fp_m | blkst_m) ;
 wire	real_st_m ;
 wire	flsh_inst_m, flsh_inst_g ;
 // !!! could qualify st_inst_vld_e with stxa_internal !!!
-dff_s #(13) stgm_vld  (
+dff_s_por0 #(13) stgm_vld  (
   .din  ({ld_inst_vld_e,st_inst_vld_e,ldst_sz_e[1:0], 
     ifu_lsu_swap_e, ifu_lsu_ldstub_e, ifu_lsu_casa_e,ifu_lsu_ldst_dbl_e,
     ifu_tlu_thrid_e[1:0],ifu_lsu_ldst_fp_e,lsu_quad_asi_e,ifu_tlu_flsh_inst_e}),  
@@ -436,7 +436,7 @@ assign	st_inst_vld_m = real_st_m | flsh_inst_m ;
 // do we need ld/st unflushed ?
    wire sta_internal_g;
    
-dff_s #(7) stgw_vld  (
+dff_s_por0 #(7) stgw_vld  (
   .din  ({sta_internal_m,   
     casa_m, thrid_m[1:0],ldst_sz_m[1:0], flsh_inst_m}),  
   .q    ({sta_internal_g,   
@@ -476,7 +476,7 @@ assign  stb_cam_wptr_vld
   //= ((st_inst_vld_m | atomic_m) & ifu_tlu_inst_vld_m_bf0) | blkst_m ;  // bug3610
   //= (st_inst_vld_m | atomic_m | (ldst_dbl_m & st_inst_vld_m) | blkst_m) ;
 
-dff_s  wptr_g (
+dff_s_por0  wptr_g (
   .din  (stb_cam_wptr_vld), .q  (cam_wptr_vld_g),
   .clk  (clk), 
   .se   (se), .si (), .so ()
@@ -499,7 +499,7 @@ assign  thread1_m = ~st_thrid_m[1] &  st_thrid_m[0] ;
 assign  thread2_m =  st_thrid_m[1] & ~st_thrid_m[0] ;
 assign  thread3_m =  st_thrid_m[1] &  st_thrid_m[0] ;
 
-dff_s #(4) stgg_thrd (
+dff_s_por0 #(4) stgg_thrd (
   .din  ({thread0_m,thread1_m,thread2_m,thread3_m}),  
   .q  ({thread0_g,thread1_g,thread2_g,thread3_g}),  
   .clk  (clk), 
@@ -531,7 +531,7 @@ assign  b2b_st_detect =   // detect back-to-back store
 
 assign  cam_wr_ptr[2:0] = (flush_st_g & b2b_st_detect) ? cam_wptr_d1[2:0] : stb_wptr[2:0] ;
 
-dff_s #(3)  wptr_d1 (
+dff_s_por0 #(3)  wptr_d1 (
   .din  (cam_wr_ptr[2:0]),  .q  (cam_wptr_d1[2:0]),
   .clk  (clk), 
   .se (se), .si (), .so ()
@@ -587,7 +587,7 @@ assign  stb_data_wr_ptr[4:0] =  {st_thrid_g[1:0],cam_wptr_d1[2:0]};
    //bug3503
    assign stb_cam_hit_w  =  stb_cam_hit & lsu_inst_vld_w & ~lsu_stbrwctl_flush_pipe_w;
 
-dff_s #(6) stb_cam_hit_stg_w2 (
+dff_s_por0 #(6) stb_cam_hit_stg_w2 (
   .din  ({thrid_g[1:0],  stb_cam_hit_ptr[2:0],    stb_cam_hit_w   }), 
   .q  	({thrid_w2[1:0], stb_cam_hit_ptr_w2[2:0], stb_cam_hit_w2}),
   .clk  (clk), 
@@ -710,7 +710,7 @@ assign  stb_data_rd_ptr[4:0] = stb_cam_hit_w2 ?
    
 // Blk-st modification for thread.
 assign	st_thrid_m[1:0] = blkst_m ? ffu_lsu_blk_st_tid_m[1:0] : thrid_m[1:0] ;
-dff_s #(2)  stid_stgg (
+dff_s_por0 #(2)  stid_stgg (
   .din  (st_thrid_m[1:0]), 
   .q  	(st_thrid_g[1:0]),
   .clk  (clk), 
@@ -890,7 +890,7 @@ assign  lsu_st_sz_hww_m  = ldst_hwrd | ldst_word ;      // hword or word
 //=========================================================================================
 
 wire	blkst_m_tmp ;
-dff_s  stgm_bst (
+dff_s_por0  stgm_bst (
   .din (ffu_lsu_blk_st_e),
   .q   (blkst_m_tmp),
   .clk (clk),
@@ -900,7 +900,7 @@ dff_s  stgm_bst (
 assign	blkst_m = blkst_m_tmp & ~(real_st_m  | flsh_inst_m |
 		ld_inst_vld_m) ; // Bug 3444
 
-dff_s  stgg_bst (
+dff_s_por0  stgg_bst (
   .din (blkst_m),
   .q   (blkst_g),
   .clk (clk),
@@ -913,7 +913,7 @@ assign	snap_blk_st_local_m = lsu_snap_blk_st_m & ifu_tlu_inst_vld_m_bf0 ;
 wire	[1:0]	bst_sz_m ;
 wire	[9:0]	bst_va_m ;
 // output to be used in m-stage.
-dffe_s #(9) bst_state_m (
+dffe_s_por0 #(9) bst_state_m (
         .din    ({ldst_sz_m[1:0],ldst_va_m[9:6],ldst_va_m[2:0]}),
         .q      ({bst_sz_m[1:0],bst_va_m[9:6],bst_va_m[2:0]}),
         .en     (snap_blk_st_local_m),
@@ -921,7 +921,7 @@ dffe_s #(9) bst_state_m (
         .se   (se),       .si (),          .so ()
         );
 
-dff_s #(3)  bsva_stgm (
+dff_s_por0 #(3)  bsva_stgm (
   .din    (ffu_lsu_blk_st_va_e[5:3]), .q (bst_va_m[5:3]),
   .clk    (clk), 
   .se   (se), .si (), .so ()
@@ -967,7 +967,7 @@ assign  lsu_stquad_inst_m = ldst_dbl_m & st_inst_vld_m & quad_asi_m ;
 
 wire	st_rmo_m,st_rmo_g ;
 assign	st_rmo_m = lsu_st_rmo_m | blkst_m ; // binit and blk rmo stores.
-dff_s #(9)  stgg_etc  (
+dff_s_por0 #(9)  stgg_etc  (
   .din    ({ldst_va_m[3:0],st_rq_type_m[2:0],st_rmo_m,lsu_bst_in_pipe_m}), 
   .q      ({ldst_va_g[3:0],st_rq_type_g[2:0],st_rmo_g,bst_in_pipe_g}),
   .clk    (clk), 
@@ -1032,7 +1032,7 @@ assign  ld_stb_partial_raw_g[3] =
 //	LD QUAD HANDLING
 //=========================================================================================
 
-dff_s  altsp_stgm (
+dff_s_por0  altsp_stgm (
   .din    (alt_space_e), .q (alt_space_m),
   .clk    (clk), 
   .se   (se), .si (), .so ()
@@ -1041,7 +1041,7 @@ dff_s  altsp_stgm (
 assign  lsu_ldquad_inst_m = ldst_dbl_m & ld_inst_vld_m & quad_asi_m & alt_space_m ; 
 
 /*wire	ldquad_inst_g ;
-dff_s  ldq_stgg (
+dff_s_por0  ldq_stgg (
   .din    (lsu_ldquad_inst_m), .q (ldquad_inst_g),
   .clk    (clk), 
   .se   (se), .si (), .so ()
@@ -1067,7 +1067,7 @@ assign  ldq_hit_g[3] = thread3_g & ldq_stb_cam_hit ; */
 
 assign  ld_any_raw_vld[7:0] = stb_ld_full_raw[7:0] | stb_ld_partial_raw[7:0] ;
 
-dff_s #(16)  stgw2_rvld (
+dff_s_por0 #(16)  stgw2_rvld (
         .din    ({ld_any_raw_vld[7:0],stb_state_ced[7:0]}),
         .q    	({ld_any_raw_vld_d1[7:0],stb_state_ced_d1[7:0]}),
         .clk    (clk),
@@ -1114,7 +1114,7 @@ assign  wptr_dcd[7] =  wptr_prev[2] &  wptr_prev[1] &  wptr_prev[0] ;
 wire iold_st_ced_g,iold_st_ced_w2 ;
 assign	iold_st_ced_g = |(wptr_dcd[7:0] & stb_state_ced[7:0]) ;
 
-dff_s #(2)   ioldced_stgw2  (
+dff_s_por0 #(2)   ioldced_stgw2  (
   .din  ({iold_st_ced_g,io_ld}), 
   .q 	({iold_st_ced_w2,io_ld_w2}),
   .clk  (clk), 
@@ -1184,7 +1184,7 @@ assign  ld_rawp_st_ackid_g[2:0] =
   (casa_g | stb_cam_mhit | (io_ld & stb_not_empty))?
    stb_wptr_prev[2:0] : ld_rawp_stb_id[2:0] ;
    
-dff_s #(3)  rawpackid_w2 (
+dff_s_por0 #(3)  rawpackid_w2 (
   .din  (ld_rawp_st_ackid_g[2:0]), 
   .q 	(ld_rawp_st_ackid_w2[2:0]),
   .clk  (clk), 

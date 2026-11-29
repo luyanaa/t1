@@ -54,7 +54,7 @@ module io_cpx_reqdata_ff(/*AUTOARG*/
    
 
    
-   dff_s #(`CPX_WIDTH) dff_io_cpx_data(
+   dff_s_por0 #(`CPX_WIDTH) dff_io_cpx_data(
             .din           (io_cpx_data_ca[`CPX_WIDTH-1:0]),
 	    .q             (io_cpx_data_ca2[`CPX_WIDTH-1:0]),
 	    .clk           (rclk),
@@ -65,7 +65,7 @@ module io_cpx_reqdata_ff(/*AUTOARG*/
 
 
 
-      dff_s #(8) dff_cpx_datardy_io(
+      dff_s_por0 #(8) dff_cpx_datardy_io(
             .din           (io_cpx_req_cq[7:0]),
 	    .q             (io_cpx_req_cq2[7:0]),
 	    .clk           (rclk),

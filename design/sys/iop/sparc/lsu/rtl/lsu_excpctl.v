@@ -311,14 +311,14 @@ bw_u1_buf_30x UZsize_stb_cam_hit_bf   (.a(stb_cam_hit),   .z(stb_cam_hit_bf )); 
 wire                ld_inst_vld_m;
 wire                st_inst_vld_m;
 
-dff_s #(2) inst_vld_stgm (
+dff_s_por0 #(2) inst_vld_stgm (
    .din ({ld_inst_vld_e, st_inst_vld_e}),
    .q   ({ld_inst_vld_m, st_inst_vld_m}),
    .clk    (clk),
    .se     (se),       .si (),          .so ()
 );
 
-dff_s #(2) inst_vld_stgg (
+dff_s_por0 #(2) inst_vld_stgg (
    .din ({ld_inst_vld_m, st_inst_vld_m}),
    .q   ({ld_inst_vld_unflushed, st_inst_vld_unflushed}),
    .clk    (clk),
@@ -326,7 +326,7 @@ dff_s #(2) inst_vld_stgg (
 );
 
 wire	tlu_priv_trap_g ;
-dff_s #(1) tprivtrp_g (
+dff_s_por0 #(1) tprivtrp_g (
    .din (tlu_lsu_priv_trap_m),
    .q   (tlu_priv_trap_g),
    .clk    (clk),
@@ -339,7 +339,7 @@ dff_s #(1) tprivtrp_g (
 //=========================================================================================
 
 wire [1:0] thrid_m, thrid_g ;
-dff_s #(2)  tid_stgm (
+dff_s_por0 #(2)  tid_stgm (
         .din    (ifu_tlu_thrid_e[1:0]),
         .q      (thrid_m[1:0]),
         .clk    (clk),
@@ -354,7 +354,7 @@ assign	thread2_m =  thrid_m[1] & ~thrid_m[0] ;
 assign	thread3_m =  thrid_m[1] &  thrid_m[0] ;
 
 wire thread0_g, thread1_g, thread2_g, thread3_g ;
-dff_s #(4)  tid_stgg (
+dff_s_por0 #(4)  tid_stgg (
         .din    ({thread0_m, thread1_m, thread2_m, thread3_m}),
         .q      ({thread0_g, thread1_g, thread2_g, thread3_g}),
         .clk    (clk),
@@ -376,7 +376,7 @@ assign  flush_w_inst_vld_m =
         ifu_tlu_inst_vld_m &
         ~(lsu_flush_pipe_w & (thrid_m[1:0] == thrid_g[1:0])) ; // really lsu_flush_pipe_w
 
-dff_s  stgw_ivld (
+dff_s_por0  stgw_ivld (
         .din    (flush_w_inst_vld_m),
         .q      (lsu_inst_vld_w),
         .clk    (clk),
@@ -426,7 +426,7 @@ va_wtchpt_cmp_en_m &
 assign lsu_va_match_m = ((lsu_va_match_b47_b32_m & lsu_va_match_b31_b3_m) & ~pstate_am_m) |
                           (lsu_va_match_b31_b3_m & pstate_am_m);
    
-dff_s #(3)  stgwtch_g (
+dff_s_por0 #(3)  stgwtch_g (
         .din    ({va_wtchpt_en_m,
                   lsu_va_match_m,
                   va_wtchpt_msk_match_m}), 
@@ -456,7 +456,7 @@ assign  tlb_daccess_excptn_e  =
   ((rd_only_ltlb_asi_e &  st_inst_vld_e)  |
    (wr_only_ltlb_asi_e &  ld_inst_vld_e)) & ifu_lsu_alt_space_e   ;
   
-dff_s  #(1) tlbex_stgm (
+dff_s_por0  #(1) tlbex_stgm (
         .din    ({tlb_daccess_excptn_e}),
         .q      ({tlb_daccess_excptn_e_d1}),
         .clk    (clk),
@@ -496,7 +496,7 @@ mux4ds  #(1) pstate_priv_m_mux (
      
    assign priv_pg_usr_mode_m = (ld_inst_vld_m | st_inst_vld_m) & ~(pstate_priv_m | hpv_priv_m);
 
-dff_s #(1) priv_pg_usr_mode_stgg  (
+dff_s_por0 #(1) priv_pg_usr_mode_stgg  (
         .din    (priv_pg_usr_mode_m),
         .q      (priv_pg_usr_mode_g),
         .clk    (clk),
@@ -528,7 +528,7 @@ assign  daccess_prot = nonwr_pg_st_access  ;
 assign nfo_pg_nonnfo_asi_m = (ld_inst_vld_m | st_inst_vld_m) &
                              ((~nofault_asi_m & lsu_alt_space_m) | ~lsu_alt_space_m) ;
    
-dff_s #(1) nfo_pg_nonnfo_asi_stgg   (
+dff_s_por0 #(1) nfo_pg_nonnfo_asi_stgg   (
         .din    (nfo_pg_nonnfo_asi_m),
         .q      (nfo_pg_nonnfo_asi_g),
         .clk    (clk),
@@ -545,7 +545,7 @@ assign    nfo_pg_nonnfo_asi = nfo_pg_nonnfo_asi_g & tlb_rd_tte_data_nfobit ;
    wire   as_if_usr_priv_pg_m, as_if_usr_priv_pg_g, as_if_usr_priv_pg;
    assign as_if_usr_priv_pg_m = (ld_inst_vld_m | st_inst_vld_m) & as_if_user_asi_m & lsu_alt_space_m;
  
-dff_s #(1) as_if_usr_priv_pg_stgg   (
+dff_s_por0 #(1) as_if_usr_priv_pg_stgg   (
         .din    (as_if_usr_priv_pg_m),
         .q      (as_if_usr_priv_pg_g),
         .clk    (clk),
@@ -557,7 +557,7 @@ dff_s #(1) as_if_usr_priv_pg_stgg   (
 // atomic access to non-cacheable space.
    wire    atm_access_w_nc, atomic_g;
 
-dff_s #(1) atm_stgg (
+dff_s_por0 #(1) atm_stgg (
         .din    (atomic_m),
         .q      (atomic_g),
         .clk    (clk),
@@ -574,7 +574,7 @@ assign  atm_access_w_nc = atomic_g & tlb_pgnum_b39 ; // io space
    
 assign  atm_access_unsup_asi_m = atomic_m & ~atomic_asi_m & lsu_alt_space_m;
 
-dff_s #(1) atm_access_unsup_asi_stgg   (
+dff_s_por0 #(1) atm_access_unsup_asi_stgg   (
         .din    (atm_access_unsup_asi_m),
         .q      (atm_access_unsup_asi),
         .clk    (clk),
@@ -591,7 +591,7 @@ assign  tlb_tte_vld_m = ~dtlb_bypass_m & tlb_cam_hit &
 				lsu_alt_space_m) & // Bug 3541,5186
 			~dmmu_va_oor_m ; // Bug 5070
 	
-dff_s #(1) tlb_tte_vld_stgg   (
+dff_s_por0 #(1) tlb_tte_vld_stgg   (
         .din    (tlb_tte_vld_m),
         .q      (tlb_tte_vld_g),
         .clk    (clk),
@@ -611,7 +611,7 @@ assign	pg_with_ebit_m =
 	// regular bypass // Bug 4296,5050 related.
         (dtlb_bypass_m & (phy_byp_ec_asi_m & lsu_alt_space_m)) ; // phy_byp
 
-dff_s #(1) pg_with_ebit_stgg   (
+dff_s_por0 #(1) pg_with_ebit_stgg   (
         .din    (pg_with_ebit_m),
         .q      (pg_with_ebit_g),
         .clk    (clk),
@@ -630,7 +630,7 @@ assign  pg_with_ebit = (tlb_rd_tte_data_ebit & tlb_tte_vld_g)  | // tte
 assign  spec_access_epage_m = 
 // Bug 5166
 ((ld_inst_vld_m & ~atomic_m) & nofault_asi_m & lsu_alt_space_m);   // spec load
-dff_s #(1) spec_access_epage_stgg   (
+dff_s_por0 #(1) spec_access_epage_stgg   (
         .din    (spec_access_epage_m),
         .q      (spec_access_epage_g),
         .clk    (clk),
@@ -669,7 +669,7 @@ blk_asi_non_ldstdfa_m |
 quad_asi_non_ldstda_m |
 true_quad_non_ldda_m  ; 
    
-dff_s #(1) illegal_asi_trap_stgg   (
+dff_s_por0 #(1) illegal_asi_trap_stgg   (
         .din    (illegal_asi_trap_m),
         .q      (illegal_asi_trap_m_d1),
         .clk    (clk),
@@ -758,7 +758,7 @@ assign  priv_action_m = (ld_inst_vld_m | st_inst_vld_m) &
 /*assign  priv_action_m = (ld_inst_vld_m | st_inst_vld_m) & ~lsu_excpctl_asi_state_m[7] & 
       ~pstate_priv_m & ~(hpv_priv_m & hpstate_en_m) & lsu_alt_space_m ;*/
 
-dff_s  pact_stgg (
+dff_s_por0  pact_stgg (
         .din    (priv_action_m),
         .q    	(priv_action),
         .clk    (clk),
@@ -871,7 +871,7 @@ assign  asi_related_trap_m = wr_to_rd_only_asi | rd_of_wr_only_asi | unimp_asi_u
 // Illegal page size for tlb fill
 
 wire	[2:0]	pgszr_m,pgszv_m ;
-dff_s #(6)   pgsz_stgm (
+dff_s_por0 #(6)   pgsz_stgm (
         .din    ({lsu_sun4r_pgsz_b2t0_e[2:0],lsu_sun4v_pgsz_b2t0_e[2:0]}),
         .q      ({pgszr_m[2:0],pgszv_m[2:0]}),
         .clk    (clk),
@@ -890,7 +890,7 @@ assign	illgl_pgsz_m =
 	( pgsz_m[2] &  pgsz_m[1] &  pgsz_m[0]) ; // 111 ; 16G
 
 wire	ifill_tlb_asi_m,dfill_tlb_asi_m ;
-dff_s #(2)   idfill_stgm (
+dff_s_por0 #(2)   idfill_stgm (
         .din    ({ifill_tlb_asi_e,dfill_tlb_asi_e}),
         .q      ({ifill_tlb_asi_m,dfill_tlb_asi_m}),
         .clk    (clk),
@@ -915,7 +915,7 @@ assign  early_ttype_m[8:0] =
         lddf_maddr_not_align ? 9'h035 : 
            mem_addr_not_align ?  9'h034 : 9'hxxx ; 
    
-dff_s #(10)   etrp_stgg (
+dff_s_por0 #(10)   etrp_stgg (
         .din    ({early_ttype_m[8:0],early_trap_vld_m}),
         .q      ({early_ttype_g[8:0],early_trap_vld_g}),
         .clk    (clk),
@@ -929,7 +929,7 @@ assign atm_access_w_nc_byp_m =
 atomic_m & dtlb_bypass_m & (lsu_ldst_va_b39_m & ~pstate_am_m) ; 
 						//Bug 5050
 
-dff_s   atmbyp_stgg (
+dff_s_por0   atmbyp_stgg (
         .din    (atm_access_w_nc_byp_m),
         .q      (atm_access_w_nc_byp_g),
         .clk    (clk),
@@ -941,7 +941,7 @@ assign daccess_excptn_early_m =
     spv_use_hpv_m |  
     atm_access_w_nc_byp_m ; // Bug 4281.
 
-dff_s  #(1) dearly_stgg (
+dff_s_por0  #(1) dearly_stgg (
         .din    (daccess_excptn_early_m),
         .q      (daccess_excptn_early_g),
         .clk    (clk),
@@ -957,7 +957,7 @@ assign  daccess_excptn =
     	spec_access_epage ; 
  
    wire [3:0] lsu_nceen_d1;  
-dff_s #(4)  nceen_d1_ff (
+dff_s_por0 #(4)  nceen_d1_ff (
         .din    (ifu_lsu_nceen[3:0]),
         .q      (lsu_nceen_d1[3:0]),
         .clk    (clk),
@@ -980,7 +980,7 @@ assign dmmu_miss_m =
   (ld_inst_vld_m | st_inst_vld_m) & 
   ~(lda_internal_m | sta_internal_m | early_trap_vld_m) ;
 
-dff_s #(1)  dmmu_miss_stgg (
+dff_s_por0 #(1)  dmmu_miss_stgg (
         .din    (dmmu_miss_m),
         .q      (dmmu_miss_m_d1),
         .clk    (clk),
@@ -995,7 +995,7 @@ dff_s #(1)  dmmu_miss_stgg (
 wire [8:0] dmiss_type ;
    wire    cam_real_g;
    
-dff_s #(1) cam_real_stgg (
+dff_s_por0 #(1) cam_real_stgg (
    .din (cam_real_m),
    .q   (cam_real_g),
    .clk    (clk),
@@ -1083,7 +1083,7 @@ assign  lsu_tlu_flt_ld_nfo_pg_g = nfo_pg_nonnfo_asi & tlb_tte_vld_g ;
 wire illgl_asi_action_pre_m,illgl_asi_action_pre_g ;
 assign	illgl_asi_action_pre_m = asi_related_trap_m | tlb_daccess_excptn_m | illegal_asi_trap_m | spv_use_hpv_m ; // bug 4181; //bug3660	
 
-dff_s  illglasi_g (
+dff_s_por0  illglasi_g (
         .din    (illgl_asi_action_pre_m),
         .q      (illgl_asi_action_pre_g),
         .clk    (clk),
@@ -1143,28 +1143,28 @@ assign  early_flush_m =
         wr_to_strm_sync_m;*/
 
 
-dff_s  eflushspu_g (
+dff_s_por0  eflushspu_g (
         .din    (early_flush_m),
         .q      (lsu_spu_early_flush_g),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );
 
-dff_s  eflushspu2_g (
+dff_s_por0  eflushspu2_g (
         .din    (early_flush_m),
         .q      (lsu_local_early_flush_g),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );
 
-dff_s  eflushtlu_g (
+dff_s_por0  eflushtlu_g (
         .din    (early_flush_m),
         .q      (lsu_tlu_early_flush_w),
         .clk    (clk),
         .se     (se),       .si (),          .so ()
         );
 
-dff_s  eflushtlu2_g (
+dff_s_por0  eflushtlu2_g (
         .din    (early_flush_m),
         .q      (lsu_tlu_early_flush2_w),
         .clk    (clk),
@@ -1268,7 +1268,7 @@ wire	st_dtlb_perr_en ;
 assign	st_noatom_dtlb_perr_en = st_dtlb_perr_en & ~atomic_g ;
 
 // rm corr err. reporting
-dff_s  #(3) terr_stgd1 (
+dff_s_por0  #(3) terr_stgd1 (
         .din    ({tlb_data_su_g,tlb_data_ue_g,lsu_tlb_asi_tag_perr_g}),
         //.din    ({st_noatom_dtlb_perr,tlb_data_ue_g,lsu_tlb_asi_tag_perr_g}),
         .q      ({lsu_ifu_tlb_data_su,lsu_ifu_tlb_data_ue,lsu_ifu_tlb_tag_ue}),
@@ -1332,7 +1332,7 @@ assign  stpend_rst3_m = reset |
 ((st_defr_trp3 | st_defr_trp_en3) & thread3_m & flush_w_inst_vld_m);
 
 // Postphone reset by a cycle - 4916
-dff_s #(4)  stpend_d1 (
+dff_s_por0 #(4)  stpend_d1 (
            .din    ({stpend_rst3_m,stpend_rst2_m,stpend_rst1_m,stpend_rst0_m}),
            .q      ({stpend_rst3_w,stpend_rst2_w,stpend_rst1_w,stpend_rst0_w}),
            .clk    (clk),
@@ -1406,7 +1406,7 @@ assign defr_trp_taken_byp =
  
 assign defr_trp_taken_m_din = defr_trp_taken_m |  defr_trp_taken_byp;
  
-dff_s #(1) defr_trp_taken_stgg (
+dff_s_por0 #(1) defr_trp_taken_stgg (
      .din (defr_trp_taken_m_din),
      .q   (defr_trp_taken),
      .clk    (clk),
@@ -1425,7 +1425,7 @@ assign	lsu_mmu_defr_trp_taken_g = defr_trp_taken ;
 
 wire	[3:0]	pstate_cle,pstate_am ;
 // flop'n use to prevent timing path.
-dff_s #(8)  cle_stg (
+dff_s_por0 #(8)  cle_stg (
         .din    ({tlu_lsu_pstate_cle[3:0],tlu_lsu_pstate_am[3:0]}),
         .q      ({pstate_cle[3:0],pstate_am[3:0]}),
         .clk    (clk),
@@ -1457,7 +1457,7 @@ assign  dsfsr_asi_sel_m[3] =  // ASI_NUCLEUS_LITTLE
 
 wire	[7:0]	asi_state_g ;
 // flop'n use to prevent timing path.
-dff_s #(8)  asistate_stgg (
+dff_s_por0 #(8)  asistate_stgg (
         .din    (lsu_excpctl_asi_state_m[7:0]),
         .q      (asi_state_g[7:0]),
         .clk    (clk),
@@ -1485,7 +1485,7 @@ assign  pstate_am_m =
 assign  dmmu_va_oor_m = exu_tlu_va_oor_m & ~pstate_am_m & lsu_memref_m & ~lsu_squash_va_oor_m;
 
 wire	[3:0]     dsfsr_flt_vld;
-dff_s #(4)  fltvld_stgd1 (
+dff_s_por0 #(4)  fltvld_stgd1 (
         .din    (tlu_dsfsr_flt_vld[3:0]),
         .q      (dsfsr_flt_vld[3:0]),
         .clk    (clk),
@@ -1504,7 +1504,7 @@ wire	misalign_addr_jmpl_rtn_g,misalign_addr_ldst_atm_g ;
 wire	[2:0]	dsfsr_ctxt_sel ;
 
 // flop flt_vld and use
-dff_s #(14)  dsfsr_stgg (
+dff_s_por0 #(14)  dsfsr_stgg (
         .din    ({dsfsr_asi_sel_m[3:0],dmmu_va_oor_m,// memref_m,
                 lsu_tlu_xslating_ldst_m,lsu_flsh_inst_m,lsu_tlu_ctxt_sel_m[2:0],
                 dsfsr_flt_vld_m,lsu_tlu_write_op_m,exu_tlu_misalign_addr_jmpl_rtn_m,
@@ -1574,7 +1574,7 @@ assign	dsfsr_trp_wr_pre_m =
 	exu_tlu_misalign_addr_jmpl_rtn_m |
 	lsu_tlu_misalign_addr_ldst_atm_m ;
 
-dff_s   dsfsrtrg_stgg (
+dff_s_por0   dsfsrtrg_stgg (
         .din    (dsfsr_trp_wr_pre_m),
         .q      (dsfsr_trp_wr_pre_g),
         .clk    (clk),

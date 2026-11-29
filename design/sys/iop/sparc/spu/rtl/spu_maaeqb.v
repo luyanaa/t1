@@ -204,7 +204,7 @@ wire state_reset = reset | spu_mactl_kill_op | local_stxa_abort;
 // ---------------------------------------------------------------
 // ---------------------------------------------------------------
 // ---------------------------------------------------------------
-dff_s    #(1) idle_state_ff (
+dff_s_por0    #(1) idle_state_ff (
         .din(nxt_idle_state) , 
         .q(cur_idle_state),
         .clk (rclk), .se(se), .si(), .so()); 
@@ -266,7 +266,7 @@ dffr_s  #(1) accumshft_state_ff (
 
 
 wire spu_maaddr_aequb_q;
-dff_s  #(1) spu_maaddr_aequb_ff (
+dff_s_por0  #(1) spu_maaddr_aequb_ff (
         .din(spu_maaddr_aequb) ,
         .q(spu_maaddr_aequb_q),
         .clk (rclk), .se(se), .si(), .so());
@@ -303,7 +303,7 @@ wire tr2idle_frm_accumshft = cur_accumshft_state & spu_maaddr_iequtwolenplus2 &
 wire spu_maaeqb_mul_done_pre = tr2idle_frm_accumshft;
 
 wire spu_maaeqb_mul_done_q;
-dff_s #(1) muldone_dly_ff (
+dff_s_por0 #(1) muldone_dly_ff (
         .din(spu_maaeqb_mul_done_pre) , 
         .q(spu_maaeqb_mul_done_q),
         .clk (rclk), .se(se), .si(), .so()); 
@@ -554,7 +554,7 @@ assign nxt_accumshft_state = (
 
 assign spu_maaeqb_incr_iptr = tr2accumshft_frm_mwrite | tr2accumshft_frm_iloopn;
 
-dff_s  #(1) memwen_dly_ff (
+dff_s_por0  #(1) memwen_dly_ff (
         .din(spu_maaeqb_incr_iptr) ,
         .q(spu_maaeqb_memwen),
         .clk (rclk), .se(se), .si(), .so());
@@ -566,7 +566,7 @@ assign spu_maaeqb_wr_miminuslenminus1 = spu_maaeqb_memwen & spu_maaddr_halfpnt_s
 
 wire cur_accumshft_pulse,cur_accumshft_q;
 
-dff_s  #(1) cur_accumshft_pulse_ff (
+dff_s_por0  #(1) cur_accumshft_pulse_ff (
         .din(cur_accumshft_state) ,
         .q(cur_accumshft_q),
         .clk (rclk), .se(se), .si(), .so());
@@ -680,7 +680,7 @@ wire oprnd2_sel = nxt_jloopa_state | nxt_iloopa1_state | nxt_jloopm_state ;
 
 
 wire oprnd2_sel_q;
-dff_s #(1) oprnd2_wen_ff (
+dff_s_por0 #(1) oprnd2_wen_ff (
         .din(oprnd2_sel) , 
         .q(oprnd2_sel_q),
         .clk (rclk), .se(se), .si(), .so()); 
@@ -708,7 +708,7 @@ wire spu_maaeqb_memrd4op1 = spu_maaeqb_rd_aiminusj |
 				spu_maaeqb_rd_niminusj | spu_maaeqb_rd_n0;
 
 wire spu_maaeqb_memrd4op1_q;
-dff_s #(1) spu_maaeqb_memrd4op1_ff (
+dff_s_por0 #(1) spu_maaeqb_memrd4op1_ff (
         .din(spu_maaeqb_memrd4op1) ,
         .q(spu_maaeqb_memrd4op1_q),
         .clk (rclk), .se(se), .si(), .so());

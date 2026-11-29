@@ -70,7 +70,7 @@ module ccx_arb_atomq(/*AUTOARG*/
 
 assign	q1_datain_pa  =  ~ctl_qsel1_a_l ? atom_a : q1_dataout;
    
-   dff_s   #(1) dff_pcx_atomin_q1(
+   dff_s_por0   #(1) dff_pcx_atomin_q1(
 	    .din           (q1_datain_pa),
 	    .q             (q1_data_out),
 	    .clk           (rclk),
@@ -85,7 +85,7 @@ assign q0_datain_pa =
 	     ctl_shift_a ? q1_dataout : 
              q0_dataout;
   
-   dff_s   #(1) dff_pcx_atomin_q0(
+   dff_s_por0   #(1) dff_pcx_atomin_q0(
 	    .din           (q0_datain_pa),
 	    .q             (q0_data_out),
 	    .clk           (rclk),

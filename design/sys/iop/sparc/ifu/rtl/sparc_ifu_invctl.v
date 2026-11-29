@@ -351,7 +351,7 @@ module sparc_ifu_invctl(/*AUTOARG*/
    assign  ifq_ict_dec_wrway_bf = dec_wrway;
 
    // way for asi
-   dff_s #(2) asiwayf_reg(.din (ifd_inv_wrway_i2),
+   dff_s_por0 #(2) asiwayf_reg(.din (ifd_inv_wrway_i2),
 		                    .q   (asi_way_f),
 		                    .clk (clk), .se(se), .si(), .so());
 
@@ -375,7 +375,7 @@ module sparc_ifu_invctl(/*AUTOARG*/
    assign w1_way_i2 = pick_wr ? ifd_inv_wrway_i2 :
                                 inv1_way_i2;
 
-   dff_s #(4) wrway_reg(.din ({w0_way_i2, w1_way_i2}),
+   dff_s_por0 #(4) wrway_reg(.din ({w0_way_i2, w1_way_i2}),
                       .q   ({w0_way_f, w1_way_f}),
                       .clk (clk), .se(se), .si(), .so());
    
@@ -431,7 +431,7 @@ module sparc_ifu_invctl(/*AUTOARG*/
 
    assign wrt_en_wd_bf = ifc_inv_ifqadv_i2 ? wrt_en_wd_i2 :
                                               wrt_en_wd_f;
-   dff_s #(4) wrten_reg(.din (wrt_en_wd_bf),
+   dff_s_por0 #(4) wrten_reg(.din (wrt_en_wd_bf),
                       .q   (wrt_en_wd_f),
                       .clk (clk), .se(se), .si(), .so());
 
@@ -483,7 +483,7 @@ module sparc_ifu_invctl(/*AUTOARG*/
 		                    .sel0  (~ifc_inv_ifqadv_i2),
 		                    .sel1  (ifc_inv_ifqadv_i2));
    
-   dff_s #(1) invf_ff(.din  (invreq_i2),
+   dff_s_por0 #(1) invf_ff(.din  (invreq_i2),
 		                .q    (invalidate_f),
 		                .clk  (clk),
 		                .se   (se), .si(), .so());
@@ -550,16 +550,16 @@ module sparc_ifu_invctl(/*AUTOARG*/
                                             ldindex3;
    
    
-   dff_s #(`IC_IDX_SZ)  ldix0_reg(.din (ldindex0_nxt),
+   dff_s_por0 #(`IC_IDX_SZ)  ldix0_reg(.din (ldindex0_nxt),
 		                            .q   (ldindex0),
 		                            .clk (clk), .se(se), .si(), .so());
-   dff_s #(`IC_IDX_SZ)  ldix1_reg(.din (ldindex1_nxt),
+   dff_s_por0 #(`IC_IDX_SZ)  ldix1_reg(.din (ldindex1_nxt),
 		                            .q   (ldindex1),
 		                            .clk (clk), .se(se), .si(), .so());
-   dff_s #(`IC_IDX_SZ)  ldix2_reg(.din (ldindex2_nxt),
+   dff_s_por0 #(`IC_IDX_SZ)  ldix2_reg(.din (ldindex2_nxt),
 		                            .q   (ldindex2),
 		                            .clk (clk), .se(se), .si(), .so());
-   dff_s #(`IC_IDX_SZ)  ldix3_reg(.din (ldindex3_nxt),
+   dff_s_por0 #(`IC_IDX_SZ)  ldix3_reg(.din (ldindex3_nxt),
 		                            .q   (ldindex3),
 		                            .clk (clk), .se(se), .si(), .so());
 

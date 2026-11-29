@@ -113,7 +113,7 @@ module iobdg_1r1w_rf16x160 (/*AUTOARG*/
    // testmux for DFT
    assign 		dout = testmux_sel ? dout_scan : dout_array;
 
-   dff_ns #(160) dout_scan_ff (.din(dout_array),
+   dff_ns_por0 #(160) dout_scan_ff (.din(dout_array),
 			       .clk(rd_clk),
 			       .q(dout_scan));
    

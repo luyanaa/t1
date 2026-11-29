@@ -112,7 +112,7 @@ clken_buf ck1 (
 	       .tmb_l(se_l));
 
    
-   dff_s   #(1) dff_cpx_grin_r(
+   dff_s_por0   #(1) dff_cpx_grin_r(
 	    .din           (arb_cpxdp_grant_ca),
 	    .q             (grant_cx),
 	    .clk           (rclk),
@@ -124,7 +124,7 @@ clken_buf ck1 (
 //DATAPATH SECTION
 
    
-   dff_s   #(150) dff_cpx_datain_q1(
+   dff_s_por0   #(150) dff_cpx_datain_q1(
 	    .din           (src_cpx_data_ca[149:0]),
 	    .q             (q1_dataout[149:0]),
 	    .clk           (clkq1),
@@ -138,7 +138,7 @@ assign q0_datain_ca[149:0] =
    
  
    
-   dff_s   #(150) dff_cpx_datain_q0(
+   dff_s_por0   #(150) dff_cpx_datain_q0(
 	    .din           (q0_datain_ca[149:0]),
 	    .q             (q0_dataout[149:0]),
 	    .clk           (clkq0),

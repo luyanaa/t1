@@ -670,25 +670,25 @@ module sparc_ffu_ctl (/*AUTOARG*/
    assign        ctl_dp_rst_l = ffu_reset_l;
    assign        reset = ~ffu_reset_l;
    // Stage cpx data by one cycle
-   dff_s #(13) cpx_dff(.din({cpx_vld, cpx_fcmp, cpx_req[3:0], cpx_fccval[1:0], cpx_fpexc[4:0]}),
+   dff_s_por0 #(13) cpx_dff(.din({cpx_vld, cpx_fcmp, cpx_req[3:0], cpx_fccval[1:0], cpx_fpexc[4:0]}),
                      .q({cpx_vld_d1, cpx_fcmp_d1, cpx_req_d1[3:0], cpx_fccval_d1[1:0], cpx_fpexc_d1[4:0]}),
                      .clk(clk), .se(se), .si(), .so());
-   dff_s #(3) lsu_bld_cnt1_dff(.din({lsu_ffu_bld_cnt_w[2:0]}), .clk(clk),
+   dff_s_por0 #(3) lsu_bld_cnt1_dff(.din({lsu_ffu_bld_cnt_w[2:0]}), .clk(clk),
                          .q({bld_cnt_d1[2:0]}), .se(se), .si(), .so());
-   dff_s #(3) lsu_bld_cnt2_dff(.din({bld_cnt_d1[2:0]}), .clk(clk),
+   dff_s_por0 #(3) lsu_bld_cnt2_dff(.din({bld_cnt_d1[2:0]}), .clk(clk),
                          .q({bld_cnt_d2[2:0]}), .se(se), .si(), .so());
-   dff_s #(3) lsu_bld_cnt3_dff(.din({bld_cnt_d2[2:0]}), .clk(clk),
+   dff_s_por0 #(3) lsu_bld_cnt3_dff(.din({bld_cnt_d2[2:0]}), .clk(clk),
                          .q({bld_cnt_d3[2:0]}), .se(se), .si(), .so());
 
 //----------------------------------------
 // Decode Instruction From IFU
 //----------------------------------------
-   dff_s #(3) fpop_d2e(.din({ifu_ffu_fpop1_d, ifu_ffu_fpop2_d, ifu_ffu_visop_d}), .clk(clk),
+   dff_s_por0 #(3) fpop_d2e(.din({ifu_ffu_fpop1_d, ifu_ffu_fpop2_d, ifu_ffu_visop_d}), .clk(clk),
                      .q({fpop1_e, fpop2_e, visop_e}), .se(se), .si(), .so());
    assign        fpop1_next = (any_op_e | reset)? fpop1_e: fpop1;
    assign        fpop2_next = (any_op_e | reset)? fpop2_e: fpop2;
    assign        visop_next = (any_op_e | reset)? visop_e: visop;
-   dff_s #(3) fpop_dff(.din({fpop1_next,fpop2_next,visop_next}),
+   dff_s_por0 #(3) fpop_dff(.din({fpop1_next,fpop2_next,visop_next}),
                      .q({fpop1,fpop2,visop}),
                      .clk(clk), .se(se), .si(), .so());
    
@@ -765,17 +765,17 @@ module sparc_ffu_ctl (/*AUTOARG*/
    assign unimpl_op_all_e = (unimpl_op_e | ifu_ffu_quad_op_e | 
                              illegal_rs1_e | illegal_field_e);
    
-   dff_s #(1) qopm_ff(.din (unimpl_op_all_e),
+   dff_s_por0 #(1) qopm_ff(.din (unimpl_op_all_e),
 		  .q   (unimpl_op_m),
 		  .clk (clk), .se(se), .si(), .so());
    
-   dff_s #(1) qopw_ff(.din (unimpl_op_m),
+   dff_s_por0 #(1) qopw_ff(.din (unimpl_op_m),
 		  .q   (unimpl_op_w),
 		  .clk (clk), .se(se), .si(), .so());
    assign unimpl_qual_w = unimpl_op_w & ~kill_unimpl_w;
    assign unimpl_qual_w2 = unimpl_op_w2 & ~flush_w2;
 
-   dff_s #(1) qopw2_ff(.din (unimpl_qual_w),
+   dff_s_por0 #(1) qopw2_ff(.din (unimpl_qual_w),
 		   .q   (unimpl_op_w2),
 		   .clk (clk), .se(se), .si(), .so());
    
@@ -863,29 +863,29 @@ module sparc_ffu_ctl (/*AUTOARG*/
 		               .se(se), .si(), .so());
 
    // rs1
-   dff_s #(5) rs1_d2e(.din(ifu_ffu_frs1_d[4:0]), .clk(clk), .q(frs1_e[4:0]), .se(se), .si(), .so());
+   dff_s_por0 #(5) rs1_d2e(.din(ifu_ffu_frs1_d[4:0]), .clk(clk), .q(frs1_e[4:0]), .se(se), .si(), .so());
    mux2ds #(6) rs1_mux(.dout (rs1_next[5:0]),
                           .in0  (rs1[5:0]),
                           .in1  (rs1_e[5:0]),
                           .sel0  (~any_op_e),
                           .sel1  (any_op_e));
-   dff_s #(6) rs1_dff(.din(rs1_next[5:0]), 
+   dff_s_por0 #(6) rs1_dff(.din(rs1_next[5:0]), 
 		                .clk(clk), 
 		                .q(rs1[5:0]),
                     .se(se), .si(), .so());
    // rs2
-   dff_s #(5) rs2_d2e(.din(ifu_ffu_frs2_d[4:0]), .clk(clk), .q(frs2_e[4:0]), .se(se), .si(), .so());
+   dff_s_por0 #(5) rs2_d2e(.din(ifu_ffu_frs2_d[4:0]), .clk(clk), .q(frs2_e[4:0]), .se(se), .si(), .so());
    mux2ds #(6) rs2_mux(.dout(rs2_next[5:0]),
                        .in0 (rs2[5:0]),
                        .in1 (rs2_e[5:0]),
                        .sel0(~any_op_e),
                        .sel1 (any_op_e));
-   dff_s #(6) rs2_dff(.din (rs2_next[5:0]), 
+   dff_s_por0 #(6) rs2_dff(.din (rs2_next[5:0]), 
 		                .clk (clk), 
 		                .q   (rs2[5:0]),
                     .se(se), .si(), .so());
    // rd
-   dff_s #(6) rd_d2e(.din({ifu_ffu_ldst_single_d,ifu_ffu_frd_d[4:0]}), .clk(clk), 
+   dff_s_por0 #(6) rd_d2e(.din({ifu_ffu_ldst_single_d,ifu_ffu_frd_d[4:0]}), .clk(clk), 
                    .q({ldst_single_e,frd_e[4:0]}),
                    .se(se), .si(), .so());
    mux2ds #(6) rd_mux(.dout (rd_next[5:0]),
@@ -893,7 +893,7 @@ module sparc_ffu_ctl (/*AUTOARG*/
                       .in1  (rd_e[5:0]),
                       .sel0 (~any_op_e),
                       .sel1  (any_op_e));
-   dff_s #(6) rd_dff(.din (rd_next[5:0]), 
+   dff_s_por0 #(6) rd_dff(.din (rd_next[5:0]), 
 		               .clk (clk),
 		               .q    (rd[5:0]),
                    .se  (se), .si(), .so());
@@ -903,13 +903,13 @@ module sparc_ffu_ctl (/*AUTOARG*/
                             .in1  (source_single_e),
                             .sel0(~any_op_e),
                             .sel1 (any_op_e));
-   dff_s source_single_dff(.din(source_single_next), 
+   dff_s_por0 source_single_dff(.din(source_single_next), 
 			                   .clk(clk), 
 			                   .q(source_single),
                          .se(se), .si(), .so());
    // rd size
    assign dest_single_next = (any_op_e)? dest_single_e: dest_single;
-   dff_s dest_single_dff(.din (dest_single_next), 
+   dff_s_por0 dest_single_dff(.din (dest_single_next), 
 			                    .clk (clk), 
 			                    .q   (dest_single),
                           .se  (se), .si(), .so());
@@ -919,12 +919,12 @@ module sparc_ffu_ctl (/*AUTOARG*/
                        .in1  (tid_e[1:0]),
                        .sel0 (~any_op_e),
                        .sel1  (any_op_e));
-   dff_s #(2) tid_dff(.din(tid_next[1:0]), 
+   dff_s_por0 #(2) tid_dff(.din(tid_next[1:0]), 
 		                .clk(clk), 
 		                .q(tid[1:0]),
                     .se(se), .si(), .so());
    // extra tid to help fanout for critical signals
-   dff_s #(2) extra_tid_dff(.din(tid_next[1:0]),
+   dff_s_por0 #(2) extra_tid_dff(.din(tid_next[1:0]),
                           .clk(clk), .q(extra_tid[1:0]), .se(se), .si(), .so());
    // fcc num
    mux2ds #(2) fcc_mux(.dout (fcc_num_next[1:0]),
@@ -932,7 +932,7 @@ module sparc_ffu_ctl (/*AUTOARG*/
                        .in1   (ifu_ffu_fcc_num_d[1:0]),
                        .sel0 (~is_fpop_d),
                        .sel1   (is_fpop_d));
-   dff_s #(2) fcc_dff(.din (fcc_num_next[1:0]), 
+   dff_s_por0 #(2) fcc_dff(.din (fcc_num_next[1:0]), 
 		                .clk (clk), 
 		                .q   (fcc_num[1:0]),
                     .se  (se), .si(), .so());
@@ -943,7 +943,7 @@ module sparc_ffu_ctl (/*AUTOARG*/
                          .in1  ({ifu_ffu_ldfsr_d, ifu_ffu_ldxfsr_d}),
                          .sel0  (~ifu_ffu_fld_d),
                          .sel1  (ifu_ffu_fld_d));
-   dff_s #(2) ldfsr_dff(.din (ldfsr_next[1:0]), 
+   dff_s_por0 #(2) ldfsr_dff(.din (ldfsr_next[1:0]), 
 		                  .clk (clk), 
 		                  .q   ({ldfsr, ldxfsr}),
                       .se  (se), .si(), .so());
@@ -954,135 +954,135 @@ module sparc_ffu_ctl (/*AUTOARG*/
                        .in1  (ifu_ffu_fpopcode_d[8:0]),
                        .sel0  (~is_fpop_d),
                        .sel1  (is_fpop_d));
-   dff_s #(9) opf_dff(.din(opf_next[8:0]), 
+   dff_s_por0 #(9) opf_dff(.din(opf_next[8:0]), 
 		                .clk(clk), 
 		                .q(opf[8:0]),
                    .se(se), .si(), .so());
    //----------
    // FP Pipe
    //----------
-   dff_s fop_e2m(.din(any_op_e), .clk(clk), 
+   dff_s_por0 fop_e2m(.din(any_op_e), .clk(clk), 
 	             .q(any_op_m), 
 	             .se(se), .si(), .so());
 
-   dff_s fop_m2w(.din(any_op_m_valid), .clk(clk), 
+   dff_s_por0 fop_m2w(.din(any_op_m_valid), .clk(clk), 
 	             .q(any_op_w), 
 	             .se(se), .si(), .so());
-   dff_s fop_w2w2(.din(any_op_w), .clk(clk), 
+   dff_s_por0 fop_w2w2(.din(any_op_w), .clk(clk), 
 	             .q(any_op_w2), 
 	             .se(se), .si(), .so());
 
-   dff_s fst_d2e(.din(ifu_ffu_fst_d),  .clk(clk),  
+   dff_s_por0 fst_d2e(.din(ifu_ffu_fst_d),  .clk(clk),  
 	             .q  (fst_e), 
 	             .se(se), .si(), .so());
-   dff_s fst_e2m(.din(fst_e), .clk(clk), 
+   dff_s_por0 fst_e2m(.din(fst_e), .clk(clk), 
 	             .q  (fst_m), 
 	             .se(se), .si(), .so());
-   dff_s fst_m2w(.din(fst_m), .clk(clk), 
+   dff_s_por0 fst_m2w(.din(fst_m), .clk(clk), 
 	             .q  (fst_w), 
 	             .se(se), .si(), .so());
-   dff_s fld_d2e(.din(ifu_ffu_fld_d),  .clk(clk),  
+   dff_s_por0 fld_d2e(.din(ifu_ffu_fld_d),  .clk(clk),  
 	             .q  (fld_e), 
 	             .se(se), .si(), .so());
-   dff_s fld_e2m(.din(fld_e),  .clk(clk),  
+   dff_s_por0 fld_e2m(.din(fld_e),  .clk(clk),  
 	             .q  (fld_m), 
 	             .se(se), .si(), .so());
 
-   dff_s ren_rs2_e2m(.din(ren_rs2_e_vld), .clk(clk), 
+   dff_s_por0 ren_rs2_e2m(.din(ren_rs2_e_vld), .clk(clk), 
 		               .q(ren_rs2_m), 
 		               .se(se), .si(), .so());
-   dff_s ren_rs2_m2w(.din(ren_rs2_m_vld), .clk(clk), 
+   dff_s_por0 ren_rs2_m2w(.din(ren_rs2_m_vld), .clk(clk), 
 		               .q(ren_rs2_w), 
 		               .se(se), .si(), .so());
-   dff_s ren_rs2_w2w2(.din(ren_rs2_w), .clk(clk), 
+   dff_s_por0 ren_rs2_w2w2(.din(ren_rs2_w), .clk(clk), 
 		                .q(ren_rs2_w2), 
 		                .se(se), .si(), .so());
-   dff_s ren_rs2_w22w3(.din(ren_rs2_w2), .clk(clk), 
+   dff_s_por0 ren_rs2_w22w3(.din(ren_rs2_w2), .clk(clk), 
 		                .q(ren_rs2_w3), 
 		                .se(se), .si(), .so());
-   dff_s ren_rs2_w32w4(.din(ren_rs2_w3), .clk(clk), 
+   dff_s_por0 ren_rs2_w32w4(.din(ren_rs2_w3), .clk(clk), 
 		                .q(ren_rs2_w4), 
 		                .se(se), .si(), .so());
    
-   dff_s ren_rs1_e2m(.din(ren_rs1_e), .clk(clk), 
+   dff_s_por0 ren_rs1_e2m(.din(ren_rs1_e), .clk(clk), 
 		               .q(ren_rs1_m), 
 		               .se(se), .si(), .so());
-   dff_s ren_rs1_m2w(.din(ren_rs1_m), .clk(clk), 
+   dff_s_por0 ren_rs1_m2w(.din(ren_rs1_m), .clk(clk), 
 		               .q(ren_rs1_w), 
 		               .se(se), .si(), .so());
-   dff_s ren_rs1_w2w2(.din(ren_rs1_w_vld), .clk(clk), 
+   dff_s_por0 ren_rs1_w2w2(.din(ren_rs1_w_vld), .clk(clk), 
 		               .q(ren_rs1_w2), 
 		               .se(se), .si(), .so());
-   dff_s ren_rs1_w22w3(.din(ren_rs1_w2_vld), .clk(clk), 
+   dff_s_por0 ren_rs1_w22w3(.din(ren_rs1_w2_vld), .clk(clk), 
 		               .q(ren_rs1_w3), 
 		               .se(se), .si(), .so());
-   dff_s ren_rs1_w32w4(.din(ren_rs1_w3), .clk(clk), 
+   dff_s_por0 ren_rs1_w32w4(.din(ren_rs1_w3), .clk(clk), 
 		               .q(ren_rs1_w4), 
 		               .se(se), .si(), .so());
-   dff_s ren_rs1_w42w5(.din(ren_rs1_w4), .clk(clk), 
+   dff_s_por0 ren_rs1_w42w5(.din(ren_rs1_w4), .clk(clk), 
 		               .q(ren_rs1_w5), 
 		               .se(se), .si(), .so());
   
-   dff_s cond_move_e2m(.din(cond_move_e), .clk(clk), 
+   dff_s_por0 cond_move_e2m(.din(cond_move_e), .clk(clk), 
 		                 .q(cond_move_m), 
 		                 .se(se), .si(), .so());
    
-   dff_s move_e2m(.din(move_e), .clk(clk), 
+   dff_s_por0 move_e2m(.din(move_e), .clk(clk), 
 		            .q(move_m), 
 		            .se(se), .si(), .so());
-   dff_s move_m2w(.din(move_m_valid), .clk(clk), 
+   dff_s_por0 move_m2w(.din(move_m_valid), .clk(clk), 
 		            .q(move_w), 
 		            .se(se), .si(), .so());
-   dff_s move_wen_m2w(.din(move_wen_m), .clk(clk), .q(move_wen_w),
+   dff_s_por0 move_wen_m2w(.din(move_wen_m), .clk(clk), .q(move_wen_w),
                     .se(se), .si(), .so());
-   dff_s move_wen_w2w2(.din(move_wen_w), .clk(clk), .q(move_wen_w2),
+   dff_s_por0 move_wen_w2w2(.din(move_wen_w), .clk(clk), .q(move_wen_w2),
                     .se(se), .si(), .so());
-   dff_s move_wdff(.din(move_w_valid), .clk(clk), .q(move_w2), .se(se), .si(), .so());
+   dff_s_por0 move_wdff(.din(move_w_valid), .clk(clk), .q(move_w2), .se(se), .si(), .so());
 
-   dff_s stfsr_d2e(.din(ifu_ffu_stfsr_d), 
+   dff_s_por0 stfsr_d2e(.din(ifu_ffu_stfsr_d), 
 		             .q(stfsr_e), 
 		             .clk(clk), 
 		             .se(se), .si(), .so());
   
-   dff_s fpu_op_e2m(.din(fpu_op_e), .clk(clk), 
+   dff_s_por0 fpu_op_e2m(.din(fpu_op_e), .clk(clk), 
 		              .q(fpu_op_m), 
 		              .se(se), .si(), .so());
-   dff_s fpu_op_m2w(.din(fpu_op_m), .clk(clk), 
+   dff_s_por0 fpu_op_m2w(.din(fpu_op_m), .clk(clk), 
 		              .q(fpu_op_w), 
 		              .se(se), .si(), .so());
-   dff_s fpu_op_w2w2(.din(fpu_op_w_vld), .clk(clk), 
+   dff_s_por0 fpu_op_w2w2(.din(fpu_op_w_vld), .clk(clk), 
 		              .q(fpu_op_w2), 
 		              .se(se), .si(), .so());
-   dff_s fpu_op_w22w3(.din(fpu_op_w2_vld), .clk(clk), 
+   dff_s_por0 fpu_op_w22w3(.din(fpu_op_w2_vld), .clk(clk), 
 		              .q(fpu_op_w3), 
 		              .se(se), .si(), .so());
 
-   dff_s #(2) tid_d2e(.din(ifu_ffu_tid_d[1:0]), 
+   dff_s_por0 #(2) tid_d2e(.din(ifu_ffu_tid_d[1:0]), 
 		                .clk(clk), 
 		                .q(tid_e[1:0]), 
 		                .se(se), .si(), .so());
    
-   dff_s #(2) tid_e2m(.din(tid_e[1:0]), 
+   dff_s_por0 #(2) tid_e2m(.din(tid_e[1:0]), 
 		                .clk(clk), 
 		                .q(tid_m[1:0]), 
 		                .se(se), .si(), .so());
    
-   dff_s #(2) tid_m2w(.din(tid_m[1:0]), 
+   dff_s_por0 #(2) tid_m2w(.din(tid_m[1:0]), 
 		                .clk(clk), 
 		                .q(tid_w[1:0]), 
 		                .se(se), .si(), .so());
    
-   dff_s #(2) tid_w2w2(.din(tid_w[1:0]), 
+   dff_s_por0 #(2) tid_w2w2(.din(tid_w[1:0]), 
 		                 .clk(clk), 
 		                 .q(tid_w2[1:0]), 
 		                 .se(se), .si(), .so());
 
-   dff_s dff_killed_w(.din(kill_m), 
+   dff_s_por0 dff_killed_w(.din(kill_m), 
 		                .clk(clk), 
 		                .q(killed_w), 
 		                .se(se), .si(), .so());
 
-   dff_s dff_flush_w2(.din(flush_w), .clk(clk), .q(flush_w2), .se(se), .si(), .so());
+   dff_s_por0 dff_flush_w2(.din(flush_w), .clk(clk), .q(flush_w2), .se(se), .si(), .so());
    
    assign  thr_match_mw2 = ~((tid_m[1] ^ tid_w2[1]) |
                            (tid_m[0] ^ tid_w2[0]));
@@ -1156,13 +1156,13 @@ module sparc_ffu_ctl (/*AUTOARG*/
    assign  zero_lower_data_next = ((source_single & ~rs1[0] & fpu_op_w_vld) | 
                                    (source_single & ~rs2[0] & fpu_op_m));
    
-   dff_s shift_frf_right_dff(.din(shift_frf_right_next), .clk(clk), .q(shift_frf_right),
+   dff_s_por0 shift_frf_right_dff(.din(shift_frf_right_next), .clk(clk), .q(shift_frf_right),
                            .se(se), .si(), .so());
-   dff_s shift_frf_left_dff(.din(shift_frf_left_next), .clk(clk), .q(shift_frf_left),
+   dff_s_por0 shift_frf_left_dff(.din(shift_frf_left_next), .clk(clk), .q(shift_frf_left),
                            .se(se), .si(), .so());
-   dff_s noshift64_dff(.din(noshift64_frf_next), .clk(clk), .q(noshift64_frf),
+   dff_s_por0 noshift64_dff(.din(noshift64_frf_next), .clk(clk), .q(noshift64_frf),
                      .se(se), .si(), .so());
-   dff_s noshift32_dff(.din(zero_lower_data_next), .clk(clk), .q(ctl_dp_zero_low32_frf),
+   dff_s_por0 noshift32_dff(.din(zero_lower_data_next), .clk(clk), .q(ctl_dp_zero_low32_frf),
                      .se(se), .si(), .so());
    
    wire    flip_fpu;
@@ -1223,7 +1223,7 @@ module sparc_ffu_ctl (/*AUTOARG*/
    // C2 -- send op2 (fpop2_ready_w3)
    assign fpop2_ready_w3_next = fpop1_ready_w2 & lsu_ffu_ack;
    
-   dff_s fpop2_w22w3(.din (fpop2_ready_w3_next), 
+   dff_s_por0 fpop2_w22w3(.din (fpop2_ready_w3_next), 
 		               .q   (fpop2_ready_w3), 
 		               .clk(clk), .se(se), .si(), .so());
 
@@ -1262,15 +1262,15 @@ module sparc_ffu_ctl (/*AUTOARG*/
    assign ctl_dp_output_sel_frf = output_sel_frf & ~rst_tri_en;
    assign ctl_dp_output_sel_fsr = output_sel_fsr & ~rst_tri_en;
    assign ctl_dp_output_sel_rs2 = output_sel_rs2 | rst_tri_en;
-   dff_s #(4) output_sel_dff(.din({output_sel_rs1_next,output_sel_rs2_next,output_sel_frf_next,output_sel_fsr_next}),
+   dff_s_por0 #(4) output_sel_dff(.din({output_sel_rs1_next,output_sel_rs2_next,output_sel_frf_next,output_sel_fsr_next}),
                            .q({output_sel_rs1,output_sel_rs2,output_sel_frf,output_sel_fsr}),
                            .clk(clk), .se(se), .si(), .so());
 
 
-   dff_s #(1) sfsrw_ff(.din (ctl_dp_output_sel_fsr),
+   dff_s_por0 #(1) sfsrw_ff(.din (ctl_dp_output_sel_fsr),
 		               .q   (stfsr_w),
 		               .clk (clk), .se(se), .si(), .so());
-   dff_s stfsr_wdff(.din(stfsr_qual_w), .clk(clk), .q(stfsr_w2), .se(se), .si(), .so());
+   dff_s_por0 stfsr_wdff(.din(stfsr_qual_w), .clk(clk), .q(stfsr_w2), .se(se), .si(), .so());
    assign stfsr_qual_w =  (stfsr_w & ~kill_w);
    assign stfsr_w2_vld = stfsr_w2 & ~flush_w2;
 
@@ -1311,7 +1311,7 @@ module sparc_ffu_ctl (/*AUTOARG*/
    //   WAS:
    //        assign bst_issue_c2_next = ((bst_issue_c1 & ~(any_op_w2 & flush_w2)) | (bst_issue_c2 & ~can_issue_bst_c2)) & ~reset;
    //   IS:
-   dff_s #(1) st_dtlbperr_ff(.din (!lsu_ffu_st_dtlb_perr_g),
+   dff_s_por0 #(1) st_dtlbperr_ff(.din (!lsu_ffu_st_dtlb_perr_g),
 		               .q   (st_dtlb_perr_w2_l),
 		               .clk (clk), .se(se), .si(), .so());
    assign bst_issue_c2_next = ((bst_issue_c1 & ~(any_op_w2 & flush_w2) & st_dtlb_perr_w2_l) 
@@ -1347,29 +1347,29 @@ module sparc_ffu_ctl (/*AUTOARG*/
    assign bst_ce_c4 = bst_issue_c4 & |previous_ce[1:0] & ~fixed_bst_ce & ~previous_ue;
    assign fixed_bst_ce_next = bst_ce_c4 | (fixed_bst_ce & ~bst_issue_c4);
 
-   dff_s #(4) stb_full_dff(.din({lsu_ffu_stb_full0,lsu_ffu_stb_full1,lsu_ffu_stb_full2,lsu_ffu_stb_full3}),
+   dff_s_por0 #(4) stb_full_dff(.din({lsu_ffu_stb_full0,lsu_ffu_stb_full1,lsu_ffu_stb_full2,lsu_ffu_stb_full3}),
                          .q({stb_full0, stb_full1, stb_full2, stb_full3}),
                          .clk(clk), .se(se), .si(), .so());
-   dff_s blk_asi_dff(.din(lsu_ffu_blk_asi_e), .clk(clk), .q(blk_asi_m),
+   dff_s_por0 blk_asi_dff(.din(lsu_ffu_blk_asi_e), .clk(clk), .q(blk_asi_m),
                    .se(se), .si(), .so());
    dffr_s bst_fix_ce_dff(.din(fixed_bst_ce_next), .clk(clk), .q(fixed_bst_ce), 
                        .se(se), .si(), .so(), .rst(reset));
-   dff_s #(3) bst_cnt_dff(.din(bst_cnt_next[2:0]), .clk(clk), .q(bst_cnt[2:0]),
+   dff_s_por0 #(3) bst_cnt_dff(.din(bst_cnt_next[2:0]), .clk(clk), .q(bst_cnt[2:0]),
                         .se(se), .si(), .so());
-   dff_s bst_m2w(.din(bst_m), .clk(clk), .q(bst_w), .se(se), .si(), .so());
-   dff_s bst_issue_c1_dff(.din(bst_issue_c1_next), .clk(clk), .q(bst_issue_c1), .se(se),
+   dff_s_por0 bst_m2w(.din(bst_m), .clk(clk), .q(bst_w), .se(se), .si(), .so());
+   dff_s_por0 bst_issue_c1_dff(.din(bst_issue_c1_next), .clk(clk), .q(bst_issue_c1), .se(se),
                      .si(), .so());
-   dff_s bst_issue_c2_dff(.din(bst_issue_c2_next), .clk(clk), .q(bst_issue_c2), .se(se),
+   dff_s_por0 bst_issue_c2_dff(.din(bst_issue_c2_next), .clk(clk), .q(bst_issue_c2), .se(se),
                      .si(), .so());
-   dff_s bst_issue_c3_dff(.din(bst_issue_c3_next), .clk(clk), .q(bst_issue_c3), .se(se),
+   dff_s_por0 bst_issue_c3_dff(.din(bst_issue_c3_next), .clk(clk), .q(bst_issue_c3), .se(se),
                      .si(), .so());
-   dff_s bst_issue_c4_dff(.din(bst_issue_c4_next), .clk(clk), .q(bst_issue_c4), .se(se),
+   dff_s_por0 bst_issue_c4_dff(.din(bst_issue_c4_next), .clk(clk), .q(bst_issue_c4), .se(se),
                      .si(), .so());
-   dff_s bst_issue_c5_dff(.din(bst_issue_c5_next), .clk(clk), .q(bst_issue_c5), .se(se),
+   dff_s_por0 bst_issue_c5_dff(.din(bst_issue_c5_next), .clk(clk), .q(bst_issue_c5), .se(se),
                      .si(), .so());
-   dff_s bst_issue_c6_dff(.din(bst_issue_c6_next), .clk(clk), .q(bst_issue_c6), .se(se),
+   dff_s_por0 bst_issue_c6_dff(.din(bst_issue_c6_next), .clk(clk), .q(bst_issue_c6), .se(se),
                      .si(), .so());
-   dff_s #(6) bst_stall_cntdff(.din(bst_stall_cnt_next[5:0]), .clk(clk), .q(bst_stall_cnt[5:0]),
+   dff_s_por0 #(6) bst_stall_cntdff(.din(bst_stall_cnt_next[5:0]), .clk(clk), .q(bst_stall_cnt[5:0]),
                              .se(se), .si(), .so());
    dffr_s bst_stall_reqdff(.din(bst_stall_req_next), .clk(clk), .q(bst_stall_req),
                         .se(se), .si(), .so(), .rst(reset));
@@ -1404,8 +1404,8 @@ module sparc_ffu_ctl (/*AUTOARG*/
    assign external_wen_next = ld_ret & ~(ldfsr | ldxfsr) | (is_fpu_result & ~cpx_fcmp_d1 & ~take_ieee_trap);
    assign rf_ecc_gen_next = external_wen_next | vis_wen_next;
    
-   dff_s rf_eccgen_dff(.din(rf_ecc_gen_next), .q(rf_ecc_gen), .clk(clk), .se(se), .si(), .so());
-   dff_s rf_wen_dff(.din(rf_wen_next), .q(rf_wen), .clk(clk), .se(se), .si(), .so());
+   dff_s_por0 rf_eccgen_dff(.din(rf_ecc_gen_next), .q(rf_ecc_gen), .clk(clk), .se(se), .si(), .so());
+   dff_s_por0 rf_wen_dff(.din(rf_wen_next), .q(rf_wen), .clk(clk), .se(se), .si(), .so());
    // check for flush_pipe for moves
    assign rf_wen_next = rf_ecc_gen & ~(any_op_w2 & flush_w2) | move_wen_w2_valid;
 
@@ -1465,7 +1465,7 @@ module sparc_ffu_ctl (/*AUTOARG*/
    assign ffu_op_done_next = ((is_fpu_result & ~take_ieee_trap) | fld_done |
                               blk_ld_done | bst_done | vis_result |
                               fst_w & ~bst_w & ~kill_w);
-   dff_s ffu_op_done_dff(.din(ffu_op_done_next), .clk(clk), .q(ffu_op_done),
+   dff_s_por0 ffu_op_done_dff(.din(ffu_op_done_next), .clk(clk), .q(ffu_op_done),
                        .se(se), .si(), .so());
    // sotheas,9/14/04: fixed eco 6910, send done on dtlb perr for block store
    //                  using registered version of lsu_ffu_st_dtlb_perr_g
@@ -1473,7 +1473,7 @@ module sparc_ffu_ctl (/*AUTOARG*/
    //     assign ffu_op_done_vld = ffu_op_done & ~(any_op_w2 & flush_w2) | move_w2_vld;
    assign ffu_op_done_vld = (ffu_op_done | (bst_issue_c1 & !st_dtlb_perr_w2_l) ) 
                             & ~(any_op_w2 & flush_w2) | move_w2_vld;
-   dff_s ffu_op_done2_dff(.din(ffu_op_done_vld), .clk(clk), .q(ffu_ifu_fpop_done_w2),
+   dff_s_por0 ffu_op_done2_dff(.din(ffu_op_done_vld), .clk(clk), .q(ffu_ifu_fpop_done_w2),
                         .se(se), .si(), .so());
 
 //------------------------------------------
@@ -1537,9 +1537,9 @@ module sparc_ffu_ctl (/*AUTOARG*/
    assign cc_changed = fcc_sel_fpu |
 	                     fld_done & (ldfsr_vld | ldxfsr_vld);
 
-   dff_s cc_changed_dff(.din(cc_changed), .clk(clk), .q(cc_changed_w2),
+   dff_s_por0 cc_changed_dff(.din(cc_changed), .clk(clk), .q(cc_changed_w2),
                       .se(se), .si(), .so());
-   dff_s #(8) cc_next(.din(ctl_dp_fcc_w2[7:0]), .clk(clk), .q(ffu_ifu_cc_w2[7:0]),
+   dff_s_por0 #(8) cc_next(.din(ctl_dp_fcc_w2[7:0]), .clk(clk), .q(ffu_ifu_cc_w2[7:0]),
                     .se(se), .si(), .so());
 
    assign ffu_ifu_cc_vld_w2[3:0] = ctl_dp_fp_thr[3:0] & {4{cc_changed_w2}};
@@ -1549,7 +1549,7 @@ module sparc_ffu_ctl (/*AUTOARG*/
 //-----------------------------------   
 
    // illegal instruction if blk ld/st is not 8 dp regs aligned
-   dff_s illegal_vis_e2m (.din(illegal_vis_e), .clk(clk), .q(illegal_vis_m),
+   dff_s_por0 illegal_vis_e2m (.din(illegal_vis_e), .clk(clk), .q(illegal_vis_m),
                         .se(se), .si(), .so());
    assign illegal_blk_m = (blk_ld_m | bst_m) & (rd[0] | rd[1] | rd[2] | rd[3]) & ~dest_single;
    assign ffu_tlu_ill_inst_m = illegal_blk_m | illegal_vis_m;
@@ -1602,7 +1602,7 @@ module sparc_ffu_ctl (/*AUTOARG*/
 //
 // Note: - FPU will signal underflow to the FFU for all "tiny" results.
 //       - FPU always reports inexact along with overflow.
-   dff_s #(5) tem_dff(.din(dp_ctl_fsr_tem[4:0]), .clk(clk), .q(fsr_tem_d1),
+   dff_s_por0 #(5) tem_dff(.din(dp_ctl_fsr_tem[4:0]), .clk(clk), .q(fsr_tem_d1),
                     .se(se), .si(), .so());
    assign fpexc_nxc =
           cpx_fpexc_d1[`FSR_NXC] &
@@ -1631,7 +1631,7 @@ module sparc_ffu_ctl (/*AUTOARG*/
    // ieee trap has least priority.  Put through a flop for timing reasons
    assign ieee_trap = (|ieee_trap_vec[4:0]);
    assign take_ieee_trap = ieee_trap & is_fpu_result;
-   dff_s trap_ieee_dff(.din(take_ieee_trap), .clk(clk), .q(ffu_tlu_trap_ieee754),
+   dff_s_por0 trap_ieee_dff(.din(take_ieee_trap), .clk(clk), .q(ffu_tlu_trap_ieee754),
                      .se(se), .si(), .so());
 
    assign take_other_trap = unimpl_qual_w2;
@@ -1680,7 +1680,7 @@ module sparc_ffu_ctl (/*AUTOARG*/
    wire        gen_par_low;
    wire [6:0]  error_inj_data;
    output [13:0] ctl_frf_write_synd;
-   dff_s #(14) gen_synd_dff (.din({dp_ctl_synd_out_high[6:0],dp_ctl_synd_out_low[6:0]}),
+   dff_s_por0 #(14) gen_synd_dff (.din({dp_ctl_synd_out_high[6:0],dp_ctl_synd_out_low[6:0]}),
                            .q(gen_synd_d1[13:0]), .clk(clk), .se(se), .si(), .so());
    assign  gen_par_hi = ^gen_synd_d1[13:7];
    assign  gen_par_low = ^gen_synd_d1[6:0];
@@ -1692,10 +1692,10 @@ module sparc_ffu_ctl (/*AUTOARG*/
    // injection doesn't check for flush on wen
    assign  inject_err_next = ifu_ffu_inj_frferr & rf_wen_next;
    assign error_inj_data[6:0] = {7{inject_err}} & err_data[6:0];
-   dff_s #(7) err_data_dff(.din(ifu_exu_ecc_mask[6:0]),
+   dff_s_por0 #(7) err_data_dff(.din(ifu_exu_ecc_mask[6:0]),
                      .q(err_data[6:0]),
                      .clk(clk), .se(se), .si(), .so());
-   dff_s err_cntl(.din(inject_err_next),
+   dff_s_por0 err_cntl(.din(inject_err_next),
                 .q(inject_err),
                 .clk(clk), .se(se), .si(), .so());
    // speculate on error injection (don't check flush_pipe etc)
@@ -1707,7 +1707,7 @@ module sparc_ffu_ctl (/*AUTOARG*/
    // ecc block will run on frf input for reads
    // otherwise it will run on the rd_data
    assign check_ecc_next = ren_rs2_m | fst_e | ren_rs1_w | bst_issue_c3_next;
-   dff_s check_ecc_dff(.din(check_ecc_next), .clk(clk), .q(ctl_dp_ecc_sel_frf),
+   dff_s_por0 check_ecc_dff(.din(check_ecc_next), .clk(clk), .q(ctl_dp_ecc_sel_frf),
                      .se(se), .si(), .so());
    // rs1 will not be checked if a ce was detected on rs2.  If there was a ue on rs2
    // rs1 will be checked and a ce will be corrected, but the error on rs2 will be logged
@@ -1720,7 +1720,7 @@ module sparc_ffu_ctl (/*AUTOARG*/
    assign chk_ecc_w2[0] = chk_rs1_w2 & (~source_single | rs1[0]);
 
    assign chk_ecc[1:0] = chk_ecc_m[1:0] | chk_ecc_w[1:0] | chk_ecc_w2[1:0] | {2{bst_issue_c3}};
-   dff_s #(2) chk_ecc_dff(.din(chk_ecc[1:0]), .clk(clk), .q(chk_ecc_prev[1:0]),
+   dff_s_por0 #(2) chk_ecc_dff(.din(chk_ecc[1:0]), .clk(clk), .q(chk_ecc_prev[1:0]),
                         .se(se), .si(), .so());
 
    assign     error_detected[1] = |dp_ctl_synd_out_high[5:0];
@@ -1733,18 +1733,18 @@ module sparc_ffu_ctl (/*AUTOARG*/
 
    assign rollback_fst_m = ((dp_ctl_synd_out_high[6] & chk_ecc_m[1] & ~disable_ce_m) |
                         (dp_ctl_synd_out_low[6] & chk_ecc_m[0] & ~disable_ce_m));
-   dff_s rollback_m2w(.din(rollback_fst_m), .clk(clk), .q(rollback_fst_w), .se(se), .si(), .so());
-   dff_s #(2) possible_ue_dff(.din(possible_ue[1:0]), .clk(clk), .q(prev_poss_ue[1:0]),
+   dff_s_por0 rollback_m2w(.din(rollback_fst_m), .clk(clk), .q(rollback_fst_w), .se(se), .si(), .so());
+   dff_s_por0 #(2) possible_ue_dff(.din(possible_ue[1:0]), .clk(clk), .q(prev_poss_ue[1:0]),
                             .se(se), .si(), .so());
-   dff_s #(2) ce_dff(.din(ce_s[1:0]), .clk(clk), .q(previous_ce[1:0]),
+   dff_s_por0 #(2) ce_dff(.din(ce_s[1:0]), .clk(clk), .q(previous_ce[1:0]),
                             .se(se), .si(), .so());
-   dff_s #(2) err_det_dff(.din(err_det_s[1:0]), .clk(clk), .q(prev_err_detected[1:0]),
+   dff_s_por0 #(2) err_det_dff(.din(err_det_s[1:0]), .clk(clk), .q(prev_err_detected[1:0]),
                             .se(se), .si(), .so());
    assign previous_ue = |(prev_err_detected[1:0] & prev_poss_ue[1:0]);
    
-   dff_s #(2) ecc_wen1_dff(.din(ecc_wen_gen_next[1:0]), .clk(clk), .q(ecc_wen_gen[1:0]),
+   dff_s_por0 #(2) ecc_wen1_dff(.din(ecc_wen_gen_next[1:0]), .clk(clk), .q(ecc_wen_gen[1:0]),
                         .se(se), .si(), .so());
-   dff_s #(2) ecc_wen2_dff(.din(ecc_wen_next[1:0]), .clk(clk), .q(ecc_wen[1:0]),
+   dff_s_por0 #(2) ecc_wen2_dff(.din(ecc_wen_next[1:0]), .clk(clk), .q(ecc_wen[1:0]),
                         .se(se), .si(), .so());
    // if the ecc error was in the m stage we need to check for a kill
    // if the ecc error was in the w stage we need to check flush
@@ -1755,9 +1755,9 @@ module sparc_ffu_ctl (/*AUTOARG*/
    
    // pass along ce and ue so trap can be signalled to ffu and tlu
    // if disable_ce_m then don't tell ifu reissue ce.  Instead convert to a ue.
-   dff_s disable_ce_e2m(.din(ifu_exu_disable_ce_e), .clk(clk), .q(disable_ce_m),
+   dff_s_por0 disable_ce_e2m(.din(ifu_exu_disable_ce_e), .clk(clk), .q(disable_ce_m),
                       .se(se), .si(), .so());
-   dff_s disable_ce_m2w(.din(disable_ce_m), .clk(clk), .q(disable_ce_w),
+   dff_s_por0 disable_ce_m2w(.din(disable_ce_m), .clk(clk), .q(disable_ce_w),
                       .se(se), .si(), .so());
    assign fst_ce_w = rollback_fst_w & ~kill_eccchk_w;
    assign fst_ue_w = fst_w & (previous_ue_s | (disable_ce_w & |(previous_ce_s[1:0])))  & ~kill_eccchk_w;
@@ -1768,13 +1768,13 @@ module sparc_ffu_ctl (/*AUTOARG*/
    // must check for flush because eccchk doesn't do this
    assign rs2_fst_ce_w2_vld = (rs2_ce_w2 | fst_ce_w2) & ~flush_w2;
    assign rs2_fst_ue_w2_vld = (rs2_ue_w2 | fst_ue_w2) & ~flush_w2;
-   dff_s ce_w2w2(.din(fst_ce_w), .clk(clk), .q(fst_ce_w2),
+   dff_s_por0 ce_w2w2(.din(fst_ce_w), .clk(clk), .q(fst_ce_w2),
                .se(se), .si(), .so());
-   dff_s ue_w2w2(.din(fst_ue_w), .clk(clk), .q(fst_ue_w2),
+   dff_s_por0 ue_w2w2(.din(fst_ue_w), .clk(clk), .q(fst_ue_w2),
                .se(se), .si(), .so());
-   dff_s ce_w22w3(.din(rs2_fst_ce_w2_vld), .clk(clk), .q(rs2_fst_ce_w3),
+   dff_s_por0 ce_w22w3(.din(rs2_fst_ce_w2_vld), .clk(clk), .q(rs2_fst_ce_w3),
                .se(se), .si(), .so());
-   dff_s ue_w22w3(.din(rs2_fst_ue_w2_vld), .clk(clk), .q(rs2_fst_ue_w3),
+   dff_s_por0 ue_w22w3(.din(rs2_fst_ue_w2_vld), .clk(clk), .q(rs2_fst_ue_w3),
                .se(se), .si(), .so());
 
    assign rs1_ce_w3 = ren_rs1_w3 & |previous_ce_s[1:0] & ~previous_ue_s & ~rolled_back_s;
@@ -1793,7 +1793,7 @@ module sparc_ffu_ctl (/*AUTOARG*/
                              ren_rs2_w2 ?    rs2[5:0]:
                                             rs1[5:0];
    assign err_reg_next[5:0] = (log_new_err) ? new_err_reg[5:0] : err_reg_d1[5:0];
-   dff_s #(6) err_reg_dff(.din(err_reg_next[5:0]), .clk(clk), .q(err_reg_d1[5:0]),
+   dff_s_por0 #(6) err_reg_dff(.din(err_reg_next[5:0]), .clk(clk), .q(err_reg_d1[5:0]),
                         .se(se), .si(), .so());
    assign ffu_ifu_err_reg_w2[5:0] = err_reg_d1[5:0];
    
@@ -1803,7 +1803,7 @@ module sparc_ffu_ctl (/*AUTOARG*/
    assign      new_err_synd[13:7] = gen_synd_d1[13:7] & {7{chk_ecc_prev[1]}};
    assign      new_err_synd[6:0] = gen_synd_d1[6:0] & {7{chk_ecc_prev[0]}};
    assign      err_synd_next[13:0] = (log_new_err)? new_err_synd: err_synd_d1;
-   dff_s #(14) err_synd_d1ff(.din(err_synd_next[13:0]), .clk(clk), .q(err_synd_d1[13:0]),
+   dff_s_por0 #(14) err_synd_d1ff(.din(err_synd_next[13:0]), .clk(clk), .q(err_synd_d1[13:0]),
                           .se(se), .si(), .so());
    assign      ffu_ifu_err_synd_w2[13:0] = err_synd_d1[13:0];
 
@@ -1813,7 +1813,7 @@ module sparc_ffu_ctl (/*AUTOARG*/
 
    // pipe along enable signal for ue traps
    assign nceen_next = (any_op_e)? ifu_exu_nceen_e: (nceen & ~rollback_fst_w);
-   dff_s nceen_dff(.din(nceen_next), .clk(clk), .q(nceen),
+   dff_s_por0 nceen_dff(.din(nceen_next), .clk(clk), .q(nceen),
                  .se(se), .si(), .so());
    assign ue_trap_w3 = (ue_w3 | bst_ue_c4) & nceen;
 
@@ -1827,9 +1827,9 @@ module sparc_ffu_ctl (/*AUTOARG*/
    assign possible_kill_st_ue_m = (fst_m & ~output_sel_fsr & nceen | bst_issue_c3 & nceen);
    assign kill_st_ce_w = (|previous_ce[1:0]) & possible_kill_st_ce_w;
    assign ffu_lsu_kill_fst_w = (previous_ue)? possible_kill_st_ue_w: kill_st_ce_w;
-   dff_s kill_fst_ce_dff(.din(possible_kill_st_ce_m), .clk(clk), .q(possible_kill_st_ce_w),
+   dff_s_por0 kill_fst_ce_dff(.din(possible_kill_st_ce_m), .clk(clk), .q(possible_kill_st_ce_w),
                        .se(se), .si(), .so());
-   dff_s kill_fst_ue_dff(.din(possible_kill_st_ue_m), .clk(clk), .q(possible_kill_st_ue_w),
+   dff_s_por0 kill_fst_ue_dff(.din(possible_kill_st_ue_m), .clk(clk), .q(possible_kill_st_ue_w),
                        .se(se), .si(), .so());
 
    // rollback signals

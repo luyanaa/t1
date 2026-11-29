@@ -558,7 +558,7 @@ assign  imiss1_inv_en = ifu_pcx_pkt_b51 & ~ifu_pcx_pkt_b41t40[1] &  ifu_pcx_pkt_
 assign  imiss2_inv_en = ifu_pcx_pkt_b51 &  ifu_pcx_pkt_b41t40[1] & ~ifu_pcx_pkt_b41t40[0] & lsu_imiss_pcx_rq_sel_d1 ;
 assign  imiss3_inv_en = ifu_pcx_pkt_b51 &  ifu_pcx_pkt_b41t40[1] &  ifu_pcx_pkt_b41t40[0] & lsu_imiss_pcx_rq_sel_d1 ;
 
-dffe_s #(6) imiss_inv0 (
+dffe_s_por0 #(6) imiss_inv0 (
         .din    ({ifu_pcx_pkt_b10t5[5:0]}),
         .q      ({imiss0_set_index[10:5]}),
         .en (imiss0_inv_en),
@@ -566,7 +566,7 @@ dffe_s #(6) imiss_inv0 (
         .se     (1'b0),       .si (),          .so ()
         );
 
-dffe_s #(6) imiss_inv1 (
+dffe_s_por0 #(6) imiss_inv1 (
         .din    ({ifu_pcx_pkt_b10t5[5:0]}),
         .q      ({imiss1_set_index[10:5]}),
         .en (imiss1_inv_en),
@@ -574,7 +574,7 @@ dffe_s #(6) imiss_inv1 (
         .se     (1'b0),       .si (),          .so ()
         );
 
-dffe_s #(6) imiss_inv2 (
+dffe_s_por0 #(6) imiss_inv2 (
         .din    ({ifu_pcx_pkt_b10t5[5:0]}),
         .q      ({imiss2_set_index[10:5]}),
         .en (imiss2_inv_en),
@@ -582,7 +582,7 @@ dffe_s #(6) imiss_inv2 (
         .se     (1'b0),       .si (),          .so ()
         );
 
-dffe_s #(6) imiss_inv3 (
+dffe_s_por0 #(6) imiss_inv3 (
         .din    ({ifu_pcx_pkt_b10t5[5:0]}),
         .q      ({imiss3_set_index[10:5]}),
         .en (imiss3_inv_en),
@@ -633,21 +633,21 @@ assign  lsu_iobrdge_rply_data_sel[2] = ~|lsu_iobrdge_rply_data_sel[1:0] ;
 wire dcache_iob_rd,dcache_iob_rd_e, dcache_iob_rd_m, dcache_iob_rd_w ;
 assign	dcache_iob_rd = lsu_iobrdge_tap_rq_type[6] & lsu_iobrdge_fwd_pkt_vld ;
 
-dff_s  dciob_rd_e (
+dff_s_por0  dciob_rd_e (
         .din    (dcache_iob_rd),
         .q      (dcache_iob_rd_e),
         .clk  	(clk),
         .se     (1'b0),       .si (),          .so ()
         );
 
-dff_s  dciob_rd_m (
+dff_s_por0  dciob_rd_m (
         .din    (dcache_iob_rd_e),
         .q      (dcache_iob_rd_m),
         .clk  	(clk),
         .se     (1'b0),       .si (),          .so ()
         );
 
-dff_s  dciob_rd_w (
+dff_s_por0  dciob_rd_w (
         .din    (dcache_iob_rd_m),
         .q      (dcache_iob_rd_w),
         .clk  	(clk),
@@ -682,7 +682,7 @@ assign  cpx_fwd_pkt_en_cx = cpx_fwd_req | cpx_fwd_reply ;
 assign  cpx_fwd_reply =
          cpx_spc_data_cx_b144to140[`CPX_VLD] & (cpx_fwd_rply_type | (cpx_fwd_rq_type & cpx_reverse_req)) ;
 
-dff_s #(1) fwdpkt_stgd1 (
+dff_s_por0 #(1) fwdpkt_stgd1 (
         .din    (fwd_reply_vld),
         .q      (lsu_pcx_fwd_reply),
         .clk  	(clk),
@@ -710,14 +710,14 @@ dffre_s #(7)  fwdpkt_ff (
 wire	fwd_rply_sz1_unc ; // Either size[1] for fwd-rq or unc-err for fwd-rply.
 assign	fwd_rply_sz1_unc = fwd_reply_vld ? fwd_unc_err : 1'b1 ;	
 
-dff_s  fpktunc_d1 (
+dff_s_por0  fpktunc_d1 (
         .din    (fwd_rply_sz1_unc),
         .q      (lsu_fwd_rply_sz1_unc),
         .clk  	(clk),
         .se     (1'b0),       .si (),          .so ()
         );
 
-dff_s  fpktv_d1 (
+dff_s_por0  fpktv_d1 (
         .din    (fwdpkt_vld_unmasked),
         .q      (fwdpkt_vld_unmasked_d1),
         .clk  	(clk),
@@ -726,7 +726,7 @@ dff_s  fpktv_d1 (
 
 
 wire icache_rd_done,icache_wr_done ;
-dff_s #(2) ifwd_d1 (
+dff_s_por0 #(2) ifwd_d1 (
         .din    ({ifu_lsu_fwd_data_vld,ifu_lsu_fwd_wr_ack}),
         .q      ({icache_rd_done,icache_wr_done}),
         .clk  	(clk),
@@ -774,7 +774,7 @@ assign  lsu_tlu_cpx_req_din_l[3:0] = ~ lsu_dfq_rdata_rq_type[3:0];
    wire lsu_tlu_cpx_vld_l;
    wire [3:0] lsu_tlu_cpx_req_l;
    
-dff_s  #(23) lsu_tlu_stg (
+dff_s_por0  #(23) lsu_tlu_stg (
         .din    ({lsu_tlu_cpx_vld_din_l, lsu_tlu_intpkt_din[17:0], lsu_tlu_cpx_req_din_l[3:0]}),
         .q      ({lsu_tlu_cpx_vld_l,     lsu_tlu_intpkt[17:0], lsu_tlu_cpx_req_l[3:0]}),
         .clk  	(clk),
@@ -979,7 +979,7 @@ assign  lsu_cpx_atm_st_err[1:0] =
 //===
 wire memref_e;
 
-dff_s #(1) stge_ad_e (
+dff_s_por0 #(1) stge_ad_e (
   .din (ifu_lsu_memref_d),
   .q   (memref_e),
   .clk (clk),
@@ -1018,7 +1018,7 @@ wire lsu_ignore_fill;
 assign lsu_ignore_fill = dfq_ld_vld & lmq_ldd_vld & ~ldd_in_dfq_out & dcfill_active_e ;
 
 
-dff_s #(5)   dfq_rd_m (
+dff_s_por0 #(5)   dfq_rd_m (
         .din    (ifu_lsu_rd_e[4:0]), .q  (ld_l1hit_rd_m[4:0]),
         .clk  (clk),
         .se     (1'b0),       .si (),          .so ()
@@ -1031,7 +1031,7 @@ dff_s #(5)   dfq_rd_m (
 //        ); 
 
 
-dff_s #(1)   stgd1_lrd (
+dff_s_por0 #(1)   stgd1_lrd (
         .din    (ldd_in_dfq_out), 
   .q    (ldd_in_dfq_out_d1),
         .clk  (clk),
@@ -1058,7 +1058,7 @@ dff_s #(1)   stgd1_lrd (
 // Stage l2fill vld
 //wire	l2fill_vld_m, l2fill_vld_g ;
 wire	l2fill_vld_e,l2fill_vld_m ;
-dff_s    	l2fv_stgm (
+dff_s_por0    	l2fv_stgm (
         .din  (l2fill_vld_e), 
   	.q    (l2fill_vld_m),
         .clk  (clk),
@@ -1073,7 +1073,7 @@ dff_s    	l2fv_stgm (
 //        ); 
 
 wire	ld_inst_vld_m ;
-dff_s    	lvld_stgm (
+dff_s_por0    	lvld_stgm (
         .din  (ld_inst_vld_e), 
   	.q    (ld_inst_vld_m),
         .clk  (clk),
@@ -1114,7 +1114,7 @@ assign  ldd_non_alt_space = lsu_byp_misc_sz_e[1] & ~lsu_byp_misc_sz_e[0] ;
 
 assign  ldd_oddrd_e = ldd_in_dfq_out & ldd_non_alt_space ;
 
-dff_s   ldd_stgm (
+dff_s_por0   ldd_stgm (
         .din    (ldd_oddrd_e), 
   .q    (lsu_byp_ldd_oddrd_m),
         .clk  (clk),
@@ -1157,7 +1157,7 @@ assign	strmack_cmplt3 =
 	// check dfq-rd - inv, and thus process from dfq_bypass.
 	(lsu_cpx_pkt_strm_ack & inv_active_e & dfq_inv_vld & dfq_local_pkt) ;*/
 
-dff_s #(3)   strmackcnt_stg (
+dff_s_por0 #(3)   strmackcnt_stg (
         .din  	({strmack_cmplt3,strmack_cmplt2,strmack_cmplt1}), 
         .q  	({strmack_cmplt3_d1,strmack_cmplt2_d1,strmack_cmplt1_d1}), 
         .clk  	(clk),
@@ -1285,7 +1285,7 @@ assign  dfq_byp_vld =
 
 /*wire  ld_sec_rst, ld_sec_rst_d1 ;
 assign  ld_sec_rst = dcfill_active_e & ld_ignore_sec_last ;
-dff_s   secl_d1 (
+dff_s_por0   secl_d1 (
         .din    (ld_sec_rst), .q  (ld_sec_rst_d1),
         .clk  (clk),
         .se     (1'b0),       .si (),          .so ()
@@ -1367,7 +1367,7 @@ assign  lsu_dfq_ldst_vld  =  lsu_qdp2_dfq_ld_vld | lsu_qdp2_dfq_st_vld;
 
 
 // Flop invalidate bits
-dffe_s  #(12) dfq_inv (
+dffe_s_por0  #(12) dfq_inv (
         .din    ({lsu_cpu_inv_data_b13to9,lsu_cpu_inv_data_b7to2,lsu_cpu_inv_data_b0}),
         .q    ({dfq_inv_data_b13to9,dfq_inv_data_b7to2,dfq_inv_data_b0}),
         //.din    (lsu_cpu_inv_data[13:0]),
@@ -1408,7 +1408,7 @@ st_wrwy_sel[0] ? dfq_inv_data[`CPX_AX0_INV_WY_HI:`CPX_AX0_INV_WY_LO] :
 
    /*wire stb_cam_hit_w2;
    
-dff_s #(1)  stb_cam_hit_stg_w2  (
+dff_s_por0 #(1)  stb_cam_hit_stg_w2  (
   .din (stb_cam_hit), 
   .q   (stb_cam_hit_w2),
   .clk (clk), 
@@ -1535,7 +1535,7 @@ assign  ifill_pkt_fwd_done  =  ~reset &
                                 ifill_pkt_fwd_done_d1)   // set|hold
                                 & ~dfq_rd_advance);				                  // reset
 
-dff_s  #(1) ifill_pkt_fwd_done_ff (
+dff_s_por0  #(1) ifill_pkt_fwd_done_ff (
         .din    (ifill_pkt_fwd_done),
         .q      (ifill_pkt_fwd_done_d1),
         .clk    (clk),
@@ -1596,7 +1596,7 @@ assign  st_rd_advance  =
 // The pointer is advanced based on pre-flop bypass data.
 
 wire inv_clear_d1 ;
-dff_s  #(1) invclr_d1 (
+dff_s_por0  #(1) invclr_d1 (
         .din    (ifu_lsu_inv_clear),
         .q      (inv_clear_d1),
         .clk    (clk),
@@ -1615,7 +1615,7 @@ dff_s  #(1) invclr_d1 (
 //---
 
 wire	dfq_rd_advance_d1 ;
-dff_s   rda_d1 (
+dff_s_por0   rda_d1 (
         .din    (dfq_rd_advance),
         .q      (dfq_rd_advance_d1),
         .clk    (clk),
@@ -1627,7 +1627,7 @@ dff_s   rda_d1 (
 wire	dfq_int_type_d1 ;
 wire	int_skid_c1,int_skid_c2;
 wire	int_skid_stall ;
-dff_s   itype_d1 (
+dff_s_por0   itype_d1 (
         .din    (dfq_int_type),
         .q      (dfq_int_type_d1),
         .clk    (clk),
@@ -1640,7 +1640,7 @@ dff_s   itype_d1 (
 assign int_skid_c1 = 
 	dfq_int_type_d1 & dfq_rd_advance_d1 & ~inv_clear_d1 ;
 
-dff_s   iskid_c2 (
+dff_s_por0   iskid_c2 (
         .din    (int_skid_c1),
         .q      (int_skid_c2),
         .clk    (clk),
@@ -1697,7 +1697,7 @@ assign	dfq_flsh_cmplt[1] = local_flush & ~lsu_dfq_byp_tid[1] &  lsu_dfq_byp_tid[
 assign	dfq_flsh_cmplt[2] = local_flush &  lsu_dfq_byp_tid[1] & ~lsu_dfq_byp_tid[0] ;
 assign	dfq_flsh_cmplt[3] = local_flush &  lsu_dfq_byp_tid[1] &  lsu_dfq_byp_tid[0] ;
 
-dff_s  #(4) flshcmplt (
+dff_s_por0  #(4) flshcmplt (
         .din    (dfq_flsh_cmplt[3:0]),
         .q      (lsu_dfq_flsh_cmplt[3:0]),
         .clk    (clk),
@@ -1720,12 +1720,12 @@ assign  dfq_rptr_vld  =   dfq_vld_entry_exists_w ;
 wire   dfq_rptr_vld_w_d1;
 
 
-dff_s   rvld_stgd1_new (
+dff_s_por0   rvld_stgd1_new (
         .din    (dfq_vld_entry_exists), .q  (dfq_vld_entry_exists_d1),
         .clk  (clk),
         .se     (1'b0),       .si (),          .so ()
         ); 
-dff_s   rvld_stgd1 (
+dff_s_por0   rvld_stgd1 (
         .din    (dfq_rptr_vld), .q  (dfq_rptr_vld_w_d1),
         //.din    (dfq_rptr_vld), .q  (dfq_rptr_vld_d1),
         .clk  (clk),
@@ -1783,7 +1783,7 @@ assign  lsu_ifu_stallreq =
 	dfq_stall |  int_skid_stall | lsu_tlbop_force_swo ; 
 	//dfq_stall | dfq_stall_d1 | dfq_stall_d2 | int_skid_stall | lsu_tlbop_force_swo ; 
 
-dff_s   dfqst_d1 (
+dff_s_por0   dfqst_d1 (
         .din  (dfq_stall), .q  (dfq_stall_d1),
         .clk  (clk),
         .se     (1'b0),       .si (),          .so ()
@@ -1870,7 +1870,7 @@ wire  [1:0]  lsu_dfq_byp_stack_adr_b54_d1,
              lsu_dfq_byp_stack_wrway_d1;
 
 // bug3375: add enable to this flop - dfq_vld_en
-dffe_s #(5)  dfq_by_wrway_ad54_ff (
+dffe_s_por0 #(5)  dfq_by_wrway_ad54_ff (
         .din    ({stack_type_dcfill_vld,lsu_dfq_byp_stack_adr_b54[1:0],lsu_dfq_byp_stack_wrway[1:0]}),
         .q      ({stack_type_dcfill_vld_d1,lsu_dfq_byp_stack_adr_b54_d1[1:0],lsu_dfq_byp_stack_wrway_d1[1:0]}),
         .en     (dfq_vld_en),
@@ -1989,7 +1989,7 @@ assign  st_ack_rq_stb =
   & cpx_inv ; */
 
 /*
-dff_s #(1)  stackr_d1 (
+dff_s_por0 #(1)  stackr_d1 (
         .din    (st_ack_rq_stb),
         .q      (st_ack_rq_stb_d1),
         .clk  (clk),

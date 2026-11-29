@@ -94,42 +94,42 @@ mux2ds #(26)  mux_diag_out_c2
   		.sel0(arbctl_acc_ua_c2),
   		.sel1(~arbctl_acc_ua_c2)
 	);
-dff_s   #(26)   ff_diag_out_c3
+dff_s_por0   #(26)   ff_diag_out_c3
               (.q   (diag_out_c3[25:0]),
                .din (diag_out_c2[25:0]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(26)   ff_diag_out_c4
+dff_s_por0   #(26)   ff_diag_out_c4
               (.q   (diag_out_c4[25:0]),
                .din (diag_out_c3[25:0]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(26)   ff_diag_out_c5
+dff_s_por0   #(26)   ff_diag_out_c5
               (.q   (diag_out_c5[25:0]),
                .din (diag_out_c4[25:0]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(26)   ff_diag_out_c6
+dff_s_por0   #(26)   ff_diag_out_c6
               (.q   (diag_out_c6[25:0]),
                .din (diag_out_c5[25:0]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(26)   ff_diag_out_c7
+dff_s_por0   #(26)   ff_diag_out_c7
               (.q   (diag_out_c7[25:0]),
                .din (diag_out_c6[25:0]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(26)   ff_diag_out_c8
+dff_s_por0   #(26)   ff_diag_out_c8
               (.q   (diag_out_c8[25:0]),
                .din (diag_out_c7[25:0]),
                .clk (rclk),
@@ -150,7 +150,7 @@ assign  vuad_dp_diag_data_c7 = diag_out_c8 ;
 // Use the 4 rightmost dp pitches for this
 //////////////////////////////
 
-dff_s   #(4)    ff_parity_c3
+dff_s_por0   #(4)    ff_parity_c3
               (.q   (parity_c3[3:0]),
                .din ({valid_rd_parity_c2, dirty_rd_parity_c2,
 			used_rd_parity_c2,  alloc_rd_parity_c2}),
@@ -158,42 +158,42 @@ dff_s   #(4)    ff_parity_c3
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(4)    ff_parity_c4
+dff_s_por0   #(4)    ff_parity_c4
               (.q   (parity_c4[3:0]),
                .din (parity_c3[3:0]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(4)    ff_parity_c5
+dff_s_por0   #(4)    ff_parity_c5
               (.q   (parity_c5[3:0]),
                .din (parity_c4[3:0]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(4)    ff_parity_c6
+dff_s_por0   #(4)    ff_parity_c6
               (.q   (parity_c6[3:0]),
                .din (parity_c5[3:0]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(4)    ff_vuad_syndrome_c7
+dff_s_por0   #(4)    ff_vuad_syndrome_c7
               (.q   (vuad_syndrome_c7[3:0]),
                .din (parity_c6[3:0]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(4)    ff_vuad_syndrome_c8
+dff_s_por0   #(4)    ff_vuad_syndrome_c8
               (.q   (vuad_syndrome_c8[3:0]),
                .din (vuad_syndrome_c7[3:0]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(4)    ff_vuad_syndrome_c9
+dff_s_por0   #(4)    ff_vuad_syndrome_c9
               (.q   (vuad_syndrome_c9[3:0]),
                .din (vuad_syndrome_c8[3:0]),
                .clk (rclk),
@@ -211,7 +211,7 @@ assign  bist_data_c3 = { bist_vuad_data_in[1:0],
 
 
 //Diagnostic WR data mux
-dff_s   #(26)   ff_arbdata_wr_data_c3
+dff_s_por0   #(26)   ff_arbdata_wr_data_c3
               (.q   (arbdata_wr_data_c3[25:0]),
                .din (arbdata_wr_data_c2[25:0]),
                .clk (rclk),
@@ -231,7 +231,7 @@ mux2ds #(26)  mux_lhs_bistordiag_data
                 .sel1 (~sel_diag1_data_wr_c3)
               ) ;
 
-dff_s   #(26)   ff_bistordiag_ua_data
+dff_s_por0   #(26)   ff_bistordiag_ua_data
               (.q   (bistordiag_ua_data[25:0]),
                .din (bistordiag_ua_data_in[25:0]),
                .clk (rclk),
@@ -250,7 +250,7 @@ mux2ds #(26)  mux_rhs_bistordiag_data
                 .sel1 (~sel_diag0_data_wr_c3)
               ) ;
 
-dff_s   #(26)   ff_bistordiag_vd_data
+dff_s_por0   #(26)   ff_bistordiag_vd_data
               (.q   (bistordiag_vd_data[25:0]),
                .din (bistordiag_vd_data_in[25:0]),
                .clk (rclk),

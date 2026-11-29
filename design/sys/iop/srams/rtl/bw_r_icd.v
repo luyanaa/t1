@@ -185,7 +185,7 @@ module bw_r_icd(icd_wsel_fetdata_s1, icd_wsel_topdata_s1, icd_fuse_repair_value,
 		.sel0				(ifq_icd_data_sel_old_i2), 
 		.sel1				(ifq_icd_data_sel_fill_i2), 
 		.sel2				(ifq_icd_data_sel_bist_i2));
-	dffe_s #(136) wrdata_reg(
+	dffe_s_por0 #(136) wrdata_reg(
 		.din				(next_wrdata_bf), 
 		.clk				(clk), 
 		.q				(wrdata_f), 
@@ -575,7 +575,7 @@ module bw_r_icd(/*AUTOARG*/
 			                     .sel2 (ifq_icd_data_sel_bist_i2));
    // write data regsiter
    // se hold is taken care of by external logic (in ifqctl)
-   dffe_s #(136)  wrdata_reg(.din (next_wrdata_bf),
+   dffe_s_por0 #(136)  wrdata_reg(.din (next_wrdata_bf),
 			                     .clk (clk),
 			                     .q   (wrdata_f),
                            .en  (~sehold),

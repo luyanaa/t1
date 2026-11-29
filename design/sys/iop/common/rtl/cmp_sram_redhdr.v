@@ -147,7 +147,7 @@ module cmp_sram_redhdr (/*AUTOARG*/
    assign   addr_shft_en = efc_spc_xfuse_ashift;
    assign   addr_shft_nxt = {addr_shft_ff[5:0], efc_spc_xfuse_data};
 
-   dffe_s #(7) addr_shft_reg (.din  (addr_shft_nxt), 
+   dffe_s_por0 #(7) addr_shft_reg (.din  (addr_shft_nxt), 
 		                        .q    (addr_shft_ff), 
                             .en   (addr_shft_en), 
                             .clk  (int_clk1), .se(se), .si(), .so());
@@ -167,7 +167,7 @@ module cmp_sram_redhdr (/*AUTOARG*/
                efc_spc_xfuse_data};
    
    // 10:9 is unused
-   dffe_s #(12) 	 data_shft_reg (.din  (data_shft_nxt),
+   dffe_s_por0 #(12) 	 data_shft_reg (.din  (data_shft_nxt),
 			                          .q    (data_shft_ff), 
                                 .en   (data_shft_en), 
                                 .clk  (int_clk1), .se(se), .si(), .so());
@@ -177,10 +177,10 @@ module cmp_sram_redhdr (/*AUTOARG*/
                                      (data_shft_ff[0] & wren_ff)};
 
    // Control
-   dff_s #(1) ashift_dly1_reg (.din (efc_spc_xfuse_ashift), 
+   dff_s_por0 #(1) ashift_dly1_reg (.din (efc_spc_xfuse_ashift), 
                              .q   (ashift_dly1_ff),
 				                     .clk (int_clk1), .se(se), .si(), .so());
-   dff_s #(1) ashift_dly2_reg (.din (ashift_dly1_ff), 
+   dff_s_por0 #(1) ashift_dly2_reg (.din (ashift_dly1_ff), 
                              .q   (ashift_dly2_ff),
 				                     .clk (int_clk1), .se(se), .si(), .so());
 

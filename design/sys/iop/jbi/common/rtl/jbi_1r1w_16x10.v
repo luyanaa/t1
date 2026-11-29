@@ -102,52 +102,52 @@ assign wrstrb_1101 = wr_a[3] & wr_a[2] & ~wr_a[1] & wr_a[0] &  cs_wr;
 assign wrstrb_1110 = wr_a[3] & wr_a[2] & wr_a[1] & ~wr_a[0] &  cs_wr;
 assign wrstrb_1111 = wr_a[3] & wr_a[2] & wr_a[1] & wr_a[0] &  cs_wr;
 
-dffe_ns #(10)  U_dff_mem0000( .en(wrstrb_0000),
+dffe_ns_por0 #(10)  U_dff_mem0000( .en(wrstrb_0000),
                             .din(di[9:0]), .clk(wr_clk),
                             .q(mem_0000[9:0]));
-dffe_ns #(10)  U_dff_mem0001( .en(wrstrb_0001),
+dffe_ns_por0 #(10)  U_dff_mem0001( .en(wrstrb_0001),
                             .din(di[9:0]), .clk(wr_clk),
                             .q(mem_0001[9:0]));
-dffe_ns #(10)  U_dff_mem0010( .en(wrstrb_0010),
+dffe_ns_por0 #(10)  U_dff_mem0010( .en(wrstrb_0010),
                             .din(di[9:0]), .clk(wr_clk),
                             .q(mem_0010[9:0]));
-dffe_ns #(10)  U_dff_mem0011( .en(wrstrb_0011),
+dffe_ns_por0 #(10)  U_dff_mem0011( .en(wrstrb_0011),
                             .din(di[9:0]), .clk(wr_clk),
                             .q(mem_0011[9:0]));
-dffe_ns #(10)  U_dff_mem0100( .en(wrstrb_0100),
+dffe_ns_por0 #(10)  U_dff_mem0100( .en(wrstrb_0100),
                             .din(di[9:0]), .clk(wr_clk),
                             .q(mem_0100[9:0]));
-dffe_ns #(10)  U_dff_mem0101( .en(wrstrb_0101),
+dffe_ns_por0 #(10)  U_dff_mem0101( .en(wrstrb_0101),
                             .din(di[9:0]), .clk(wr_clk),
                             .q(mem_0101[9:0]));
-dffe_ns #(10)  U_dff_mem0110( .en(wrstrb_0110),
+dffe_ns_por0 #(10)  U_dff_mem0110( .en(wrstrb_0110),
                             .din(di[9:0]), .clk(wr_clk),
                             .q(mem_0110[9:0]));
-dffe_ns #(10)  U_dff_mem0111( .en(wrstrb_0111),
+dffe_ns_por0 #(10)  U_dff_mem0111( .en(wrstrb_0111),
                             .din(di[9:0]), .clk(wr_clk),
                             .q(mem_0111[9:0]));
-dffe_ns #(10)  U_dff_mem1000( .en(wrstrb_1000),
+dffe_ns_por0 #(10)  U_dff_mem1000( .en(wrstrb_1000),
                             .din(di[9:0]), .clk(wr_clk),
                             .q(mem_1000[9:0]));
-dffe_ns #(10)  U_dff_mem1001( .en(wrstrb_1001),
+dffe_ns_por0 #(10)  U_dff_mem1001( .en(wrstrb_1001),
                             .din(di[9:0]), .clk(wr_clk),
                             .q(mem_1001[9:0]));
-dffe_ns #(10)  U_dff_mem1010( .en(wrstrb_1010),
+dffe_ns_por0 #(10)  U_dff_mem1010( .en(wrstrb_1010),
                             .din(di[9:0]), .clk(wr_clk),
                             .q(mem_1010[9:0]));
-dffe_ns #(10)  U_dff_mem1011( .en(wrstrb_1011),
+dffe_ns_por0 #(10)  U_dff_mem1011( .en(wrstrb_1011),
                             .din(di[9:0]), .clk(wr_clk),
                             .q(mem_1011[9:0]));
-dffe_ns #(10)  U_dff_mem1100( .en(wrstrb_1100),
+dffe_ns_por0 #(10)  U_dff_mem1100( .en(wrstrb_1100),
                             .din(di[9:0]), .clk(wr_clk),
                             .q(mem_1100[9:0]));
-dffe_ns #(10)  U_dff_mem1101( .en(wrstrb_1101),
+dffe_ns_por0 #(10)  U_dff_mem1101( .en(wrstrb_1101),
                             .din(di[9:0]), .clk(wr_clk),
                             .q(mem_1101[9:0]));
-dffe_ns #(10)  U_dff_mem1110( .en(wrstrb_1110),
+dffe_ns_por0 #(10)  U_dff_mem1110( .en(wrstrb_1110),
                             .din(di[9:0]), .clk(wr_clk),
                             .q(mem_1110[9:0]));
-dffe_ns #(10)  U_dff_mem1111( .en(wrstrb_1111),
+dffe_ns_por0 #(10)  U_dff_mem1111( .en(wrstrb_1111),
                             .din(di[9:0]), .clk(wr_clk),
                             .q(mem_1111[9:0]));
 

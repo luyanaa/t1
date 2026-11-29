@@ -156,7 +156,7 @@ assign clk = rclk ;
 /////	ACCUM register and right shift muxes
 ///////////////////////////////////////////////////////////////////////////////
 
-  dff_s        	dffshf (.din    (acc_reg_shf),
+  dff_s_por0        	dffshf (.din    (acc_reg_shf),
                         .clk    (clk),
                         .q      (acc_reg_shf2),
                         .se     (se),

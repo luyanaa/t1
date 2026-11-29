@@ -83,7 +83,7 @@ wire	snpctl_rd_ptr_d1_4;
 // 			   .en(snp_hdr1_wen0_s0), .q(instr0[`JBI_HDR_SZ-4:0]), 
 // 			   .se(se), .si(), .so());
 clken_buf  ckbuf_1  (.clk(clk_1), .rclk(rclk), .enb_l(~snp_hdr1_wen0_s0), .tmb_l(~se));
-dff_s   #(`JBI_HDR_SZ-3) ff_instr0    (.din(jbi_req_buf[`JBI_RQ_WR64:`JBI_SZ_LO]), .clk(clk_1),
+dff_s_por0   #(`JBI_HDR_SZ-3) ff_instr0    (.din(jbi_req_buf[`JBI_RQ_WR64:`JBI_SZ_LO]), .clk(clk_1),
                 	.q(instr0[`JBI_HDR_SZ-4:0]), 
 			.se(se), .si(), .so());
 
@@ -91,7 +91,7 @@ dff_s   #(`JBI_HDR_SZ-3) ff_instr0    (.din(jbi_req_buf[`JBI_RQ_WR64:`JBI_SZ_LO]
 // 			   .en(snp_data1_wen0_s2), .q(instr0[`JBI_HDR_SZ-2:`JBI_HDR_SZ-3]),
 // 			   .se(se), .si(), .so());
 clken_buf  ckbuf_2  (.clk(clk_2), .rclk(rclk), .enb_l(~snp_data1_wen0_s2), .tmb_l(~se));
-dff_s   #(2)		ff_instr0_entry ( .din(rdmad_wr_entry_s2[1:0]), .clk(clk_2),
+dff_s_por0   #(2)		ff_instr0_entry ( .din(rdmad_wr_entry_s2[1:0]), .clk(clk_2),
 			.q(instr0[`JBI_HDR_SZ-2:`JBI_HDR_SZ-3]),
                         .se(se), .si(), .so());
 
@@ -99,7 +99,7 @@ dff_s   #(2)		ff_instr0_entry ( .din(rdmad_wr_entry_s2[1:0]), .clk(clk_2),
 // dffe   #(1)		ff_instr0_poison ( .din(jbi_req_buf[`JBI_RQ_POISON]), .clk(rclk),
 // 			   .en(snp_hdr1_wen0_s0), .q(instr0[`JBI_HDR_SZ-1]),
 // 			   .se(se), .si(), .so());
-dff_s   #(1)		ff_instr0_poison ( .din(jbi_req_buf[`JBI_RQ_POISON]), .clk(clk_1),
+dff_s_por0   #(1)		ff_instr0_poison ( .din(jbi_req_buf[`JBI_RQ_POISON]), .clk(clk_1),
 			.q(instr0[`JBI_HDR_SZ-1]),
                         .se(se), .si(), .so());
 
@@ -107,7 +107,7 @@ dff_s   #(1)		ff_instr0_poison ( .din(jbi_req_buf[`JBI_RQ_POISON]), .clk(clk_1),
 // dffe   #(8)  ff_addr0_1    (.din(jbi_req_buf[`JBI_ADDR_HI:`JBI_ADDR_LO]), .clk(rclk),
 // 			   .en(snp_hdr1_wen0_s0), .q(addr0[39:32]), 
 // 			   .se(se), .si(), .so());
-dff_s   #(8)  ff_addr0_1    (.din(jbi_req_buf[`JBI_ADDR_HI:`JBI_ADDR_LO]), .clk(clk_1),
+dff_s_por0   #(8)  ff_addr0_1    (.din(jbi_req_buf[`JBI_ADDR_HI:`JBI_ADDR_LO]), .clk(clk_1),
                 	.q(addr0[39:32]), 
 			.se(se), .si(), .so());
 
@@ -117,7 +117,7 @@ dff_s   #(8)  ff_addr0_1    (.din(jbi_req_buf[`JBI_ADDR_HI:`JBI_ADDR_LO]), .clk(
 // 			   .en(snp_hdr2_wen0_s1), .q(addr0[31:0]), 
 // 			   .se(se), .si(), .so());
 clken_buf  ckbuf_4  (.clk(clk_4), .rclk(rclk), .enb_l(~snp_hdr2_wen0_s1), .tmb_l(~se));
-dff_s   #(32) ff_addr0_2    (.din(jbi_req_buf[31:0]), .clk(clk_4),
+dff_s_por0   #(32) ff_addr0_2    (.din(jbi_req_buf[31:0]), .clk(clk_4),
                 	.q(addr0[31:0]), 
 			.se(se), .si(), .so());
 
@@ -127,7 +127,7 @@ dff_s   #(32) ff_addr0_2    (.din(jbi_req_buf[31:0]), .clk(clk_4),
 // 			   .en(snp_data1_wen0_s2), .q(data0[63:32]), 
 // 			   .se(se), .si(), .so());
 clken_buf  ckbuf_5  (.clk(clk_5), .rclk(rclk), .enb_l(~snp_data1_wen0_s2), .tmb_l(~se));
-dff_s   #(32) ff_data0_1    (.din(jbi_req_buf[31:0]), .clk(clk_5),
+dff_s_por0   #(32) ff_data0_1    (.din(jbi_req_buf[31:0]), .clk(clk_5),
                 	.q(data0[63:32]), 
 			.se(se), .si(), .so());
 
@@ -138,7 +138,7 @@ dff_s   #(32) ff_data0_1    (.din(jbi_req_buf[31:0]), .clk(clk_5),
 // 			   .en(snp_data2_wen0_s3), .q(data0[31:0]), 
 // 			   .se(se), .si(), .so());
 clken_buf  ckbuf_6  (.clk(clk_6), .rclk(rclk), .enb_l(~snp_data2_wen0_s3), .tmb_l(~se));
-dff_s   #(32) ff_data0_2    (.din(jbi_req_buf[31:0]), .clk(clk_6),
+dff_s_por0   #(32) ff_data0_2    (.din(jbi_req_buf[31:0]), .clk(clk_6),
                 	.q(data0[31:0]), 
 			.se(se), .si(), .so());
 
@@ -151,7 +151,7 @@ dff_s   #(32) ff_data0_2    (.din(jbi_req_buf[31:0]), .clk(clk_6),
 // 			   .en(snp_hdr1_wen1_s0), .q(instr1[`JBI_HDR_SZ-4:0]),
 // 			   .se(se), .si(), .so());
 clken_buf  ckbuf_7  (.clk(clk_7), .rclk(rclk), .enb_l(~snp_hdr1_wen1_s0), .tmb_l(~se));
-dff_s   #(`JBI_HDR_SZ-3) ff_instr1    (.din(jbi_req_buf[`JBI_RQ_WR64:`JBI_SZ_LO]), .clk(clk_7),
+dff_s_por0   #(`JBI_HDR_SZ-3) ff_instr1    (.din(jbi_req_buf[`JBI_RQ_WR64:`JBI_SZ_LO]), .clk(clk_7),
                 	.q(instr1[`JBI_HDR_SZ-4:0]),
 			.se(se), .si(), .so());
 
@@ -159,14 +159,14 @@ dff_s   #(`JBI_HDR_SZ-3) ff_instr1    (.din(jbi_req_buf[`JBI_RQ_WR64:`JBI_SZ_LO]
 // 			   .en(snp_data1_wen1_s2), .q(instr1[`JBI_HDR_SZ-2:`JBI_HDR_SZ-3]),
 // 			   .se(se), .si(), .so());
 clken_buf  ckbuf_8  (.clk(clk_8), .rclk(rclk), .enb_l(~snp_data1_wen1_s2), .tmb_l(~se));
-dff_s   #(2)		ff_instr1_entry ( .din(rdmad_wr_entry_s2[1:0]), .clk(clk_8),
+dff_s_por0   #(2)		ff_instr1_entry ( .din(rdmad_wr_entry_s2[1:0]), .clk(clk_8),
 			.q(instr1[`JBI_HDR_SZ-2:`JBI_HDR_SZ-3]),
                         .se(se), .si(), .so());
 
 // dffe   #(1)		ff_instr1_poison ( .din(jbi_req_buf[`JBI_RQ_POISON]), .clk(rclk),
 // 			   .en(snp_hdr1_wen1_s0), .q(instr1[`JBI_HDR_SZ-1]),
 // 			   .se(se), .si(), .so());
-dff_s   #(1)		ff_instr1_poison ( .din(jbi_req_buf[`JBI_RQ_POISON]), .clk(clk_7),
+dff_s_por0   #(1)		ff_instr1_poison ( .din(jbi_req_buf[`JBI_RQ_POISON]), .clk(clk_7),
 			.q(instr1[`JBI_HDR_SZ-1]),
                         .se(se), .si(), .so());
 
@@ -174,7 +174,7 @@ dff_s   #(1)		ff_instr1_poison ( .din(jbi_req_buf[`JBI_RQ_POISON]), .clk(clk_7),
 // dffe   #(8)  ff_addr1_1    (.din(jbi_req_buf[`JBI_ADDR_HI:`JBI_ADDR_LO]), .clk(rclk),
 // 			   .en(snp_hdr1_wen1_s0), .q(addr1[39:32]),
 // 			   .se(se), .si(), .so());
-dff_s   #(8)  ff_addr1_1    (.din(jbi_req_buf[`JBI_ADDR_HI:`JBI_ADDR_LO]), .clk(clk_7),
+dff_s_por0   #(8)  ff_addr1_1    (.din(jbi_req_buf[`JBI_ADDR_HI:`JBI_ADDR_LO]), .clk(clk_7),
                 	.q(addr1[39:32]),
 			.se(se), .si(), .so());
 
@@ -184,7 +184,7 @@ dff_s   #(8)  ff_addr1_1    (.din(jbi_req_buf[`JBI_ADDR_HI:`JBI_ADDR_LO]), .clk(
 // 			   .en(snp_hdr2_wen1_s1), .q(addr1[31:0]),
 // 			   .se(se), .si(), .so());
 clken_buf  ckbuf_10  (.clk(clk_10), .rclk(rclk), .enb_l(~snp_hdr2_wen1_s1), .tmb_l(~se));
-dff_s   #(32) ff_addr1_2    (.din(jbi_req_buf[31:0]), .clk(clk_10),
+dff_s_por0   #(32) ff_addr1_2    (.din(jbi_req_buf[31:0]), .clk(clk_10),
                         .q(addr1[31:0]),
  			.se(se), .si(), .so());
 
@@ -194,7 +194,7 @@ dff_s   #(32) ff_addr1_2    (.din(jbi_req_buf[31:0]), .clk(clk_10),
 // 			   .en(snp_data1_wen1_s2), .q(data1[63:32]),
 // 			   .se(se), .si(), .so());
 clken_buf  ckbuf_11  (.clk(clk_11), .rclk(rclk), .enb_l(~snp_data1_wen1_s2), .tmb_l(~se));
-dff_s   #(32) ff_data1_1    (.din(jbi_req_buf[31:0]), .clk(clk_11),
+dff_s_por0   #(32) ff_data1_1    (.din(jbi_req_buf[31:0]), .clk(clk_11),
                         .q(data1[63:32]),
                         .se(se), .si(), .so());
 
@@ -204,7 +204,7 @@ dff_s   #(32) ff_data1_1    (.din(jbi_req_buf[31:0]), .clk(clk_11),
 // 			   .en(snp_data2_wen1_s3), .q(data1[31:0]),
 // 			   .se(se), .si(), .so());
 clken_buf  ckbuf_12  (.clk(clk_12), .rclk(rclk), .enb_l(~snp_data2_wen1_s3), .tmb_l(~se));
-dff_s   #(32) ff_data1_2    (.din(jbi_req_buf[31:0]), .clk(clk_12),
+dff_s_por0   #(32) ff_data1_2    (.din(jbi_req_buf[31:0]), .clk(clk_12),
                         .q(data1[31:0]),
                         .se(se), .si(), .so());
 
@@ -244,7 +244,7 @@ mux2ds  #(1) mux_snpdp_rq_winv_s1 (.dout (snpdp_rq_winv_s1) ,
 
 
 
-dff_s     #(1)    ff_snpctl_rd_ptr_d1  (.din(snpctl_rd_ptr), .clk(rclk),
+dff_s_por0     #(1)    ff_snpctl_rd_ptr_d1  (.din(snpctl_rd_ptr), .clk(rclk),
                  .q(snpctl_rd_ptr_d1), .se(se), .si(), .so());
 
 mux2ds  #(`JBI_HDR_SZ) mux_instr_px2 (.dout (snpq_arbdp_inst_px2[`JBI_HDR_SZ-1:0]) ,
@@ -253,10 +253,10 @@ mux2ds  #(`JBI_HDR_SZ) mux_instr_px2 (.dout (snpq_arbdp_inst_px2[`JBI_HDR_SZ-1:0
                 	.sel0(~snpctl_rd_ptr_d1),  // entry 0 is being written
 			.sel1(snpctl_rd_ptr_d1)) ; // entry 1 is being written
 
-dff_s     #(1)    ff_snpctl_rd_ptr_d1_1  (.din(snpctl_rd_ptr), .clk(rclk),
+dff_s_por0     #(1)    ff_snpctl_rd_ptr_d1_1  (.din(snpctl_rd_ptr), .clk(rclk),
                  .q(snpctl_rd_ptr_d1_1), .se(se), .si(), .so());
 
-dff_s     #(1)    ff_snpctl_rd_ptr_d1_2  (.din(snpctl_rd_ptr), .clk(rclk),
+dff_s_por0     #(1)    ff_snpctl_rd_ptr_d1_2  (.din(snpctl_rd_ptr), .clk(rclk),
                  .q(snpctl_rd_ptr_d1_2), .se(se), .si(), .so());
 
 // Change 6/13/2003
@@ -267,10 +267,10 @@ dff_s     #(1)    ff_snpctl_rd_ptr_d1_2  (.din(snpctl_rd_ptr), .clk(rclk),
 // 2) The 2-1 addr mux ( use a 2x mux) can be performed between ~addr0 and ~addr1.
 //    The result can be driven using a 40x buffer 
 
-dff_s     #(1)    ff_snpctl_rd_ptr_d1_4  (.din(snpctl_rd_ptr), .clk(rclk),
+dff_s_por0     #(1)    ff_snpctl_rd_ptr_d1_4  (.din(snpctl_rd_ptr), .clk(rclk),
                  .q(snpctl_rd_ptr_d1_4), .se(se), .si(), .so());
 
-dff_s     #(1)    ff_snpctl_rd_ptr_d1_5  (.din(snpctl_rd_ptr), .clk(rclk),
+dff_s_por0     #(1)    ff_snpctl_rd_ptr_d1_5  (.din(snpctl_rd_ptr), .clk(rclk),
                  .q(snpctl_rd_ptr_d1_5), .se(se), .si(), .so());
 
 mux2ds  #(22) mux_addr_px2_39_18 (.dout (snpq_arbdp_addr_px2[39:18]) ,
@@ -306,7 +306,7 @@ mux2ds  #(32) mux_data_px2_0 (.dout (snpq_arbdp_data_px2[31:0]) ,
                 	.sel0(~snpctl_rd_ptr_d1_2),  // entry 0 is being written
 			.sel1(snpctl_rd_ptr_d1_2)) ; // entry 1 is being written
 
-dff_s     #(1)    ff_snpctl_rd_ptr_d1_3  (.din(snpctl_rd_ptr), .clk(rclk),
+dff_s_por0     #(1)    ff_snpctl_rd_ptr_d1_3  (.din(snpctl_rd_ptr), .clk(rclk),
                  .q(snpctl_rd_ptr_d1_3), .se(se), .si(), .so());
 
 mux2ds  #(32) mux_data_px2_1 (.dout (snpq_arbdp_data_px2[63:32]) ,

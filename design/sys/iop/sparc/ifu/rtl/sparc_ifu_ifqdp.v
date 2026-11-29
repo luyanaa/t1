@@ -249,7 +249,7 @@ module sparc_ifu_ifqdp(/*AUTOARG*/
    //----------------------------------------------------------------------
 
    // new set of flops
-   dff_s #(8) pcs_reg(.din (fdp_ifq_paddr_f[9:2]),
+   dff_s_por0 #(8) pcs_reg(.din (fdp_ifq_paddr_f[9:2]),
                     .q   (lcl_paddr_s[9:2]),
                     .clk (clk), .se(se), .si(), .so());
                     
@@ -363,48 +363,48 @@ module sparc_ifu_ifqdp(/*AUTOARG*/
    
 
 `ifdef FPGA_SYN_CLK_DFF
-   dffe_s #(41)   mil0(.din  (newmil_entry_s), 
+   dffe_s_por0 #(41)   mil0(.din  (newmil_entry_s), 
 		                .en (~(~ifc_ifd_ldmil_sel_new[0])), .clk(rclk), 
 		                .q    (mil_entry0), 
 		                .se   (se), .si(), .so());
 `else
-   dff_s #(41)   mil0(.din  (newmil_entry_s), 
+   dff_s_por0 #(41)   mil0(.din  (newmil_entry_s), 
 		                .clk  (clk_mil0), 
 		                .q    (mil_entry0), 
 		                .se   (se), .si(), .so());
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-   dffe_s #(41)   mil1(.din (newmil_entry_s), 
+   dffe_s_por0 #(41)   mil1(.din (newmil_entry_s), 
 		                .en (~(~ifc_ifd_ldmil_sel_new[1])), .clk(rclk), 
 		                .q   (mil_entry1), 
 		                .se  (se), .si(), .so());
 `else
-   dff_s #(41)   mil1(.din (newmil_entry_s), 
+   dff_s_por0 #(41)   mil1(.din (newmil_entry_s), 
 		                .clk (clk_mil1), 
 		                .q   (mil_entry1), 
 		                .se  (se), .si(), .so());
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-   dffe_s #(41)   mil2(.din (newmil_entry_s), 
+   dffe_s_por0 #(41)   mil2(.din (newmil_entry_s), 
 		                .en (~(~ifc_ifd_ldmil_sel_new[2])), .clk(rclk), 
 		                .q   (mil_entry2), 
 		                .se  (se), .si(), .so());
 `else
-   dff_s #(41)   mil2(.din (newmil_entry_s), 
+   dff_s_por0 #(41)   mil2(.din (newmil_entry_s), 
 		                .clk (clk_mil2), 
 		                .q   (mil_entry2), 
 		                .se  (se), .si(), .so());
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-   dffe_s #(41)   mil3(.din (newmil_entry_s), 
+   dffe_s_por0 #(41)   mil3(.din (newmil_entry_s), 
 		                .en (~(~ifc_ifd_ldmil_sel_new[3])), .clk(rclk), 
 		                .q   (mil_entry3), 
 		                .se  (se), .si(), .so());
 `else
-   dff_s #(41)   mil3(.din (newmil_entry_s), 
+   dff_s_por0 #(41)   mil3(.din (newmil_entry_s), 
 		                .clk (clk_mil3), 
 		                .q   (mil_entry3), 
 		                .se  (se), .si(), .so());
@@ -456,7 +456,7 @@ module sparc_ifu_ifqdp(/*AUTOARG*/
    assign  pcxreq_d[4:2] = ifc_ifd_pcxline_adj_d[4:2];
 //   assign  pcxreq_d[1:0] = mil_pcxreq_d[1:0];  // dont need this
 
-   dff_s #(41) pcxreq_reg (.din  (pcxreq_d),
+   dff_s_por0 #(41) pcxreq_reg (.din  (pcxreq_d),
 			                    .clk  (clk),
 			                    .q    (pcxreq_e),
 			                    .se   (se), .si(), .so());
@@ -527,7 +527,7 @@ module sparc_ifu_ifqdp(/*AUTOARG*/
 //			                        .sel  (ifc_ifd_ifqadv_i2));
 
    
-   dff_s #(39) wraddr_reg(.din  (icaddr_i2[42:4]),
+   dff_s_por0 #(39) wraddr_reg(.din  (icaddr_i2[42:4]),
 		                    .clk  (clk),
 		                    .q    (wraddr_f[42:4]),
 		                    .se   (se), .si(), .so());
@@ -562,12 +562,12 @@ module sparc_ifu_ifqdp(/*AUTOARG*/
 `endif
                              
 `ifdef FPGA_SYN_CLK_DFF
-   dffe_s #(`CPX_WIDTH) ibuf(.din (lsu_ifu_cpxpkt_i1),
+   dffe_s_por0 #(`CPX_WIDTH) ibuf(.din (lsu_ifu_cpxpkt_i1),
 			                  .q   (inq_cpxpkt_i1),
 			                  .en (~(~ifc_ifd_ld_inq_i1)), .clk(rclk),
 			                  .se  (se), .si(), .so());
 `else
-   dff_s #(`CPX_WIDTH) ibuf(.din (lsu_ifu_cpxpkt_i1),
+   dff_s_por0 #(`CPX_WIDTH) ibuf(.din (lsu_ifu_cpxpkt_i1),
 			                  .q   (inq_cpxpkt_i1),
 			                  .clk (clk_ibuf1),
 			                  .se  (se), .si(), .so());
@@ -598,12 +598,12 @@ module sparc_ifu_ifqdp(/*AUTOARG*/
 `endif
    
 `ifdef FPGA_SYN_CLK_DFF
-   dffe_s #(`CPX_WIDTH)  ifqop_reg(.din (ifqop_i1), 
+   dffe_s_por0 #(`CPX_WIDTH)  ifqop_reg(.din (ifqop_i1), 
 			                        .q   (ifqop_i2), 
 			                        .en (~(ifc_ifd_ifqbyp_en_l)), .clk(rclk), 
 			                        .se  (se), .si(), .so());
 `else
-   dff_s #(`CPX_WIDTH)  ifqop_reg(.din (ifqop_i1), 
+   dff_s_por0 #(`CPX_WIDTH)  ifqop_reg(.din (ifqop_i1), 
 			                        .q   (ifqop_i2), 
 			                        .clk (clk_ifqop), 
 			                        .se  (se), .si(), .so());
@@ -717,7 +717,7 @@ module sparc_ifu_ifqdp(/*AUTOARG*/
    
 
    
-   dff_s #(16) stxa_ff(.din (lsu_ifu_stxa_data[47:32]),
+   dff_s_por0 #(16) stxa_ff(.din (lsu_ifu_stxa_data[47:32]),
 		                 .q   (ifq_erb_asidata_i2[47:32]), 
 		                 .clk (clk), .se(se), .si(), .so());
    assign  ifq_erb_asidata_i2[31:0] = ifqop_i2[31:0];
@@ -741,7 +741,7 @@ module sparc_ifu_ifqdp(/*AUTOARG*/
                        asi_fwd_index[11:2],
                        lsu_ifu_asi_addr[2:0]};
    
-   dff_s #(18) asi_addr_reg(.din (asi_va_i1[17:0]),  // 15:13 is not used
+   dff_s_por0 #(18) asi_addr_reg(.din (asi_va_i1[17:0]),  // 15:13 is not used
 			                    .q   (asi_va_i2[17:0]),
 			                    .clk (clk),
 			                    .se  (se), .si(), .so());

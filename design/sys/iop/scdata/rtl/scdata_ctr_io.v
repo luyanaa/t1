@@ -89,7 +89,7 @@ module scdata_ctr_io(/*AUTOARG*/
 
 
    // way selects
-   dff_s #(12)   ff_cache_way_sel_c3 (.q(cache_way_sel_c3[11:0]),
+   dff_s_por0 #(12)   ff_cache_way_sel_c3 (.q(cache_way_sel_c3[11:0]),
 				    .din(sctag_scdata_way_sel_c2_buf[11:0]),
 				    .clk(rclk), .se(se), .si(), .so());
 
@@ -99,7 +99,7 @@ module scdata_ctr_io(/*AUTOARG*/
    assign 	   cache_way_sel_c3_3 = cache_way_sel_c3;   
    
    // set
-   dff_s #(10)   ff_cache_set_c3 (.q(cache_set_c3[9:0]),
+   dff_s_por0 #(10)   ff_cache_set_c3 (.q(cache_set_c3[9:0]),
 				.din(sctag_scdata_set_c2_buf[9:0]),
 				.clk(rclk), .se(se), .si(), .so());
 
@@ -109,26 +109,26 @@ module scdata_ctr_io(/*AUTOARG*/
    assign 	   cache_set_c3_3 = cache_set_c3;
    
    // col offset
-   dff_s #(4)    ff_cache_col_offset_c3 (.q(cache_col_offset_c3[3:0]),
+   dff_s_por0 #(4)    ff_cache_col_offset_c3 (.q(cache_col_offset_c3[3:0]),
 				       .din(sctag_scdata_col_offset_c2_buf[3:0]),
 				       .clk(rclk), .se(se), .si(), .so());
 
-   dff_s #(4)    ff_cache_col_offset_c4 (.q(cache_col_offset_c4[3:0]),
+   dff_s_por0 #(4)    ff_cache_col_offset_c4 (.q(cache_col_offset_c4[3:0]),
 				       .din(cache_col_offset_c3[3:0]),
 				       .clk(rclk), .se(se), .si(), .so());
-   dff_s #(4)    ff_cache_col_offset_c5 (.q(cache_col_offset_c5[3:0]),
+   dff_s_por0 #(4)    ff_cache_col_offset_c5 (.q(cache_col_offset_c5[3:0]),
 				       .din(cache_col_offset_c4[3:0]),
 				       .clk(rclk), .se(se), .si(), .so());
 
    
    
    // word enables for writes
-   dff_s #(16)   ff_cache_word_en_c3 (.q(cache_word_en_c3[15:0]),
+   dff_s_por0 #(16)   ff_cache_word_en_c3 (.q(cache_word_en_c3[15:0]),
 				    .din(sctag_scdata_word_en_c2_buf[15:0]),
 				    .clk(rclk), .se(se), .si(), .so());
 
    // write enable into cache
-   dff_s #(1)   ff_cache_wr_en_c3 (.q(cache_wr_en_c3),
+   dff_s_por0 #(1)   ff_cache_wr_en_c3 (.q(cache_wr_en_c3),
 				 .din(~sctag_scdata_rd_wr_c2_buf),
 				 .clk(rclk), .se(se), .si(), .so());
 
@@ -138,23 +138,23 @@ module scdata_ctr_io(/*AUTOARG*/
    assign 	   cache_wr_en_c3_3 = cache_wr_en_c3;
    
    // sel fill data instead of store data.
-   dff_s #(1)   ff_cache_sel_fbdecc_c4 (.q(cache_sel_fbdecc_c4),
+   dff_s_por0 #(1)   ff_cache_sel_fbdecc_c4 (.q(cache_sel_fbdecc_c4),
 				      .din(sctag_scdata_fbrd_c3_buf),
 				      .clk(rclk), .se(se), .si(), .so());
-   dff_s #(1)   ff_cache_sel_fbdecc_c5 (.q(cache_sel_fbdecc_c5),
+   dff_s_por0 #(1)   ff_cache_sel_fbdecc_c5 (.q(cache_sel_fbdecc_c5),
 				      .din(cache_sel_fbdecc_c4),
 				      .clk(rclk), .se(se), .si(), .so());
 
    // sel fill buffer data over l2$ data.
-   dff_s #(1)   ff_cache_fb_hit_c4 (.q(cache_fb_hit_c4),
+   dff_s_por0 #(1)   ff_cache_fb_hit_c4 (.q(cache_fb_hit_c4),
 				  .din(sctag_scdata_fb_hit_c3_buf),
 				  .clk(rclk), .se(se), .si(), .so());
-   dff_s #(1)   ff_cache_fb_hit_c5 (.q(cache_fb_hit_c5),
+   dff_s_por0 #(1)   ff_cache_fb_hit_c5 (.q(cache_fb_hit_c5),
 				  .din(cache_fb_hit_c4),
 				  .clk(rclk), .se(se), .si(), .so());
 
    // store data
-   dff_s #(78)   ff_st_decc_out_c3 (.q(st_decc_out_c3[77:0]),
+   dff_s_por0 #(78)   ff_st_decc_out_c3 (.q(st_decc_out_c3[77:0]),
 				       .din(sctag_scdata_stdecc_c2_buf[77:0]),
 				       .clk(rclk), .se(se), .si(), .so());
 
@@ -165,7 +165,7 @@ module scdata_ctr_io(/*AUTOARG*/
 					.sel0(~cache_sel_fbdecc_c5),
 				       	.sel1(cache_sel_fbdecc_c5));
    
-   dff_s #(156)  ff_scdata_sctag_decc_c6 (.q(scdata_sctag_decc_c6_ctr[155:0]),
+   dff_s_por0 #(156)  ff_scdata_sctag_decc_c6 (.q(scdata_sctag_decc_c6_ctr[155:0]),
 				     	.din(scdata_sctag_decc_c5[155:0]),
 				     	.clk(rclk), .se(se), .si(), .so());
    
@@ -180,7 +180,7 @@ module scdata_ctr_io(/*AUTOARG*/
 
    assign 	   scdata_decc_out_c5[623:0] = rd_decc_out_c5[623:0];
    
-   dff_s #(624)  ff_scdata_decc_out_c6 (.q(scdata_decc_out_c6[623:0]),
+   dff_s_por0 #(624)  ff_scdata_decc_out_c6 (.q(scdata_decc_out_c6[623:0]),
 				      .din(scdata_decc_out_c5[623:0]),
 				      .clk(rclk), .se(se), .si(), .so());
 

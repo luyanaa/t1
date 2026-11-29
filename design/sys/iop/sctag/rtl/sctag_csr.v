@@ -285,7 +285,7 @@ dffre_s     #(5)    ff_csr_l2_control_reg_steering   (.din(csr_l2_control_prev[1
 // a reset
 //////////////
 
-dffe_s     #(1)    ff_csr_l2_control_reg_dbg   (.din(csr_l2_control_prev[20]), 
+dffe_s_por0     #(1)    ff_csr_l2_control_reg_dbg   (.din(csr_l2_control_prev[20]), 
 		.en(csr_ctl_wr_en_c8), 
 		.clk(rclk), .q(csr_l2_control_reg[20]), 
 		.se(se), .si(), .so());
@@ -310,10 +310,10 @@ dffre_s     #(1)    ff_csr_l2_control_reg_dir_clr   (.din(csr_l2_control_prev[21
 // L2.ESR dir_Ctl bit.
 /////////////////////////
 
-dff_s     #(1)    ff_dir_clr_d1   (.din(csr_l2_control_reg[21]), .clk(rclk),
+dff_s_por0     #(1)    ff_dir_clr_d1   (.din(csr_l2_control_reg[21]), .clk(rclk),
 		.q(dir_clr_d1), .se(se), .si(), .so());
 
-dff_s     #(1)    ff_dir_clr_d2   (.din(dir_clr_d1), .clk(rclk),
+dff_s_por0     #(1)    ff_dir_clr_d2   (.din(dir_clr_d1), .clk(rclk),
 		.q(dir_clr_d2), .se(se), .si(), .so());
 
 assign	 oneshot_dir_clear_c3 = dir_clr_d1 & ~dir_clr_d2 ;
@@ -341,7 +341,7 @@ assign	 oneshot_dir_clear_c3 = dir_clr_d1 & ~dir_clr_d2 ;
 			 .in0(32'b0), .in1(scrub_counter_plus1[31:0]),
 			 .sel0(sel_scrub_zero), .sel1(~sel_scrub_zero));
 
-	dff_s     #(32)    ff_scrub_count   (.din(scrub_counter_p[31:0]), .clk(rclk),
+	dff_s_por0     #(32)    ff_scrub_count   (.din(scrub_counter_p[31:0]), .clk(rclk),
 			.q(scrub_counter[31:0]), .se(se), .si(), .so());
 
 	assign	unqual_scrub_ready = ( scrub_counter[31:0] == 
@@ -403,7 +403,7 @@ mux2ds  #(32) synd_c9_mux2      (.dout(csr_l2_errstate_prev[31:0]),
                                 .sel0(mux2_synd_sel[1]),
                                 .sel1(mux2_synd_sel[0]));
 
-dffe_s     #(32)    ff_csr_l2_errsynd_d1   
+dffe_s_por0     #(32)    ff_csr_l2_errsynd_d1   
 			(.din(csr_l2_errstate_prev[31:0]),
                          .en(csr_synd_wr_en), .clk(rclk),
                          .q(csr_l2_errstate_reg[31:0]),
@@ -415,7 +415,7 @@ dffe_s     #(32)    ff_csr_l2_errsynd_d1
 //////////////////////////////////////
 
 
-dff_s     #(5)    ff_inst_tid_c9   (.q(inst_tid_c9[4:0]), .clk(rclk),
+dff_s_por0     #(5)    ff_inst_tid_c9   (.q(inst_tid_c9[4:0]), .clk(rclk),
                                .din(oqdp_tid_c8[4:0]),
                                .se(se), .si(), .so());
 
@@ -426,7 +426,7 @@ mux2ds  #(5)    mux_tid_c9
                          .sel0(wr_enable_tid_c9),
                          .sel1(~wr_enable_tid_c9));
 
-dffe_s     #(5)    ff_csr_l2_erritid_d1 
+dffe_s_por0     #(5)    ff_csr_l2_erritid_d1 
 		(.din(csr_l2_errstate_prev[`ERR_TID_HI:`ERR_TID_LO]),
                  .en(csr_tid_wr_en), .clk(rclk),
                  .q(csr_l2_errstate_reg[`ERR_TID_HI:`ERR_TID_LO]),
@@ -442,7 +442,7 @@ assign          csr_l2_errstate_prev[`ERR_ASYNC] =
                      ( diag_wr_en & csr_inst_wr_data_c8[`ERR_ASYNC]) | // diag write
                      ( set_async_c9) ; // async ld hit
 
-dffe_s    #(1)    ff_async_bit (.din(csr_l2_errstate_prev[`ERR_ASYNC]), .clk(rclk),
+dffe_s_por0    #(1)    ff_async_bit (.din(csr_l2_errstate_prev[`ERR_ASYNC]), .clk(rclk),
                     	.q(csr_l2_errstate_reg[`ERR_ASYNC]),
 			.en(csr_async_wr_en),
                    	.se(se), .si(), .so());
@@ -458,7 +458,7 @@ assign  csr_l2_errstate_prev[`ERR_RW] =
                            err_state_in_rw ;
 
 
-dffe_s     #(1)    ff_csr_l2_errrw_d1 (.din(csr_l2_errstate_prev[`ERR_RW]), .clk(rclk),
+dffe_s_por0     #(1)    ff_csr_l2_errrw_d1 (.din(csr_l2_errstate_prev[`ERR_RW]), .clk(rclk),
                  .q(csr_l2_errstate_reg[`ERR_RW]),
 		 .en(error_rw_en),
                  .se(se), .si(), .so());
@@ -490,17 +490,17 @@ assign  csr_l2_errstate_prev[`ERR_LDAC:`ERR_VEU] =
                         ) | err_state_in[`ERR_LDAC:`ERR_VEU]  ;
 
 
-dff_s     #(1)    ff_csr_l2_errmeu_d1 (.din(csr_l2_errstate_prev[`ERR_MEU]), 
+dff_s_por0     #(1)    ff_csr_l2_errmeu_d1 (.din(csr_l2_errstate_prev[`ERR_MEU]), 
 			.clk(rclk),
                  	.q(csr_l2_errstate_reg[`ERR_MEU]),
                  	.se(se), .si(), .so());
 
-dff_s     #(1)    ff_csr_l2_errmec_d1 (.din(csr_l2_errstate_prev[`ERR_MEC]), 
+dff_s_por0     #(1)    ff_csr_l2_errmec_d1 (.din(csr_l2_errstate_prev[`ERR_MEC]), 
 			.clk(rclk),
                  	.q(csr_l2_errstate_reg[`ERR_MEC]),
                  	.se(se), .si(), .so());
 
-dff_s    #(19)    ff_csr_l2_errstate_d1
+dff_s_por0    #(19)    ff_csr_l2_errstate_d1
                 (.din(csr_l2_errstate_prev[`ERR_LDAC:`ERR_VEU]), 
 		 .clk(rclk),
                  .q(csr_l2_errstate_reg[`ERR_LDAC:`ERR_VEU]),
@@ -514,7 +514,7 @@ assign	error_in = err_state_in[`ERR_VEU] | err_state_in[`ERR_VEC] ;
 
 assign sctag_clk_tr_prev = error_in & dbg_trigger ;
 
-dff_s     #(1)    ff_sctag_clk_tr (.din(sctag_clk_tr_prev),
+dff_s_por0     #(1)    ff_sctag_clk_tr (.din(sctag_clk_tr_prev),
 			.clk(rclk),
                  	.q(sctag_clk_tr),
                  	.se(se), .si(), .so());
@@ -552,7 +552,7 @@ mux3ds  #(36) addr_c9_mux2      (.dout(csr_l2_erraddr_prev[39:4]),
                                 .sel1(mux2_addr_sel[1]),
                                 .sel2(mux2_addr_sel[2]));
 
-dffe_s     #(36)    ff_csr_l2_erraddr_d1   (.din(csr_l2_erraddr_prev[39:4]),
+dffe_s_por0     #(36)    ff_csr_l2_erraddr_d1   (.din(csr_l2_erraddr_prev[39:4]),
                               .en(csr_addr_wr_en), .clk(rclk),
                               .q(csr_l2_erraddr_reg[39:4]),
                               .se(se), .si(), .so());
@@ -645,7 +645,7 @@ mux2ds  #(64) mux3_data_out_c8      (.dout ( csr_rd_data_c7[63:0] ) ,
                                 .sel0(csr_rd_mux3_sel_c7[0]),
                                 .sel1(csr_rd_mux3_sel_c7[1]));
 
-dff_s     #(64) ff_csr_rd_data_c8   (.din(csr_rd_data_c7[63:0]),
+dff_s_por0     #(64) ff_csr_rd_data_c8   (.din(csr_rd_data_c7[63:0]),
         		.clk(rclk), 
 			.q(csr_rd_data_c8[63:0]), 
 			.se(se), .si(), .so());

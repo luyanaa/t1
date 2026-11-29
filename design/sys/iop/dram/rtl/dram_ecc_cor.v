@@ -174,12 +174,12 @@ dram_ecc_gen    ecc_gen(
 
 // Find if ecc generated is different from the stored ecc
 
-dff_ns #(16)      ff_ecc_result(
+dff_ns_por0 #(16)      ff_ecc_result(
                 .din({eccresult0, eccresult1, eccresult2, eccresult3}),
                 .q({eccresult0_d1, eccresult1_d1, eccresult2_d1, eccresult3_d1}),
                 .clk(clk));
 
-dff_ns #(16)      ff_raw_ecc(
+dff_ns_por0 #(16)      ff_raw_ecc(
                 .din(raw_ecc[15:0]),
                 .q(raw_ecc_d1[15:0]),
                 .clk(clk));
@@ -232,12 +232,12 @@ assign secc_err[3] = (diff_ecc0 == 4'h0) & (diff_ecc1 == 4'h0) & (diff_ecc2 == 4
 						~l2if_dram_fail_over_mode ? 1'b1 : 1'b0;
 
 // Need to flop to meet timing
-dff_ns #(20)      ff_diff_ecc(
+dff_ns_por0 #(20)      ff_diff_ecc(
                 .din({secc_err, diff_ecc0_in, diff_ecc1_in, diff_ecc2_in, diff_ecc3_in}),
                 .q({secc_err_d1, diff_ecc0_d1, diff_ecc1_d1, diff_ecc2_d1, diff_ecc3_d1}),
                 .clk(clk));
 
-dff_ns #(112)      ff_cor_res(
+dff_ns_por0 #(112)      ff_cor_res(
                 .din(cor_result),
                 .q({ cor_result30_d1, cor_result29_d1, cor_result28_d1, cor_result27_d1, 
 			cor_result26_d1, cor_result25_d1, cor_result24_d1, cor_result23_d1, 
@@ -250,12 +250,12 @@ dff_ns #(112)      ff_cor_res(
                 .clk(clk));
 
 // Flop input data 
-dff_ns #(128)     ff_raw_data(
+dff_ns_por0 #(128)     ff_raw_data(
                 .din(raw_data[127:0]),
                 .q(raw_data_d1[127:0]),
                 .clk(clk));
 
-dff_ns #(128)     ff_raw_data_d1(
+dff_ns_por0 #(128)     ff_raw_data_d1(
                 .din(raw_data_d1[127:0]),
                 .q({inbyte31_d2, inbyte30_d2, inbyte29_d2, inbyte28_d2, inbyte27_d2, inbyte26_d2,
 			inbyte25_d2, inbyte24_d2, inbyte23_d2, inbyte22_d2, inbyte21_d2, 

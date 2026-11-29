@@ -65,7 +65,7 @@ module sparc_exu_aluaddsub
 //  Module implementation
 ////////////////////////////////////////////
    assign       subtract_d[63:0] = {64{ifu_exu_invert_d}};
-   dff_s #(64) sub_dff(.din(subtract_d[63:0]), .clk(clk), .q(subtract_e[63:0]), .se(se),
+   dff_s_por0 #(64) sub_dff(.din(subtract_d[63:0]), .clk(clk), .q(subtract_e[63:0]), .se(se),
                      .si(), .so());
 
    assign       rs1_data[63:0] = byp_alu_rs1_data_e[63:0];

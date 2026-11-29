@@ -90,12 +90,12 @@ wire	mux1_mbsel_px2_4;
 // Arb mux between MB and FB
 //////////////////////////////
 
-dff_s    #(40) ff_read_mb_tag_reg    (.din(mb_read_data[39:0]), .clk(clk_1),
+dff_s_por0    #(40) ff_read_mb_tag_reg    (.din(mb_read_data[39:0]), .clk(clk_1),
 		.q(mbf_addr_px2[39:0]), .se(se), .si(), .so());
 clken_buf  clk_buf1  (.clk(clk_1), .rclk(rclk), .enb_l(~mbctl_arb_l2rd_en), .tmb_l(~se));
 
 
-dff_s    #(40) ff_read_fb_tag_reg    (.din(fb_read_data[39:0]), .clk(clk_2),
+dff_s_por0    #(40) ff_read_fb_tag_reg    (.din(fb_read_data[39:0]), .clk(clk_2),
 		.q(fbf_addr_px2[39:0]), .se(se), .si(), .so());
 clken_buf  clk_buf2  (.clk(clk_2), .rclk(rclk), .enb_l(~fbctl_arb_l2rd_en), .tmb_l(~se));
 
@@ -106,16 +106,16 @@ clken_buf  clk_buf2  (.clk(clk_2), .rclk(rclk), .enb_l(~fbctl_arb_l2rd_en), .tmb
 //  use a 2x or 4x mux and drive the output of the mux
 // with a 40x driver.
 
-dff_s    #(1) ff_mux1_mbsel_px2_1    (.din(mux1_mbsel_px1), .clk(rclk),
+dff_s_por0    #(1) ff_mux1_mbsel_px2_1    (.din(mux1_mbsel_px1), .clk(rclk),
 		.q(mux1_mbsel_px2_1), .se(se), .si(), .so());
 
-dff_s    #(1) ff_mux1_mbsel_px2_2    (.din(mux1_mbsel_px1), .clk(rclk),
+dff_s_por0    #(1) ff_mux1_mbsel_px2_2    (.din(mux1_mbsel_px1), .clk(rclk),
 		.q(mux1_mbsel_px2_2), .se(se), .si(), .so());
 
-dff_s    #(1) ff_mux1_mbsel_px2_3    (.din(mux1_mbsel_px1), .clk(rclk),
+dff_s_por0    #(1) ff_mux1_mbsel_px2_3    (.din(mux1_mbsel_px1), .clk(rclk),
 		.q(mux1_mbsel_px2_3), .se(se), .si(), .so());
 
-dff_s    #(1) ff_mux1_mbsel_px2_4    (.din(mux1_mbsel_px1), .clk(rclk),
+dff_s_por0    #(1) ff_mux1_mbsel_px2_4    (.din(mux1_mbsel_px1), .clk(rclk),
 		.q(mux1_mbsel_px2_4), .se(se), .si(), .so());
 
 mux2ds  #(10) mux_mux1_addr_px2_9_0 (.dout (evicttag_addr_px2[9:0]) ,
@@ -142,7 +142,7 @@ mux2ds  #(10) mux_mux1_addr_px2_39_30 (.dout (evicttag_addr_px2[39:30]) ,
 //////////////////////////////
 
 
-dff_s   #(35)  ff_dram_read_addr    (.din(mb_read_data[39:5]), .clk(clk_3),
+dff_s_por0   #(35)  ff_dram_read_addr    (.din(mb_read_data[39:5]), .clk(clk_3),
 		.q(dram_read_addr[39:5]), .se(se), .si(), .so());
 clken_buf  clk_buf3  (.clk(clk_3), .rclk(rclk), .enb_l(~mbctl_arb_dramrd_en), .tmb_l(~se));
 
@@ -161,7 +161,7 @@ mux2ds #(34) rdmawb_addr_mux ( .dout ( evict_rd_data[39:6]),
                .sel0(~wbctl_wr_addr_sel), // sel rdma evict addr
                .sel1(wbctl_wr_addr_sel)); // sel wb evict addr.
 
-dff_s   #(34)  ff_wb_rdma_write_addr    (.din(evict_rd_data[39:6]), 
+dff_s_por0   #(34)  ff_wb_rdma_write_addr    (.din(evict_rd_data[39:6]), 
 		.clk(clk_4), .q(dram_wr_addr[39:6]), .se(se), .si(), .so());
 clken_buf  clk_buf4  (.clk(clk_4), .rclk(rclk), .enb_l(~wb_or_rdma_wr_req_en), .tmb_l(~se));
 
@@ -172,7 +172,7 @@ clken_buf  clk_buf4  (.clk(clk_4), .rclk(rclk), .enb_l(~wb_or_rdma_wr_req_en), .
 assign		evict_addr  =  dram_wr_addr[39:6] ;
 
 // ctl flop. This flop is here for timing reasons.
-dff_s    #(1)  ff_dram_pick_d2(.din(mbctl_arb_dramrd_en), .clk(rclk),
+dff_s_por0    #(1)  ff_dram_pick_d2(.din(mbctl_arb_dramrd_en), .clk(rclk),
                .q(dram_pick_d2), .se(se), .si(), .so());
 
 //////////////////////////////
@@ -198,23 +198,23 @@ mux2ds #(35) dram_addr_mux ( .dout ( sctag_dram_addr[39:5]),
 
 clken_buf  clk_buf5  (.clk(clk_5), .rclk(rclk), .enb_l(sehold), .tmb_l(~se));
 
-dff_s    #(40) ff_lkup_addr_c1    (.din(arbdp_cam_addr_px2[39:0]), .clk(clk_5),
+dff_s_por0    #(40) ff_lkup_addr_c1    (.din(arbdp_cam_addr_px2[39:0]), .clk(clk_5),
                 .q(inst_addr_c1[39:0]), .se(se), .si(), .so());
 
 assign	lkup_addr_c1  = inst_addr_c1[39:8] ;
 
-dff_s    #(40) ff_inst_addr_c2    (.din(inst_addr_c1[39:0]), .clk(rclk),
+dff_s_por0    #(40) ff_inst_addr_c2    (.din(inst_addr_c1[39:0]), .clk(rclk),
                 .q(inst_addr_c2[39:0]), .se(se), .si(), .so());
 
 assign	mb_write_addr = inst_addr_c2 ;
 
-dff_s    #(40) ff_inst_addr_c3    (.din(inst_addr_c2[39:0]), .clk(rclk),
+dff_s_por0    #(40) ff_inst_addr_c3    (.din(inst_addr_c2[39:0]), .clk(rclk),
                 .q(inst_addr_c3[39:0]), .se(se), .si(), .so());
 
 
 assign	  vuad_idx_c3 = inst_addr_c3[17:8] ;
 
-dff_s    #(40) ff_inst_addr_c4    (.din(inst_addr_c3[39:0]), .clk(rclk),
+dff_s_por0    #(40) ff_inst_addr_c4    (.din(inst_addr_c3[39:0]), .clk(rclk),
                 .q(inst_addr_c4[39:0]), .se(se), .si(), .so());
 
 assign	evict_addr_c4[39:18] = tagdp_evict_tag_c4[`TAG_WIDTH-1:6] ;

@@ -320,21 +320,21 @@ output [4:0] 			  csr_16x81array_margin;
   //
   // Control logic.
   wire next_fst_rst_presync =  (~ctu_jbi_fst_rst_l);
-  dff_ns fst_rst_presync_reg (.din(next_fst_rst_presync), .q(fst_rst_presync), .clk(clk));
+  dff_ns_por0 fst_rst_presync_reg (.din(next_fst_rst_presync), .q(fst_rst_presync), .clk(clk));
   wire next_fst_rst_sync = fst_rst_presync;
-  dff_ns fst_rst_sync_reg (.din(next_fst_rst_sync), .q(fst_rst_sync), .clk(clk));
+  dff_ns_por0 fst_rst_sync_reg (.din(next_fst_rst_sync), .q(fst_rst_sync), .clk(clk));
   wire         write_jbi_config_48_49 = fst_rst_sync || write_jbi_config;
   wire [49:48] jbi_config_reg_din     = fst_rst_sync? { mout_port_5_present, mout_port_4_present }: ncio_csr_write_data[49:48];
   //
   // CSR registers and initial values.
   wire [63:0] jbi_config;
   dffrle_ns #(1) jbi_config_reg_50    (.din(ncio_csr_write_data[  50]),  .en(write_jbi_config),       .q(jbi_config[   50]), .rst_l(rst_l), .clk(clk));   // [50:44] = 0x0PP0011.
-  dffe_ns   #(2) jbi_config_reg_49_48 (.din(jbi_config_reg_din [49:48]), .en(write_jbi_config_48_49), .q(jbi_config[49:48]),                .clk(clk));   
+  dffe_ns_por0   #(2) jbi_config_reg_49_48 (.din(jbi_config_reg_din [49:48]), .en(write_jbi_config_48_49), .q(jbi_config[49:48]),                .clk(clk));   
   dffrle_ns #(2) jbi_config_reg_47_46 (.din(ncio_csr_write_data[47:46]), .en(write_jbi_config),       .q(jbi_config[47:46]), .rst_l(rst_l), .clk(clk));   
   dffsle_ns #(2) jbi_config_reg_45_44 (.din(ncio_csr_write_data[45:44]), .en(write_jbi_config),       .q(jbi_config[45:44]), .set_l(rst_l), .clk(clk));   
   dffrle_ns #(2) jbi_config_reg_39_38 (.din(ncio_csr_write_data[39:38]), .en(write_jbi_config),       .q(jbi_config[39:38]), .rst_l(rst_l), .clk(clk));   // [39:38] = 0x0.
-  dffe_ns   #(4) jbi_config_reg_31_28 (.din(ncio_csr_write_data[31:28]), .en(write_jbi_config),       .q(jbi_config[31:28]),                .clk(clk));   // [31:28] = Preserved.
-  dffe_ns   #(6) jbi_config_reg_27_22 (.din(ncio_csr_write_data[27:22]), .en(write_jbi_config),       .q(jbi_config[27:22]),                .clk(clk));   // [27:22] = Preserved.
+  dffe_ns_por0   #(4) jbi_config_reg_31_28 (.din(ncio_csr_write_data[31:28]), .en(write_jbi_config),       .q(jbi_config[31:28]),                .clk(clk));   // [31:28] = Preserved.
+  dffe_ns_por0   #(6) jbi_config_reg_27_22 (.din(ncio_csr_write_data[27:22]), .en(write_jbi_config),       .q(jbi_config[27:22]),                .clk(clk));   // [27:22] = Preserved.
   dffrle_ns #(2) jbi_config_reg_1_0   (.din(ncio_csr_write_data[ 1: 0]), .en(write_jbi_config),       .q(jbi_config[ 1: 0]), .rst_l(rst_l), .clk(clk));   // [ 1: 0] = 0x0
   //
   // Read port data formation.
@@ -683,26 +683,26 @@ assign csr_16x81array_margin[4:0] = jbi_int_mrgn[12:8];
   //
   // CSR registers and initial values.
   // wire [63:0] jbi_log_enb;
-  dffe_ns #(1) jbi_log_enb_reg_28 (.din(ncio_csr_write_data[28]), .en(write_jbi_log_enb), .q(jbi_log_enb[28]), .clk(clk));   // [28] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_27 (.din(ncio_csr_write_data[27]), .en(write_jbi_log_enb), .q(jbi_log_enb[27]), .clk(clk));   // [27] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_26 (.din(ncio_csr_write_data[26]), .en(write_jbi_log_enb), .q(jbi_log_enb[26]), .clk(clk));   // [26] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_25 (.din(ncio_csr_write_data[25]), .en(write_jbi_log_enb), .q(jbi_log_enb[25]), .clk(clk));   // [25] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_24 (.din(ncio_csr_write_data[24]), .en(write_jbi_log_enb), .q(jbi_log_enb[24]), .clk(clk));   // [24] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_17 (.din(ncio_csr_write_data[17]), .en(write_jbi_log_enb), .q(jbi_log_enb[17]), .clk(clk));   // [17] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_16 (.din(ncio_csr_write_data[16]), .en(write_jbi_log_enb), .q(jbi_log_enb[16]), .clk(clk));   // [16] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_15 (.din(ncio_csr_write_data[15]), .en(write_jbi_log_enb), .q(jbi_log_enb[15]), .clk(clk));   // [15] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_14 (.din(ncio_csr_write_data[14]), .en(write_jbi_log_enb), .q(jbi_log_enb[14]), .clk(clk));   // [14] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_13 (.din(ncio_csr_write_data[13]), .en(write_jbi_log_enb), .q(jbi_log_enb[13]), .clk(clk));   // [13] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_12 (.din(ncio_csr_write_data[12]), .en(write_jbi_log_enb), .q(jbi_log_enb[12]), .clk(clk));   // [12] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_11 (.din(ncio_csr_write_data[11]), .en(write_jbi_log_enb), .q(jbi_log_enb[11]), .clk(clk));   // [11] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_10 (.din(ncio_csr_write_data[10]), .en(write_jbi_log_enb), .q(jbi_log_enb[10]), .clk(clk));   // [10] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_9  (.din(ncio_csr_write_data[ 9]), .en(write_jbi_log_enb), .q(jbi_log_enb[ 9]), .clk(clk));   // [ 9] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_8  (.din(ncio_csr_write_data[ 8]), .en(write_jbi_log_enb), .q(jbi_log_enb[ 8]), .clk(clk));   // [ 8] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_5  (.din(ncio_csr_write_data[ 5]), .en(write_jbi_log_enb), .q(jbi_log_enb[ 5]), .clk(clk));   // [ 5] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_4  (.din(ncio_csr_write_data[ 4]), .en(write_jbi_log_enb), .q(jbi_log_enb[ 4]), .clk(clk));   // [ 4] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_2  (.din(ncio_csr_write_data[ 2]), .en(write_jbi_log_enb), .q(jbi_log_enb[ 2]), .clk(clk));   // [ 2] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_1  (.din(ncio_csr_write_data[ 1]), .en(write_jbi_log_enb), .q(jbi_log_enb[ 1]), .clk(clk));   // [ 1] = Preserved.
-  dffe_ns #(1) jbi_log_enb_reg_0  (.din(ncio_csr_write_data[ 0]), .en(write_jbi_log_enb), .q(jbi_log_enb[ 0]), .clk(clk));   // [ 0] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_28 (.din(ncio_csr_write_data[28]), .en(write_jbi_log_enb), .q(jbi_log_enb[28]), .clk(clk));   // [28] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_27 (.din(ncio_csr_write_data[27]), .en(write_jbi_log_enb), .q(jbi_log_enb[27]), .clk(clk));   // [27] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_26 (.din(ncio_csr_write_data[26]), .en(write_jbi_log_enb), .q(jbi_log_enb[26]), .clk(clk));   // [26] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_25 (.din(ncio_csr_write_data[25]), .en(write_jbi_log_enb), .q(jbi_log_enb[25]), .clk(clk));   // [25] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_24 (.din(ncio_csr_write_data[24]), .en(write_jbi_log_enb), .q(jbi_log_enb[24]), .clk(clk));   // [24] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_17 (.din(ncio_csr_write_data[17]), .en(write_jbi_log_enb), .q(jbi_log_enb[17]), .clk(clk));   // [17] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_16 (.din(ncio_csr_write_data[16]), .en(write_jbi_log_enb), .q(jbi_log_enb[16]), .clk(clk));   // [16] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_15 (.din(ncio_csr_write_data[15]), .en(write_jbi_log_enb), .q(jbi_log_enb[15]), .clk(clk));   // [15] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_14 (.din(ncio_csr_write_data[14]), .en(write_jbi_log_enb), .q(jbi_log_enb[14]), .clk(clk));   // [14] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_13 (.din(ncio_csr_write_data[13]), .en(write_jbi_log_enb), .q(jbi_log_enb[13]), .clk(clk));   // [13] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_12 (.din(ncio_csr_write_data[12]), .en(write_jbi_log_enb), .q(jbi_log_enb[12]), .clk(clk));   // [12] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_11 (.din(ncio_csr_write_data[11]), .en(write_jbi_log_enb), .q(jbi_log_enb[11]), .clk(clk));   // [11] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_10 (.din(ncio_csr_write_data[10]), .en(write_jbi_log_enb), .q(jbi_log_enb[10]), .clk(clk));   // [10] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_9  (.din(ncio_csr_write_data[ 9]), .en(write_jbi_log_enb), .q(jbi_log_enb[ 9]), .clk(clk));   // [ 9] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_8  (.din(ncio_csr_write_data[ 8]), .en(write_jbi_log_enb), .q(jbi_log_enb[ 8]), .clk(clk));   // [ 8] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_5  (.din(ncio_csr_write_data[ 5]), .en(write_jbi_log_enb), .q(jbi_log_enb[ 5]), .clk(clk));   // [ 5] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_4  (.din(ncio_csr_write_data[ 4]), .en(write_jbi_log_enb), .q(jbi_log_enb[ 4]), .clk(clk));   // [ 4] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_2  (.din(ncio_csr_write_data[ 2]), .en(write_jbi_log_enb), .q(jbi_log_enb[ 2]), .clk(clk));   // [ 2] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_1  (.din(ncio_csr_write_data[ 1]), .en(write_jbi_log_enb), .q(jbi_log_enb[ 1]), .clk(clk));   // [ 1] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_enb_reg_0  (.din(ncio_csr_write_data[ 0]), .en(write_jbi_log_enb), .q(jbi_log_enb[ 0]), .clk(clk));   // [ 0] = Preserved.
   //
   // Read port data formation.
   wire [63:0] jbi_log_enb_read_data = { 35'd0, 
@@ -736,26 +736,26 @@ assign csr_16x81array_margin[4:0] = jbi_int_mrgn[12:8];
   //
   // CSR registers and initial values.
   wire [63:0] jbi_sig_enb;
-  dffe_ns #(1) jbi_sig_enb_reg_28 (.din(ncio_csr_write_data[28]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[28]), .clk(clk));   // [28] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_27 (.din(ncio_csr_write_data[27]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[27]), .clk(clk));   // [27] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_26 (.din(ncio_csr_write_data[26]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[26]), .clk(clk));   // [26] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_25 (.din(ncio_csr_write_data[25]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[25]), .clk(clk));   // [25] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_24 (.din(ncio_csr_write_data[24]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[24]), .clk(clk));   // [24] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_17 (.din(ncio_csr_write_data[17]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[17]), .clk(clk));   // [17] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_16 (.din(ncio_csr_write_data[16]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[16]), .clk(clk));   // [16] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_15 (.din(ncio_csr_write_data[15]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[15]), .clk(clk));   // [15] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_14 (.din(ncio_csr_write_data[14]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[14]), .clk(clk));   // [14] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_13 (.din(ncio_csr_write_data[13]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[13]), .clk(clk));   // [13] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_12 (.din(ncio_csr_write_data[12]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[12]), .clk(clk));   // [12] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_11 (.din(ncio_csr_write_data[11]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[11]), .clk(clk));   // [11] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_10 (.din(ncio_csr_write_data[10]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[10]), .clk(clk));   // [10] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_9  (.din(ncio_csr_write_data[ 9]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[ 9]), .clk(clk));   // [ 9] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_8  (.din(ncio_csr_write_data[ 8]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[ 8]), .clk(clk));   // [ 8] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_5  (.din(ncio_csr_write_data[ 5]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[ 5]), .clk(clk));   // [ 5] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_4  (.din(ncio_csr_write_data[ 4]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[ 4]), .clk(clk));   // [ 4] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_2  (.din(ncio_csr_write_data[ 2]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[ 2]), .clk(clk));   // [ 2] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_1  (.din(ncio_csr_write_data[ 1]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[ 1]), .clk(clk));   // [ 1] = Preserved.
-  dffe_ns #(1) jbi_sig_enb_reg_0  (.din(ncio_csr_write_data[ 0]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[ 0]), .clk(clk));   // [ 0] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_28 (.din(ncio_csr_write_data[28]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[28]), .clk(clk));   // [28] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_27 (.din(ncio_csr_write_data[27]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[27]), .clk(clk));   // [27] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_26 (.din(ncio_csr_write_data[26]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[26]), .clk(clk));   // [26] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_25 (.din(ncio_csr_write_data[25]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[25]), .clk(clk));   // [25] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_24 (.din(ncio_csr_write_data[24]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[24]), .clk(clk));   // [24] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_17 (.din(ncio_csr_write_data[17]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[17]), .clk(clk));   // [17] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_16 (.din(ncio_csr_write_data[16]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[16]), .clk(clk));   // [16] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_15 (.din(ncio_csr_write_data[15]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[15]), .clk(clk));   // [15] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_14 (.din(ncio_csr_write_data[14]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[14]), .clk(clk));   // [14] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_13 (.din(ncio_csr_write_data[13]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[13]), .clk(clk));   // [13] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_12 (.din(ncio_csr_write_data[12]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[12]), .clk(clk));   // [12] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_11 (.din(ncio_csr_write_data[11]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[11]), .clk(clk));   // [11] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_10 (.din(ncio_csr_write_data[10]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[10]), .clk(clk));   // [10] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_9  (.din(ncio_csr_write_data[ 9]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[ 9]), .clk(clk));   // [ 9] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_8  (.din(ncio_csr_write_data[ 8]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[ 8]), .clk(clk));   // [ 8] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_5  (.din(ncio_csr_write_data[ 5]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[ 5]), .clk(clk));   // [ 5] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_4  (.din(ncio_csr_write_data[ 4]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[ 4]), .clk(clk));   // [ 4] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_2  (.din(ncio_csr_write_data[ 2]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[ 2]), .clk(clk));   // [ 2] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_1  (.din(ncio_csr_write_data[ 1]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[ 1]), .clk(clk));   // [ 1] = Preserved.
+  dffe_ns_por0 #(1) jbi_sig_enb_reg_0  (.din(ncio_csr_write_data[ 0]), .en(write_jbi_sig_enb), .q(jbi_sig_enb[ 0]), .clk(clk));   // [ 0] = Preserved.
   //
   // Read port data formation.
   wire [63:0] jbi_sig_enb_read_data = { 35'd0, 
@@ -788,7 +788,7 @@ assign csr_16x81array_margin[4:0] = jbi_int_mrgn[12:8];
 	                  | (jbi_log_enb[ 2] & min_csr_err_err_cycle)
 	                  | (jbi_log_enb[ 1] & min_csr_err_unexp_dr)
                           | (jbi_log_enb[ 0] & csr_err_intr_to));
-  dff_ns jbi_clk_tr_reg (.din(next_jbi_clk_tr), .q(jbi_clk_tr), .clk(clk));
+  dff_ns_por0 jbi_clk_tr_reg (.din(next_jbi_clk_tr), .q(jbi_clk_tr), .clk(clk));
 
   wire csr_int_req = csr_jbi_error_config_erren
                    & (  (jbi_log_enb[28] & min_csr_err_apar)
@@ -818,7 +818,7 @@ assign csr_16x81array_margin[4:0] = jbi_int_mrgn[12:8];
 	                  | (jbi_sig_enb[26] & min_csr_err_adtype)
 	                  | (jbi_sig_enb[25] & csr_err_l2_to)
 	                  | (jbi_sig_enb[24] & mout_csr_err_arb_to));
-  dff_ns csr_dok_on_reg (.din(next_csr_dok_on), .q(csr_dok_on), .clk(clk));
+  dff_ns_por0 csr_dok_on_reg (.din(next_csr_dok_on), .q(csr_dok_on), .clk(clk));
 
 
 
@@ -848,10 +848,10 @@ assign csr_16x81array_margin[4:0] = jbi_int_mrgn[12:8];
   //
   // CSR registers and initial values.
   wire [63:0] jbi_log_addr;
-  dffe_ns #( 3) jbi_log_addr_reg_63_61 (.din(min_csr_log_addr_owner),  .en(write_jbi_log_addr), .q(jbi_log_addr[63:61]), .clk(clk));   // [63:61] = Preserved.
-  dffe_ns #( 8) jbi_log_addr_reg_55_48 (.din(min_csr_log_addr_adtype), .en(write_jbi_log_addr), .q(jbi_log_addr[55:48]), .clk(clk));   // [55:48] = Preserved.
-  dffe_ns #( 5) jbi_log_addr_reg_47_43 (.din(min_csr_log_addr_ttype),  .en(write_jbi_log_addr), .q(jbi_log_addr[47:43]), .clk(clk));   // [47:43] = Preserved.
-  dffe_ns #(43) jbi_log_addr_reg_42_0  (.din(min_csr_log_addr_addr),   .en(write_jbi_log_addr), .q(jbi_log_addr[42: 0]), .clk(clk));   // [42: 0] = Preserved.
+  dffe_ns_por0 #( 3) jbi_log_addr_reg_63_61 (.din(min_csr_log_addr_owner),  .en(write_jbi_log_addr), .q(jbi_log_addr[63:61]), .clk(clk));   // [63:61] = Preserved.
+  dffe_ns_por0 #( 8) jbi_log_addr_reg_55_48 (.din(min_csr_log_addr_adtype), .en(write_jbi_log_addr), .q(jbi_log_addr[55:48]), .clk(clk));   // [55:48] = Preserved.
+  dffe_ns_por0 #( 5) jbi_log_addr_reg_47_43 (.din(min_csr_log_addr_ttype),  .en(write_jbi_log_addr), .q(jbi_log_addr[47:43]), .clk(clk));   // [47:43] = Preserved.
+  dffe_ns_por0 #(43) jbi_log_addr_reg_42_0  (.din(min_csr_log_addr_addr),   .en(write_jbi_log_addr), .q(jbi_log_addr[42: 0]), .clk(clk));   // [42: 0] = Preserved.
   //
   // Read port data formation.
   wire [63:0] jbi_log_addr_read_data = { jbi_log_addr[63:61], 
@@ -873,15 +873,15 @@ assign csr_16x81array_margin[4:0] = jbi_int_mrgn[12:8];
   //
   // CSR registers and initial values.
   wire [63:0] jbi_log_ctrl;
-  dffe_ns #(3) jbi_log_ctrl_reg_63_61 (.din(min_csr_log_ctl_owner[2:0]),   .en(write_jbi_log_ctl), .q(jbi_log_ctrl[63:61]), .clk(clk));   // [63:61] = Preserved.
-  dffe_ns #(4) jbi_log_ctrl_reg_59_56 (.din(min_csr_log_ctl_parity[3:0]),  .en(write_jbi_log_ctl), .q(jbi_log_ctrl[59:56]), .clk(clk));   // [59:56] = Preserved.
-  dffe_ns #(8) jbi_log_ctrl_reg_55_48 (.din(min_csr_log_ctl_adtype0[7:0]), .en(write_jbi_log_ctl), .q(jbi_log_ctrl[55:48]), .clk(clk));   // [55:48] = Preserved.
-  dffe_ns #(8) jbi_log_ctrl_reg_47_40 (.din(min_csr_log_ctl_adtype1[7:0]), .en(write_jbi_log_ctl), .q(jbi_log_ctrl[47:40]), .clk(clk));   // [47:40] = Preserved.
-  dffe_ns #(8) jbi_log_ctrl_reg_39_32 (.din(min_csr_log_ctl_adtype2[7:0]), .en(write_jbi_log_ctl), .q(jbi_log_ctrl[39:32]), .clk(clk));   // [39:32] = Preserved.
-  dffe_ns #(8) jbi_log_ctrl_reg_31_24 (.din(min_csr_log_ctl_adtype3[7:0]), .en(write_jbi_log_ctl), .q(jbi_log_ctrl[31:24]), .clk(clk));   // [31:24] = Preserved.
-  dffe_ns #(8) jbi_log_ctrl_reg_23_16 (.din(min_csr_log_ctl_adtype4[7:0]), .en(write_jbi_log_ctl), .q(jbi_log_ctrl[23:16]), .clk(clk));   // [23:16] = Preserved.
-  dffe_ns #(8) jbi_log_ctrl_reg_15_8  (.din(min_csr_log_ctl_adtype5[7:0]), .en(write_jbi_log_ctl), .q(jbi_log_ctrl[15: 8]), .clk(clk));   // [15: 8] = Preserved.
-  dffe_ns #(8) jbi_log_ctrl_reg_7_0   (.din(min_csr_log_ctl_adtype6[7:0]), .en(write_jbi_log_ctl), .q(jbi_log_ctrl[ 7: 0]), .clk(clk));   // [ 7: 0] = Preserved.
+  dffe_ns_por0 #(3) jbi_log_ctrl_reg_63_61 (.din(min_csr_log_ctl_owner[2:0]),   .en(write_jbi_log_ctl), .q(jbi_log_ctrl[63:61]), .clk(clk));   // [63:61] = Preserved.
+  dffe_ns_por0 #(4) jbi_log_ctrl_reg_59_56 (.din(min_csr_log_ctl_parity[3:0]),  .en(write_jbi_log_ctl), .q(jbi_log_ctrl[59:56]), .clk(clk));   // [59:56] = Preserved.
+  dffe_ns_por0 #(8) jbi_log_ctrl_reg_55_48 (.din(min_csr_log_ctl_adtype0[7:0]), .en(write_jbi_log_ctl), .q(jbi_log_ctrl[55:48]), .clk(clk));   // [55:48] = Preserved.
+  dffe_ns_por0 #(8) jbi_log_ctrl_reg_47_40 (.din(min_csr_log_ctl_adtype1[7:0]), .en(write_jbi_log_ctl), .q(jbi_log_ctrl[47:40]), .clk(clk));   // [47:40] = Preserved.
+  dffe_ns_por0 #(8) jbi_log_ctrl_reg_39_32 (.din(min_csr_log_ctl_adtype2[7:0]), .en(write_jbi_log_ctl), .q(jbi_log_ctrl[39:32]), .clk(clk));   // [39:32] = Preserved.
+  dffe_ns_por0 #(8) jbi_log_ctrl_reg_31_24 (.din(min_csr_log_ctl_adtype3[7:0]), .en(write_jbi_log_ctl), .q(jbi_log_ctrl[31:24]), .clk(clk));   // [31:24] = Preserved.
+  dffe_ns_por0 #(8) jbi_log_ctrl_reg_23_16 (.din(min_csr_log_ctl_adtype4[7:0]), .en(write_jbi_log_ctl), .q(jbi_log_ctrl[23:16]), .clk(clk));   // [23:16] = Preserved.
+  dffe_ns_por0 #(8) jbi_log_ctrl_reg_15_8  (.din(min_csr_log_ctl_adtype5[7:0]), .en(write_jbi_log_ctl), .q(jbi_log_ctrl[15: 8]), .clk(clk));   // [15: 8] = Preserved.
+  dffe_ns_por0 #(8) jbi_log_ctrl_reg_7_0   (.din(min_csr_log_ctl_adtype6[7:0]), .en(write_jbi_log_ctl), .q(jbi_log_ctrl[ 7: 0]), .clk(clk));   // [ 7: 0] = Preserved.
   //
   // Read port data formation.
   wire [63:0]  jbi_log_ctrl_read_data = { jbi_log_ctrl[63:61], 
@@ -902,7 +902,7 @@ assign csr_16x81array_margin[4:0] = jbi_int_mrgn[12:8];
   //
   // CSR registers and initial values.
   wire [63:0] jbi_log_data0;
-  dffe_ns #(64) jbi_log_data0_reg_63_0 (.din(min_csr_log_data0[63:0]), .en(write_jbi_log_data0_addr), .q(jbi_log_data0[63: 0]), .clk(clk));   // [63: 0] = Preserved.
+  dffe_ns_por0 #(64) jbi_log_data0_reg_63_0 (.din(min_csr_log_data0[63:0]), .en(write_jbi_log_data0_addr), .q(jbi_log_data0[63: 0]), .clk(clk));   // [63: 0] = Preserved.
   //
   // Read port data formation.
   wire [63:0] jbi_log_data0_read_data = { jbi_log_data0[63:0] };
@@ -921,7 +921,7 @@ assign csr_16x81array_margin[4:0] = jbi_int_mrgn[12:8];
   //
   // CSR registers and initial values.
   wire [63:0] jbi_log_data1;
-  dffe_ns #(64) jbi_log_data1_reg_63_0 (.din(min_csr_log_data1[63:0]), .en(write_jbi_log_data1_addr), .q(jbi_log_data1[63: 0]), .clk(clk));   // [63: 0] = Preserved.
+  dffe_ns_por0 #(64) jbi_log_data1_reg_63_0 (.din(min_csr_log_data1[63:0]), .en(write_jbi_log_data1_addr), .q(jbi_log_data1[63: 0]), .clk(clk));   // [63: 0] = Preserved.
   //
   // Read port data formation.
   wire [63:0] jbi_log_data1_read_data = { jbi_log_data1[63:0] };
@@ -941,12 +941,12 @@ assign csr_16x81array_margin[4:0] = jbi_int_mrgn[12:8];
   // CSR registers and initial values.
   wire [63:0] jbi_log_par;
 //  wire jbi_log_par_reg_wr = mout_csr_err_cpar && (csr_jbi_error_config_erren && jbi_log_enb[27] && !jbi_error_log[27] && !jbi_error_ovf[27]);
-  dffe_ns #(1) jbi_log_par_reg_63_61 (.din(mout_csr_jbi_log_par_jpar),        .en(jbi_log_par_reg_wr), .q(jbi_log_par[   32]), .clk(clk));   // [   32] = Preserved.
-  dffe_ns #(3) jbi_log_par_reg_59_56 (.din(mout_csr_jbi_log_par_jpack5[2:0]), .en(jbi_log_par_reg_wr), .q(jbi_log_par[25:23]), .clk(clk));   // [25:23] = Preserved.
-  dffe_ns #(3) jbi_log_par_reg_55_48 (.din(mout_csr_jbi_log_par_jpack4[2:0]), .en(jbi_log_par_reg_wr), .q(jbi_log_par[22:20]), .clk(clk));   // [22:20] = Preserved.
-  dffe_ns #(3) jbi_log_par_reg_47_40 (.din(mout_csr_jbi_log_par_jpack1[2:0]), .en(jbi_log_par_reg_wr), .q(jbi_log_par[13:11]), .clk(clk));   // [13:11] = Preserved.
-  dffe_ns #(3) jbi_log_par_reg_39_32 (.din(mout_csr_jbi_log_par_jpack0[2:0]), .en(jbi_log_par_reg_wr), .q(jbi_log_par[10: 8]), .clk(clk));   // [10: 8] = Preserved.
-  dffe_ns #(7) jbi_log_par_reg_6_0   (.din(mout_csr_jbi_log_par_jreq[6:0]),   .en(jbi_log_par_reg_wr), .q(jbi_log_par[ 6: 0]), .clk(clk));   // [ 6: 0] = Preserved.
+  dffe_ns_por0 #(1) jbi_log_par_reg_63_61 (.din(mout_csr_jbi_log_par_jpar),        .en(jbi_log_par_reg_wr), .q(jbi_log_par[   32]), .clk(clk));   // [   32] = Preserved.
+  dffe_ns_por0 #(3) jbi_log_par_reg_59_56 (.din(mout_csr_jbi_log_par_jpack5[2:0]), .en(jbi_log_par_reg_wr), .q(jbi_log_par[25:23]), .clk(clk));   // [25:23] = Preserved.
+  dffe_ns_por0 #(3) jbi_log_par_reg_55_48 (.din(mout_csr_jbi_log_par_jpack4[2:0]), .en(jbi_log_par_reg_wr), .q(jbi_log_par[22:20]), .clk(clk));   // [22:20] = Preserved.
+  dffe_ns_por0 #(3) jbi_log_par_reg_47_40 (.din(mout_csr_jbi_log_par_jpack1[2:0]), .en(jbi_log_par_reg_wr), .q(jbi_log_par[13:11]), .clk(clk));   // [13:11] = Preserved.
+  dffe_ns_por0 #(3) jbi_log_par_reg_39_32 (.din(mout_csr_jbi_log_par_jpack0[2:0]), .en(jbi_log_par_reg_wr), .q(jbi_log_par[10: 8]), .clk(clk));   // [10: 8] = Preserved.
+  dffe_ns_por0 #(7) jbi_log_par_reg_6_0   (.din(mout_csr_jbi_log_par_jreq[6:0]),   .en(jbi_log_par_reg_wr), .q(jbi_log_par[ 6: 0]), .clk(clk));   // [ 6: 0] = Preserved.
   //
   // Read port data formation.
   wire [63:0] jbi_log_par_read_data = { 31'd0, jbi_log_par[32], 6'd0, jbi_log_par[25:20], 6'd0, jbi_log_par[13:8], 1'd0, jbi_log_par[6:0] };
@@ -1050,11 +1050,11 @@ assign csr_16x81array_margin[4:0] = jbi_int_mrgn[12:8];
   // CSR registers and initial values.
   wire [63:0] jbi_log_arb;
   wire jbi_log_arb_reg_wr = mout_csr_err_arb_to && (csr_jbi_error_config_erren && jbi_log_enb[24] && !jbi_error_log[24] && !jbi_error_ovf[24]);
-  dffe_ns #(3) jbi_log_arb_reg_34_32 (.din(jbi_log_arb_myreq[2:0]),   .en(jbi_log_arb_reg_wr), .q(jbi_log_arb[34:32]), .clk(clk));   // [34:32] = Preserved.
-  dffe_ns #(3) jbi_log_arb_reg_26_24 (.din(jbi_log_arb_reqtype[2:0]), .en(jbi_log_arb_reg_wr), .q(jbi_log_arb[26:24]), .clk(clk));   // [26:24] = Preserved.
-  dffe_ns #(7) jbi_log_arb_reg_22_16 (.din(jbi_log_arb_aok[6:0]),     .en(jbi_log_arb_reg_wr), .q(jbi_log_arb[22:16]), .clk(clk));   // [22:16] = Preserved.
-  dffe_ns #(7) jbi_log_arb_reg_14_8  (.din(jbi_log_arb_dok[6:0]),     .en(jbi_log_arb_reg_wr), .q(jbi_log_arb[14: 8]), .clk(clk));   // [14: 8] = Preserved.
-  dffe_ns #(7) jbi_log_arb_reg_6_0   (.din(jbi_log_arb_jreq[6:0]),    .en(jbi_log_arb_reg_wr), .q(jbi_log_arb[ 6: 0]), .clk(clk));   // [ 6: 0] = Preserved.
+  dffe_ns_por0 #(3) jbi_log_arb_reg_34_32 (.din(jbi_log_arb_myreq[2:0]),   .en(jbi_log_arb_reg_wr), .q(jbi_log_arb[34:32]), .clk(clk));   // [34:32] = Preserved.
+  dffe_ns_por0 #(3) jbi_log_arb_reg_26_24 (.din(jbi_log_arb_reqtype[2:0]), .en(jbi_log_arb_reg_wr), .q(jbi_log_arb[26:24]), .clk(clk));   // [26:24] = Preserved.
+  dffe_ns_por0 #(7) jbi_log_arb_reg_22_16 (.din(jbi_log_arb_aok[6:0]),     .en(jbi_log_arb_reg_wr), .q(jbi_log_arb[22:16]), .clk(clk));   // [22:16] = Preserved.
+  dffe_ns_por0 #(7) jbi_log_arb_reg_14_8  (.din(jbi_log_arb_dok[6:0]),     .en(jbi_log_arb_reg_wr), .q(jbi_log_arb[14: 8]), .clk(clk));   // [14: 8] = Preserved.
+  dffe_ns_por0 #(7) jbi_log_arb_reg_6_0   (.din(jbi_log_arb_jreq[6:0]),    .en(jbi_log_arb_reg_wr), .q(jbi_log_arb[ 6: 0]), .clk(clk));   // [ 6: 0] = Preserved.
   //
   // Read port data formation.
   wire [63:0] jbi_log_arb_read_data = { 29'b0, jbi_log_arb[34:32], 5'b0, jbi_log_arb[26:24], 1'b0, jbi_log_arb[22:16], 1'b0, jbi_log_arb[14: 8], 1'b0, jbi_log_arb[ 6: 0] };
@@ -1072,7 +1072,7 @@ assign csr_16x81array_margin[4:0] = jbi_int_mrgn[12:8];
   //
   // CSR registers and initial values.
   wire [63:0] jbi_l2_timeout;
-  dffe_ns #(32) jbi_l2_timeout_reg_31_0 (.din(ncio_csr_write_data[31: 0]), .en(write_jbi_l2_timeout), .q(jbi_l2_timeout[31: 0]), .clk(clk));   // [31: 0] = Preserved.
+  dffe_ns_por0 #(32) jbi_l2_timeout_reg_31_0 (.din(ncio_csr_write_data[31: 0]), .en(write_jbi_l2_timeout), .q(jbi_l2_timeout[31: 0]), .clk(clk));   // [31: 0] = Preserved.
   //
   // Read port data formation.
   wire [63:0] jbi_l2_timeout_read_data = { 32'b0, jbi_l2_timeout[31:0] };
@@ -1091,7 +1091,7 @@ assign csr_16x81array_margin[4:0] = jbi_int_mrgn[12:8];
   //
   // CSR registers and initial values.
   wire [63:0] jbi_arb_timeout;
-  dffe_ns #(32) jbi_arb_timeout_reg_31_0 (.din(ncio_csr_write_data[31: 0]), .en(write_jbi_arb_timeout), .q(jbi_arb_timeout[31: 0]), .clk(clk));   // [31: 0] = Preserved.
+  dffe_ns_por0 #(32) jbi_arb_timeout_reg_31_0 (.din(ncio_csr_write_data[31: 0]), .en(write_jbi_arb_timeout), .q(jbi_arb_timeout[31: 0]), .clk(clk));   // [31: 0] = Preserved.
   //
   // Read port data formation.
   wire [63:0] jbi_arb_timeout_read_data = { 32'b0, jbi_arb_timeout[31:0] };
@@ -1110,7 +1110,7 @@ assign csr_16x81array_margin[4:0] = jbi_int_mrgn[12:8];
   //
   // CSR registers and initial values.
   wire [63:0] jbi_trans_timeout;
-  dffe_ns #(32) jbi_trans_timeout_reg_31_0 (.din(ncio_csr_write_data[31: 0]), .en(write_jbi_trans_timeout), .q(jbi_trans_timeout[31: 0]), .clk(clk));   // [31: 0] = Preserved.
+  dffe_ns_por0 #(32) jbi_trans_timeout_reg_31_0 (.din(ncio_csr_write_data[31: 0]), .en(write_jbi_trans_timeout), .q(jbi_trans_timeout[31: 0]), .clk(clk));   // [31: 0] = Preserved.
   //
   // Read port data formation.
   wire [63:0] jbi_trans_timeout_read_data = { 32'b0, jbi_trans_timeout[31:0] };
@@ -1129,7 +1129,7 @@ assign csr_16x81array_margin[4:0] = jbi_int_mrgn[12:8];
   //
   // CSR registers and initial values.
   wire [63:0] jbi_intr_timeout;
-  dffe_ns #(32) jbi_intr_timeout_reg_31_0 (.din(ncio_csr_write_data[31: 0]), .en(write_jbi_intr_timeout), .q(jbi_intr_timeout[31: 0]), .clk(clk));   // [31: 0] = Preserved.
+  dffe_ns_por0 #(32) jbi_intr_timeout_reg_31_0 (.din(ncio_csr_write_data[31: 0]), .en(write_jbi_intr_timeout), .q(jbi_intr_timeout[31: 0]), .clk(clk));   // [31: 0] = Preserved.
   //
   // Read port data formation.
   wire [63:0] jbi_intr_timeout_read_data = { 32'b0, jbi_intr_timeout[31:0] };
@@ -1149,7 +1149,7 @@ assign csr_16x81array_margin[4:0] = jbi_int_mrgn[12:8];
   //
   // CSR registers and initial values.
   wire [63:0] jbi_memsize;
-  dffe_ns #(8) jbi_memsize_reg_37_30 (.din(ncio_csr_write_data[37:30]), .en(write_jbi_memsize), .q(jbi_memsize[37:30]), .clk(clk));   // [37:30] = Preserved.
+  dffe_ns_por0 #(8) jbi_memsize_reg_37_30 (.din(ncio_csr_write_data[37:30]), .en(write_jbi_memsize), .q(jbi_memsize[37:30]), .clk(clk));   // [37:30] = Preserved.
   //
   // Read port data formation.
   wire [63:0] jbi_memsize_read_data = { 26'b0, jbi_memsize[37:30], 30'b0 };
@@ -1167,8 +1167,8 @@ assign csr_16x81array_margin[4:0] = jbi_int_mrgn[12:8];
   //
   // CSR registers and initial values.
   wire [7:0] jbi_perf_ctl;
-  dffe_ns #(4) jbi_perf_ctl_reg_7_4 (.din(ncio_csr_write_data[7:4]), .en(write_jbi_perf_ctl), .q(jbi_perf_ctl[7:4]), .clk(clk));   // [7:4] = Preserved.
-  dffe_ns #(4) jbi_perf_ctl_reg_3_0 (.din(ncio_csr_write_data[3:0]), .en(write_jbi_perf_ctl), .q(jbi_perf_ctl[3:0]), .clk(clk));   // [3:0] = Preserved.
+  dffe_ns_por0 #(4) jbi_perf_ctl_reg_7_4 (.din(ncio_csr_write_data[7:4]), .en(write_jbi_perf_ctl), .q(jbi_perf_ctl[7:4]), .clk(clk));   // [7:4] = Preserved.
+  dffe_ns_por0 #(4) jbi_perf_ctl_reg_3_0 (.din(ncio_csr_write_data[3:0]), .en(write_jbi_perf_ctl), .q(jbi_perf_ctl[3:0]), .clk(clk));   // [3:0] = Preserved.
   //
   // Read port data formation.
   wire [63:0] jbi_perf_ctl_read_data = { 56'd0, jbi_perf_ctl[7:0] };
@@ -1202,10 +1202,10 @@ assign csr_16x81array_margin[4:0] = jbi_int_mrgn[12:8];
   reg 	    next_jbi_perf_count_sticky0;
   reg [30:0]  next_jbi_perf_count0;
 
-  dffe_ns #(1)  jbi_perf_count_reg_63    (.din(next_jbi_perf_count_sticky1), .en(write_jbi_perf_count_sticky1), .q(jbi_perf_count_sticky1), .clk(clk));   // [   63] = Preserved.
-  dffe_ns #(31) jbi_perf_count_reg_62_32 (.din(next_jbi_perf_count1),        .en(write_jbi_perf_count1),        .q(jbi_perf_count1),        .clk(clk));   // [62:32] = Preserved.
-  dffe_ns #(1)  jbi_perf_count_reg_31    (.din(next_jbi_perf_count_sticky0), .en(write_jbi_perf_count_sticky0), .q(jbi_perf_count_sticky0), .clk(clk));   // [   31] = Preserved.
-  dffe_ns #(31) jbi_perf_count_reg_30_0  (.din(next_jbi_perf_count0),        .en(write_jbi_perf_count0),        .q(jbi_perf_count0),        .clk(clk));   // [30: 0] = Preserved.
+  dffe_ns_por0 #(1)  jbi_perf_count_reg_63    (.din(next_jbi_perf_count_sticky1), .en(write_jbi_perf_count_sticky1), .q(jbi_perf_count_sticky1), .clk(clk));   // [   63] = Preserved.
+  dffe_ns_por0 #(31) jbi_perf_count_reg_62_32 (.din(next_jbi_perf_count1),        .en(write_jbi_perf_count1),        .q(jbi_perf_count1),        .clk(clk));   // [62:32] = Preserved.
+  dffe_ns_por0 #(1)  jbi_perf_count_reg_31    (.din(next_jbi_perf_count_sticky0), .en(write_jbi_perf_count_sticky0), .q(jbi_perf_count_sticky0), .clk(clk));   // [   31] = Preserved.
+  dffe_ns_por0 #(31) jbi_perf_count_reg_30_0  (.din(next_jbi_perf_count0),        .en(write_jbi_perf_count0),        .q(jbi_perf_count0),        .clk(clk));   // [30: 0] = Preserved.
   //
   // Read port data formation.
   wire [63:0]  jbi_perf_count_read_data = { jbi_perf_count_sticky1, 

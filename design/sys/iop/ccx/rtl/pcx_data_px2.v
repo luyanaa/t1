@@ -57,7 +57,7 @@ module pcx_data_px2(/*AUTOARG*/
    wire [`PCX_WIDTH-1:0]		pcx_data_px2_l;	
    
    
-   dff_s #(`PCX_WIDTH) dff_cpx_data(
+   dff_s_por0 #(`PCX_WIDTH) dff_cpx_data(
             .din           (pcx_data_px_l[`PCX_WIDTH-1:0]),
 	    .q             (pcx_data_px2_l[`PCX_WIDTH-1:0]),
 	    .clk           (rclk),
@@ -69,7 +69,7 @@ assign pcx_data_px2 = ~pcx_data_px2_l;
 
 
 
-      dff_s #(1) dff_cpx_datardy(
+      dff_s_por0 #(1) dff_cpx_datardy(
             .din           (pcx_data_rdy_px),
 	    .q             (pcx_data_rdy_px2),
 	    .clk           (rclk),

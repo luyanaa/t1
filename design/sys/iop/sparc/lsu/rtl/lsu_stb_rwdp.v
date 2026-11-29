@@ -129,7 +129,7 @@ mux4ds #(64) stb_st_data_early_e_mx (
                                     
 
 // Stage early data to m
-dff_s #(64)  stgm_rs2     (             //@@ bw_u1_soffi_2x
+dff_s_por0 #(64)  stgm_rs2     (             //@@ bw_u1_soffi_2x
         .din            (stb_st_data_early_e[63:0]),
         .q              (stb_st_data_early_m[63:0]),
         .clk            (clk),
@@ -143,14 +143,14 @@ assign  stb_st_data_final_m[63:0] =    //@@ bw_u1_muxi21_2x
 // For ldstub, all one's need to be written to stb.
 // For cas/swap, data remains unmodified.
 // Stage final data to g
-dff_s #(64)  stgg_rs2     (             //@@ bw_u1_soffi_2x
+dff_s_por0 #(64)  stgg_rs2     (             //@@ bw_u1_soffi_2x
         .din            (stb_st_data_final_m[63:0]),
         .q              (stb_st_data_g[63:0]),
         .clk            (clk),
         .se             (se), .si     (), .so ()
         );
 
-dff_s #(8)  stgm_sel     (             //@@ bw_u1_soff_8x
+dff_s_por0 #(8)  stgm_sel     (             //@@ bw_u1_soff_8x
 	.din		({lsu_st_sz_bhww_m,lsu_st_sz_dw_m,lsu_st_sz_bhw_m,lsu_st_sz_wdw_m,
 			lsu_st_sz_b_m,lsu_st_sz_w_m,lsu_st_sz_hw_m,lsu_st_sz_hww_m}),
 	.q		({st_sz_bhww_g,st_sz_dw_g,st_sz_bhw_g,st_sz_wdw_g,

@@ -140,7 +140,7 @@ module sparc_exu_alu
                               .ifu_exu_invert_d(ifu_exu_invert_d));
 
    // Logic/pass rs2_data
-   dff_s invert_d2e(.din(ifu_exu_invert_d), .clk(clk), .q(invert_e), .se(se), .si(), .so());
+   dff_s_por0 invert_d2e(.din(ifu_exu_invert_d), .clk(clk), .q(invert_e), .se(se), .si(), .so());
    sparc_exu_alulogic alu_logic(.rs1_data(byp_alu_rs1_data_e[63:0]),
                             .rs2_data(byp_alu_rs2_data_e[63:0]),
                             .isand(ecl_alu_log_sel_and_e),

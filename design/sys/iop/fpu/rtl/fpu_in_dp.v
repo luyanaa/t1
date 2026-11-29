@@ -165,7 +165,7 @@ clken_buf  ckbuf_in_dp (
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dff_s #(5) i_fp_id_in (
+dff_s_por0 #(5) i_fp_id_in (
 	.din	(fpio_data_px2_116_112[116:112]),
 	.clk    (clk),
  
@@ -176,7 +176,7 @@ dff_s #(5) i_fp_id_in (
         .so     ()
 );
 
-dff_s #(8) i_fp_op_in (
+dff_s_por0 #(8) i_fp_op_in (
         .din    (fpio_data_px2_79_72[79:72]),
         .clk    (clk),
 
@@ -191,7 +191,7 @@ assign fp_op_in_7in = fp_op_in[7];
 assign fp_op_in_7 = fp_op_in[7];
 assign fp_op_in_7_inv = ~fp_op_in[7];
 
-dff_s #(2) i_fp_fcc_in (
+dff_s_por0 #(2) i_fp_fcc_in (
         .din    (fpio_data_px2_67_0[67:66]),
         .clk    (clk),
 
@@ -202,7 +202,7 @@ dff_s #(2) i_fp_fcc_in (
         .so     ()
 );
 
-dff_s #(2) i_fp_rnd_mode_in (
+dff_s_por0 #(2) i_fp_rnd_mode_in (
         .din    (fpio_data_px2_67_0[65:64]),
         .clk    (clk),
 
@@ -213,7 +213,7 @@ dff_s #(2) i_fp_rnd_mode_in (
         .so     ()
 );
 
-dff_s #(64) i_fp_srca_in (
+dff_s_por0 #(64) i_fp_srca_in (
 	.din    (fpio_data_px2_67_0[63:0]),
         .clk    (clk),
 
@@ -243,7 +243,7 @@ assign fp_srca_exp_neq_ffs= (!((&fp_srca_in[62:55])
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dffe_s #(69) i_fp_srcb_in (
+dffe_s_por0 #(69) i_fp_srcb_in (
 	.din	({fp_srca_exp_neq_ffs, fp_srca_exp_eq_0, fp_srca_53_0_neq_0,
 			fp_srca_50_0_neq_0, fp_srca_53_32_neq_0,
 			fp_srca_in[63:0]}),
@@ -278,7 +278,7 @@ assign fp_src2_in[68:0]= ({69{fp_op_in_7_inv}}
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dff_s #(155) i_inq_din_d1 (
+dff_s_por0 #(155) i_inq_din_d1 (
 	.din	({fp_id_in[4:0], fp_rnd_mode_in[1:0], fp_fcc_in[1:0],
                         fp_op_in[7:0], fp_src1_in[68:0], fp_src2_in[68:0]}),
 	.clk    (clk),

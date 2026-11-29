@@ -607,33 +607,33 @@ module sparc_ifu_swl(/*AUTOARG*/
 //   assign thr_dec_d[3:1] = thr_d[3:1] & {3{~rst_tri_en}};
 
 
-   dff_s #(4) thrd_reg(.din  (thr_f[3:0]),
+   dff_s_por0 #(4) thrd_reg(.din  (thr_f[3:0]),
 		   .clk  (clk),
 		   .q    (thr_d[3:0]),
 		   .se   (se), .si(), .so());
 
    assign     swl_dcl_thr_d = thr_d;
 
-   dff_s #(4) thre_reg(.din  (thr_d),
+   dff_s_por0 #(4) thre_reg(.din  (thr_d),
 		   .clk  (clk),
 		   .q    (thr_e),
 		   .se   (se), .si(), .so());
 
-   dff_s #(4) thrm_reg(.din  (thr_e),
+   dff_s_por0 #(4) thrm_reg(.din  (thr_e),
 		   .clk  (clk),
 		   .q    (thr_m),
 		   .se   (se), .si(), .so());
-   dff_s #(4) thrw_reg(.din  (thr_m),
+   dff_s_por0 #(4) thrw_reg(.din  (thr_m),
 		   .clk  (clk),
 		   .q    (thr_w),
 		   .se   (se), .si(), .so());
 
-   dff_s #(4) thrw2_reg(.din  (thr_w),
+   dff_s_por0 #(4) thrw2_reg(.din  (thr_w),
 		    .clk  (clk),
 		    .q    (st_thr_w2),
 		    .se   (se), .si(), .so());
 
-   dff_s #(4) thrw3_reg(.din  (st_thr_w2),
+   dff_s_por0 #(4) thrw3_reg(.din  (st_thr_w2),
 		    .clk  (clk),
 		    .q    (st_thr_w3),
 		    .se   (se), .si(), .so());
@@ -646,7 +646,7 @@ module sparc_ifu_swl(/*AUTOARG*/
                    thr_d[2] & tlu_hpstate_ibe[2] |
                    thr_d[3] & tlu_hpstate_ibe[3]);
 
-   dff_s #(1) ibee_ff(.din (ibe_d),
+   dff_s_por0 #(1) ibee_ff(.din (ibe_d),
                     .q   (ibe_e),
                     .clk (clk), .se(se), .si(), .so());
    assign swl_dec_ibe_e = ibe_e;
@@ -656,7 +656,7 @@ module sparc_ifu_swl(/*AUTOARG*/
 //----------------------------------------------------------------------
 
    // track instructions
-   dff_s #(1) lle_ff(.din (dec_swl_ll_done_d),
+   dff_s_por0 #(1) lle_ff(.din (dec_swl_ll_done_d),
                    .q   (llinst_done_e),
                    .clk (clk), .se (se), .si(), .so());
                    
@@ -666,14 +666,14 @@ module sparc_ifu_swl(/*AUTOARG*/
 
    assign wsr_fixed_qual_w  = wsr_fixed_inst_w & ifu_tlu_inst_vld_w & 
                               ~fcl_swl_flush_w;
-   dff_s #(1) wsrw2_ff(.din (wsr_fixed_qual_w),
+   dff_s_por0 #(1) wsrw2_ff(.din (wsr_fixed_qual_w),
                      .q   (wsr_fixed_w2),
                      .clk (clk), .se(se), .si(), .so());
                      
    assign wsr_inst_w2  = wsr_fixed_w2 & ~flush_pipe_w2;
 
    // delay one cycle to allow tlu to finish
-   dff_s #(1) wsw3_ff(.din (wsr_inst_w2),
+   dff_s_por0 #(1) wsw3_ff(.din (wsr_inst_w2),
                     .q   (wsr_inst_w3),
                     .clk (clk), .se(se), .si(), .so());
 
@@ -688,7 +688,7 @@ module sparc_ifu_swl(/*AUTOARG*/
                        ~lsu_ifu_ldsta_internal_e;
    assign ld_inst_qual_d = dec_swl_ld_inst_d & fcl_dtu_inst_vld_d & 
                            ~iferr_d;
-   dff_s #(1) lde_ff(.din  (ld_inst_qual_d),
+   dff_s_por0 #(1) lde_ff(.din  (ld_inst_qual_d),
 		               .clk  (clk),
 		               .q    (ld_inst_e),
 		               .se   (se), .si(), .so());
@@ -703,22 +703,22 @@ module sparc_ifu_swl(/*AUTOARG*/
 //                                lsu_ifu_ldsta_internal_e & 
 //                                ifu_lsu_alt_space_e);
    
-   dff_s #(1) ldm_ff(.din  (ld_inst_next_e),
+   dff_s_por0 #(1) ldm_ff(.din  (ld_inst_next_e),
 		               .clk  (clk),
 		               .q    (ld_inst_m),
 		               .se   (se), .si(), .so());
-   dff_s #(1) ldw_ff(.din  (ld_inst_m),
+   dff_s_por0 #(1) ldw_ff(.din  (ld_inst_m),
 		               .clk  (clk),
 		               .q    (ld_inst_unq_w),
 		               .se   (se), .si(), .so());
    assign ld_inst_w = ifu_tlu_inst_vld_w & ld_inst_unq_w;
-   dff_s #(1) ldw2_ff(.din  (ld_inst_w),
+   dff_s_por0 #(1) ldw2_ff(.din  (ld_inst_w),
 		               .clk  (clk),
 		               .q    (ld_inst_w2),
 		               .se   (se), .si(), .so());
 
    // track instruction status
-   dff_s #(1) swcd_ff(.din  (sw_cond_s),
+   dff_s_por0 #(1) swcd_ff(.din  (sw_cond_s),
 		                .clk  (clk),
 		                .q    (swc_d),
 		                .se   (se), .si(), .so());
@@ -726,7 +726,7 @@ module sparc_ifu_swl(/*AUTOARG*/
    assign swc_next_d = (swc_d & ~dec_swl_br_done_d);
 //			                   | fcl_dtu_sync_intr_d;
    
-   dff_s #(1) swce_ff(.din  (swc_next_d),
+   dff_s_por0 #(1) swce_ff(.din  (swc_next_d),
 		                .clk  (clk),
 		                .q    (swc_e),
 		                .se   (se), .si(), .so());
@@ -754,7 +754,7 @@ module sparc_ifu_swl(/*AUTOARG*/
    assign uniop_d = (dec_swl_allfp_d | //& swl_dec_fp_enable_d  
                      dec_swl_mul_inst_d | dec_swl_div_inst_d) & 
                       fcl_dtu_inst_vld_d;
-   dff_s #(1) uniop_ff(.din  (uniop_d),
+   dff_s_por0 #(1) uniop_ff(.din  (uniop_d),
 		                 .clk  (clk),
 		                 .q    (uniop_e),
 		                 .se   (se), .si(), .so());
@@ -806,16 +806,16 @@ module sparc_ifu_swl(/*AUTOARG*/
    assign rt_st_thr_d = thr_d & {4{retract_store_d}};
    assign rt_st_thr_e = thr_e & {4{retract_store_e}};
 
-   dff_s #(1) rbw2_ff(.din (rollback_g),
+   dff_s_por0 #(1) rbw2_ff(.din (rollback_g),
                     .q   (rollback_w2),
                     .clk (clk), .se(se), .si(), .so());
 
    // traps and interrupts
-   dff_s #(1) ld_trp_reg(.din (tlu_ifu_trappc_vld_w1),
+   dff_s_por0 #(1) ld_trp_reg(.din (tlu_ifu_trappc_vld_w1),
                        .q   (trappc_vld_w2),
                        .clk (clk), .se(se), .si(), .so());
 
-   dff_s #(2) trp_tid_reg(.din (tlu_ifu_trap_tid_w1[1:0]),
+   dff_s_por0 #(2) trp_tid_reg(.din (tlu_ifu_trap_tid_w1[1:0]),
                         .q   (trap_tid_w2[1:0]),
                         .clk (clk), .se(se), .si(), .so());
    
@@ -839,7 +839,7 @@ module sparc_ifu_swl(/*AUTOARG*/
    assign flush_pipe_w_nxt = tlu_ifu_flush_pipe_w & 
                              ~fcl_swl_flush_wake_w;   
    
-   dff_s #(1) flpw2_ff(.din (flush_pipe_w_nxt),
+   dff_s_por0 #(1) flpw2_ff(.din (flush_pipe_w_nxt),
                      .q   (flush_pipe_w2),
                      .clk (clk), .se(se), .si(), .so());
 
@@ -873,18 +873,18 @@ module sparc_ifu_swl(/*AUTOARG*/
    
 //   assign flush_done_w = fcl_swl_flush_w & ~fcl_swl_flush_wait_w;
    assign flush_done_w = fcl_swl_flush_wake_w;   
-   dff_s #(1) flsh_ff(.din (flush_done_w),
+   dff_s_por0 #(1) flsh_ff(.din (flush_done_w),
 		                .q   (flush_done_w2),
 		                .clk (clk), .se(se), .si(), .so());
    assign flush_wake_w2 = {4{flush_done_w2}} & st_thr_w2 | fp_flush_wake_w3;
 
    // delay FP wakeup by one extra cycle to allow time for IRF CE
    // to be corrected.
-   dff_s #(1) fpflsh_ff(.din (rbfor_fst_ce_w),
+   dff_s_por0 #(1) fpflsh_ff(.din (rbfor_fst_ce_w),
 		                  .q   (fp_flush_done_w2),
 		                  .clk (clk), .se(se), .si(), .so());
 
-   dff_s #(1) fpflw_ff(.din (fp_flush_done_w2),
+   dff_s_por0 #(1) fpflw_ff(.din (fp_flush_done_w2),
 		                 .q   (fp_flush_done_w3),
 		                 .clk (clk), .se(se), .si(), .so());
    assign fp_flush_wake_w3 = st_thr_w3 & {4{fp_flush_done_w3}};
@@ -1167,21 +1167,21 @@ endgenerate
                          thr2_state[0] & thr_d[2] |
                          thr3_state[0] & thr_d[3]);
 
-   dff_s #(1) rdthr_ff(.din (rd_thract_d),
+   dff_s_por0 #(1) rdthr_ff(.din (rd_thract_d),
 		                  .clk (clk),
 		                  .q   (rd_thract_e),
 		                  .se   (se), .si(), .so());
 
-   dff_s #(3) rdcf_reg(.din ({enc_thr_d, en_spec_d}),
+   dff_s_por0 #(3) rdcf_reg(.din ({enc_thr_d, en_spec_d}),
 		                 .clk (clk),
 		                 .q   (rd_tid_spec_e),
 		                 .se   (se), .si(), .so());
 
-   dff_s #(1) hpe_ff(.din (fcl_dtu_hprivmode_d),
+   dff_s_por0 #(1) hpe_ff(.din (fcl_dtu_hprivmode_d),
 		               .clk (clk),
 		               .q   (hprivmode_e),
 		               .se   (se), .si(), .so());
-   dff_s #(1) rdthre_ff(.din (dec_swl_rdsr_sel_thr_d),
+   dff_s_por0 #(1) rdthre_ff(.din (dec_swl_rdsr_sel_thr_d),
 		                  .clk (clk),
 		                  .q   (rdsr_sel_thr_e),
 		                  .se   (se), .si(), .so());
@@ -1273,13 +1273,13 @@ endgenerate
    
    assign halt_w = wrt_spec_w & ~thr_config_in_w[0];
    
-   dff_s #(1) wrsw2_ff(.din (wrt_spec_w),
+   dff_s_por0 #(1) wrsw2_ff(.din (wrt_spec_w),
                      .q   (wrt_spec_w2),
                      .clk (clk), .se(se), .si(), .so());
    
    assign wrt_tcr_w2 = st_thr_w2 & {4{wrt_spec_w2}};
    
-   dff_s #(1) hlt_ff(.din (halt_w),
+   dff_s_por0 #(1) hlt_ff(.din (halt_w),
                    .q   (halt_w2),
                    .clk (clk), .se(se), .si(), .so());
    assign halt_thread = st_thr_w2 & {4{halt_w2}};
@@ -1290,12 +1290,12 @@ endgenerate
 		                   .rst (dtu_reset),
 		                   .se  (se), .si(), .so());
    
-   dff_s #(1) enspecm_ff(.din (rd_tid_spec_e[0]),
+   dff_s_por0 #(1) enspecm_ff(.din (rd_tid_spec_e[0]),
 		                   .clk (clk),
 		                   .q   (en_spec_m),
 		                   .se  (se), .si(), .so());
 
-   dff_s #(1) enspecw_ff(.din (en_spec_m),
+   dff_s_por0 #(1) enspecw_ff(.din (en_spec_m),
 		                   .clk (clk),
 		                   .q   (en_spec_g),
 		                   .se  (se), .si(), .so());
@@ -1370,15 +1370,15 @@ endgenerate
    assign swl_dec_fpbusy_e = fbusy_crit_e;
    assign fpbusy_local_e = true_fpbusy_e | fbusy_d3 | fbusy_d1 | fbusy_d2;
 
-   dff_s #(3) bd1_reg(.din ({mbusy_d0, dbusy_d0, fbusy_d0}),
+   dff_s_por0 #(3) bd1_reg(.din ({mbusy_d0, dbusy_d0, fbusy_d0}),
                     .q   ({mbusy_d1, dbusy_d1, fbusy_d1}),
                     .clk (clk), .se(se), .si(), .so());
 
-   dff_s #(3) bd2_reg(.din ({mbusy_d1, dbusy_d1, fbusy_d1}),
+   dff_s_por0 #(3) bd2_reg(.din ({mbusy_d1, dbusy_d1, fbusy_d1}),
                     .q   ({mbusy_d2, dbusy_d2, fbusy_d2}),
                     .clk (clk), .se(se), .si(), .so());
    
-   dff_s #(3) bd3_reg(.din ({mbusy_d2, dbusy_d2, fbusy_d2}),
+   dff_s_por0 #(3) bd3_reg(.din ({mbusy_d2, dbusy_d2, fbusy_d2}),
                     .q   ({mbusy_d3, dbusy_d3, fbusy_d3}),
                     .clk (clk), .se(se), .si(), .so());
    
@@ -1493,17 +1493,17 @@ endgenerate
    //--------------------------
    // store pipe
    assign st_inst_qual_d = dec_swl_st_inst_d & fcl_dtu_inst_vld_d;
-   dff_s ste_ff(.din (st_inst_qual_d),
+   dff_s_por0 ste_ff(.din (st_inst_qual_d),
 	            .q   (st_inst_e),
 	            .clk (clk),
 	            .se  (se), .si(), .so());
    assign st_inst_qual_e = st_inst_e & ~dtu_inst_anull_e;
 
-   dff_s stm_ff(.din (st_inst_qual_e),
+   dff_s_por0 stm_ff(.din (st_inst_qual_e),
 	            .q   (st_inst_m),
 	            .clk (clk),
 	            .se  (se), .si(), .so());
-   dff_s stg_ff(.din (st_inst_m),
+   dff_s_por0 stg_ff(.din (st_inst_m),
 	            .q   (st_inst_g),
 	            .clk (clk),
 	            .se  (se), .si(), .so());
@@ -1546,7 +1546,7 @@ endgenerate
    assign pipe_st_g = same_thr_fg & st_inst_g;
    assign pipe_st_d = same_thr_fd & st_inst_qual_d;
 
-   dff_s #(1) pste_ff(.din (pipe_st_d),
+   dff_s_por0 #(1) pste_ff(.din (pipe_st_d),
                     .q   (st_thisthr_e),
                     .clk (clk), .se(se), .si(), .so());
 
@@ -1573,7 +1573,7 @@ endgenerate
 //   assign pipe_st_cnt_eq4 = pipe_st_e & pipe_st_m & pipe_st_g & 
 //	                          pipe_st_w2;
 
-   dff_s #(3) pstc_reg(.din ({pipe_st_cnt_ge1,
+   dff_s_por0 #(3) pstc_reg(.din ({pipe_st_cnt_ge1,
                             pipe_st_cnt_ge2,
                             pipe_st_cnt_ge3}),
                      .q   ({dst_cnt_ge1,
@@ -1592,7 +1592,7 @@ endgenerate
 			                    .sel2 (thr_f[2]),
 			                    .sel3 (thr_f[3]));
 
-   dff_s #(4) stbd_reg(.din (stbcnt_s),
+   dff_s_por0 #(4) stbd_reg(.din (stbcnt_s),
 		                 .q   (stbcnt_d),
 		                 .clk (clk),
 		                 .se  (se), .si(), .so());
@@ -1615,7 +1615,7 @@ endgenerate
    assign stb_blocked = {lsu_ifu_stbcnt3[3], lsu_ifu_stbcnt2[3],
 			                   lsu_ifu_stbcnt1[3], lsu_ifu_stbcnt0[3]};
 
-   dff_s #(4) stbb_reg(.din (stb_blocked),
+   dff_s_por0 #(4) stbb_reg(.din (stb_blocked),
 		                 .q   (stb_blocked_d1),
 		                 .clk (clk), .se(se), .si(), .so());
    
@@ -1633,7 +1633,7 @@ endgenerate
                               ~(same_thr_dg & rollback_g) & 
                               ~trp_noretr_d;
    
-   dff_s #(1) retr_se(.din (retract_st_next_d),
+   dff_s_por0 #(1) retr_se(.din (retract_st_next_d),
 		                .q   (retract_store_e),
 		                .clk (clk), .se (se), .si(), .so());
 
@@ -1663,19 +1663,19 @@ endgenerate
 		                  .se  (se), .si(), .so());
 
    // count to 4 and retry 
-   dff_s stbrete_ff(.din (switch_store_d),
+   dff_s_por0 stbrete_ff(.din (switch_store_d),
 		              .q   (sw_st_e),
 		              .clk (clk),
 		              .se  (se), .si(), .so());
-   dff_s stbretm_ff(.din (sw_st_e),
+   dff_s_por0 stbretm_ff(.din (sw_st_e),
 		              .q   (sw_st_m),
 		              .clk (clk),
 		              .se  (se), .si(), .so());
-   dff_s stbretg_ff(.din (sw_st_m),
+   dff_s_por0 stbretg_ff(.din (sw_st_m),
 		              .q   (sw_st_g),
 		              .clk (clk),
 		              .se  (se), .si(), .so());
-   dff_s stbretw2_ff(.din (sw_st_g),
+   dff_s_por0 stbretw2_ff(.din (sw_st_g),
 		               .q   (sw_st_w2),
 		               .clk (clk),
 		               .se  (se), .si(), .so());
@@ -1694,13 +1694,13 @@ endgenerate
    //
    // Quad Stores
    //
-   dff_s #(1) stde_ff(.din (dec_swl_std_inst_d),
+   dff_s_por0 #(1) stde_ff(.din (dec_swl_std_inst_d),
 		                .q   (std_inst_e),
 		                .clk (clk), .se(se), .si(), .so());
 
 //   assign stq_inst_e = std_inst_e & lsu_ifu_quad_asi_e & fcl_dtu_inst_vld_e;
    assign std_done_e = std_inst_e & ~lsu_ifu_quad_asi_e & fcl_dtu_inst_vld_e;
-   dff_s #(1) stdm_ff(.din (std_done_e),
+   dff_s_por0 #(1) stdm_ff(.din (std_done_e),
 		                .q   (std_done_m),
 		                .clk (clk), .se(se), .si(), .so());
    
@@ -1733,11 +1733,11 @@ endgenerate
    //-----------------------------
    // FPRS
    //-----------------------------
-   dff_s #(3) wrtd_w_reg(.din (thr_config_in_m[2:0]),
+   dff_s_por0 #(3) wrtd_w_reg(.din (thr_config_in_m[2:0]),
                         .q   (thr_config_in_w[2:0]),
                         .clk (clk), .se(se), .si(), .so());
 
-   dff_s #(3) wrtd_w2_reg(.din (thr_config_in_w[2:0]),
+   dff_s_por0 #(3) wrtd_w2_reg(.din (thr_config_in_w[2:0]),
                         .q   (thr_config_in_w2[2:0]),
                         .clk (clk), .se(se), .si(), .so());
    
@@ -1773,19 +1773,19 @@ endgenerate
 
    // make resettable for now.  Eventually change to non-reset
    // Done
-   dff_s #(3) t0_fprs(.din (fprs0_nxt),
+   dff_s_por0 #(3) t0_fprs(.din (fprs0_nxt),
 		                 .q   (fprs0),
 //		                 .rst (dtu_reset),
 		                 .clk (clk), .se(se), .si(), .so());
-   dff_s #(3) t1_fprs(.din (fprs1_nxt),
+   dff_s_por0 #(3) t1_fprs(.din (fprs1_nxt),
 		                 .q   (fprs1),
 //		                 .rst (dtu_reset),
 		                 .clk (clk), .se(se), .si(), .so());
-   dff_s #(3) t2_fprs(.din (fprs2_nxt),
+   dff_s_por0 #(3) t2_fprs(.din (fprs2_nxt),
 		                 .q   (fprs2),
 //		                 .rst (dtu_reset),
 		                 .clk (clk), .se(se), .si(), .so());
-   dff_s #(3) t3_fprs(.din (fprs3_nxt),
+   dff_s_por0 #(3) t3_fprs(.din (fprs3_nxt),
 		                 .q   (fprs3),
 //		                 .rst (dtu_reset),
 		                 .clk (clk), .se(se), .si(), .so());
@@ -1798,7 +1798,7 @@ endgenerate
 `else
    assign fpen_s = (|fpen_vec_s[3:0]);
 `endif
-   dff_s #(1) fpend_ff(.din (fpen_s),
+   dff_s_por0 #(1) fpend_ff(.din (fpen_s),
 		                 .q   (swl_dec_fp_enable_d),
 		                 .clk (clk), .se(se), .si(), .so());
 
@@ -1813,7 +1813,7 @@ endgenerate
 			                      .sel2 (thr_d[2]),
 			                      .sel3 (thr_d[3]));
 
-   dff_s #(3) fprse_reg(.din (fprs_d),
+   dff_s_por0 #(3) fprse_reg(.din (fprs_d),
 		                  .q   (fprs_e),
 		                  .clk (clk), .se(se), .si(), .so());
 
@@ -1824,7 +1824,7 @@ endgenerate
    assign wrt_fprs_w = ifu_tlu_inst_vld_w & dec_swl_wrtfprs_w &
 			                 ~flush_all_w;
 
-   dff_s #(1) fpwr_ff(.din (wrt_fprs_w),
+   dff_s_por0 #(1) fpwr_ff(.din (wrt_fprs_w),
                     .q   (wrt_fprs_w2),
                     .clk (clk), .se(se), .si(), .so());
    

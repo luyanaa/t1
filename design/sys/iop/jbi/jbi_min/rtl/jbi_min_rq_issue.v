@@ -476,31 +476,31 @@ dffrle_ns #(2) u_dffrle_c_csr_jbi_config2_max_wris
 //*******************************************************************************
 // DFF Instantiations
 //*******************************************************************************
-dff_ns #(2) u_dff_iq_cnt
+dff_ns_por0 #(2) u_dff_iq_cnt
    (.din(next_iq_cnt),
     .clk(cpu_clk),
     .q(ib_cnt)
     );
 
-dff_ns #(1) u_dff_sctag_jbi_iq_dequeue_ff
+dff_ns_por0 #(1) u_dff_sctag_jbi_iq_dequeue_ff
    (.din(sctag_jbi_iq_dequeue),
     .clk(cpu_clk),
     .q(sctag_jbi_iq_dequeue_ff)
     );
 
-dff_ns #(1) u_dff_sctag_jbi_wib_dequeue_ff
+dff_ns_por0 #(1) u_dff_sctag_jbi_wib_dequeue_ff
    (.din(sctag_jbi_wib_dequeue),
     .clk(cpu_clk),
     .q(sctag_jbi_wib_dequeue_ff)
     );
 
-dff_ns #(32) u_dff_jbi_sctag_req
+dff_ns_por0 #(32) u_dff_jbi_sctag_req
    (.din(next_jbi_sctag_req),
     .clk(cpu_clk),
     .q(jbi_sctag_req)
     );
 
-dff_ns #(7) u_dff_jbi_scbuf_ecc
+dff_ns_por0 #(7) u_dff_jbi_scbuf_ecc
    (.din(next_jbi_scbuf_ecc),
     .clk(cpu_clk),
     .q(jbi_scbuf_ecc)

@@ -209,12 +209,12 @@ module sparc_ifu_errdp(/*AUTOARG*/
 //-------------
 // Tags
 //-------------   
-   dff_s #(`IC_TAG_ALL) tags_reg(.din (ict_itlb_tags_f),
+   dff_s_por0 #(`IC_TAG_ALL) tags_reg(.din (ict_itlb_tags_f),
 		                           .q   (ictags_s1),
 		                           .clk (clk),
 		                           .se  (se), .si(), .so());
 
-   dff_s #(4) vbits_reg(.din (icv_itlb_valid_f[3:0]),
+   dff_s_por0 #(4) vbits_reg(.din (icv_itlb_valid_f[3:0]),
 		                  .q   (icv_data_s1),
 		                  .clk (clk), .se(se), .si(), .so());
 
@@ -429,7 +429,7 @@ module sparc_ifu_errdp(/*AUTOARG*/
 			       .sel2_l (erc_erd_asisrc_sel_misc_s_l),
 			       .sel3_l (erc_erd_asisrc_sel_icd_s_l));
 
-   dff_s #(64) ldxa_reg(.din (ldxa_data_s),
+   dff_s_por0 #(64) ldxa_reg(.din (ldxa_data_s),
                       .q   (ldxa_data_d),
                       .clk (clk), .se(se), .si(), .so());
    assign ifu_lsu_ldxa_data_w2 = ldxa_data_d;
@@ -443,26 +443,26 @@ module sparc_ifu_errdp(/*AUTOARG*/
                          ifq_erb_wrindex_f[`IC_IDX_HI:4]};
 
    // pc of latest access
-   dff_s #(48) pcs1_reg(.din (fdp_erb_pc_f[47:0]),
+   dff_s_por0 #(48) pcs1_reg(.din (fdp_erb_pc_f[47:0]),
 		                  .q   (pc_s1[47:0]),
 		                  .clk (clk), .se(se), .si(), .so());
    
    // Physical address
    assign paddr_s1[39:10] = itlb_ifq_paddr_s[39:10];
    assign paddr_s1[9:4]   = pc_s1[9:4];
-   dff_s #(36) padd_reg(.din (paddr_s1[39:4]),
+   dff_s_por0 #(36) padd_reg(.din (paddr_s1[39:4]),
 		                  .q   (paddr_d1[39:4]),
 		                  .clk (clk), .se(se), .si(), .so());
 
 //   assign erb_ifq_paddr_s[9:0] = pc_s1[9:0];
 
    // stage PC one more cycle
-   dff_s #(44) pcd1_reg(.din (pc_s1[47:4]),
+   dff_s_por0 #(44) pcd1_reg(.din (pc_s1[47:4]),
 		                  .q   (pc_d1[47:4]),
 		                  .clk (clk), .se(se), .si(), .so());
 
    // IRF address
-   dff_s #(16) irf_reg(.din ({exu_ifu_err_reg_m[7:0],
+   dff_s_por0 #(16) irf_reg(.din ({exu_ifu_err_reg_m[7:0],
                             exu_ifu_err_synd_m[7:0]}),
 		                 .q   ({irfaddr_w[7:5], 
                             irfaddr_4_w,
@@ -475,13 +475,13 @@ module sparc_ifu_errdp(/*AUTOARG*/
    assign irfaddr_w[4] = irfaddr_4_w ^ (irfaddr_w[5] & irfaddr_w[3]);
 
    // itlb asi address
-   dff_s #(6) itlbidx_reg(.din (tlu_itlb_rw_index_g),
+   dff_s_por0 #(6) itlbidx_reg(.din (tlu_itlb_rw_index_g),
                         .q   (itlb_asi_index),
                         .clk (clk), .se(se), .si(), .so());
 
 
    // lsu error address
-   dff_s #(44) lsadr_reg(.din (lsu_ifu_err_addr),
+   dff_s_por0 #(44) lsadr_reg(.din (lsu_ifu_err_addr),
                        .q   (lsu_err_addr),
                        .clk (clk), .se(se), .si(), .so());
 
@@ -520,7 +520,7 @@ module sparc_ifu_errdp(/*AUTOARG*/
 			     .sel2_l (erc_erd_eadr2_sel_wrt_l[0]),
 			     .sel3_l (erc_erd_eadr2_sel_old_l[0]));
 
-   dff_s #(44) t0_eadr_reg(.din (t0_err_addr_nxt),
+   dff_s_por0 #(44) t0_eadr_reg(.din (t0_err_addr_nxt),
 		       .q   (t0_err_addr),
 		       .clk (clk), .se(se), .si(), .so());
 
@@ -562,7 +562,7 @@ generate
 			     .sel2_l (erc_erd_eadr2_sel_wrt_l[1]),
 			     .sel3_l (erc_erd_eadr2_sel_old_l[1]));
 
-   dff_s #(44) t1_eadr_reg(.din (t1_err_addr_nxt),
+   dff_s_por0 #(44) t1_eadr_reg(.din (t1_err_addr_nxt),
 		       .q   (t1_err_addr),
 		       .clk (clk), .se(se), .si(), .so());
 
@@ -600,7 +600,7 @@ generate
 			     .sel2_l (erc_erd_eadr2_sel_wrt_l[2]),
 			     .sel3_l (erc_erd_eadr2_sel_old_l[2]));
 
-   dff_s #(44) t2_eadr_reg(.din (t2_err_addr_nxt),
+   dff_s_por0 #(44) t2_eadr_reg(.din (t2_err_addr_nxt),
 		       .q   (t2_err_addr),
 		       .clk (clk), .se(se), .si(), .so());
 
@@ -638,7 +638,7 @@ generate
 			     .sel2_l (erc_erd_eadr2_sel_wrt_l[3]),
 			     .sel3_l (erc_erd_eadr2_sel_old_l[3]));
 
-   dff_s #(44) t3_eadr_reg(.din (t3_err_addr_nxt),
+   dff_s_por0 #(44) t3_eadr_reg(.din (t3_err_addr_nxt),
 		       .q   (t3_err_addr),
 		       .clk (clk), .se(se), .si(), .so());
 

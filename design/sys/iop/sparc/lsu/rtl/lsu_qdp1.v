@@ -328,7 +328,7 @@ wire         thread3_g;
 
 wire  [12:0]  ldst_va_g;
 
-dff_s  #(13) ff_ldst_va_g (
+dff_s_por0  #(13) ff_ldst_va_g (
         .din    (lsu_ldst_va_m[12:0]),
         .q      (ldst_va_g[12:0]),
         .clk    (clk),
@@ -348,7 +348,7 @@ assign ld_pcx_pkt_g_tmp[`LMQ_VLD:0] =  {ld_pcx_pkt_g[`LMQ_WIDTH-1:44],
 // Unfortunately ld_pcx_pkt_g is now 65 bits wide. Grape-mapper needs to give feedback.
 // THREAD 0.
 /*
-dffe_s  #(`LMQ_WIDTH) lmq0 (
+dffe_s_por0  #(`LMQ_WIDTH) lmq0 (
         .din    (ld_pcx_pkt_g_tmp[`LMQ_VLD:0]),
         .q      (lmq0_pcx_pkt[`LMQ_VLD:0]),
         .en     (lmq_enable[0]), .clk (clk),
@@ -368,14 +368,14 @@ clken_buf lmq0_clkbuf (
 wire  [`LMQ_VLD:0]  lmq0_pcx_pkt_tmp ;
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(`LMQ_WIDTH) lmq0 (
+dffe_s_por0  #(`LMQ_WIDTH) lmq0 (
         .din    (ld_pcx_pkt_g_tmp[`LMQ_VLD:0]),
         .q      (lmq0_pcx_pkt_tmp[`LMQ_VLD:0]),
         .en (~(~lmq_enable[0])), .clk(clk),
         .se     (1'b0),       .si (),          .so ()
         ); 
 `else
-dff_s  #(`LMQ_WIDTH) lmq0 (
+dff_s_por0  #(`LMQ_WIDTH) lmq0 (
         .din    (ld_pcx_pkt_g_tmp[`LMQ_VLD:0]),
         .q      (lmq0_pcx_pkt_tmp[`LMQ_VLD:0]),
         .clk    (lmq0_clk),
@@ -404,7 +404,7 @@ generate
   end else begin : g_b0_n
 // THREAD 1.
 /*
-dffe_s  #(`LMQ_WIDTH) lmq1 (
+dffe_s_por0  #(`LMQ_WIDTH) lmq1 (
         .din    (ld_pcx_pkt_g_tmp[`LMQ_VLD:0]),
         .q      (lmq1_pcx_pkt[`LMQ_VLD:0]),
         .en     (lmq_enable[1]), .clk (clk),
@@ -425,14 +425,14 @@ clken_buf lmq1_clkbuf (
 wire  [`LMQ_VLD:0]  lmq1_pcx_pkt_tmp;
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(`LMQ_WIDTH) lmq1 (
+dffe_s_por0  #(`LMQ_WIDTH) lmq1 (
         .din    (ld_pcx_pkt_g_tmp[`LMQ_VLD:0]),
         .q      (lmq1_pcx_pkt_tmp[`LMQ_VLD:0]),
         .en (~(~lmq_enable[1])), .clk(clk),
         .se     (1'b0),       .si (),          .so ()
         ); 
 `else
-dff_s  #(`LMQ_WIDTH) lmq1 (
+dff_s_por0  #(`LMQ_WIDTH) lmq1 (
         .din    (ld_pcx_pkt_g_tmp[`LMQ_VLD:0]),
         .q      (lmq1_pcx_pkt_tmp[`LMQ_VLD:0]),
         .clk    (lmq1_clk),
@@ -454,7 +454,7 @@ assign  ld_sec_hit_thrd1 =
 
 // THREAD 2.
 /*
-dffe_s  #(`LMQ_WIDTH) lmq2 (
+dffe_s_por0  #(`LMQ_WIDTH) lmq2 (
         .din    (ld_pcx_pkt_g_tmp[`LMQ_VLD:0]),
         .q      (lmq2_pcx_pkt[`LMQ_VLD:0]),
         .en     (lmq_enable[2]), .clk (clk),
@@ -475,14 +475,14 @@ clken_buf lmq2_clkbuf (
 wire  [`LMQ_VLD:0]  lmq2_pcx_pkt_tmp;
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(`LMQ_WIDTH) lmq2 (
+dffe_s_por0  #(`LMQ_WIDTH) lmq2 (
         .din    (ld_pcx_pkt_g_tmp[`LMQ_VLD:0]),
         .q      (lmq2_pcx_pkt_tmp[`LMQ_VLD:0]),
         .en (~(~lmq_enable[2])), .clk(clk),
         .se     (1'b0),       .si (),          .so ()
         ); 
 `else
-dff_s  #(`LMQ_WIDTH) lmq2 (
+dff_s_por0  #(`LMQ_WIDTH) lmq2 (
         .din    (ld_pcx_pkt_g_tmp[`LMQ_VLD:0]),
         .q      (lmq2_pcx_pkt_tmp[`LMQ_VLD:0]),
         .clk    (lmq2_clk),
@@ -505,7 +505,7 @@ assign  ld_sec_hit_thrd2 =
 
 // THREAD 3.
 /*
-dffe_s  #(`LMQ_WIDTH) lmq3 (
+dffe_s_por0  #(`LMQ_WIDTH) lmq3 (
         .din    (ld_pcx_pkt_g_tmp[`LMQ_VLD:0]),
         .q      (lmq3_pcx_pkt[`LMQ_VLD:0]),
         .en     (lmq_enable[3]), .clk (clk),
@@ -526,14 +526,14 @@ clken_buf lmq3_clkbuf (
 wire  [`LMQ_VLD:0]  lmq3_pcx_pkt_tmp;
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(`LMQ_WIDTH) lmq3 (
+dffe_s_por0  #(`LMQ_WIDTH) lmq3 (
         .din    (ld_pcx_pkt_g_tmp[`LMQ_VLD:0]),
         .q      (lmq3_pcx_pkt_tmp[`LMQ_VLD:0]),
         .en (~(~lmq_enable[3])), .clk(clk),
         .se     (1'b0),       .si (),          .so ()
         ); 
 `else
-dff_s  #(`LMQ_WIDTH) lmq3 (
+dff_s_por0  #(`LMQ_WIDTH) lmq3 (
         .din    (ld_pcx_pkt_g_tmp[`LMQ_VLD:0]),
         .q      (lmq3_pcx_pkt_tmp[`LMQ_VLD:0]),
         .clk    (lmq3_clk),
@@ -774,7 +774,7 @@ sehold ? dtag_wr_parity_23_16_m : dtag_wr_parity_23_16 ;
 assign	dtag_wr_parity_28_24_din = 
 sehold ? dtag_wr_parity_28_24_m : dtag_wr_parity_28_24 ;
    
-dff_s #(6) tag_parity_m (
+dff_s_por0 #(6) tag_parity_m (
      .din ({dtag_wr_parity_7_0_din, dtag_wr_parity_15_8_din,
             dtag_wr_parity_23_16_din, dtag_wr_parity_28_24_din,
             lsu_dfq_ld_vld,   dtag_wr_parity_28_24_with_invrt}),
@@ -806,7 +806,7 @@ wire [28:0] dtag_wdata_e_din ;
 assign	dtag_wdata_e_din[28:0] = 
 sehold ? dtag_wdata_m[28:0] : dtag_wdata_e[28:0] ;
 
-dff_s  #(29) tag_stgm (
+dff_s_por0  #(29) tag_stgm (
         .din  (dtag_wdata_e_din[28:0]), 
         .q    (dtag_wdata_m[28:0]),
         .clk  (clk),
@@ -825,7 +825,7 @@ wire  [7:0] rs3_byte4, rs3_byte5, rs3_byte6, rs3_byte7 ;
 wire  [63:0]  atm_byte_g ;
 wire  [63:0]  st_rs3_data_m,st_rs3_data_g ;
 
-dff_s  #(64) rs3_stgm (
+dff_s_por0  #(64) rs3_stgm (
         .din  (exu_lsu_rs3_data_e[63:0]), 
         .q    (st_rs3_data_m[63:0]),
         .clk  (clk),
@@ -836,7 +836,7 @@ dff_s  #(64) rs3_stgm (
 //assign  lsu_spu_rsrv_data_m[13:0] =
 //  {st_rs3_data_m[27:23],st_rs3_data_m[21:16],st_rs3_data_m[8:6]} ;
 
-dff_s  #(64) rs3_stgg (
+dff_s_por0  #(64) rs3_stgg (
         .din  (st_rs3_data_m[63:0]), 
         .q    (st_rs3_data_g[63:0]),
         .clk  (clk),
@@ -1037,7 +1037,7 @@ mux2ds  #(64) ldbyp0_fmx (
 );
 
 /*
-dffe_s  #(64) ldbyp0_data_ff (
+dffe_s_por0  #(64) ldbyp0_data_ff (
         .din    (lmq0_bypass_data_in[63:0]),
         .q      (lmq0_bypass_data[63:0]),
         .en     (lmq_byp_data_en_w2[0]), .clk (clk),
@@ -1056,14 +1056,14 @@ clken_buf ldbyp0_data_clkbuf (
 `endif
    
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(64) ldbyp0_data_ff (
+dffe_s_por0  #(64) ldbyp0_data_ff (
         .din    (lmq0_bypass_data_in[63:0]),
         .q      (lmq0_bypass_data[63:0]),
         .en (~(~lmq_byp_data_en_w2[0])), .clk(clk),
         .se     (1'b0),       .si (),          .so ()
         );
 `else
-dff_s  #(64) ldbyp0_data_ff (
+dff_s_por0  #(64) ldbyp0_data_ff (
         .din    (lmq0_bypass_data_in[63:0]),
         .q      (lmq0_bypass_data[63:0]),
         .clk    (ldbyp0_data_clk),
@@ -1129,7 +1129,7 @@ mux2ds  #(64) ldbyp1_fmx (
 );
 
 /*
-dffe_s  #(64) ldbyp1_data_ff (
+dffe_s_por0  #(64) ldbyp1_data_ff (
         .din    (lmq1_bypass_data_in[63:0]),
         .q      (lmq1_bypass_data[63:0]),
         .en     (lmq_byp_data_en_w2[1]), .clk (clk),
@@ -1148,14 +1148,14 @@ clken_buf ldbyp1_data_clkbuf (
 `endif
    
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(64) ldbyp1_data_ff (
+dffe_s_por0  #(64) ldbyp1_data_ff (
         .din    (lmq1_bypass_data_in[63:0]),
         .q      (lmq1_bypass_data[63:0]),
         .en (~(~lmq_byp_data_en_w2[1])), .clk(clk),
         .se     (1'b0),       .si (),          .so ()
         );
 `else
-dff_s  #(64) ldbyp1_data_ff (
+dff_s_por0  #(64) ldbyp1_data_ff (
         .din    (lmq1_bypass_data_in[63:0]),
         .q      (lmq1_bypass_data[63:0]),
         .clk    (ldbyp1_data_clk),
@@ -1217,7 +1217,7 @@ mux2ds  #(64) ldbyp2_fmx (
 );
 
 /*
-dffe_s  #(64) ldbyp2_data_ff (
+dffe_s_por0  #(64) ldbyp2_data_ff (
         .din    (lmq2_bypass_data_in[63:0]),
         .q      (lmq2_bypass_data[63:0]),
         .en     (lmq_byp_data_en_w2[2]), .clk (clk),
@@ -1236,14 +1236,14 @@ clken_buf ldbyp2_data_clkbuf (
 `endif
    
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(64) ldbyp2_data_ff (
+dffe_s_por0  #(64) ldbyp2_data_ff (
         .din    (lmq2_bypass_data_in[63:0]),
         .q      (lmq2_bypass_data[63:0]),
         .en (~(~lmq_byp_data_en_w2[2])), .clk(clk),
         .se     (1'b0),       .si (),          .so ()
         );
 `else
-dff_s  #(64) ldbyp2_data_ff (
+dff_s_por0  #(64) ldbyp2_data_ff (
         .din    (lmq2_bypass_data_in[63:0]),
         .q      (lmq2_bypass_data[63:0]),
         .clk    (ldbyp2_data_clk),
@@ -1305,7 +1305,7 @@ mux2ds  #(64) ldbyp3_fmx (
 );
 
 /*
-dffe_s  #(64) ldbyp3_data_ff (
+dffe_s_por0  #(64) ldbyp3_data_ff (
         .din    (lmq3_bypass_data_in[63:0]),
         .q      (lmq3_bypass_data[63:0]),
         .en     (lmq_byp_data_en_w2[3]), .clk (clk),
@@ -1324,14 +1324,14 @@ clken_buf ldbyp3_data_clkbuf (
 `endif
    
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(64) ldbyp3_data_ff (
+dffe_s_por0  #(64) ldbyp3_data_ff (
         .din    (lmq3_bypass_data_in[63:0]),
         .q      (lmq3_bypass_data[63:0]),
         .en (~(~lmq_byp_data_en_w2[3])), .clk(clk),
         .se     (1'b0),       .si (),          .so ()
         );
 `else
-dff_s  #(64) ldbyp3_data_ff (
+dff_s_por0  #(64) ldbyp3_data_ff (
         .din    (lmq3_bypass_data_in[63:0]),
         .q      (lmq3_bypass_data[63:0]),
         .clk    (ldbyp3_data_clk),
@@ -1388,7 +1388,7 @@ endgenerate
 );*/
 
 wire	[63:0] tlb_st_data_d1 ;
-dff_s  #(64) std_d1 (
+dff_s_por0  #(64) std_d1 (
         .din    (tlb_st_data[63:0]), 
         .q      (tlb_st_data_d1[63:0]),
         .clk    (clk),
@@ -1410,14 +1410,14 @@ clken_buf asid_clkbuf (
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(48) ifu_std_d1 (
+dffe_s_por0  #(48) ifu_std_d1 (
         .din    (tlb_st_data[47:0]), 
         .q      (lsu_ifu_stxa_data[47:0]),
         .en (~(lsu_ifu_asi_data_en_l)), .clk(clk),
         .se     (1'b0),     .si (),          .so ()
         );
 `else
-dff_s  #(48) ifu_std_d1 (
+dff_s_por0  #(48) ifu_std_d1 (
         .din    (tlb_st_data[47:0]), 
         .q      (lsu_ifu_stxa_data[47:0]),
         .clk    (asi_data_clk),
@@ -1593,14 +1593,14 @@ mux2ds  #(64) cacherd_sel (
 );
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(64) cachedata (
+dffe_s_por0  #(64) cachedata (
         .din    (cache_rdata_w[63:0]),
         .q      (cache_rdata_w2[63:0]), // references dcache rd staging
         .en (~(~lsu_ramtest_rd_w)), .clk(clk),
         .se     (1'b0),       .si (),          .so ()
         ); 
 `else
-dff_s  #(64) cachedata (
+dff_s_por0  #(64) cachedata (
         .din    (cache_rdata_w[63:0]),
         .q      (cache_rdata_w2[63:0]), // references dcache rd staging
         .clk    (cacherd_clk),
@@ -1638,7 +1638,7 @@ mux3ds #(64) mx_fwd_full_pcxpkt (
         
    
 wire  [`PCX_WIDTH-1:0]  spu_lsu_ldst_pckt_d1 ;
-dff_s  #(`PCX_WIDTH) ff_spu_lsu_ldst_pckt_d1 (
+dff_s_por0  #(`PCX_WIDTH) ff_spu_lsu_ldst_pckt_d1 (
         .din  (spu_lsu_ldst_pckt[`PCX_WIDTH-1:0]), 
         .q    (spu_lsu_ldst_pckt_d1[`PCX_WIDTH-1:0]),
         .clk  (clk),
@@ -1733,7 +1733,7 @@ mux4ds  #(124) pcx_pkt_src (
   .dout (pcx_pkt_data[`PCX_WIDTH-1:0])
 );
 
-dff_s  #(124) pcx_xmit_ff (
+dff_s_por0  #(124) pcx_xmit_ff (
         .din  (pcx_pkt_data[`PCX_WIDTH-1:0]), 
         .q    (spc_pcx_data_pa[`PCX_WIDTH-1:0]),
         .clk  (clk),
@@ -1744,7 +1744,7 @@ dff_s  #(124) pcx_xmit_ff (
 /*assign  lsu_ifu_ld_icache_index[11:5] = pcx_pkt_data[`PCX_AD_LO+11:`PCX_AD_LO+5] ;
 assign  lsu_ifu_ld_pcxpkt_tid[1:0] = pcx_pkt_data[`PCX_TH_HI:`PCX_TH_LO] ;*/
 
-dff_s  #(9) stg_icindx (
+dff_s_por0  #(9) stg_icindx (
         .din  ({pcx_pkt_data[`PCX_AD_LO+11:`PCX_AD_LO+5],pcx_pkt_data[`PCX_TH_HI:`PCX_TH_LO]}), 
         .q    ({lsu_ifu_ld_icache_index[11:5],lsu_ifu_ld_pcxpkt_tid[1:0]}),
         .clk  (clk),
@@ -1770,14 +1770,14 @@ clken_buf clkbf_va_wtchpt0 (
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(45) va_wtchpt0_ff (
+dffe_s_por0 #(45) va_wtchpt0_ff (
         .din    (lsu_tlu_st_rs3_data_g[47:3]),
         .q      (va_wtchpt0_addr[47:3]),
         .en (~(lsu_va_wtchpt0_wr_en_l)), .clk(clk),
         .se     (1'b0),       .si (),          .so ()
         );
 `else
-dff_s #(45) va_wtchpt0_ff (
+dff_s_por0 #(45) va_wtchpt0_ff (
         .din    (lsu_tlu_st_rs3_data_g[47:3]),
         .q      (va_wtchpt0_addr[47:3]),
         .clk    (va_wtchpt0_clk),
@@ -1800,14 +1800,14 @@ clken_buf clkbf_va_wtchpt1 (
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(45) va_wtchpt1_ff (
+dffe_s_por0 #(45) va_wtchpt1_ff (
         .din    (lsu_tlu_st_rs3_data_g[47:3]),
         .q      (va_wtchpt1_addr[47:3]),
         .en (~(lsu_va_wtchpt1_wr_en_l)), .clk(clk),
         .se     (1'b0),       .si (),          .so ()
         );
 `else
-dff_s #(45) va_wtchpt1_ff (
+dff_s_por0 #(45) va_wtchpt1_ff (
         .din    (lsu_tlu_st_rs3_data_g[47:3]),
         .q      (va_wtchpt1_addr[47:3]),
         .clk    (va_wtchpt1_clk),
@@ -1830,14 +1830,14 @@ clken_buf clkbf_va_wtchpt2 (
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(45) va_wtchpt2_ff (
+dffe_s_por0 #(45) va_wtchpt2_ff (
         .din    (lsu_tlu_st_rs3_data_g[47:3]),
         .q      (va_wtchpt2_addr[47:3]),
         .en (~(lsu_va_wtchpt2_wr_en_l)), .clk(clk),
         .se     (1'b0),       .si (),          .so ()
         );
 `else
-dff_s #(45) va_wtchpt2_ff (
+dff_s_por0 #(45) va_wtchpt2_ff (
         .din    (lsu_tlu_st_rs3_data_g[47:3]),
         .q      (va_wtchpt2_addr[47:3]),
         .clk    (va_wtchpt2_clk),
@@ -1860,14 +1860,14 @@ clken_buf clkbf_va_wtchpt3 (
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(45) va_wtchpt3_ff (
+dffe_s_por0 #(45) va_wtchpt3_ff (
         .din    (lsu_tlu_st_rs3_data_g[47:3]),
         .q      (va_wtchpt3_addr[47:3]),
         .en (~(lsu_va_wtchpt3_wr_en_l)), .clk(clk),
         .se     (1'b0),       .si (),          .so ()
         );
 `else
-dff_s #(45) va_wtchpt3_ff (
+dff_s_por0 #(45) va_wtchpt3_ff (
         .din    (lsu_tlu_st_rs3_data_g[47:3]),
         .q      (va_wtchpt3_addr[47:3]),
         .clk    (va_wtchpt3_clk),

@@ -293,7 +293,7 @@ assign se_l =  ~se ;
    
 
  //create flop memory
- dff_s #(9) dff_ccx_arb_fmem15(
+ dff_s_por0 #(9) dff_ccx_arb_fmem15(
 	.din            (fifo_wdata[8:0]),
 	.q              (fifo_rdata15[8:0]),
 	.clk            (clk_fifo_write[15]),
@@ -301,14 +301,14 @@ assign se_l =  ~se ;
 	.si             (9'd0),
 	.so             ());		
 
- dff_s #(9) dff_ccx_arb_fmem14(
+ dff_s_por0 #(9) dff_ccx_arb_fmem14(
 	.din            (fifo_wdata[8:0]),
 	.q              (fifo_rdata14[8:0]),
 	.clk            (clk_fifo_write[14]),
 	.se             (1'd0),
 	.si             (9'd0),
 	.so             ());		
- dff_s #(9) dff_ccx_arb_fmem13(
+ dff_s_por0 #(9) dff_ccx_arb_fmem13(
 	.din            (fifo_wdata[8:0]),
 	.q              (fifo_rdata13[8:0]),
 	.clk            (clk_fifo_write[13]),
@@ -316,7 +316,7 @@ assign se_l =  ~se ;
 	.si             (9'd0),
 	.so             ());		
 
- dff_s #(9) dff_ccx_arb_fmem12(
+ dff_s_por0 #(9) dff_ccx_arb_fmem12(
 	.din            (fifo_wdata[8:0]),
 	.q              (fifo_rdata12[8:0]),
 	.clk            (clk_fifo_write[12]),
@@ -337,28 +337,28 @@ assign se_l =  ~se ;
 	    .sel2            (rdptr[13]),
             .sel3            (rdptr[12]));
 		 
- dff_s #(9) dff_ccx_arb_fmem11(
+ dff_s_por0 #(9) dff_ccx_arb_fmem11(
 	.din            (fifo_wdata[8:0]),
 	.q              (fifo_rdata11[8:0]),
 	.clk            (clk_fifo_write[11]),
 	.se             (1'd0),
 	.si             (9'd0),
 	.so             ());		
- dff_s #(9) dff_ccx_arb_fmem10(
+ dff_s_por0 #(9) dff_ccx_arb_fmem10(
 	.din            (fifo_wdata[8:0]),
 	.q              (fifo_rdata10[8:0]),
 	.clk            (clk_fifo_write[10]),
 	.se             (1'd0),
 	.si             (9'd0),
 	.so             ());		
- dff_s #(9) dff_ccx_arb_fmem9(
+ dff_s_por0 #(9) dff_ccx_arb_fmem9(
 	.din            (fifo_wdata[8:0]),
 	.q              (fifo_rdata9[8:0]),
 	.clk            (clk_fifo_write[9]),
 	.se             (1'd0),
 	.si             (9'd0),
 	.so             ());		
- dff_s #(9) dff_ccx_arb_fmem8(
+ dff_s_por0 #(9) dff_ccx_arb_fmem8(
 	.din            (fifo_wdata[8:0]),
 	.q              (fifo_rdata8[8:0]),
 	.clk            (clk_fifo_write[8]),
@@ -379,28 +379,28 @@ assign se_l =  ~se ;
             .sel3            (rdptr[8]));
 
 
- dff_s #(9) dff_ccx_arb_fmem7(
+ dff_s_por0 #(9) dff_ccx_arb_fmem7(
 	.din            (fifo_wdata[8:0]),
 	.q              (fifo_rdata7[8:0]),
 	.clk            (clk_fifo_write[7]),
 	.se             (1'd0),
 	.si             (9'd0),
 	.so             ());		
- dff_s #(9) dff_ccx_arb_fmem6(
+ dff_s_por0 #(9) dff_ccx_arb_fmem6(
 	.din            (fifo_wdata[8:0]),
 	.q              (fifo_rdata6[8:0]),
 	.clk            (clk_fifo_write[6]),
 	.se             (1'd0),
 	.si             (9'd0),
 	.so             ());		
- dff_s #(9) dff_ccx_arb_fmem5(
+ dff_s_por0 #(9) dff_ccx_arb_fmem5(
 	.din            (fifo_wdata[8:0]),
 	.q              (fifo_rdata5[8:0]),
 	.clk            (clk_fifo_write[5]),
 	.se             (1'd0),
 	.si             (9'd0),
 	.so             ());		
- dff_s #(9) dff_ccx_arb_fmem4(
+ dff_s_por0 #(9) dff_ccx_arb_fmem4(
 	.din            (fifo_wdata[8:0]),
 	.q              (fifo_rdata4[8:0]),
 	.clk            (clk_fifo_write[4]),
@@ -420,28 +420,28 @@ assign se_l =  ~se ;
 	    .sel2            (rdptr[5]),
             .sel3            (rdptr[4]));
 		 
- dff_s #(9) dff_ccx_arb_fmem3(
+ dff_s_por0 #(9) dff_ccx_arb_fmem3(
 	.din            (fifo_wdata[8:0]),
 	.q              (fifo_rdata3[8:0]),
 	.clk            (clk_fifo_write[3]),
 	.se             (1'd0),
 	.si             (9'd0),
 	.so             ());		
- dff_s #(9) dff_ccx_arb_fmem2(
+ dff_s_por0 #(9) dff_ccx_arb_fmem2(
 	.din            (fifo_wdata[8:0]),
 	.q              (fifo_rdata2[8:0]),
 	.clk            (clk_fifo_write[2]),
 	.se             (1'd0),
 	.si             (9'd0),
 	.so             ());		
- dff_s #(9) dff_ccx_arb_fmem1(
+ dff_s_por0 #(9) dff_ccx_arb_fmem1(
 	.din            (fifo_wdata[8:0]),
 	.q              (fifo_rdata1[8:0]),
 	.clk            (clk_fifo_write[1]),
 	.se             (1'd0),
 	.si             (9'd0),
 	.so             ());		
- dff_s #(9) dff_ccx_arb_fmem0(
+ dff_s_por0 #(9) dff_ccx_arb_fmem0(
 	.din            (fifo_wdata[8:0]),
 	.q              (fifo_rdata0[8:0]),
 	.clk            (clk_fifo_write[0]),
@@ -492,7 +492,7 @@ assign se_l =  ~se ;
 
   //BEGIN PE SECTION		 
 
-dff_s #(8) dff_ccx_arb_newreq(
+dff_s_por0 #(8) dff_ccx_arb_newreq(
 	.din           (req_q[7:0]),
 	.q             (req_a[7:0]),
 	.clk           (rclk),
@@ -500,7 +500,7 @@ dff_s #(8) dff_ccx_arb_newreq(
 	.si            (8'd0),
 	.so            ());
 
-dff_s #(8) dff_ccx_arb_newatom(
+dff_s_por0 #(8) dff_ccx_arb_newatom(
 	.din           (atom_q[7:0]),
 	.q             (atom_a[7:0]),
 	.clk           (rclk),
@@ -508,7 +508,7 @@ dff_s #(8) dff_ccx_arb_newatom(
 	.si            (8'd0),
 	.so            ());
 		 
-dff_s  dff_ccx_arb_newdir(
+dff_s_por0  dff_ccx_arb_newdir(
 	.din           (direction),
 	.q             (dir_a),
 	.clk           (rclk),
@@ -516,7 +516,7 @@ dff_s  dff_ccx_arb_newdir(
 	.si            (1'd0),
 	.so            ());
 
-dff_s #(8) dff_ccx_arb_qfull_l(
+dff_s_por0 #(8) dff_ccx_arb_qfull_l(
 	.din           (qfull[7:0]),
 	.q             (qfull_a[7:0]),
 	.clk           (rclk),
@@ -544,7 +544,7 @@ dff_s #(8) dff_ccx_arb_qfull_l(
 
 
 
- dff_s #(9) dff_ccx_arb_fqreg(
+ dff_s_por0 #(9) dff_ccx_arb_fqreg(
 	.din           ({fq_dir,fq_req[7:0]}),
 	.q             ({fq_dir_a,fq_req_a[7:0]}),
 	.clk           (rclk),
@@ -624,7 +624,7 @@ assign dird = ~((input_req_sel_d1 & dir_a) | fq_dir_a) & ~stall_a & ~reset_d1;
 
    assign qual_dir = ((input_req_sel_d1 & dir_a) | fq_dir_a) & ~reset_d1;
    
- dff_s #(8) dff_qual_atomic_d1(
+ dff_s_por0 #(8) dff_qual_atomic_d1(
 	.din           (qual_atomic[7:0]),
 	.q             (qual_atomic_d1[7:0]),
 	.clk           (rclk),

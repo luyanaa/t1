@@ -285,7 +285,7 @@ module c2i_fctrl (/*AUTOARG*/
 				       .clk(cpu_clk),
 				       .q(io_mondo_data_wr));
 
-   dffe_ns #(`IOB_MONDO_DATA_INDEX) io_mondo_data_addr_ff (.din(io_mondo_data_wr_addr_s),
+   dffe_ns_por0 #(`IOB_MONDO_DATA_INDEX) io_mondo_data_addr_ff (.din(io_mondo_data_wr_addr_s),
 						      	   .en(rx_sync),
 						      	   .clk(cpu_clk),
 						      	   .q(io_mondo_data_addr));
@@ -295,7 +295,7 @@ module c2i_fctrl (/*AUTOARG*/
     * Read/Write request to the mondo data, mondo busy table from TAP
     *****************************************************************/ 
    // Flop address to convert to cpu clock domain
-   dffe_ns #(`IOB_ADDR_WIDTH) tap_mondo_acc_addr_ff (.din(tap_mondo_acc_addr_s),
+   dffe_ns_por0 #(`IOB_ADDR_WIDTH) tap_mondo_acc_addr_ff (.din(tap_mondo_acc_addr_s),
 						     .en(rx_sync),
 						     .clk(cpu_clk),
 						     .q(tap_mondo_acc_addr));
@@ -453,11 +453,11 @@ module c2i_fctrl (/*AUTOARG*/
 				      .rst_l(cpu_rst_l),
 				      .q(mondo_data_wr_d1));
 
-   dff_ns #(`IOB_MONDO_DATA_INDEX) mondo_data_addr_p0_d1_ff (.din(mondo_data_addr_p0),
+   dff_ns_por0 #(`IOB_MONDO_DATA_INDEX) mondo_data_addr_p0_d1_ff (.din(mondo_data_addr_p0),
 							     .clk(cpu_clk),
 							     .q(mondo_data_addr_p0_d1));
    
-   dff_ns #(`IOB_MONDO_DATA_INDEX) mondo_data_addr_p1_d1_ff (.din(mondo_data_addr_p1),
+   dff_ns_por0 #(`IOB_MONDO_DATA_INDEX) mondo_data_addr_p1_d1_ff (.din(mondo_data_addr_p1),
 							     .clk(cpu_clk),
 							     .q(mondo_data_addr_p1_d1));
 

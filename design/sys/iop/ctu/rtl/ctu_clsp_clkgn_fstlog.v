@@ -211,12 +211,12 @@ wire init_div_ff_dly2_neg_bar;
                       .pll_out_l        (pll_clk_out_l),
                       .se               (se));
 
-  dff_ns  pll_rst_pipe0(
+  dff_ns_por0  pll_rst_pipe0(
   	 .din (pll_reset_ff_dly1_l),
   	 .clk (pll_clk_out),
   	 .q   (pll_rst_pre_ff));
 
- dff_ns  pll_rst_pipe1(
+ dff_ns_por0  pll_rst_pipe1(
   	 .din (pll_rst_pre_ff),
   	 .clk (pll_clk_out),
   	 .q   (pll_rst_ff));
@@ -227,7 +227,7 @@ wire init_div_ff_dly2_neg_bar;
 
  assign start_clk_pre_nxt = jbus_dup_1sht? start_clk_jl: start_clk_pre_ff;
 
- dff_ns  start_clk_pre_reg(
+ dff_ns_por0  start_clk_pre_reg(
 	 .din (start_clk_pre_nxt),
 	 .clk (pll_clk_out),
 	 .q   (start_clk_pre_ff));
@@ -248,7 +248,7 @@ wire init_div_ff_dly2_neg_bar;
 
   // delay start clk for clk a to match delay for clock b:  result is start_clk_ff
   // is 1/2 clk prior to start_clk_ff_b
-  dff_ns #(2)  strtclk_reg(
+  dff_ns_por0 #(2)  strtclk_reg(
 		     .din ({start_clk_dly_ff[0], start_clk_pre_ff}),
 		     .clk (pll_clk_out),
 		     .q   (start_clk_dly_ff[1:0]));
@@ -257,7 +257,7 @@ wire init_div_ff_dly2_neg_bar;
 
   // delay jdup_align_edge by 1 clock to line up with jdup_align_edge_b
 
-  dff_ns #(1)  jdup_align_dly1(
+  dff_ns_por0 #(1)  jdup_align_dly1(
 	 .din (jdup_align_edge),
 	 .clk (pll_clk_out),
 	 .q   (jdup_align_edge_ff));
@@ -322,13 +322,13 @@ wire init_div_ff_dly2_neg_bar;
 // synchronize clk stretch trigger into the pll clk domain
 // clock stretch is not needed in  pll_bypass mode
 
-  dffe_ns  u_clk_stretch_trig(
+  dffe_ns_por0  u_clk_stretch_trig(
          .din (clk_stretch_trig),
          .clk (pll_clk_out),
          .en (jbus_1sht),
          .q   (clk_stretch_trig_ff));
 
-  dff_ns  u_clk_stretch_trig_dly_l(
+  dff_ns_por0  u_clk_stretch_trig_dly_l(
          .din (~clk_stretch_trig_ff),
          .clk (pll_clk_out),
          .q   (clk_stretch_trig_dly_l));
@@ -340,7 +340,7 @@ wire init_div_ff_dly2_neg_bar;
                                clk_stretch_trig_1sht ? 1'b1 :
                                pstretch_mode;
 
-  dff_ns  u_pstretch_mode(
+  dff_ns_por0  u_pstretch_mode(
                      .din (pstretch_mode_nxt & start_clk_ff),
                      .clk (pll_clk_out),
                      .q   (pstretch_mode));
@@ -350,22 +350,22 @@ wire init_div_ff_dly2_neg_bar;
    assign pstretch_dly_nxt =stretch_cnt_vec[3] & stretch_cnt_vec[7] ?
                             pstretch & ~pstretch_mode: pstretch & pstretch_mode;
 
-   dff_ns  u_pstretch_dly(
+   dff_ns_por0  u_pstretch_dly(
          .din (pstretch_dly_nxt),
          .clk (pll_clk_out),
          .q   (pstretch_dly));
 
-   dff_ns  u_pstretch_dly2(
+   dff_ns_por0  u_pstretch_dly2(
          .din (pstretch_dly),
          .clk (pll_clk_out),
          .q   (pstretch_dly2));
 
-   dff_ns  u_pstretch_dly3(
+   dff_ns_por0  u_pstretch_dly3(
          .din (pstretch_dly2),
          .clk (pll_clk_out),
          .q   (pstretch_dly3));
 
-   dff_ns  u_pstretch_dly4(
+   dff_ns_por0  u_pstretch_dly4(
          .din (pstretch_dly3),
          .clk (pll_clk_out),
          .q   (pstretch_dly4));
@@ -373,19 +373,19 @@ wire init_div_ff_dly2_neg_bar;
    assign mstretch_pipe_nxt  =  (clk_stretch_trig_ff & mstretch_pipe[2]) | ~clk_stretch_trig_ff ? 3'b001:
                                 {mstretch_pipe [1:0],1'b0};
   
-   dff_ns #(2) u_mstretch_pipe_1_0 (
+   dff_ns_por0 #(2) u_mstretch_pipe_1_0 (
                   .din(mstretch_pipe_nxt[1:0]),
                   .clk (pll_clk_out),
                   .q (mstretch_pipe[1:0]));
 
-   dff_ns u_mstretch_pipe_2 (
+   dff_ns_por0 u_mstretch_pipe_2 (
                   .din(mstretch_pipe_nxt[2]),
                   .clk (pll_clk_out),
                   .q (mstretch_pipe[2]));
 
    assign  mstretch_ff_nxt = clk_stretch_trig_ff & mstretch_pipe[2];
             
-   dff_ns  u_mstretch_ff(
+   dff_ns_por0  u_mstretch_ff(
          .din (mstretch_ff_nxt),
          .clk (pll_clk_out),
          .q   (mstretch_ff));
@@ -399,7 +399,7 @@ wire init_div_ff_dly2_neg_bar;
                            // special case for cnt of 2
                            (pstretch_dly  & stretch_cnt_vec[0]) | (pstretch_dly4 & ~stretch_cnt_vec[0]);
 
-  dff_ns  u_pstretch_ff(
+  dff_ns_por0  u_pstretch_ff(
          .din (pstretch_ff_nxt),
          .clk (pll_clk_out),
          .q   (pstretch_ff));
@@ -420,22 +420,22 @@ wire init_div_ff_dly2_neg_bar;
                       .pll_out_l        (pll_clk_out_l),
                       .se               (se));
 
-dff_ns  clk_str_pre_en_pipe0(
+dff_ns_por0  clk_str_pre_en_pipe0(
 		     .din (clk_str_en_nxt),
 		     .clk (pll_clk_out),
 		     .q   (clk_str_pre_en_ff));
 
-dff_ns  clk_str_pre_en_pipe1(
+dff_ns_por0  clk_str_pre_en_pipe1(
 		     .din (clk_str_pre_en_ff),
 		     .clk (pll_clk_out),
 		     .q   (clk_str_pre_en_ff_dly));
 
-dff_ns #(3)  clk_str_en(
+dff_ns_por0 #(3)  clk_str_en(
                	     .din ({3{clk_str_pre_en_ff_dly}}),
          	     .clk (pll_clk_out),
                      .q   (clk_str_en_ff[2:0]));
 
-dff_ns #(3)  clk_str_enb(
+dff_ns_por0 #(3)  clk_str_enb(
 		     .din ({3{clk_str_pre_en_ffb}}),
 		     .clk (pll_clk_out_l),
 		     .q   (clk_str_en_ffb[2:0]));
@@ -478,12 +478,12 @@ assign clk_str_en_buf_b[2:0] = clk_str_en_ffb[2:0];
 		      .pll_clk_out	(pll_clk_out),
 		      .pll_clk_out_l	(pll_clk_out_l));
 
-  dff_ns  u_cmp_div0_pre(
+  dff_ns_por0  u_cmp_div0_pre(
 	 .din (cmp_div0_pre),
 	 .clk (pll_clk_out),
 	 .q   (cmp_div0));
 
-  dff_ns  u_cmp_div1_pre(
+  dff_ns_por0  u_cmp_div1_pre(
 	 .din (cmp_div1_pre),
 	 .clk (pll_clk_out_l),
 	 .q   (cmp_div1));
@@ -513,12 +513,12 @@ ctu_clsp_clkgn_ddiv u_jbc_clk_ddiv(
  
 
   assign  jbus_div0_muxed = init_div_ff_l ? jbus_div0_pre : jbus_dup_div0_pre;
-  dff_ns  u_jbus_div0_pre(
+  dff_ns_por0  u_jbus_div0_pre(
 	 .din (jbus_div0_muxed),
 	 .clk (pll_clk_out),
 	 .q   (jbus_div0));
 
-  dff_ns  u_jbus_out(
+  dff_ns_por0  u_jbus_out(
          .din (jbus_div0),
          .clk (pll_clk_out),
          .q   (jbus_out));
@@ -537,7 +537,7 @@ ctu_clsp_clkgn_ddiv u_jbc_clk_ddiv(
 
 
   assign  jbus_div1_muxed = init_div_ff_b_l ? jbus_div1_pre : 1'b0;
-  dff_ns  u_jbus_div1_pre(
+  dff_ns_por0  u_jbus_div1_pre(
 	 .din (jbus_div1_muxed),
 	 .clk (pll_clk_out_l),
 	 .q   (jbus_div1));
@@ -561,12 +561,12 @@ ctu_clsp_clkgn_ddiv u_jbc_clk_ddiv(
 		      .pll_clk          (pll_clk_out),
 		      .pll_clk_l	(pll_clk_out_l));
 
-  dff_ns  u_jbus_dup_div0_pre(
+  dff_ns_por0  u_jbus_dup_div0_pre(
 	 .din (jbus_dup_div0_pre),
 	 .clk (pll_clk_out),
 	 .q   (jbus_dup_div0));
 
-  dff_ns  u_jbus_dup_out(
+  dff_ns_por0  u_jbus_dup_out(
 	 .din (jbus_dup_div0),
 	 .clk (pll_clk_out),
 	 .q   (jbus_dup_out));
@@ -594,12 +594,12 @@ ctu_clsp_clkgn_ddiv u_dram_clk_ddiv(
 		      .pll_clk_out	(pll_clk_out),
 		      .pll_clk_out_l	(pll_clk_out_l));
 
-  dff_ns  u_dram_div0_pre(
+  dff_ns_por0  u_dram_div0_pre(
 	 .din (dram_div0_pre),
 	 .clk (pll_clk_out),
 	 .q   (dram_div0));
 
-  dff_ns  u_dram_div1_pre(
+  dff_ns_por0  u_dram_div1_pre(
 	 .din (dram_div1_pre),
 	 .clk (pll_clk_out_l),
 	 .q   (dram_div1));

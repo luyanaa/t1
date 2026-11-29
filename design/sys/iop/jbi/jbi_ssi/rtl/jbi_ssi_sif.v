@@ -593,25 +593,25 @@ dffrl_async_ns #(1) u_dffrl_async_jbi_io_ssi_sck
 // DFF Instantiations
 //*******************************************************************************
 
-dff_ns #(1) u_dff_io_jbi_ssi_miso_ff
+dff_ns_por0 #(1) u_dff_io_jbi_ssi_miso_ff
    (.din(io_jbi_ssi_miso),
     .clk(clk),
     .q(io_jbi_ssi_miso_ff) 
     );
 
-dff_ns #(1) u_dff_ctu_jbi_ssiclk_d1
+dff_ns_por0 #(1) u_dff_ctu_jbi_ssiclk_d1
    (.din(ctu_jbi_ssiclk_ff),
     .clk(clk),
     .q(ctu_jbi_ssiclk_d1) 
     );
 
-dff_ns #(1) u_dff_sck_negedge_d2
+dff_ns_por0 #(1) u_dff_sck_negedge_d2
    (.din(sck_negedge_d1),
     .clk(clk),
     .q(sck_negedge_d2) 
     );
 
-//dff_ns #(1) u_dff_sck_posedge_d2
+//dff_ns_por0 #(1) u_dff_sck_posedge_d2
 //   (.din(sck_posedge_d1),
 //    .clk(clk),
 //    .q(sck_posedge_d2) 

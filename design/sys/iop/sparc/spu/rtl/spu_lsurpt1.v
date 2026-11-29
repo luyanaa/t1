@@ -146,7 +146,7 @@ output so;
 // ---------------------------------------------------------------------
 
 
-dffe_s #(121) pcx_ff (
+dffe_s_por0 #(121) pcx_ff (
         .din({spu_ldstreq_pcx[122:72],spu_ldstreq_pcx[69:0]}) ,
         .q({spu_lsu_ldst_pckt[122:72],spu_lsu_ldst_pckt[69:0]}),
         .en(spu_wen_pcx_wen), .clk (rclk), .se(1'b0),.si (),.so ()
@@ -157,7 +157,7 @@ dffe_s #(121) pcx_ff (
 //assign spu_lsu_ldst_pckt[71:70] = spu_ldstreq_pcx[71:70];
 
 wire [71:70] spu_ldstreq_pcx_q;
-dffe_s #(2) pcx_7170_ff (
+dffe_s_por0 #(2) pcx_7170_ff (
         .din(spu_ldstreq_pcx[71:70]) ,
         .q(spu_ldstreq_pcx_q[71:70]),
         .en(spu_wen_pcx_wen), .clk (rclk), .se(1'b0),.si (),.so ()
@@ -178,13 +178,13 @@ assign spu_ifu_err_addr_w2[5:4] = spu_ldstreq_pcx[69:68]; // buf_10x
 // ---------------------------------------------------------------------
 
 
-dff_s #(64) ldxa_data_ff (
+dff_s_por0 #(64) ldxa_data_ff (
         .din(spu_madp_ldxa_data[63:0]) ,
         .q(spu_lsu_ldxa_data_w2[63:0]),
         .clk (rclk), .se(1'b0),.si (),.so ()
         );
 
-dff_s #(2) ldxa_tid_ff (
+dff_s_por0 #(2) ldxa_tid_ff (
         .din(spu_ctl_ldxa_tid_w2[1:0]) ,
         .q(spu_lsu_ldxa_tid_w2[1:0]),
         .clk (rclk), .se(1'b0),.si (),.so ()
@@ -211,19 +211,19 @@ dffr_s #(1) illgl_va_ff (
 
 wire [63:0] spu_lsurpt1_rs3_data_m, spu_lsurpt1_rs3_data_g;
 
-dff_s #(64) exu_rs3_data_e_ff (
+dff_s_por0 #(64) exu_rs3_data_e_ff (
         .din(exu_lsu_rs3_data_e[63:0]) ,
         .q(spu_lsurpt1_rs3_data_m[63:0]),
         .clk (rclk), .se(1'b0),.si (),.so ()
         );
 
-dff_s #(64) spu_rs3_data_m_ff (
+dff_s_por0 #(64) spu_rs3_data_m_ff (
         .din(spu_lsurpt1_rs3_data_m[63:0]) ,
         .q(spu_lsurpt1_rs3_data_g[63:0]),
         .clk (rclk), .se(1'b0),.si (),.so ()
         );
 
-dff_s #(64) spu_rs3_data_g_ff (
+dff_s_por0 #(64) spu_rs3_data_g_ff (
         .din(spu_lsurpt1_rs3_data_g[63:0]) ,
         .q(spu_lsurpt1_rs3_data_g2[63:0]),
         .clk (rclk), .se(1'b0),.si (),.so ()
@@ -235,7 +235,7 @@ dff_s #(64) spu_rs3_data_g_ff (
 
 // port postion should be: input on the BOTTOM and output on TOP.
 
-dff_s #(4) lsu_spu_stb_empty_ff (
+dff_s_por0 #(4) lsu_spu_stb_empty_ff (
         .din(lsu_spu_stb_empty[3:0]) ,
         .q(spu_lsurpt1_stb_empty[3:0]),
         .clk (rclk), .se(1'b0), .si(), .so());
@@ -256,18 +256,18 @@ assign spu_lsurpt_cpx_data_out[134:0] = spu_lsurpt_cpx_data_in[134:0];
 // and outputs located on the bottom.
 
 
-dff_s  #(2) spu_ifu_ttype_tid_w2_ff (
+dff_s_por0  #(2) spu_ifu_ttype_tid_w2_ff (
         .din(spu_ifu_ttype_tid_w[1:0]) ,
         .q(spu_ifu_ttype_tid_w2[1:0]),
         .clk (rclk), .se(se), .si(), .so());
 
 
-dff_s  #(1) spu_lsu_unc_error_w2_ff (
+dff_s_por0  #(1) spu_lsu_unc_error_w2_ff (
         .din(spu_lsu_unc_error_w) ,
         .q(spu_lsu_unc_error_w2),
         .clk (rclk), .se(se), .si(), .so());
 
-dff_s  #(2) spu_lsu_stxa_ack_tid_ff (
+dff_s_por0  #(2) spu_lsu_stxa_ack_tid_ff (
         .din(spu_lsu_stxa_ack_tid_ctl[1:0]) ,
         .q(spu_lsu_stxa_ack_tid[1:0]),
         .clk (rclk), .se(se), .si(), .so());

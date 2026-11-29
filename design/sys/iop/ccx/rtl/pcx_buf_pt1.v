@@ -54,7 +54,7 @@ module pcx_buf_pt1(/*AUTOARG*/
    input 		rclk;
    input 		si, se;
 
-   dff_s #(5) dff_ccx_com_spc(
+   dff_s_por0 #(5) dff_ccx_com_spc(
             .din           (pcx_spc_grant_buf_pa[4:0]),
 	    .q             (pcx_spc_grant_px[4:0]),
 	    .clk           (rclk),

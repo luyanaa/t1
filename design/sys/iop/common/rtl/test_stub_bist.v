@@ -213,25 +213,25 @@ assign bist_diag_mode[5:1] = serial_setup_mode ? {mbist_enable_d2, bist_ctl_reg_
 assign bist_diag_mode[6]   = serial_setup_mode ? bist_ctl_reg_out[1] : bist_ctl_reg_in[6];
 assign bist_diag_mode[0]   = serial_setup_mode ? bist_ctl_reg_out[6] & serial_setup_valid : bist_ctl_reg_in[0];
 
-dff_ns #(1) tst_ctu_mbist_fail_reg (
+dff_ns_por0 #(1) tst_ctu_mbist_fail_reg (
 				    .din(mbist_fail_flag),
 				    .clk(rclk),
 				    .q(tst_ctu_mbist_fail)
 				    );
 
-dff_ns #(1) mbist_enable_d1_reg (
+dff_ns_por0 #(1) mbist_enable_d1_reg (
 			              .din(ctu_tst_mbist_enable),
 			              .clk(rclk),
 			              .q(mbist_enable_d1)
   			              );
 
-dff_ns #(1) mbist_enable_d2_reg (
+dff_ns_por0 #(1) mbist_enable_d2_reg (
 			              .din(mbist_enable_d1),
 			              .clk(rclk),
 			              .q(mbist_enable_d2)
   			              );
 
-dff_ns #(1) serial_setup_valid_reg (
+dff_ns_por0 #(1) serial_setup_valid_reg (
 			            .din(bist_ctl_reg_out[6]),
 			            .clk(rclk),
 			            .q(serial_setup_valid)

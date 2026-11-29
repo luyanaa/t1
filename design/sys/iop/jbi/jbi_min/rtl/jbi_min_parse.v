@@ -911,145 +911,145 @@ assign min_csr_perf_dma_rd_latency = pend_rd_count;
 // DFF Instantiations
 //*******************************************************************************
 
-dff_ns #(1) u_dff_wdq_vld_d1
+dff_ns_por0 #(1) u_dff_wdq_vld_d1
    (.din(wdq_vld),
     .clk(clk),
     .q(wdq_vld_d1) 
     );
 
-dff_ns #(1) u_dff_wdq_vld_d2
+dff_ns_por0 #(1) u_dff_wdq_vld_d2
    (.din(wdq_vld_d1),
     .clk(clk),
     .q(wdq_vld_d2) 
     );
 
-dff_ns #(1) u_dff_wdq_vld_d3
+dff_ns_por0 #(1) u_dff_wdq_vld_d3
    (.din(wdq_vld_d2),
     .clk(clk),
     .q(wdq_vld_d3) 
     );
 
-dff_ns #(1) u_dff_wdq_vld_d4
+dff_ns_por0 #(1) u_dff_wdq_vld_d4
    (.din(wdq_vld_d3),
     .clk(clk),
     .q(wdq_vld_d4) 
     );
 
-dff_ns #(1) u_dff_mondo_vld_d1
+dff_ns_por0 #(1) u_dff_mondo_vld_d1
    (.din(mondo_vld),
     .clk(clk),
     .q(mondo_vld_d1) 
     );
 
-dff_ns #(128) u_dff_io_jbi_j_ad_ff
+dff_ns_por0 #(128) u_dff_io_jbi_j_ad_ff
    (.din(next_io_jbi_j_ad_ff),
     .clk(clk),
     .q(io_jbi_j_ad_ff) 
     );
 
-dff_ns #(8) u_dff_io_jbi_j_adtype_ff
+dff_ns_por0 #(8) u_dff_io_jbi_j_adtype_ff
    (.din(next_io_jbi_j_adtype_ff),
     .clk(clk),
     .q(io_jbi_j_adtype_ff) 
     );
 
-dff_ns #(4) u_dff_io_jbi_j_adp_ff
+dff_ns_por0 #(4) u_dff_io_jbi_j_adp_ff
    (.din(next_io_jbi_j_adp_ff),
     .clk(clk),
     .q(io_jbi_j_adp_ff) 
     );
 
-dff_ns #(`JBI_JID_WIDTH) u_dff_min_free_jid
+dff_ns_por0 #(`JBI_JID_WIDTH) u_dff_min_free_jid
    (.din(next_min_free_jid),
     .clk(clk),
     .q(min_free_jid) 
     );
 
-dff_ns #(8) u_dff_io_jbi_j_adtype_ff_d1
+dff_ns_por0 #(8) u_dff_io_jbi_j_adtype_ff_d1
    (.din(io_jbi_j_adtype_ff),
     .clk(clk),
     .q(io_jbi_j_adtype_ff_d1) 
     );
 
-dff_ns #(8) u_dff_io_jbi_j_adtype_ff_d2
+dff_ns_por0 #(8) u_dff_io_jbi_j_adtype_ff_d2
    (.din(io_jbi_j_adtype_ff_d1),
     .clk(clk),
     .q(io_jbi_j_adtype_ff_d2) 
     );
 
-dff_ns #(8) u_dff_io_jbi_j_adtype_ff_d3
+dff_ns_por0 #(8) u_dff_io_jbi_j_adtype_ff_d3
    (.din(io_jbi_j_adtype_ff_d2),
     .clk(clk),
     .q(io_jbi_j_adtype_ff_d3) 
     );
 
-dff_ns #(8) u_dff_io_jbi_j_adtype_ff_d4
+dff_ns_por0 #(8) u_dff_io_jbi_j_adtype_ff_d4
    (.din(io_jbi_j_adtype_ff_d3),
     .clk(clk),
     .q(io_jbi_j_adtype_ff_d4) 
     );
 
-dff_ns #(8) u_dff_io_jbi_j_adtype_ff_d5
+dff_ns_por0 #(8) u_dff_io_jbi_j_adtype_ff_d5
    (.din(io_jbi_j_adtype_ff_d4),
     .clk(clk),
     .q(io_jbi_j_adtype_ff_d5) 
     );
 
-dff_ns #(8) u_dff_io_jbi_j_adtype_ff_d6
+dff_ns_por0 #(8) u_dff_io_jbi_j_adtype_ff_d6
    (.din(io_jbi_j_adtype_ff_d5),
     .clk(clk),
     .q(io_jbi_j_adtype_ff_d6) 
     );
 
-dff_ns #(1) u_dff_csr_jbi_err_inject_output_d1
+dff_ns_por0 #(1) u_dff_csr_jbi_err_inject_output_d1
    (.din(csr_jbi_err_inject_output),
     .clk(clk),
     .q(csr_jbi_err_inject_output_d1) 
     );
 
-dff_ns #(1) u_dff_csr_jbi_err_inject_input_d1
+dff_ns_por0 #(1) u_dff_csr_jbi_err_inject_input_d1
    (.din(csr_jbi_err_inject_input),
     .clk(clk),
     .q(csr_jbi_err_inject_input_d1) 
     );
 
-dff_ns #(1) u_dff_mout_min_jbus_owner0_d1
+dff_ns_por0 #(1) u_dff_mout_min_jbus_owner0_d1
    (.din(mout_min_jbus_owner[0]),
     .clk(clk),
     .q(mout_min_jbus_owner0_d1) 
     );
 
-dff_ns #(1) u_dff_mout_min_jbus_owner0_d2
+dff_ns_por0 #(1) u_dff_mout_min_jbus_owner0_d2
    (.din(mout_min_jbus_owner0_d1),
     .clk(clk),
     .q(mout_min_jbus_owner0_d2) 
     );
 
-dff_ns #(1) u_dff_mout_min_jbus_owner4_d1
+dff_ns_por0 #(1) u_dff_mout_min_jbus_owner4_d1
    (.din(mout_min_jbus_owner[4]),
     .clk(clk),
     .q(mout_min_jbus_owner4_d1) 
     );
 
-dff_ns #(1) u_dff_mout_min_jbus_owner4_d2
+dff_ns_por0 #(1) u_dff_mout_min_jbus_owner4_d2
    (.din(mout_min_jbus_owner4_d1),
     .clk(clk),
     .q(mout_min_jbus_owner4_d2) 
     );
 
-dff_ns #(1) u_dff_mout_min_jbus_owner5_d1
+dff_ns_por0 #(1) u_dff_mout_min_jbus_owner5_d1
    (.din(mout_min_jbus_owner[5]),
     .clk(clk),
     .q(mout_min_jbus_owner5_d1) 
     );
 
-dff_ns #(1) u_dff_mout_min_jbus_owner5_d2
+dff_ns_por0 #(1) u_dff_mout_min_jbus_owner5_d2
    (.din(mout_min_jbus_owner5_d1),
     .clk(clk),
     .q(mout_min_jbus_owner5_d2) 
     );
 
-dff_ns #(1) u_dff_mout_dsbl_sampling_ff
+dff_ns_por0 #(1) u_dff_mout_dsbl_sampling_ff
    (.din(mout_dsbl_sampling),
     .clk(clk),
     .q(mout_dsbl_sampling_ff) 

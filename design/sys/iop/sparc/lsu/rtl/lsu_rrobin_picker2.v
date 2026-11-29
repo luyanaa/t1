@@ -130,7 +130,7 @@ assign pick_rrobin_dir_upd = |events[3:0] & (~|(events[3:0] & ~pick_rrobin_statu
    // make reset dominant
 assign pick_rrobin_din[3:0] = pick_rrobin_status_or_one_hot[3:0] & ~{4{pick_rrobin_reset}};
 
-dff_s   #(4) ff_pick_rrobin (
+dff_s_por0   #(4) ff_pick_rrobin (
            .din    (pick_rrobin_din[3:0]),
            .q      (pick_rrobin[3:0]    ),
            .clk    (clk),
@@ -157,7 +157,7 @@ assign events_pick_dir  =  ~reset &
                            (( ~pick_rrobin_dir_upd & events_pick_dir_d1) |		//hold
                             (  pick_rrobin_dir_upd & ~events_pick_dir_d1)) ;		//set - invert direction
    
-   dff_s   #(1) ff_events_pick_dir (
+   dff_s_por0   #(1) ff_events_pick_dir (
         .din    (events_pick_dir),
         .q      (events_pick_dir_d1),
         .clk    (clk),

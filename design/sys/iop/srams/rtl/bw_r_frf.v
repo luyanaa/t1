@@ -133,12 +133,12 @@ module bw_r_frf (/*AUTOARG*/
    assign sehold_cntl_data[9:0] = (sehold)? {addr_d1[6:0],wen_d1[1:0], ren_d1}:
                                             {ctl_frf_addr[6:0],ctl_frf_wen[1:0],ctl_frf_ren};
    // All inputs go through flop
-   dff_s #(39) datain_dff1(.din(sehold_write_data[77:39]), .clk(rclk), .q(write_data_d1[77:39]),
+   dff_s_por0 #(39) datain_dff1(.din(sehold_write_data[77:39]), .clk(rclk), .q(write_data_d1[77:39]),
                          .se(real_se), .si({cntl_scan_data[0],write_scan_data_lo[38:1]}), 
                          .so(write_scan_data_hi[38:0]));
-   dff_s #(39) datain_dff2(.din(sehold_write_data[38:0]), .clk(rclk), .q(write_data_d1[38:0]),
+   dff_s_por0 #(39) datain_dff2(.din(sehold_write_data[38:0]), .clk(rclk), .q(write_data_d1[38:0]),
                          .se(real_se), .si(write_scan_data_hi[38:0]), .so(write_scan_data_lo[38:0]));
-   dff_s #(10) controlin_dff(.din(sehold_cntl_data[9:0]),
+   dff_s_por0 #(10) controlin_dff(.din(sehold_cntl_data[9:0]),
                            .q({addr_d1[6:0],wen_d1[1:0],ren_d1}),
                            .clk(rclk), .se(real_se), .si({si,cntl_scan_data[9:1]}), .so(cntl_scan_data[9:0]));
 
@@ -183,9 +183,9 @@ module bw_r_frf (/*AUTOARG*/
 `endif
 
    
-   dff_s #(39) dataout_dff1(.din(read_data[77:39]), .clk(rclk), .q(frf_dp_data[77:39]),
+   dff_s_por0 #(39) dataout_dff1(.din(read_data[77:39]), .clk(rclk), .q(frf_dp_data[77:39]),
                           .se(real_se), .si(read_scan_data_lo[38:0]), .so(read_scan_data_hi[38:0]));
-   dff_s #(39) dataout_dff2(.din(read_data[38:0]), .clk(rclk), .q(frf_dp_data[38:0]),
+   dff_s_por0 #(39) dataout_dff2(.din(read_data[38:0]), .clk(rclk), .q(frf_dp_data[38:0]),
                           .se(real_se), .si({read_scan_data_hi[37:0],write_scan_data_lo[0]}), 
                           .so(read_scan_data_lo[38:0]));
    assign so = read_scan_data_hi[38];

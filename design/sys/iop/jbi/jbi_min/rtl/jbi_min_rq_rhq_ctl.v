@@ -436,13 +436,13 @@ dffrle_ns #(32) u_dffrle_c_csr_jbi_l2_timeout_timeval
 //----------------------
 // CPU CLK
 //----------------------
-dff_ns #(1) u_dff_cpu_rx_en_d1
+dff_ns_por0 #(1) u_dff_cpu_rx_en_d1
    (.din(cpu_rx_en),
     .clk(cpu_clk),
     .q(cpu_rx_en_d1)
     );
 
-dff_ns #(32) u_dff_l2_timeout_cnt
+dff_ns_por0 #(32) u_dff_l2_timeout_cnt
    (.din(next_l2_timeout_cnt),
     .clk(cpu_clk),
     .q(l2_timeout_cnt)

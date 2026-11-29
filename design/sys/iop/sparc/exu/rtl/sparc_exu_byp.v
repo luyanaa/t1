@@ -254,7 +254,7 @@ module sparc_exu_byp
                                    .in0(lsu_exu_dfill_data_g[63:0]),
                                    .in1(lsu_exu_ldxa_data_g[63:0]),
                                    .sel(ecl_byp_ldxa_g));
-   dff_s #(64) dfill_data_dff (.din(dfill_data_g[63:0]), .clk(clk),
+   dff_s_por0 #(64) dfill_data_dff (.din(dfill_data_g[63:0]), .clk(clk),
                              .q(dfill_data_g2[63:0]), .se(se), .si(), .so());
    
    //////////////////////////////////////////////////
@@ -282,7 +282,7 @@ module sparc_exu_byp
                            .sel2(ecl_byp_sel_tlusr_m));
    
    // Pipeline registers for rd_data
-   dff_s #(64) dff_rd_data_e2m(.din(rd_data_e[63:0]), .clk(clk), .q(rd_data_m[63:0]),
+   dff_s_por0 #(64) dff_rd_data_e2m(.din(rd_data_e[63:0]), .clk(clk), .q(rd_data_m[63:0]),
                            .se(se), .si(), .so());
    dp_buffer #(64) wsr_data_buf(.dout(exu_tlu_wsr_data_m[63:0]), .in(rd_data_m[63:0]));
    
@@ -291,7 +291,7 @@ module sparc_exu_byp
                                    .in0(restore_rd_data[63:0]),
                                    .in1(rd_data_m[63:0]),
                                    .sel(ecl_byp_restore_m));
-   dff_s #(64) dff_restore_buf(.din(restore_rd_data_next[63:0]),
+   dff_s_por0 #(64) dff_restore_buf(.din(restore_rd_data_next[63:0]),
                              .q(restore_rd_data[63:0]), .clk(clk),
                              .se(se), .si(), .so());
    // Mux for rd_data_m between ALU and load data and ECC result and restore result
@@ -305,28 +305,28 @@ module sparc_exu_byp
                               .sel2(ecl_byp_sel_ecc_m),
                               .sel3(ecl_byp_sel_restore_m));
 `ifdef FPGA_SYN_CLK_DFF
-   dffe_s #(64) dff_rd_data_m2w(.din(byp_irf_rd_data_m[63:0]), .en (~(sehold)), .clk(clk), .q(byp_irf_rd_data_w[63:0]),
+   dffe_s_por0 #(64) dff_rd_data_m2w(.din(byp_irf_rd_data_m[63:0]), .en (~(sehold)), .clk(clk), .q(byp_irf_rd_data_w[63:0]),
                            .se(se), .si(), .so());
 `else
-   dff_s #(64) dff_rd_data_m2w(.din(byp_irf_rd_data_m[63:0]), .clk(sehold_clk), .q(byp_irf_rd_data_w[63:0]),
+   dff_s_por0 #(64) dff_rd_data_m2w(.din(byp_irf_rd_data_m[63:0]), .clk(sehold_clk), .q(byp_irf_rd_data_w[63:0]),
                            .se(se), .si(), .so());
 `endif
 
    // W2 flop
 `ifdef FPGA_SYN_CLK_DFF
-   dffe_s #(64) dff_rd_data_g2w(.din(rd_data_g[63:0]), .en (~(sehold)), .clk(clk), .q(byp_irf_rd_data_w2[63:0]),
+   dffe_s_por0 #(64) dff_rd_data_g2w(.din(rd_data_g[63:0]), .en (~(sehold)), .clk(clk), .q(byp_irf_rd_data_w2[63:0]),
                            .se(se), .si(), .so());
 `else
-   dff_s #(64) dff_rd_data_g2w(.din(rd_data_g[63:0]), .clk(sehold_clk), .q(byp_irf_rd_data_w2[63:0]),
+   dff_s_por0 #(64) dff_rd_data_g2w(.din(rd_data_g[63:0]), .clk(sehold_clk), .q(byp_irf_rd_data_w2[63:0]),
                            .se(se), .si(), .so());
 `endif
    
    
    // D-E pipeline registers for rs_data
-   dff_s #(64) rs1_data_dff(.din(byp_alu_rs1_data_d[63:0]), .clk(clk),
+   dff_s_por0 #(64) rs1_data_dff(.din(byp_alu_rs1_data_d[63:0]), .clk(clk),
                         .q(byp_alu_rs1_data_e[63:0]), .se(se),
                         .si(), .so());
-   dff_s #(64) rs2_data_dff(.din(byp_alu_rs2_data_d[63:0]), .clk(clk), 
+   dff_s_por0 #(64) rs2_data_dff(.din(byp_alu_rs2_data_d[63:0]), .clk(clk), 
                         .q(byp_alu_rs2_data_e[63:0]), .se(se),
                         .si(), .so());
    assign        byp_alu_rs2_data_e_l[63:0] = ~byp_alu_rs2_data_e[63:0];
@@ -337,13 +337,13 @@ module sparc_exu_byp
    assign        byp_ecl_rs2_3_0_e[3:0] = byp_alu_rs2_data_e[3:0];
    
 
-   dff_s #(64) rs3_data_dff(.din(rs3_data_d[63:0]), .clk(clk), 
+   dff_s_por0 #(64) rs3_data_dff(.din(rs3_data_d[63:0]), .clk(clk), 
                         .q(rs3_data_e[63:0]), .se(se),
                         .si(), .so());
-   dff_s #(32) rs3h_data_dff(.din(rs3h_data_d[31:0]), .clk(clk), 
+   dff_s_por0 #(32) rs3h_data_dff(.din(rs3h_data_d[31:0]), .clk(clk), 
                            .q(rs3h_data_e[31:0]), .se(se),
                            .si(), .so());
-   dff_s #(64) rcc_data_dff(.din(byp_alu_rcc_data_d[63:0]), .clk(clk), 
+   dff_s_por0 #(64) rcc_data_dff(.din(byp_alu_rcc_data_d[63:0]), .clk(clk), 
                         .q(byp_alu_rcc_data_e[63:0]), .se(se),
                         .si(), .so());
 

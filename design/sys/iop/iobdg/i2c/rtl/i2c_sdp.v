@@ -172,19 +172,19 @@ module i2c_sdp (/*AUTOARG*/
     * Flop Mondo interrupt data, source, target
     ************************************************************/
    // Write to Mondo data0, data1 and source
-   dff_ns #(`IOB_CPUTHR_INDEX) io_mondo_data_wr_addr_s_ff (.din(jbi_mondo_target),
+   dff_ns_por0 #(`IOB_CPUTHR_INDEX) io_mondo_data_wr_addr_s_ff (.din(jbi_mondo_target),
 							   .clk(clk),
 							   .q(io_mondo_data_wr_addr_s));
 
-   dff_ns #(64) io_mondo_data0_din_s_ff (.din(jbi_mondo_data0),
+   dff_ns_por0 #(64) io_mondo_data0_din_s_ff (.din(jbi_mondo_data0),
 					 .clk(clk),
 					 .q(io_mondo_data0_din_s));
 
-   dff_ns #(64) io_mondo_data1_din_s_ff (.din(jbi_mondo_data1),
+   dff_ns_por0 #(64) io_mondo_data1_din_s_ff (.din(jbi_mondo_data1),
 					 .clk(clk),
 					 .q(io_mondo_data1_din_s));
 
-   dff_ns #(`JBI_IOB_MONDO_SRC_WIDTH) io_mondo_source_din_s_ff (.din(jbi_mondo_source),
+   dff_ns_por0 #(`JBI_IOB_MONDO_SRC_WIDTH) io_mondo_source_din_s_ff (.din(jbi_mondo_source),
 						  	     	.clk(clk),
 						  	     	.q(io_mondo_source_din_s));
    
@@ -228,7 +228,7 @@ module i2c_sdp (/*AUTOARG*/
       endcase // case(int_sel)
    end // always @ (...
    
-   dff_ns #(`UCB_INT_PKT_WIDTH) int_packet_d1_ff (.din(int_packet),
+   dff_ns_por0 #(`UCB_INT_PKT_WIDTH) int_packet_d1_ff (.din(int_packet),
 						  .clk(clk),
 						  .q(int_packet_d1));
 
@@ -293,7 +293,7 @@ module i2c_sdp (/*AUTOARG*/
       endcase // case(ack_sel)
    end
    
-   dff_ns #(`UCB_128PAY_PKT_WIDTH) ack_packet_d1_ff (.din(ack_packet),
+   dff_ns_por0 #(`UCB_128PAY_PKT_WIDTH) ack_packet_d1_ff (.din(ack_packet),
 						    .clk(clk),
 						    .q(ack_packet_d1));
 

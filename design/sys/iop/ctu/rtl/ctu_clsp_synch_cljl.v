@@ -238,13 +238,13 @@ wire ctu_dbg_cken_jl_nxt;
 				       .din(ctu_misc_cken_jl_nxt), // Templated
 				       .clk(jbus_clk));		 // Templated
 
-   /* dff_ns AUTO_TEMPLATE (
+   /* dff_ns_por0 AUTO_TEMPLATE (
        .din(iob_ctu_l2_tr),
        .q (iob_ctu_l2_tr_jl),
        .clk (jbus_clk),
     );
   */
-     dff_ns u_iob_ctu_l2_tr_jl(/*AUTOINST*/
+     dff_ns_por0 u_iob_ctu_l2_tr_jl(/*AUTOINST*/
 			       // Outputs
 			       .q	(iob_ctu_l2_tr_jl),	 // Templated
 			       // Inputs
@@ -252,45 +252,45 @@ wire ctu_dbg_cken_jl_nxt;
 			       .clk	(jbus_clk));		 // Templated
 
 
-   /* dff_ns AUTO_TEMPLATE (
+   /* dff_ns_por0 AUTO_TEMPLATE (
        .din(iob_ctu_tr),
        .q (iob_ctu_tr_jl),
        .clk (jbus_clk),
     );
   */
-     dff_ns u_iob_ctu_tr_jl(/*AUTOINST*/
+     dff_ns_por0 u_iob_ctu_tr_jl(/*AUTOINST*/
 			    // Outputs
 			    .q		(iob_ctu_tr_jl),	 // Templated
 			    // Inputs
 			    .din	(iob_ctu_tr),		 // Templated
 			    .clk	(jbus_clk));		 // Templated
 
-   /* dff_ns AUTO_TEMPLATE (
+   /* dff_ns_por0 AUTO_TEMPLATE (
        .din(jbi_ctu_tr),
        .q (jbi_ctu_tr_jl),
        .clk (jbus_clk),
     );
   */
-     dff_ns u_jbi_ctu_tr_jl(/*AUTOINST*/
+     dff_ns_por0 u_jbi_ctu_tr_jl(/*AUTOINST*/
 			    // Outputs
 			    .q		(jbi_ctu_tr_jl),	 // Templated
 			    // Inputs
 			    .din	(jbi_ctu_tr),		 // Templated
 			    .clk	(jbus_clk));		 // Templated
 
-   /* dff_ns AUTO_TEMPLATE (
+   /* dff_ns_por0 AUTO_TEMPLATE (
        .din(dram@_ctu_tr),
        .q (dram@_ctu_tr_jl),
        .clk (jbus_clk),
     );
   */
-     dff_ns u_dram02_ctu_tr_jl (/*AUTOINST*/
+     dff_ns_por0 u_dram02_ctu_tr_jl (/*AUTOINST*/
 				// Outputs
 				.q	(dram02_ctu_tr_jl),	 // Templated
 				// Inputs
 				.din	(dram02_ctu_tr),	 // Templated
 				.clk	(jbus_clk));		 // Templated
-     dff_ns u_dram13_ctu_tr_jl (/*AUTOINST*/
+     dff_ns_por0 u_dram13_ctu_tr_jl (/*AUTOINST*/
 				// Outputs
 				.q	(dram13_ctu_tr_jl),	 // Templated
 				// Inputs

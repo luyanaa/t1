@@ -342,13 +342,13 @@ assign dbg_data = { (dbg_hi_data & {64{~dbgq_hi_empty}}),   // drive zeros if qu
 //*******************************************************************************
 // DFF Instantiations
 //*******************************************************************************
-dff_ns #(48) u_dff_iob_jbi_dbg_hi_data_ff
+dff_ns_por0 #(48) u_dff_iob_jbi_dbg_hi_data_ff
    (.din(iob_jbi_dbg_hi_data),
     .clk(clk),
     .q(iob_jbi_dbg_hi_data_ff) 
     );
 
-dff_ns #(48) u_dff_iob_jbi_dbg_lo_data_ff
+dff_ns_por0 #(48) u_dff_iob_jbi_dbg_lo_data_ff
    (.din(iob_jbi_dbg_lo_data),
     .clk(clk),
     .q(iob_jbi_dbg_lo_data_ff) 

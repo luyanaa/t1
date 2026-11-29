@@ -294,13 +294,13 @@ module sparc_exu_rml_cwp (/*AUTOARG*/
                              .sel3(cwp_wen_spill[3]));
 
    // store new value
-   dff_s #(3) dff_cwp_thr0(.din(cwp_thr0_next[2:0]), .clk(clk), .q(cwp_thr0[2:0]),
+   dff_s_por0 #(3) dff_cwp_thr0(.din(cwp_thr0_next[2:0]), .clk(clk), .q(cwp_thr0[2:0]),
                        .se(se), .si(), .so());
-   dff_s #(3) dff_cwp_thr1(.din(cwp_thr1_next[2:0]), .clk(clk), .q(cwp_thr1[2:0]),
+   dff_s_por0 #(3) dff_cwp_thr1(.din(cwp_thr1_next[2:0]), .clk(clk), .q(cwp_thr1[2:0]),
                        .se(se), .si(), .so());
-   dff_s #(3) dff_cwp_thr2(.din(cwp_thr2_next[2:0]), .clk(clk), .q(cwp_thr2[2:0]),
+   dff_s_por0 #(3) dff_cwp_thr2(.din(cwp_thr2_next[2:0]), .clk(clk), .q(cwp_thr2[2:0]),
                        .se(se), .si(), .so());
-   dff_s #(3) dff_cwp_thr3(.din(cwp_thr3_next[2:0]), .clk(clk), .q(cwp_thr3[2:0]),
+   dff_s_por0 #(3) dff_cwp_thr3(.din(cwp_thr3_next[2:0]), .clk(clk), .q(cwp_thr3[2:0]),
                        .se(se), .si(), .so());
 
 
@@ -320,8 +320,8 @@ module sparc_exu_rml_cwp (/*AUTOARG*/
    //   8   - OTHER (for spill trap)
    //   11:9- WTYPE (for spill trap)
    //		12  - Retry (for trap return)
-   dff_s full_swap_e2m(.din(full_swap_e), .clk(clk), .q(full_swap_m), .se(se), .si(), .so());
-   dff_s full_swap_m2w(.din(full_swap_m), .clk(clk), .q(full_swap_w), .se(se), .si(), .so());
+   dff_s_por0 full_swap_e2m(.din(full_swap_e), .clk(clk), .q(full_swap_m), .se(se), .si(), .so());
+   dff_s_por0 full_swap_m2w(.din(full_swap_m), .clk(clk), .q(full_swap_w), .se(se), .si(), .so());
    assign     swap_input_data = {1'b0, rml_ecl_wtype_e[2:0], rml_ecl_other_e, 1'b0, exu_tlu_spill_e, 
                                  next_cwp_e[2:0],rml_ecl_cwp_e[2:0]};
    assign     tlu_swap_data = {tlu_exu_cwp_retry_w, 4'b0, 1'b1, 1'b0, tlu_exu_cwp_w[2:0], old_cwp_w[2:0]};
@@ -451,7 +451,7 @@ module sparc_exu_rml_cwp (/*AUTOARG*/
                                      .se(se),
                                      .req_vec(swap_req_vec[3:0]),
                                      .advance(can_swap));
-   dff_s #(4) dff_swap_thr(.din(next_swap_thr[3:0]), .clk(clk), .q(swap_thr[3:0]),
+   dff_s_por0 #(4) dff_swap_thr(.din(next_swap_thr[3:0]), .clk(clk), .q(swap_thr[3:0]),
                          .se(se), .si(), .so());
    assign     swap_tid[1] = swap_thr[3] | swap_thr[2];
    assign     swap_tid[0] = swap_thr[3] | swap_thr[1];
@@ -487,12 +487,12 @@ module sparc_exu_rml_cwp (/*AUTOARG*/
    //assign exu_tlu_spill_ttype[8:0] = {3'b010, swap_data[8], swap_data[11:9], 2'b00};
    assign spill_other_next = swap_data[8];
    assign spill_wtype_next[2:0] = swap_data[11:9];
-   dff_s #(7) spill_dff(.din({spill_next,spill_tid_next[1:0], spill_other_next, spill_wtype_next[2:0]}),
+   dff_s_por0 #(7) spill_dff(.din({spill_next,spill_tid_next[1:0], spill_other_next, spill_wtype_next[2:0]}),
                       .q({exu_tlu_spill,exu_tlu_spill_tid[1:0], exu_tlu_spill_other, exu_tlu_spill_wtype[2:0]}),
                       .clk(clk), .se(se), .si(), .so());
    assign spill_cwp[2:0] = swap_data[5:3];
 /* -----\/----- EXCLUDED -----\/-----
-   dff_s #(3) spill_cwp_dff(.din(swap_data[5:3]), .clk(clk), .q(spill_cwp[2:0]),
+   dff_s_por0 #(3) spill_cwp_dff(.din(swap_data[5:3]), .clk(clk), .q(spill_cwp[2:0]),
                           .se(se), .si(), .so());
  -----/\----- EXCLUDED -----/\----- */
    assign swap_done_next_cycle[3] = (swap_outs & ~swap_data[6] & ~swap_data[7] &
@@ -504,10 +504,10 @@ module sparc_exu_rml_cwp (/*AUTOARG*/
    assign swap_done_next_cycle[0] = (swap_outs & ~swap_data[6] & ~swap_data[7] &
                                      ~swap_tid[1] & ~swap_tid[0]); 
 
-   dff_s #(4) swap_done_dff(.din(swap_done_next_cycle[3:0]), .clk(clk),
+   dff_s_por0 #(4) swap_done_dff(.din(swap_done_next_cycle[3:0]), .clk(clk),
                         .q(rml_ecl_swap_done[3:0]), .se(se), .si(), .so());
 
-   dff_s #(4) cwp_cmplt_dff(.din({cwp_cmplt_next, cwp_cmplt_tid_next[1:0], cwp_retry_next}),
+   dff_s_por0 #(4) cwp_cmplt_dff(.din({cwp_cmplt_next, cwp_cmplt_tid_next[1:0], cwp_retry_next}),
                           .q({exu_tlu_cwp_cmplt,exu_tlu_cwp_cmplt_tid[1:0], exu_tlu_cwp_retry}),
                           .clk(clk), .si(), .so(), .se(se));
    assign cwp_cmplt_next = swap_outs & swap_data[7];
@@ -518,13 +518,13 @@ module sparc_exu_rml_cwp (/*AUTOARG*/
    assign tlu_cwp_no_change = ~(tlu_cwp_xor[2] | tlu_cwp_xor[1] | tlu_cwp_xor[0]); 
    assign cwp_fastcmplt_m = tlu_exu_cwpccr_update_m & tlu_cwp_no_change;
 
-   dff_s fastcmplt_dff(.din(cwp_fastcmplt_m), .clk(clk),
+   dff_s_por0 fastcmplt_dff(.din(cwp_fastcmplt_m), .clk(clk),
                      .q(cwp_fastcmplt_w), .se(se), .si(), .so());
 
    ///////////////////////////////////////////////////////////
    // Pipe along tlu_exu_done/retry so inst_vld can be caught
    ///////////////////////////////////////////////////////////
-   dff_s #(5) tlu_data_dff(.q({cwpccr_update_w,tlu_exu_cwp_w[2:0],tlu_exu_cwp_retry_w}),
+   dff_s_por0 #(5) tlu_data_dff(.q({cwpccr_update_w,tlu_exu_cwp_w[2:0],tlu_exu_cwp_retry_w}),
                          .din({tlu_exu_cwpccr_update_m,tlu_exu_cwp_m[2:0],tlu_exu_cwp_retry_m}),
                          .clk(clk), .se(se), .si(), .so());
    assign valid_tlu_swap_w = cwpccr_update_w & ~rml_kill_w & ~cwp_fastcmplt_w;

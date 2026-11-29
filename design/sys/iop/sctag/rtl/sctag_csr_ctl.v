@@ -301,7 +301,7 @@ wire	error_spc, error_bsc ;
 // in the C8 cycle.
 //////////////////////////
 
-dff_s     #(3)    ff_word_addr_c7   (.din(arbdp_word_addr_c6[2:0]), 
+dff_s_por0     #(3)    ff_word_addr_c7   (.din(arbdp_word_addr_c6[2:0]), 
 				.clk(rclk),
                                .q(word_addr_c7[2:0]),
                                .se(se), .si(), .so());
@@ -317,7 +317,7 @@ dff_s     #(3)    ff_word_addr_c7   (.din(arbdp_word_addr_c6[2:0]),
 assign  bist_reg_write_en =  arbctl_csr_wr_en_c7 & 
 			 (word_addr_c7==3'h0 ) ; // A8
 
-dff_s     #(1)    ff_bist_reg_write_en_d1   (.din(bist_reg_write_en), 
+dff_s_por0     #(1)    ff_bist_reg_write_en_d1   (.din(bist_reg_write_en), 
 				.clk(rclk),
                                .q(bist_reg_write_en_d1),
                                .se(se), .si(), .so());
@@ -330,7 +330,7 @@ assign	csr_bist_wr_en_c8 = bist_reg_write_en_d1  ;
 assign  control_reg_write_en =  arbctl_csr_wr_en_c7 & 
 			 (word_addr_c7==3'h1 ) ; // A9
 
-dff_s     #(1)    ff_control_reg_write_en_d1   (.din(control_reg_write_en), 
+dff_s_por0     #(1)    ff_control_reg_write_en_d1   (.din(control_reg_write_en), 
 				.clk(rclk),
                                .q(control_reg_write_en_d1),
                                .se(se), .si(), .so());
@@ -343,7 +343,7 @@ assign	csr_ctl_wr_en_c8 = control_reg_write_en_d1  ;
 assign	erren_reg_write_en = arbctl_csr_wr_en_c7 & 
 				 (word_addr_c7==3'h2) ; // AA
 
-dff_s     #(1)    ff_erren_reg_write_en_d1   (.din(erren_reg_write_en), 
+dff_s_por0     #(1)    ff_erren_reg_write_en_d1   (.din(erren_reg_write_en), 
 				.clk(rclk),
                                .q(erren_reg_write_en_d1),
                                .se(se), .si(), .so());
@@ -356,7 +356,7 @@ assign  csr_erren_wr_en_c8 = erren_reg_write_en_d1  ;
 assign  errst_reg_write_en = arbctl_csr_wr_en_c7 & 
                                  (word_addr_c7==3'h3) ; // AB
 
-dff_s     #(1)    ff_errst_reg_write_en_d1   (.din(errst_reg_write_en), .clk(rclk),
+dff_s_por0     #(1)    ff_errst_reg_write_en_d1   (.din(errst_reg_write_en), .clk(rclk),
                                .q(errst_reg_write_en_d1),
                                .se(se), .si(), .so());
 
@@ -368,7 +368,7 @@ assign  csr_errstate_wr_en_c8 = errst_reg_write_en_d1 ;
 assign  erraddr_reg_write_en = arbctl_csr_wr_en_c7 &
                                  (word_addr_c7==3'h4) ; // AC
 
-dff_s     #(1)    ff_erraddr_reg_write_en_d1   (.din(erraddr_reg_write_en), .clk(rclk),
+dff_s_por0     #(1)    ff_erraddr_reg_write_en_d1   (.din(erraddr_reg_write_en), .clk(rclk),
                                .q(erraddr_reg_write_en_d1),
                                .se(se), .si(), .so());
 
@@ -382,7 +382,7 @@ assign  errinj_reg_write_en = arbctl_csr_wr_en_c7 &
                                  (word_addr_c7==3'h5) ;	// AD
 
 
-dff_s     #(1)    ff_errinj_reg_write_en_d1   (.din(errinj_reg_write_en), .clk(rclk),
+dff_s_por0     #(1)    ff_errinj_reg_write_en_d1   (.din(errinj_reg_write_en), .clk(rclk),
                                .q(errinj_reg_write_en_d1),
                                .se(se), .si(), .so());
 
@@ -417,7 +417,7 @@ assign	mux1_sel_c6[1] = ( arbdp_word_addr_c6[1:0] == 2'd1 ) ; // A9 or Ad
 assign	mux1_sel_c6[2] = ( arbdp_word_addr_c6[1:0] == 2'd2 ) ; //Aa  or Ae
 
 
-dff_s     #(3)    ff_mux1_sel_c7   (.din(mux1_sel_c6[2:0]), .clk(rclk),
+dff_s_por0     #(3)    ff_mux1_sel_c7   (.din(mux1_sel_c6[2:0]), .clk(rclk),
                                .q(mux1_sel_c7[2:0]),
                                .se(se), .si(), .so());
 
@@ -450,7 +450,7 @@ assign	csr_rd_mux3_sel_c7[1] = word_addr_c7[2] ;
 
 assign	err_state_new_c8[`ERR_LVU]  = vuad_error_c8  ;
 
-dff_s     #(1)    ff_err_state_new_c9_lvu   
+dff_s_por0     #(1)    ff_err_state_new_c9_lvu   
 			(.din(err_state_new_c8[`ERR_LVU]), .clk(rclk),
                          .q(err_state_new_c9[`ERR_LVU]),
                          .se(se), .si(), .so());
@@ -466,7 +466,7 @@ assign	err_status_in[`ERR_LVU] = ~error_status_veu &
 
 assign	err_state_new_c8[`ERR_LRU] =   dir_error_c8 ; // directory error
 
-dff_s     #(1)    ff_err_state_new_c9_lru   
+dff_s_por0     #(1)    ff_err_state_new_c9_lru   
 			(.din(err_state_new_c8[`ERR_LRU]), .clk(rclk),
                          .q(err_state_new_c9[`ERR_LRU]),
                          .se(se), .si(), .so());
@@ -483,7 +483,7 @@ assign	err_status_in[`ERR_LRU] = ~( err_state_new_c9[`ERR_LVU] |
 
 assign	err_state_new_c8[`ERR_LDSU] = decc_scrd_uncorr_err_c8 ; // scrub  uncorr err
 
-dff_s     #(1)    ff_err_state_new_c9_ldsu   
+dff_s_por0     #(1)    ff_err_state_new_c9_ldsu   
 			(.din(err_state_new_c8[`ERR_LDSU]), .clk(rclk),
                          .q(err_state_new_c9[`ERR_LDSU]),
                          .se(se), .si(), .so());
@@ -502,7 +502,7 @@ assign  err_status_in[`ERR_LDSU] = ~( err_state_new_c9[`ERR_LVU] |
 
 assign	err_state_new_c8[`ERR_LDAU] = decc_spcd_uncorr_err_c8 ; // data uncorr err
 
-dff_s     #(1)    ff_err_state_new_c9_ldau   
+dff_s_por0     #(1)    ff_err_state_new_c9_ldau   
 			(.din(err_state_new_c8[`ERR_LDAU]), .clk(rclk),
                          .q(err_state_new_c9[`ERR_LDAU]),
                          .se(se), .si(), .so());
@@ -523,7 +523,7 @@ assign  err_status_in[`ERR_LDAU] = ~( err_state_new_c9[`ERR_LVU] |
 
 assign	err_state_new_c8[`ERR_LDWU] = ev_uerr_r6 ; // eviction   uncorr err
 
-dff_s     #(1)    ff_err_state_new_c9_ldwu   
+dff_s_por0     #(1)    ff_err_state_new_c9_ldwu   
 			(.din(err_state_new_c8[`ERR_LDWU]), .clk(rclk),
                          .q(err_state_new_c9[`ERR_LDWU]),
                          .se(se), .si(), .so());
@@ -549,7 +549,7 @@ assign	err_state_new_c8[`ERR_LDRU] =    decc_bscd_uncorr_err_c8 |
 				  ( rdmard_uerr_c12 & 
 				~fbctl_ld64_fb_hit_c12 ) ;
 
-dff_s     #(1)    ff_err_state_new_c9_ldru   
+dff_s_por0     #(1)    ff_err_state_new_c9_ldru   
 			(.din(err_state_new_c8[`ERR_LDRU]), .clk(rclk),
                          .q(err_state_new_c9[`ERR_LDRU]),
                          .se(se), .si(), .so());
@@ -571,7 +571,7 @@ assign	err_state_new_c8[`ERR_DRU] =
 			( rdmard_uerr_c12 &
                                 fbctl_ld64_fb_hit_c12) ;
 
-dff_s     #(1)    ff_err_state_new_c9_dru   
+dff_s_por0     #(1)    ff_err_state_new_c9_dru   
 			(.din(err_state_new_c8[`ERR_DRU]), .clk(rclk), 
 			.q(err_state_new_c9[`ERR_DRU]),
                         .se(se), .si(), .so());
@@ -595,7 +595,7 @@ assign	err_state_new_c8[`ERR_DAU]  =
 		( decc_spcfb_uncorr_err_c8 | // from a spc instruction
 		fbctl_uncorr_err_c8 )  ;  // from a fill.
 
-dff_s     #(1)    ff_err_state_new_c9_dau   
+dff_s_por0     #(1)    ff_err_state_new_c9_dau   
 			(.din(err_state_new_c8[`ERR_DAU]), .clk(rclk),
                          .q(err_state_new_c9[`ERR_DAU]),
                          .se(se), .si(), .so());
@@ -625,7 +625,7 @@ assign  err_status_in[`ERR_DAU] = ~( err_state_new_c9[`ERR_LVU] |
 assign	err_state_new_c8[`ERR_DSU] =  dram_scb_mecc_err_d1 ; 
 		// scrub in DRAM causing an error.
 
-dff_s     #(1)    ff_err_state_new_c9_dsu   
+dff_s_por0     #(1)    ff_err_state_new_c9_dsu   
 			(.din(err_state_new_c8[`ERR_DSU]), .clk(rclk),
                          .q(err_state_new_c9[`ERR_DSU]),
                          .se(se), .si(), .so());
@@ -688,7 +688,7 @@ assign	err_status_in[`ERR_VEU] = |(new_uerr_vec_c9) ;
 
 assign	err_state_new_c8[`ERR_LTC]  = tag_error_c8 ;
 
-dff_s     #(1)    ff_err_state_new_c9_ltc   
+dff_s_por0     #(1)    ff_err_state_new_c9_ltc   
 			(.din(err_state_new_c8[`ERR_LTC]), .clk(rclk),
                          .q(err_state_new_c9[`ERR_LTC]),
                          .se(se), .si(), .so());
@@ -705,7 +705,7 @@ assign  err_status_in[`ERR_LTC] = ~( err_status_in[`ERR_VEU] |
 
 assign	err_state_new_c8[`ERR_LDSC] = decc_scrd_corr_err_c8 ;
 
-dff_s     #(1)    ff_err_state_new_c9_ldsc   
+dff_s_por0     #(1)    ff_err_state_new_c9_ldsc   
 			(.din(err_state_new_c8[`ERR_LDSC]), .clk(rclk),
                          .q(err_state_new_c9[`ERR_LDSC]),
                          .se(se), .si(), .so());
@@ -721,7 +721,7 @@ assign  err_status_in[`ERR_LDSC] = ~( err_status_in[`ERR_VEU] |
 /////////////////////////////////////////////////////
 assign	err_state_new_c8[`ERR_LDAC] = decc_spcd_corr_err_c8 ; 
 					
-dff_s     #(1)    ff_err_state_new_c9_ldac   
+dff_s_por0     #(1)    ff_err_state_new_c9_ldac   
 			(.din(err_state_new_c8[`ERR_LDAC]), .clk(rclk),
                          .q(err_state_new_c9[`ERR_LDAC]),
                          .se(se), .si(), .so());
@@ -740,7 +740,7 @@ assign  err_status_in[`ERR_LDAC] =  ~( err_status_in[`ERR_VEU] |
 
 assign	err_state_new_c8[`ERR_LDWC] = ev_cerr_r6  ;
 
-dff_s     #(1)    ff_err_state_new_c9_ldwc   	
+dff_s_por0     #(1)    ff_err_state_new_c9_ldwc   	
 			(.din(err_state_new_c8[`ERR_LDWC]), .clk(rclk),
                          .q(err_state_new_c9[`ERR_LDWC]),
                          .se(se), .si(), .so());
@@ -765,7 +765,7 @@ assign	err_state_new_c8[`ERR_LDRC] =  decc_bscd_corr_err_c8 |
                                 ~fbctl_ld64_fb_hit_c12 ) ;
 					
 
-dff_s     #(1)    ff_err_state_new_c9_ldrc   
+dff_s_por0     #(1)    ff_err_state_new_c9_ldrc   
 			(.din(err_state_new_c8[`ERR_LDRC]), .clk(rclk),
                          .q(err_state_new_c9[`ERR_LDRC]),
                          .se(se), .si(), .so());
@@ -785,7 +785,7 @@ assign  err_status_in[`ERR_LDRC] =  ~( err_status_in[`ERR_VEU] |
 /////////////////////////////////////////////////////
 assign	err_state_new_c8[`ERR_DRC] = 	fbctl_bsc_corr_err_c12 ;
 
-dff_s     #(1)    ff_err_state_new_c9_drc   
+dff_s_por0     #(1)    ff_err_state_new_c9_drc   
 			(.din(err_state_new_c8[`ERR_DRC]), .clk(rclk),
                          .q(err_state_new_c9[`ERR_DRC]),
                          .se(se), .si(), .so());
@@ -808,7 +808,7 @@ assign  err_status_in[`ERR_DRC] = ~( err_status_in[`ERR_VEU] |
 assign	err_state_new_c8[`ERR_DAC]  = ( decc_spcfb_corr_err_c8 |
 					fbctl_corr_err_c8 )   ;
 
-dff_s     #(1)    ff_err_state_new_c9_dac   
+dff_s_por0     #(1)    ff_err_state_new_c9_dac   
 			(.din(err_state_new_c8[`ERR_DAC]), .clk(rclk),
                          .q(err_state_new_c9[`ERR_DAC]),
                          .se(se), .si(), .so());
@@ -830,7 +830,7 @@ assign  err_status_in[`ERR_DAC] = ~( err_status_in[`ERR_VEU] |
 /////////////////////////////////////////////////////
 assign	err_state_new_c8[`ERR_DSC] = dram_scb_secc_err_d1 ;
 
-dff_s     #(1)    ff_err_state_new_c9_dsc   
+dff_s_por0     #(1)    ff_err_state_new_c9_dsc   
 			(.din(err_state_new_c8[`ERR_DSC]), .clk(rclk),
                          .q(err_state_new_c9[`ERR_DSC]),
                          .se(se), .si(), .so());
@@ -880,7 +880,7 @@ assign	err_status_in[`ERR_VEC] = |( new_cerr_vec_c9 ) ;
 assign	rdma_pst_err_c9 = bscd_uncorr_err_c9 | bscd_corr_err_c9 ;
 
 
-dff_s     #(1)    ff_store_error_c9   
+dff_s_por0     #(1)    ff_store_error_c9   
 			(.din(store_err_c8), .clk(rclk),
                          .q(store_error_c9),
                          .se(se), .si(), .so());
@@ -919,12 +919,12 @@ assign	err_state_in[`ERR_LDAC:`ERR_VEU] = err_status_in[`ERR_LDAC:`ERR_VEU] ;
 // * ldrc/ldru for rdma writes only.
 /////////////////////////////////////////////////////
 
-dff_s     #(1)    ff_rdmard_uerr_c13   
+dff_s_por0     #(1)    ff_rdmard_uerr_c13   
 			(.din(rdmard_uerr_c12), .clk(rclk),
                          .q(rdmard_uerr_c13),
                          .se(1'b0), .si(), .so());
 
-dff_s     #(1)    ff_rdmard_cerr_c13   
+dff_s_por0     #(1)    ff_rdmard_cerr_c13   
 			(.din(rdmard_cerr_c12), .clk(rclk),
                          .q(rdmard_cerr_c13),
                          .se(1'b0), .si(), .so());
@@ -971,15 +971,15 @@ assign  csr_tid_wr_en = ( wr_enable_tid_c9 | diag_wr_en ) ;
 // reported for only ldac/ldau errors.
 /////////////////////////////////////////////////////
 
-dff_s     #(1)    ff_str_ld_hit_c8   (.din(str_ld_hit_c7), .clk(rclk),
+dff_s_por0     #(1)    ff_str_ld_hit_c8   (.din(str_ld_hit_c7), .clk(rclk),
                                .q(str_ld_hit_c8),
                                .se(1'b0), .si(), .so());
 
-dff_s     #(1)    ff_str_ld_hit_c9   (.din(str_ld_hit_c8), .clk(rclk),
+dff_s_por0     #(1)    ff_str_ld_hit_c9   (.din(str_ld_hit_c8), .clk(rclk),
                                .q(str_ld_hit_c9),
                                .se(1'b0), .si(), .so());
 
-dff_s     #(1)    ff_async_bit_c9   (.q(async_bit_c9), .clk(rclk),
+dff_s_por0     #(1)    ff_async_bit_c9   (.q(async_bit_c9), .clk(rclk),
                           .din(arbdp_async_bit_c8),
                           .se(se), .si(), .so());
 
@@ -1023,17 +1023,17 @@ assign  csr_async_wr_en =  ( wr_enable_async_c9 |
 // 11c  DAC		pipe_addr.
 /////////////////////////////////////////////////////
 
-dff_s     #(1)    ff_bscd_uncorr_err_c9   
+dff_s_por0     #(1)    ff_bscd_uncorr_err_c9   
 			(.din(decc_bscd_uncorr_err_c8), .clk(rclk),
                          .q(bscd_uncorr_err_c9),
                          .se(se), .si(), .so());
 
-dff_s     #(1)    ff_bscd_corr_err_c9   
+dff_s_por0     #(1)    ff_bscd_corr_err_c9   
 			(.din(decc_bscd_corr_err_c8), .clk(rclk),
                          .q(bscd_corr_err_c9),
                          .se(se), .si(), .so());
 
-dff_s     #(1)    ff_bsc_corr_err_c13  
+dff_s_por0     #(1)    ff_bsc_corr_err_c13  
 			(.din(fbctl_bsc_corr_err_c12), .clk(rclk),
                          .q(bsc_corr_err_c13),
                          .se(1'b0), .si(), .so());
@@ -1130,7 +1130,7 @@ assign  csr_addr_wr_en = ( csr_erraddr_wr_en_c8 & ~err_sel ) | new_err_sel ;
 
 assign  en_por_c7 = ( err_state_new_c9[`ERR_LVU] | err_state_new_c9[`ERR_LRU] ) ;
 
-dff_s     #(1)    ff_en_por_c7_d1   (.din(en_por_c7), .clk(rclk),
+dff_s_por0     #(1)    ff_en_por_c7_d1   (.din(en_por_c7), .clk(rclk),
                                .q(en_por_c7_d1),
                                .se(1'b0), .si(), .so());
 

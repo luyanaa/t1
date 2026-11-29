@@ -651,33 +651,33 @@ dffrl_async_ns #(1) u_dffrl_async_rt_ack
 //*******************************************************************************
 
 // jbus_clk
-dff_ns u_dff_jtag_creg_wr_en_sync_d1
+dff_ns_por0 u_dff_jtag_creg_wr_en_sync_d1
    ( .din (jtag_creg_wr_en_sync),
      .clk (jbus_clk),
      .q (jtag_creg_wr_en_sync_d1)
      );
 
 
-dff_ns u_dff_jtag_creg_rd_en_sync_d1
+dff_ns_por0 u_dff_jtag_creg_rd_en_sync_d1
    ( .din (jtag_creg_rd_en_sync),
      .clk (jbus_clk),
      .q (jtag_creg_rd_en_sync_d1)
      );
 
-dff_ns u_dff_rt_valid_sync_d1
+dff_ns_por0 u_dff_rt_valid_sync_d1
    ( .din (rt_valid_sync),
      .clk (jbus_clk),
      .q (rt_valid_sync_d1)
      );
 
 // tck
-dff_ns u_dff_ramtest_rd_pend_sync_d1
+dff_ns_por0 u_dff_ramtest_rd_pend_sync_d1
    ( .din (ramtest_rd_pend_sync),
      .clk (io_tck),
      .q (ramtest_rd_pend_sync_d1)
      );
 
-dff_ns u_dff_rt_read_write_d1
+dff_ns_por0 u_dff_rt_read_write_d1
    ( .din (rt_read_write),
      .clk (io_tck),
      .q (rt_read_write_d1)

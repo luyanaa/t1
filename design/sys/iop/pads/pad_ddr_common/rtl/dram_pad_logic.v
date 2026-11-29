@@ -89,7 +89,7 @@ dffrl_async #(1) ff_cnt_en_d2(
 // Signals for pos edge
 assign pad_data_valid_in = (pad_pos_cnt[1:0] == 1) | (pad_pos_cnt[1:0] == 3) ;
 
-dff_s #(1) ff_data_vld(
+dff_s_por0 #(1) ff_data_vld(
                 .din(pad_data_valid_in),
                 .q(io_dram_data_valid),
                 .clk(clk), .se(pad_logic_clk_se), .si(pad_logic_clk_si2), 
@@ -119,14 +119,14 @@ dffrl_async #(1)       ff_pos_cnt1(
 // Negative clk counter
 wire [1:0]      pad_neg_cnt;
 
-dff_s #(1)        ff_neg_cnt0(
+dff_s_por0 #(1)        ff_neg_cnt0(
                 .din(pad_pos_cnt[0]),
                 .q(pad_neg_cnt[0]),
                 .clk(tclk), 
 		.se(pad_logic_clk_se), .si(pad_logic_clk_si6), 
 			.so(pad_logic_clk_si7));
 
-dff_s #(1)        ff_neg_cnt1(
+dff_s_por0 #(1)        ff_neg_cnt1(
                 .din(pad_pos_cnt[1]),
                 .q(pad_neg_cnt[1]),
                 .clk(tclk), 

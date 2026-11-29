@@ -209,7 +209,7 @@ always @(posedge clk)
  -----/\----- EXCLUDED -----/\----- */
 
 
-dff_s u_dff_flop_bypass
+dff_s_por0 u_dff_flop_bypass
    ( .din (data),
      .q   (net206),
      .clk (clk),
@@ -218,7 +218,7 @@ dff_s u_dff_flop_bypass
      .so  (edgelogic_so)
      );
 
-dff_s u_dff_flop_dn
+dff_s_por0 u_dff_flop_dn
    ( .din (dn),
      .q   (net200),
      .clk (clk),
@@ -227,7 +227,7 @@ dff_s u_dff_flop_dn
      .so  (net210)
      );
 
-dff_s u_dff_flop_up
+dff_s_por0 u_dff_flop_up
    ( .din (up),
      .q   (net212),
      .clk (clk),

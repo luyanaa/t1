@@ -207,7 +207,7 @@ module c2i_sctrl (/*AUTOARG*/
 
    assign 	cpu_buf_rd_l = cpu_buf_empty;
    
-   dff_ns #(1) cpu_buf_empty_d1_ff (.din(cpu_buf_empty|~rst_l),
+   dff_ns_por0 #(1) cpu_buf_empty_d1_ff (.din(cpu_buf_empty|~rst_l),
 				    .clk(clk),
 				    .q(cpu_buf_empty_d1));
 

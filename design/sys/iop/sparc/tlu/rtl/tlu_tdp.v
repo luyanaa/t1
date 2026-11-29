@@ -593,7 +593,7 @@ assign	trap_ccr3[7:0] = exu_tlu_ccr3_w[7:0];
 // assign	trap_cwp3[2:0] = exu_tlu_cwp3_w[2:0];
 //
 // added for bug 3695
-dff_s #(3) dff_tlu_cwp0 (
+dff_s_por0 #(3) dff_tlu_cwp0 (
     .din (exu_tlu_cwp0[2:0]),
     .q   (tlu_cwp0[2:0]),
     .clk (clk),
@@ -602,7 +602,7 @@ dff_s #(3) dff_tlu_cwp0 (
     .so  ()
 );
 
-dff_s #(3) dff_tlu_cwp1 (
+dff_s_por0 #(3) dff_tlu_cwp1 (
     .din (exu_tlu_cwp1[2:0]),
     .q   (tlu_cwp1[2:0]),
     .clk (clk),
@@ -611,7 +611,7 @@ dff_s #(3) dff_tlu_cwp1 (
     .so  ()
 );
 
-dff_s #(3) dff_tlu_cwp2 (
+dff_s_por0 #(3) dff_tlu_cwp2 (
     .din (exu_tlu_cwp2[2:0]),
     .q   (tlu_cwp2[2:0]),
     .clk (clk),
@@ -620,7 +620,7 @@ dff_s #(3) dff_tlu_cwp2 (
     .so  ()
 );
 
-dff_s #(3) dff_tlu_cwp3 (
+dff_s_por0 #(3) dff_tlu_cwp3 (
     .din (exu_tlu_cwp3[2:0]),
     .q   (tlu_cwp3[2:0]),
     .clk (clk),
@@ -630,7 +630,7 @@ dff_s #(3) dff_tlu_cwp3 (
 );
 // 
 // modified for bug 3499 and 3695
-dffe_s #(3) dffe_trap_cwp0 (
+dffe_s_por0 #(3) dffe_trap_cwp0 (
     // .din (exu_tlu_cwp0[2:0]),
     .din (tlu_cwp0[2:0]),
     .q   (trap_cwp0[2:0]),
@@ -641,7 +641,7 @@ dffe_s #(3) dffe_trap_cwp0 (
     .so  ()
 );
 
-dffe_s #(3) dffe_trap_cwp1 (
+dffe_s_por0 #(3) dffe_trap_cwp1 (
     // .din (exu_tlu_cwp1[2:0]),
     .din (tlu_cwp1[2:0]),
     .q   (trap_cwp1[2:0]),
@@ -652,7 +652,7 @@ dffe_s #(3) dffe_trap_cwp1 (
     .so  ()
 );
 
-dffe_s #(3) dffe_trap_cwp2 (
+dffe_s_por0 #(3) dffe_trap_cwp2 (
     // .din (exu_tlu_cwp2[2:0]),
     .din (tlu_cwp2[2:0]),
     .q   (trap_cwp2[2:0]),
@@ -663,7 +663,7 @@ dffe_s #(3) dffe_trap_cwp2 (
     .so  ()
 );
 
-dffe_s #(3) dffe_trap_cwp3 (
+dffe_s_por0 #(3) dffe_trap_cwp3 (
     // .din (exu_tlu_cwp3[2:0]),
     .din (tlu_cwp3[2:0]),
     .q   (trap_cwp3[2:0]),
@@ -681,7 +681,7 @@ assign	trap_asi3[7:0] = lsu_asi_reg3[7:0];
 // 
 // staging the immediate asi
 
-dff_s #(`TLU_ASI_STATE_WIDTH) dff_imm_asi_e (
+dff_s_por0 #(`TLU_ASI_STATE_WIDTH) dff_imm_asi_e (
     .din (ifu_lsu_imm_asi_d[`TLU_ASI_STATE_WIDTH-1:0]),
     .q   (imm_asi_e[`TLU_ASI_STATE_WIDTH-1:0]),
     .clk (clk),
@@ -895,7 +895,7 @@ assign wsr_data_w[`SFTINT_WIDTH-1:0] =
 // 
 // added for timing
 // reduced width to 48 due to lint violations
-dff_s #(48) dff_wsr_data_w2 (
+dff_s_por0 #(48) dff_wsr_data_w2 (
     .din (tlu_wsr_data_w[47:0]),
     .q   (wsr_data_w2[47:0]),
     .clk (clk),
@@ -1456,7 +1456,7 @@ clken_buf clkbf_tba3 (
 // THREAD0
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(33) tba0 (
+dffe_s_por0 #(33) tba0 (
     .din (tlu_wsr_data_w[47:15]), 
     .q   (true_tba0[32:0]),
     .en (~(tlu_tba_en_l[0])), .clk(clk),
@@ -1465,7 +1465,7 @@ dffe_s #(33) tba0 (
     .so  ()
 );
 `else
-dff_s #(33) tba0 (
+dff_s_por0 #(33) tba0 (
     .din (tlu_wsr_data_w[47:15]), 
     .q   (true_tba0[32:0]),
     .clk (tba0_clk),
@@ -1478,7 +1478,7 @@ dff_s #(33) tba0 (
 // THREAD1
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(33) tba1 (
+dffe_s_por0 #(33) tba1 (
     .din (tlu_wsr_data_w[47:15]), 
     .q  (true_tba1[32:0]),
     .en (~(tlu_tba_en_l[1])), .clk(clk),
@@ -1487,7 +1487,7 @@ dffe_s #(33) tba1 (
     .so  ()
 );
 `else
-dff_s #(33) tba1 (
+dff_s_por0 #(33) tba1 (
     .din (tlu_wsr_data_w[47:15]), 
     .q  (true_tba1[32:0]),
     .clk (tba1_clk),
@@ -1500,7 +1500,7 @@ dff_s #(33) tba1 (
 // THREAD2
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(33) tba2 (
+dffe_s_por0 #(33) tba2 (
     .din (tlu_wsr_data_w[47:15]), 
     .q   (true_tba2[32:0]),
     .en (~(tlu_tba_en_l[2])), .clk(clk),
@@ -1509,7 +1509,7 @@ dffe_s #(33) tba2 (
     .so  ()
 );
 `else
-dff_s #(33) tba2 (
+dff_s_por0 #(33) tba2 (
     .din (tlu_wsr_data_w[47:15]), 
     .q   (true_tba2[32:0]),
     .clk (tba2_clk),
@@ -1522,7 +1522,7 @@ dff_s #(33) tba2 (
 // THREAD3
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(33) tba3 (
+dffe_s_por0 #(33) tba3 (
     .din (tlu_wsr_data_w[47:15]), 
     .q  (true_tba3[32:0]),
     .en (~(tlu_tba_en_l[3])), .clk(clk),
@@ -1531,7 +1531,7 @@ dffe_s #(33) tba3 (
     .so  ()
 );
 `else
-dff_s #(33) tba3 (
+dff_s_por0 #(33) tba3 (
     .din (tlu_wsr_data_w[47:15]), 
     .q  (true_tba3[32:0]),
     .clk (tba3_clk),
@@ -1639,7 +1639,7 @@ clken_buf clkbf_htba3 (
 //
 // Thread 0
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`TLU_HTBA_WIDTH) dff_true_htba0 (
+dffe_s_por0 #(`TLU_HTBA_WIDTH) dff_true_htba0 (
     .din (tlu_wsr_data_w[`TLU_HTBA_HI:`TLU_HTBA_LO]), 
     .q   (true_htba0[`TLU_HTBA_WIDTH-1:0]),
     .en (~(tlu_htba_en_l[0])), .clk(clk),
@@ -1648,7 +1648,7 @@ dffe_s #(`TLU_HTBA_WIDTH) dff_true_htba0 (
     .so  ()
 );
 `else
-dff_s #(`TLU_HTBA_WIDTH) dff_true_htba0 (
+dff_s_por0 #(`TLU_HTBA_WIDTH) dff_true_htba0 (
     .din (tlu_wsr_data_w[`TLU_HTBA_HI:`TLU_HTBA_LO]), 
     .q   (true_htba0[`TLU_HTBA_WIDTH-1:0]),
     .clk (htba0_clk),
@@ -1660,7 +1660,7 @@ dff_s #(`TLU_HTBA_WIDTH) dff_true_htba0 (
 //
 // Thread 1
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`TLU_HTBA_WIDTH) dff_true_htba1 (
+dffe_s_por0 #(`TLU_HTBA_WIDTH) dff_true_htba1 (
     .din (tlu_wsr_data_w[`TLU_HTBA_HI:`TLU_HTBA_LO]), 
     .q   (true_htba1[`TLU_HTBA_WIDTH-1:0]),
     .en (~(tlu_htba_en_l[1])), .clk(clk),
@@ -1669,7 +1669,7 @@ dffe_s #(`TLU_HTBA_WIDTH) dff_true_htba1 (
     .so  ()
 );
 `else
-dff_s #(`TLU_HTBA_WIDTH) dff_true_htba1 (
+dff_s_por0 #(`TLU_HTBA_WIDTH) dff_true_htba1 (
     .din (tlu_wsr_data_w[`TLU_HTBA_HI:`TLU_HTBA_LO]), 
     .q   (true_htba1[`TLU_HTBA_WIDTH-1:0]),
     .clk (htba1_clk),
@@ -1681,7 +1681,7 @@ dff_s #(`TLU_HTBA_WIDTH) dff_true_htba1 (
 //
 // Thread 2
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`TLU_HTBA_WIDTH) dff_true_htba2 (
+dffe_s_por0 #(`TLU_HTBA_WIDTH) dff_true_htba2 (
     .din (tlu_wsr_data_w[`TLU_HTBA_HI:`TLU_HTBA_LO]), 
     .q   (true_htba2[`TLU_HTBA_WIDTH-1:0]),
     .en (~(tlu_htba_en_l[2])), .clk(clk),
@@ -1690,7 +1690,7 @@ dffe_s #(`TLU_HTBA_WIDTH) dff_true_htba2 (
     .so  ()
 );
 `else
-dff_s #(`TLU_HTBA_WIDTH) dff_true_htba2 (
+dff_s_por0 #(`TLU_HTBA_WIDTH) dff_true_htba2 (
     .din (tlu_wsr_data_w[`TLU_HTBA_HI:`TLU_HTBA_LO]), 
     .q   (true_htba2[`TLU_HTBA_WIDTH-1:0]),
     .clk (htba2_clk),
@@ -1702,7 +1702,7 @@ dff_s #(`TLU_HTBA_WIDTH) dff_true_htba2 (
 //
 // Thread 3
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`TLU_HTBA_WIDTH) dff_true_htba3 (
+dffe_s_por0 #(`TLU_HTBA_WIDTH) dff_true_htba3 (
     .din (tlu_wsr_data_w[`TLU_HTBA_HI:`TLU_HTBA_LO]), 
     .q   (true_htba3[`TLU_HTBA_WIDTH-1:0]),
     .en (~(tlu_htba_en_l[3])), .clk(clk),
@@ -1711,7 +1711,7 @@ dffe_s #(`TLU_HTBA_WIDTH) dff_true_htba3 (
     .so  ()
 );
 `else
-dff_s #(`TLU_HTBA_WIDTH) dff_true_htba3 (
+dff_s_por0 #(`TLU_HTBA_WIDTH) dff_true_htba3 (
     .din (tlu_wsr_data_w[`TLU_HTBA_HI:`TLU_HTBA_LO]), 
     .q   (true_htba3[`TLU_HTBA_WIDTH-1:0]),
     .clk (htba3_clk),
@@ -1795,7 +1795,7 @@ assign	tlu_tick_incr_din[`TLU_ASR_DATA_WIDTH-3:0] =
          {1'b0,true_tick[60:0]};
 
 // Does not need enable as either in increment or update state
-dff_s #(61) tick0123 (
+dff_s_por0 #(61) tick0123 (
     .din (tick_din[62:2]), 
     .q  (true_tick[60:0]),
     .clk (clk),
@@ -1857,7 +1857,7 @@ assign tickcmp_intdis_din[0] =
 assign tickcmp_intdis_en[0] = 
            ~tlu_tickcmp_en_l[0] | local_rst | tlu_por_rstint_g[0];  
 
-dffe_s dffe_tickcmp_intdis0 (
+dffe_s_por0 dffe_tickcmp_intdis0 (
     .din (tickcmp_intdis_din[0]),
 	.q   (true_tickcmp0[`TICKCMP_INTDIS]),
     .en  (tickcmp_intdis_en[0]),
@@ -1868,7 +1868,7 @@ dffe_s dffe_tickcmp_intdis0 (
 );
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`TLU_ASR_DATA_WIDTH-1) tickcmp0 (
+dffe_s_por0 #(`TLU_ASR_DATA_WIDTH-1) tickcmp0 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_tickcmp0[`TLU_ASR_DATA_WIDTH-2:0]),
     .en (~(tlu_tickcmp_en_l[0])), .clk(clk),
@@ -1877,7 +1877,7 @@ dffe_s #(`TLU_ASR_DATA_WIDTH-1) tickcmp0 (
     .so  ()
 );
 `else
-dff_s #(`TLU_ASR_DATA_WIDTH-1) tickcmp0 (
+dff_s_por0 #(`TLU_ASR_DATA_WIDTH-1) tickcmp0 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_tickcmp0[`TLU_ASR_DATA_WIDTH-2:0]),
     .clk (tcmp0_clk),
@@ -1896,7 +1896,7 @@ assign tickcmp_intdis_din[1] =
 assign tickcmp_intdis_en[1] = 
            ~tlu_tickcmp_en_l[1] | local_rst | tlu_por_rstint_g[1];  
 
-dffe_s dffe_tickcmp_intdis1 (
+dffe_s_por0 dffe_tickcmp_intdis1 (
     .din (tickcmp_intdis_din[1]),
 	.q   (true_tickcmp1[`TICKCMP_INTDIS]),
     .en  (tickcmp_intdis_en[1]),
@@ -1907,7 +1907,7 @@ dffe_s dffe_tickcmp_intdis1 (
 );
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`TLU_ASR_DATA_WIDTH-1) tickcmp1 (
+dffe_s_por0 #(`TLU_ASR_DATA_WIDTH-1) tickcmp1 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_tickcmp1[`TLU_ASR_DATA_WIDTH-2:0]),
     .en (~(tlu_tickcmp_en_l[1])), .clk(clk),
@@ -1916,7 +1916,7 @@ dffe_s #(`TLU_ASR_DATA_WIDTH-1) tickcmp1 (
     .so  ()
 );
 `else
-dff_s #(`TLU_ASR_DATA_WIDTH-1) tickcmp1 (
+dff_s_por0 #(`TLU_ASR_DATA_WIDTH-1) tickcmp1 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_tickcmp1[`TLU_ASR_DATA_WIDTH-2:0]),
     .clk (tcmp1_clk),
@@ -1935,7 +1935,7 @@ assign tickcmp_intdis_din[2] =
 assign tickcmp_intdis_en[2] = 
            ~tlu_tickcmp_en_l[2] | local_rst | tlu_por_rstint_g[2];  
 
-dffe_s dffe_tickcmp_intdis2 (
+dffe_s_por0 dffe_tickcmp_intdis2 (
     .din (tickcmp_intdis_din[2]),
 	.q   (true_tickcmp2[`TICKCMP_INTDIS]),
     .en  (tickcmp_intdis_en[2]),
@@ -1946,7 +1946,7 @@ dffe_s dffe_tickcmp_intdis2 (
 );
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`TLU_ASR_DATA_WIDTH-1) tickcmp2 (
+dffe_s_por0 #(`TLU_ASR_DATA_WIDTH-1) tickcmp2 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_tickcmp2[`TLU_ASR_DATA_WIDTH-2:0]),
     .en (~(tlu_tickcmp_en_l[2])), .clk(clk),
@@ -1955,7 +1955,7 @@ dffe_s #(`TLU_ASR_DATA_WIDTH-1) tickcmp2 (
     .so  ()
 );
 `else
-dff_s #(`TLU_ASR_DATA_WIDTH-1) tickcmp2 (
+dff_s_por0 #(`TLU_ASR_DATA_WIDTH-1) tickcmp2 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_tickcmp2[`TLU_ASR_DATA_WIDTH-2:0]),
     .clk (tcmp2_clk),
@@ -1974,7 +1974,7 @@ assign tickcmp_intdis_din[3] =
 assign tickcmp_intdis_en[3] = 
            ~tlu_tickcmp_en_l[3] | local_rst | tlu_por_rstint_g[3];  
 
-dffe_s dffe_tickcmp_intdis3 (
+dffe_s_por0 dffe_tickcmp_intdis3 (
     .din (tickcmp_intdis_din[3]),
 	.q   (true_tickcmp3[`TICKCMP_INTDIS]),
     .en  (tickcmp_intdis_en[3]),
@@ -1985,7 +1985,7 @@ dffe_s dffe_tickcmp_intdis3 (
 );
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`TLU_ASR_DATA_WIDTH-1) tickcmp3 (
+dffe_s_por0 #(`TLU_ASR_DATA_WIDTH-1) tickcmp3 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_tickcmp3[`TLU_ASR_DATA_WIDTH-2:0]),
     .en (~(tlu_tickcmp_en_l[3])), .clk(clk),
@@ -1994,7 +1994,7 @@ dffe_s #(`TLU_ASR_DATA_WIDTH-1) tickcmp3 (
     .so  ()
 );
 `else
-dff_s #(`TLU_ASR_DATA_WIDTH-1) tickcmp3 (
+dff_s_por0 #(`TLU_ASR_DATA_WIDTH-1) tickcmp3 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_tickcmp3[`TLU_ASR_DATA_WIDTH-2:0]),
     .clk (tcmp3_clk),
@@ -2107,7 +2107,7 @@ assign stickcmp_intdis_din[0] = tickcmp_intdis_din[0];
 assign stickcmp_intdis_en[0] = 
            ~tlu_stickcmp_en_l[0] | local_rst | tlu_por_rstint_g[0];  
 
-dffe_s dffe_stickcmp_intdis0 (
+dffe_s_por0 dffe_stickcmp_intdis0 (
     .din (stickcmp_intdis_din[0]),
 	.q   (true_stickcmp0[`TICKCMP_INTDIS]),
     .en  (stickcmp_intdis_en[0]),
@@ -2118,7 +2118,7 @@ dffe_s dffe_stickcmp_intdis0 (
 );
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`TLU_ASR_DATA_WIDTH-1) stickcmp0 (
+dffe_s_por0 #(`TLU_ASR_DATA_WIDTH-1) stickcmp0 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_stickcmp0[`TLU_ASR_DATA_WIDTH-2:0]),
     .en (~(tlu_stickcmp_en_l[0])), .clk(clk),
@@ -2127,7 +2127,7 @@ dffe_s #(`TLU_ASR_DATA_WIDTH-1) stickcmp0 (
     .so  ()
 );
 `else
-dff_s #(`TLU_ASR_DATA_WIDTH-1) stickcmp0 (
+dff_s_por0 #(`TLU_ASR_DATA_WIDTH-1) stickcmp0 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_stickcmp0[`TLU_ASR_DATA_WIDTH-2:0]),
     .clk (stcmp0_clk),
@@ -2144,7 +2144,7 @@ assign stickcmp_intdis_din[1] = tickcmp_intdis_din[1];
 assign stickcmp_intdis_en[1] = 
            ~tlu_stickcmp_en_l[1] | local_rst | tlu_por_rstint_g[1];  
 
-dffe_s dffe_stickcmp_intdis1 (
+dffe_s_por0 dffe_stickcmp_intdis1 (
     .din (stickcmp_intdis_din[1]),
 	.q   (true_stickcmp1[`TICKCMP_INTDIS]),
     .en  (stickcmp_intdis_en[1]),
@@ -2155,7 +2155,7 @@ dffe_s dffe_stickcmp_intdis1 (
 );
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`TLU_ASR_DATA_WIDTH-1) stickcmp1 (
+dffe_s_por0 #(`TLU_ASR_DATA_WIDTH-1) stickcmp1 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_stickcmp1[`TLU_ASR_DATA_WIDTH-2:0]),
     .en (~(tlu_stickcmp_en_l[1])), .clk(clk),
@@ -2164,7 +2164,7 @@ dffe_s #(`TLU_ASR_DATA_WIDTH-1) stickcmp1 (
     .so  ()
 );
 `else
-dff_s #(`TLU_ASR_DATA_WIDTH-1) stickcmp1 (
+dff_s_por0 #(`TLU_ASR_DATA_WIDTH-1) stickcmp1 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_stickcmp1[`TLU_ASR_DATA_WIDTH-2:0]),
     .clk (stcmp1_clk),
@@ -2181,7 +2181,7 @@ assign stickcmp_intdis_din[2] = tickcmp_intdis_din[2];
 assign stickcmp_intdis_en[2] = 
            ~tlu_stickcmp_en_l[2] | local_rst | tlu_por_rstint_g[2];  
 
-dffe_s dffe_stickcmp_intdis2 (
+dffe_s_por0 dffe_stickcmp_intdis2 (
     .din (stickcmp_intdis_din[2]),
 	.q   (true_stickcmp2[`TICKCMP_INTDIS]),
     .en  (stickcmp_intdis_en[2]),
@@ -2192,7 +2192,7 @@ dffe_s dffe_stickcmp_intdis2 (
 );
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`TLU_ASR_DATA_WIDTH-1) stickcmp2 (
+dffe_s_por0 #(`TLU_ASR_DATA_WIDTH-1) stickcmp2 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_stickcmp2[`TLU_ASR_DATA_WIDTH-2:0]),
     .en (~(tlu_stickcmp_en_l[2])), .clk(clk),
@@ -2201,7 +2201,7 @@ dffe_s #(`TLU_ASR_DATA_WIDTH-1) stickcmp2 (
     .so  ()
 );
 `else
-dff_s #(`TLU_ASR_DATA_WIDTH-1) stickcmp2 (
+dff_s_por0 #(`TLU_ASR_DATA_WIDTH-1) stickcmp2 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_stickcmp2[`TLU_ASR_DATA_WIDTH-2:0]),
     .clk (stcmp2_clk),
@@ -2218,7 +2218,7 @@ assign stickcmp_intdis_din[3] = tickcmp_intdis_din[3];
 assign stickcmp_intdis_en[3] = 
            ~tlu_stickcmp_en_l[3] | local_rst | tlu_por_rstint_g[3];  
 
-dffe_s dffe_stickcmp_intdis3 (
+dffe_s_por0 dffe_stickcmp_intdis3 (
     .din (stickcmp_intdis_din[3]),
 	.q   (true_stickcmp3[`TICKCMP_INTDIS]),
     .en  (stickcmp_intdis_en[3]),
@@ -2229,7 +2229,7 @@ dffe_s dffe_stickcmp_intdis3 (
 );
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`TLU_ASR_DATA_WIDTH-1) stickcmp3 (
+dffe_s_por0 #(`TLU_ASR_DATA_WIDTH-1) stickcmp3 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_stickcmp3[`TLU_ASR_DATA_WIDTH-2:0]),
     .en (~(tlu_stickcmp_en_l[3])), .clk(clk),
@@ -2238,7 +2238,7 @@ dffe_s #(`TLU_ASR_DATA_WIDTH-1) stickcmp3 (
     .so  ()
 );
 `else
-dff_s #(`TLU_ASR_DATA_WIDTH-1) stickcmp3 (
+dff_s_por0 #(`TLU_ASR_DATA_WIDTH-1) stickcmp3 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_stickcmp3[`TLU_ASR_DATA_WIDTH-2:0]),
     .clk (stcmp3_clk),
@@ -2347,7 +2347,7 @@ clken_buf clkbf_htcmp3 (
    
 // THREAD0
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`TLU_ASR_DATA_WIDTH-1) htickcmp0 (
+dffe_s_por0 #(`TLU_ASR_DATA_WIDTH-1) htickcmp0 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_htickcmp0[`TLU_ASR_DATA_WIDTH-2:0]),
     .en (~(tlu_htickcmp_en_l[0])), .clk(clk),
@@ -2356,7 +2356,7 @@ dffe_s #(`TLU_ASR_DATA_WIDTH-1) htickcmp0 (
     .so  ()
 );
 `else
-dff_s #(`TLU_ASR_DATA_WIDTH-1) htickcmp0 (
+dff_s_por0 #(`TLU_ASR_DATA_WIDTH-1) htickcmp0 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_htickcmp0[`TLU_ASR_DATA_WIDTH-2:0]),
     .clk (htcmp0_clk),
@@ -2368,7 +2368,7 @@ dff_s #(`TLU_ASR_DATA_WIDTH-1) htickcmp0 (
 
 // THREAD1
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`TLU_ASR_DATA_WIDTH-1) htickcmp1 (
+dffe_s_por0 #(`TLU_ASR_DATA_WIDTH-1) htickcmp1 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_htickcmp1[`TLU_ASR_DATA_WIDTH-2:0]),
     .en (~(tlu_htickcmp_en_l[1])), .clk(clk),
@@ -2377,7 +2377,7 @@ dffe_s #(`TLU_ASR_DATA_WIDTH-1) htickcmp1 (
     .so  ()
 );
 `else
-dff_s #(`TLU_ASR_DATA_WIDTH-1) htickcmp1 (
+dff_s_por0 #(`TLU_ASR_DATA_WIDTH-1) htickcmp1 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_htickcmp1[`TLU_ASR_DATA_WIDTH-2:0]),
     .clk (htcmp1_clk),
@@ -2389,7 +2389,7 @@ dff_s #(`TLU_ASR_DATA_WIDTH-1) htickcmp1 (
 
 // THREAD2
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`TLU_ASR_DATA_WIDTH-1) htickcmp2 (
+dffe_s_por0 #(`TLU_ASR_DATA_WIDTH-1) htickcmp2 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_htickcmp2[`TLU_ASR_DATA_WIDTH-2:0]),
     .en (~(tlu_htickcmp_en_l[2])), .clk(clk),
@@ -2398,7 +2398,7 @@ dffe_s #(`TLU_ASR_DATA_WIDTH-1) htickcmp2 (
     .so  ()
 );
 `else
-dff_s #(`TLU_ASR_DATA_WIDTH-1) htickcmp2 (
+dff_s_por0 #(`TLU_ASR_DATA_WIDTH-1) htickcmp2 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_htickcmp2[`TLU_ASR_DATA_WIDTH-2:0]),
     .clk (htcmp2_clk),
@@ -2410,7 +2410,7 @@ dff_s #(`TLU_ASR_DATA_WIDTH-1) htickcmp2 (
 
 // THREAD3
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`TLU_ASR_DATA_WIDTH-1) htickcmp3 (
+dffe_s_por0 #(`TLU_ASR_DATA_WIDTH-1) htickcmp3 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_htickcmp3[`TLU_ASR_DATA_WIDTH-2:0]),
     .en (~(tlu_htickcmp_en_l[3])), .clk(clk),
@@ -2419,7 +2419,7 @@ dffe_s #(`TLU_ASR_DATA_WIDTH-1) htickcmp3 (
     .so  ()
 );
 `else
-dff_s #(`TLU_ASR_DATA_WIDTH-1) htickcmp3 (
+dff_s_por0 #(`TLU_ASR_DATA_WIDTH-1) htickcmp3 (
     .din (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-2:0]),
 	.q   (true_htickcmp3[`TLU_ASR_DATA_WIDTH-2:0]),
     .clk (htcmp3_clk),
@@ -2694,7 +2694,7 @@ dffr_s dffr_hintp3 (
 // in g. Update of pc/npc by inst_in_w or done/retry thus becomes aligned.
 // recoded due to lint violations - individualized the components
 /*
-dff_s #(`TLU_TSA_WIDTH) poptsa_m (
+dff_s_por0 #(`TLU_TSA_WIDTH) poptsa_m (
     .din (tsa_rdata[`TLU_TSA_WIDTH-1:0]), 
 	.q   (tsa_data_m[`TLU_TSA_WIDTH-1:0]),
     .clk (clk),
@@ -2712,7 +2712,7 @@ assign dnrtry_pstate_m =
         tsa_data_m[`TSA_PSTATE_VRANGE1_HI:`TSA_PSTATE_VRANGE1_LO],
         1'b0}; // old AG - replaced by global register 
         
-dff_s #(12) dff_pstate_g (
+dff_s_por0 #(12) dff_pstate_g (
     .din (dnrtry_pstate_m[`PSTATE_TRUE_WIDTH-1:0]),
 	.q   (dnrtry_pstate[`PSTATE_TRUE_WIDTH-1:0]),
     .clk (clk),
@@ -2723,7 +2723,7 @@ dff_s #(12) dff_pstate_g (
 */
 // recoded due to lint violation
 
-dff_s #(`WSR_PSTATE_VR_WIDTH) dff_dnrtry_pstate_m (
+dff_s_por0 #(`WSR_PSTATE_VR_WIDTH) dff_dnrtry_pstate_m (
     .din ({tsa_rdata[`TSA_PSTATE_VRANGE2_HI:`TSA_PSTATE_VRANGE2_LO],
            tsa_rdata[`TSA_PSTATE_VRANGE1_HI:`TSA_PSTATE_VRANGE1_LO]}),
 	.q   (dnrtry_pstate_m[`WSR_PSTATE_VR_WIDTH-1:0]),
@@ -2733,7 +2733,7 @@ dff_s #(`WSR_PSTATE_VR_WIDTH) dff_dnrtry_pstate_m (
     .so  ()
 );
         
-dff_s #(`WSR_PSTATE_VR_WIDTH) dff_pstate_g (
+dff_s_por0 #(`WSR_PSTATE_VR_WIDTH) dff_pstate_g (
     .din (dnrtry_pstate_m[`WSR_PSTATE_VR_WIDTH-1:0]),
 	.q   (dnrtry_pstate_g[`WSR_PSTATE_VR_WIDTH-1:0]),
     .clk (clk),
@@ -2742,7 +2742,7 @@ dff_s #(`WSR_PSTATE_VR_WIDTH) dff_pstate_g (
     .so  ()
 );
 
-dff_s #(`WSR_PSTATE_VR_WIDTH) dff_pstate_w2 (
+dff_s_por0 #(`WSR_PSTATE_VR_WIDTH) dff_pstate_w2 (
     .din (dnrtry_pstate_g[`WSR_PSTATE_VR_WIDTH-1:0]),
 	.q   (dnrtry_pstate_w2[`WSR_PSTATE_VR_WIDTH-1:0]),
     .clk (clk),
@@ -2757,7 +2757,7 @@ dff_s #(`WSR_PSTATE_VR_WIDTH) dff_pstate_w2 (
 // reading hpstate from tsa for recovery
 // recoded due to lint violations
 
-dff_s #(`TSA_HTSTATE_WIDTH) dff_tsa_dnrtry_hpstate_m (
+dff_s_por0 #(`TSA_HTSTATE_WIDTH) dff_tsa_dnrtry_hpstate_m (
     // .din (tsa_rdata[`TLU_HTSTATE_HI:`TLU_HTSTATE_LO]), 
     .din (tsa_rdata[`TLU_RD_HTSTATE_HI:`TLU_RD_HTSTATE_LO]), 
 	.q   (tsa_dnrtry_hpstate_m[`TSA_HTSTATE_WIDTH-1:0]),
@@ -2767,7 +2767,7 @@ dff_s #(`TSA_HTSTATE_WIDTH) dff_tsa_dnrtry_hpstate_m (
     .so  ()
 );
 
-dff_s #(`TSA_HTSTATE_WIDTH) dff_tsa_dnrtry_hpstate_g (
+dff_s_por0 #(`TSA_HTSTATE_WIDTH) dff_tsa_dnrtry_hpstate_g (
 //     .din (tsa_data_m[`TLU_HTSTATE_HI:`TLU_HTSTATE_LO]),
     .din (tsa_dnrtry_hpstate_m[`TSA_HTSTATE_WIDTH-1:0]),
 	.q   (tsa_dnrtry_hpstate_g[`TSA_HTSTATE_WIDTH-1:0]),
@@ -2778,7 +2778,7 @@ dff_s #(`TSA_HTSTATE_WIDTH) dff_tsa_dnrtry_hpstate_g (
 );
 // 
 // added for timing
-dff_s #(`TSA_HTSTATE_WIDTH) dff_tsa_dnrtry_hpstate_w2 (
+dff_s_por0 #(`TSA_HTSTATE_WIDTH) dff_tsa_dnrtry_hpstate_w2 (
     .din (tsa_dnrtry_hpstate_g[`TSA_HTSTATE_WIDTH-1:0]),
 	.q   (tsa_dnrtry_hpstate_w2[`TSA_HTSTATE_WIDTH-1:0]),
     .clk (clk),
@@ -2791,7 +2791,7 @@ dff_s #(`TSA_HTSTATE_WIDTH) dff_tsa_dnrtry_hpstate_w2 (
 // recoded due to lint cleanup
 // assign dnrtry_global_m = tsa_data_m[`TLU_GL_HI:`TLU_GL_LO];
 
-dff_s #(`TSA_GLOBAL_WIDTH) dff_dnrtry_global_m (
+dff_s_por0 #(`TSA_GLOBAL_WIDTH) dff_dnrtry_global_m (
     .din (tsa_rdata[`TLU_GL_HI:`TLU_GL_LO]),
 	.q   (dnrtry_global_m[`TSA_GLOBAL_WIDTH-1:0]),
     .clk (clk),
@@ -2800,7 +2800,7 @@ dff_s #(`TSA_GLOBAL_WIDTH) dff_dnrtry_global_m (
     .so  ()
 );
 
-dff_s #(`TSA_GLOBAL_WIDTH) dff_global_g (
+dff_s_por0 #(`TSA_GLOBAL_WIDTH) dff_global_g (
     .din (dnrtry_global_m[`TSA_GLOBAL_WIDTH-1:0]),
 	.q   (tlu_dnrtry_global_g[`TSA_GLOBAL_WIDTH-1:0]),
     .clk (clk),
@@ -2811,7 +2811,7 @@ dff_s #(`TSA_GLOBAL_WIDTH) dff_global_g (
 //
 /* logic moved to tlu_misctl
 // added due to lint violations
-dff_s #(47) dff_tsa_pc_m (
+dff_s_por0 #(47) dff_tsa_pc_m (
     .din (tsa_rdata[`TLU_PC_HI:`TLU_PC_LO]),
 	.q   (tsa_pc_m[46:0]),
     .clk (clk),
@@ -2820,7 +2820,7 @@ dff_s #(47) dff_tsa_pc_m (
     .so  ()
 );
 
-dff_s #(47) dff_tsa_npc_m (
+dff_s_por0 #(47) dff_tsa_npc_m (
     .din (tsa_rdata[`TLU_NPC_HI:`TLU_NPC_LO]),
 	.q   (tsa_npc_m[46:0]),
     .clk (clk),
@@ -2867,7 +2867,7 @@ mux2ds #(49) finalnpc_sel_m (
        .dout (npc_new[48:0])
 ); 
 
-dff_s #(49) dff_pc_new_w (
+dff_s_por0 #(49) dff_pc_new_w (
     .din (pc_new[48:0]), 	
     .q   (pc_new_w[48:0]),
     .clk (clk),
@@ -2876,7 +2876,7 @@ dff_s #(49) dff_pc_new_w (
     .so  ()
 );
 
-dff_s #(49) dff_npc_new_w (
+dff_s_por0 #(49) dff_npc_new_w (
     .din (npc_new[48:0]), 	
     .q   (npc_new_w[48:0]),
     .clk (clk),
@@ -2931,7 +2931,7 @@ clken_buf clkbf_pc3 (
 // Thread 0
 //
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(49) pc0_true (
+dffe_s_por0 #(49) pc0_true (
     .din (tlu_pc_new_w[48:0]), 
     .q   (true_pc0[48:0]),
     .en (~(tlu_update_pc_l_w[0])), .clk(clk),
@@ -2940,7 +2940,7 @@ dffe_s #(49) pc0_true (
     .so  ()
 );
 `else
-dff_s #(49) pc0_true (
+dff_s_por0 #(49) pc0_true (
     .din (tlu_pc_new_w[48:0]), 
     .q   (true_pc0[48:0]),
     .clk (pc0_clk),
@@ -2954,7 +2954,7 @@ dff_s #(49) pc0_true (
 // npc will contain gibberish but it's okay. 
 // modified to avert area growth 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(49) npc0_true (
+dffe_s_por0 #(49) npc0_true (
     .din (tlu_npc_new_w[48:0]), 	
     .q  (true_npc0[48:0]),
     .en (~(tlu_update_pc_l_w[0])), .clk(clk),
@@ -2963,7 +2963,7 @@ dffe_s #(49) npc0_true (
     .so  ()
 );
 `else
-dff_s #(49) npc0_true (
+dff_s_por0 #(49) npc0_true (
     .din (tlu_npc_new_w[48:0]), 	
     .q  (true_npc0[48:0]),
     .clk (pc0_clk),
@@ -2976,7 +2976,7 @@ dff_s #(49) npc0_true (
 // THREAD1
 //
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(49) pc1_true (
+dffe_s_por0 #(49) pc1_true (
     .din (tlu_pc_new_w[48:0]), 
     .q   (true_pc1[48:0]),
     .en (~(tlu_update_pc_l_w[1])), .clk(clk),
@@ -2985,7 +2985,7 @@ dffe_s #(49) pc1_true (
     .so  ()
 );
 `else
-dff_s #(49) pc1_true (
+dff_s_por0 #(49) pc1_true (
     .din (tlu_pc_new_w[48:0]), 
     .q   (true_pc1[48:0]),
     .clk (pc1_clk),
@@ -2998,7 +2998,7 @@ dff_s #(49) pc1_true (
 // update_pc will be used for both pc and npc - in this case
 // npc will contain gibberish but it's okay. 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(49) npc1_true (
+dffe_s_por0 #(49) npc1_true (
     .din (tlu_npc_new_w[48:0]), 	
     .q   (true_npc1[48:0]),
     .en (~(tlu_update_pc_l_w[1])), .clk(clk),
@@ -3007,7 +3007,7 @@ dffe_s #(49) npc1_true (
     .so  ()
 );
 `else
-dff_s #(49) npc1_true (
+dff_s_por0 #(49) npc1_true (
     .din (tlu_npc_new_w[48:0]), 	
     .q   (true_npc1[48:0]),
     .clk (pc1_clk),
@@ -3020,7 +3020,7 @@ dff_s #(49) npc1_true (
 // THREAD2
 //
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(49) pc2_true (
+dffe_s_por0 #(49) pc2_true (
     .din (tlu_pc_new_w[48:0]), 
     .q   (true_pc2[48:0]),
     .en (~(tlu_update_pc_l_w[2])), .clk(clk),
@@ -3029,7 +3029,7 @@ dffe_s #(49) pc2_true (
     .so  ()
 );
 `else
-dff_s #(49) pc2_true (
+dff_s_por0 #(49) pc2_true (
     .din (tlu_pc_new_w[48:0]), 
     .q   (true_pc2[48:0]),
     .clk (pc2_clk),
@@ -3042,7 +3042,7 @@ dff_s #(49) pc2_true (
 // update_pc will be used for both pc and npc - in this case
 // npc will contain gibberish but it's okay. 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(49) npc2_true (
+dffe_s_por0 #(49) npc2_true (
     .din (tlu_npc_new_w[48:0]), 	
     .q   (true_npc2[48:0]),
     .en (~(tlu_update_pc_l_w[2])), .clk(clk),
@@ -3051,7 +3051,7 @@ dffe_s #(49) npc2_true (
     .so  ()
 );
 `else
-dff_s #(49) npc2_true (
+dff_s_por0 #(49) npc2_true (
     .din (tlu_npc_new_w[48:0]), 	
     .q   (true_npc2[48:0]),
     .clk (pc2_clk),
@@ -3064,7 +3064,7 @@ dff_s #(49) npc2_true (
 // THREAD3
 //
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(49) pc3_true (
+dffe_s_por0 #(49) pc3_true (
     .din (tlu_pc_new_w[48:0]), 
     .q   (true_pc3[48:0]),
     .en (~(tlu_update_pc_l_w[3])), .clk(clk),
@@ -3073,7 +3073,7 @@ dffe_s #(49) pc3_true (
     .so  ()
 );
 `else
-dff_s #(49) pc3_true (
+dff_s_por0 #(49) pc3_true (
     .din (tlu_pc_new_w[48:0]), 
     .q   (true_pc3[48:0]),
     .clk (pc3_clk),
@@ -3086,7 +3086,7 @@ dff_s #(49) pc3_true (
 // update_pc will be used for both pc and npc - in this case
 // npc will contain gibberish but it's okay. 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(49) npc3_true (
+dffe_s_por0 #(49) npc3_true (
     .din (tlu_npc_new_w[48:0]), 	
     .q   (true_npc3[48:0]),
     .en (~(tlu_update_pc_l_w[3])), .clk(clk),
@@ -3095,7 +3095,7 @@ dffe_s #(49) npc3_true (
     .so  ()
 );
 `else
-dff_s #(49) npc3_true (
+dff_s_por0 #(49) npc3_true (
     .din (tlu_npc_new_w[48:0]), 	
     .q   (true_npc3[48:0]),
     .clk (pc3_clk),
@@ -3564,7 +3564,7 @@ mux3ds #(`WSR_PSTATE_VR_WIDTH) mux_restore_pstate0(
 );
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate0_w3 (
+dffe_s_por0 #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate0_w3 (
     .din ({restore_pstate0[`WSR_PSTATE_VRANGE2_HI:`WSR_PSTATE_VRANGE1_HI-1], 
            restore_pstate0[`WSR_PSTATE_VRANGE1_LO]}), 
     .q   ({restore_pstate0_w3[`WSR_PSTATE_VRANGE2_HI:`WSR_PSTATE_VRANGE1_HI-1],
@@ -3575,7 +3575,7 @@ dffe_s #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate0_w3 (
     .so  ()
 );
 `else
-dff_s #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate0_w3 (
+dff_s_por0 #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate0_w3 (
     .din ({restore_pstate0[`WSR_PSTATE_VRANGE2_HI:`WSR_PSTATE_VRANGE1_HI-1], 
            restore_pstate0[`WSR_PSTATE_VRANGE1_LO]}), 
     .q   ({restore_pstate0_w3[`WSR_PSTATE_VRANGE2_HI:`WSR_PSTATE_VRANGE1_HI-1],
@@ -3587,7 +3587,7 @@ dff_s #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate0_w3 (
 );
 `endif
 //
-dffe_s dffe_pstate0_priv (
+dffe_s_por0 dffe_pstate0_priv (
     .din (restore_pstate0[`WSR_PSTATE_VR_PRIV]),
     .q   (restore_pstate0_w3[`WSR_PSTATE_VR_PRIV]),
     .en  (pstate_priv_update_w2[0]),
@@ -3621,7 +3621,7 @@ mux3ds #(9) mux_restore_pstate0(
        .dout (restore_pstate0[`PSTATE_TRUE_WIDTH-3:1])
 );
 
-dff_s #(`PSTATE_TRUE_WIDTH) pstate0_1 (
+dff_s_por0 #(`PSTATE_TRUE_WIDTH) pstate0_1 (
     .din (restore_pstate0[`PSTATE_TRUE_WIDTH-1:0]), 
 	.q   (true_pstate0[`PSTATE_TRUE_WIDTH-1:0]),
     .clk (pstate0_clk),
@@ -3630,7 +3630,7 @@ dff_s #(`PSTATE_TRUE_WIDTH) pstate0_1 (
     .so  ()
  );
 //
-dff_s #(`PSTATE_TRUE_WIDTH-1) dff_true_pstate0 (
+dff_s_por0 #(`PSTATE_TRUE_WIDTH-1) dff_true_pstate0 (
     .din ({restore_pstate0[`PSTATE_TRUE_WIDTH-1:3], 
            restore_pstate0[1:0]}), 
     .q   ({true_pstate0[`PSTATE_TRUE_WIDTH-1:3], 
@@ -3641,7 +3641,7 @@ dff_s #(`PSTATE_TRUE_WIDTH-1) dff_true_pstate0 (
     .so  ()
 );
 //
-dffe_s dffe_pstate0_priv (
+dffe_s_por0 dffe_pstate0_priv (
     .din (restore_pstate0[`PSTATE_PRIV]),
     .q   (true_pstate0[`PSTATE_PRIV]),
     .en  (pstate_priv_update_g[0]),
@@ -3731,7 +3731,7 @@ dffr_s #(2) dffr_true_hpst0_enb_ibe (
 `endif
 //
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(2) dff_true_hpstate0 (
+dffe_s_por0 #(2) dff_true_hpstate0 (
     .din ({restore_hpstate0[`HPSTATE_RED], 
            restore_hpstate0[`HPSTATE_TLZ]}),
     .q   ({true_hpstate0[`HPSTATE_RED], 
@@ -3742,7 +3742,7 @@ dffe_s #(2) dff_true_hpstate0 (
     .so  ()
 );
 `else
-dff_s #(2) dff_true_hpstate0 (
+dff_s_por0 #(2) dff_true_hpstate0 (
     .din ({restore_hpstate0[`HPSTATE_RED], 
            restore_hpstate0[`HPSTATE_TLZ]}),
     .q   ({true_hpstate0[`HPSTATE_RED], 
@@ -3754,7 +3754,7 @@ dff_s #(2) dff_true_hpstate0 (
 );
 `endif
 //
-dffe_s dffe_hpstate0_priv (
+dffe_s_por0 dffe_hpstate0_priv (
     .din (restore_hpstate0[`HPSTATE_PRIV]), 
     .q   (true_hpstate0[`HPSTATE_PRIV]), 
     .en  (hpstate_priv_update_w2[0]),
@@ -3838,7 +3838,7 @@ mux3ds #(`WSR_PSTATE_VR_WIDTH) mux_restore_pstate1(
 );
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate1_w3 (
+dffe_s_por0 #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate1_w3 (
     .din ({restore_pstate1[`WSR_PSTATE_VRANGE2_HI:`WSR_PSTATE_VRANGE1_HI-1], 
            restore_pstate1[`WSR_PSTATE_VRANGE1_LO]}), 
     .q   ({restore_pstate1_w3[`WSR_PSTATE_VRANGE2_HI:`WSR_PSTATE_VRANGE1_HI-1],
@@ -3849,7 +3849,7 @@ dffe_s #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate1_w3 (
     .so  ()
 );
 `else
-dff_s #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate1_w3 (
+dff_s_por0 #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate1_w3 (
     .din ({restore_pstate1[`WSR_PSTATE_VRANGE2_HI:`WSR_PSTATE_VRANGE1_HI-1], 
            restore_pstate1[`WSR_PSTATE_VRANGE1_LO]}), 
     .q   ({restore_pstate1_w3[`WSR_PSTATE_VRANGE2_HI:`WSR_PSTATE_VRANGE1_HI-1],
@@ -3861,7 +3861,7 @@ dff_s #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate1_w3 (
 );
 `endif
 //
-dffe_s dffe_pstate1_priv (
+dffe_s_por0 dffe_pstate1_priv (
     .din (restore_pstate1[`WSR_PSTATE_VR_PRIV]),
     .q   (restore_pstate1_w3[`WSR_PSTATE_VR_PRIV]),
     .en  (pstate_priv_update_w2[1]),
@@ -3918,7 +3918,7 @@ mux3ds #(9) mux_restore_pstate1(
 );
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`PSTATE_TRUE_WIDTH) pstate1_1 (
+dffe_s_por0 #(`PSTATE_TRUE_WIDTH) pstate1_1 (
     .din (restore_pstate1[`PSTATE_TRUE_WIDTH-1:0]), 
 	.q   (true_pstate1[`PSTATE_TRUE_WIDTH-1:0]),
     .en (~(tlu_update_pstate_l_w2[1])), .clk(clk),
@@ -3927,7 +3927,7 @@ dffe_s #(`PSTATE_TRUE_WIDTH) pstate1_1 (
     .so  ()
     );
 `else
-dff_s #(`PSTATE_TRUE_WIDTH) pstate1_1 (
+dff_s_por0 #(`PSTATE_TRUE_WIDTH) pstate1_1 (
     .din (restore_pstate1[`PSTATE_TRUE_WIDTH-1:0]), 
 	.q   (true_pstate1[`PSTATE_TRUE_WIDTH-1:0]),
     .clk (pstate1_clk),
@@ -3938,7 +3938,7 @@ dff_s #(`PSTATE_TRUE_WIDTH) pstate1_1 (
 `endif
 //
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`PSTATE_TRUE_WIDTH-1) dff_true_pstate1 (
+dffe_s_por0 #(`PSTATE_TRUE_WIDTH-1) dff_true_pstate1 (
     .din ({restore_pstate1[`PSTATE_TRUE_WIDTH-1:3], 
            restore_pstate1[1:0]}), 
     .q   ({true_pstate1[`PSTATE_TRUE_WIDTH-1:3], 
@@ -3949,7 +3949,7 @@ dffe_s #(`PSTATE_TRUE_WIDTH-1) dff_true_pstate1 (
     .so  ()
 );
 `else
-dff_s #(`PSTATE_TRUE_WIDTH-1) dff_true_pstate1 (
+dff_s_por0 #(`PSTATE_TRUE_WIDTH-1) dff_true_pstate1 (
     .din ({restore_pstate1[`PSTATE_TRUE_WIDTH-1:3], 
            restore_pstate1[1:0]}), 
     .q   ({true_pstate1[`PSTATE_TRUE_WIDTH-1:3], 
@@ -3961,7 +3961,7 @@ dff_s #(`PSTATE_TRUE_WIDTH-1) dff_true_pstate1 (
 );
 `endif
 //
-dffe_s dffe_pstate1_priv (
+dffe_s_por0 dffe_pstate1_priv (
     .din (restore_pstate1[`PSTATE_PRIV]),
     .q   (true_pstate1[`PSTATE_PRIV]), 
     .en  (pstate_priv_update_g[1]),
@@ -4028,7 +4028,7 @@ dffr_s #(2) dffr_true_hpst1_enb_ibe (
 `endif
 //
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(2) dff_true_hpstate1 (
+dffe_s_por0 #(2) dff_true_hpstate1 (
     .din ({restore_hpstate1[`HPSTATE_RED], 
            restore_hpstate1[`HPSTATE_TLZ]}),
     .q   ({true_hpstate1[`HPSTATE_RED], 
@@ -4039,7 +4039,7 @@ dffe_s #(2) dff_true_hpstate1 (
     .so  ()
 );
 `else
-dff_s #(2) dff_true_hpstate1 (
+dff_s_por0 #(2) dff_true_hpstate1 (
     .din ({restore_hpstate1[`HPSTATE_RED], 
            restore_hpstate1[`HPSTATE_TLZ]}),
     .q   ({true_hpstate1[`HPSTATE_RED], 
@@ -4051,7 +4051,7 @@ dff_s #(2) dff_true_hpstate1 (
 );
 `endif
 //
-dffe_s dffe_hpstate1_priv (
+dffe_s_por0 dffe_hpstate1_priv (
     .din (restore_hpstate1[`HPSTATE_PRIV]), 
     .q   (true_hpstate1[`HPSTATE_PRIV]), 
     .en  (hpstate_priv_update_w2[1]),
@@ -4117,7 +4117,7 @@ mux3ds #(`WSR_PSTATE_VR_WIDTH) mux_restore_pstate2(
 );
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate2_w3 (
+dffe_s_por0 #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate2_w3 (
     .din ({restore_pstate2[`WSR_PSTATE_VRANGE2_HI:`WSR_PSTATE_VRANGE1_HI-1], 
            restore_pstate2[`WSR_PSTATE_VRANGE1_LO]}), 
     .q   ({restore_pstate2_w3[`WSR_PSTATE_VRANGE2_HI:`WSR_PSTATE_VRANGE1_HI-1],
@@ -4128,7 +4128,7 @@ dffe_s #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate2_w3 (
     .so  ()
 );
 `else
-dff_s #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate2_w3 (
+dff_s_por0 #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate2_w3 (
     .din ({restore_pstate2[`WSR_PSTATE_VRANGE2_HI:`WSR_PSTATE_VRANGE1_HI-1], 
            restore_pstate2[`WSR_PSTATE_VRANGE1_LO]}), 
     .q   ({restore_pstate2_w3[`WSR_PSTATE_VRANGE2_HI:`WSR_PSTATE_VRANGE1_HI-1],
@@ -4140,7 +4140,7 @@ dff_s #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate2_w3 (
 );
 `endif
 //
-dffe_s dffe_pstate2_priv (
+dffe_s_por0 dffe_pstate2_priv (
     .din (restore_pstate2[`WSR_PSTATE_VR_PRIV]),
     .q   (restore_pstate2_w3[`WSR_PSTATE_VR_PRIV]),
     .en  (pstate_priv_update_w2[2]),
@@ -4175,7 +4175,7 @@ mux3ds #(9) mux_restore_pstate2(
 );
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`PSTATE_TRUE_WIDTH) pstate2_1 (
+dffe_s_por0 #(`PSTATE_TRUE_WIDTH) pstate2_1 (
     .din (restore_pstate2[`PSTATE_TRUE_WIDTH-1:0]), 
 	.q   (true_pstate2[`PSTATE_TRUE_WIDTH-1:0]),
     .en (~(tlu_update_pstate_l_w2[2])), .clk(clk),
@@ -4184,7 +4184,7 @@ dffe_s #(`PSTATE_TRUE_WIDTH) pstate2_1 (
     .so  ()
 );
 `else
-dff_s #(`PSTATE_TRUE_WIDTH) pstate2_1 (
+dff_s_por0 #(`PSTATE_TRUE_WIDTH) pstate2_1 (
     .din (restore_pstate2[`PSTATE_TRUE_WIDTH-1:0]), 
 	.q   (true_pstate2[`PSTATE_TRUE_WIDTH-1:0]),
     .clk (pstate2_clk),
@@ -4195,7 +4195,7 @@ dff_s #(`PSTATE_TRUE_WIDTH) pstate2_1 (
 `endif
 //
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`PSTATE_TRUE_WIDTH-1) dff_true_pstate2 (
+dffe_s_por0 #(`PSTATE_TRUE_WIDTH-1) dff_true_pstate2 (
     .din ({restore_pstate2[`PSTATE_TRUE_WIDTH-1:3], 
            restore_pstate2[1:0]}), 
     .q   ({true_pstate2[`PSTATE_TRUE_WIDTH-1:3], 
@@ -4206,7 +4206,7 @@ dffe_s #(`PSTATE_TRUE_WIDTH-1) dff_true_pstate2 (
     .so  ()
 );
 `else
-dff_s #(`PSTATE_TRUE_WIDTH-1) dff_true_pstate2 (
+dff_s_por0 #(`PSTATE_TRUE_WIDTH-1) dff_true_pstate2 (
     .din ({restore_pstate2[`PSTATE_TRUE_WIDTH-1:3], 
            restore_pstate2[1:0]}), 
     .q   ({true_pstate2[`PSTATE_TRUE_WIDTH-1:3], 
@@ -4218,7 +4218,7 @@ dff_s #(`PSTATE_TRUE_WIDTH-1) dff_true_pstate2 (
 );
 `endif
 //
-dffe_s dffe_pstate2_priv (
+dffe_s_por0 dffe_pstate2_priv (
     .din (restore_pstate2[`PSTATE_PRIV]),
     .q   (true_pstate2[`PSTATE_PRIV]), 
     .en  (pstate_priv_update_g[2]),
@@ -4306,7 +4306,7 @@ dffr_s #(2) dffr_true_hpst2_enb_ibe (
 `endif
 //
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(2) dff_true_hpstate2 (
+dffe_s_por0 #(2) dff_true_hpstate2 (
     .din ({restore_hpstate2[`HPSTATE_RED], 
            restore_hpstate2[`HPSTATE_TLZ]}),
     .q   ({true_hpstate2[`HPSTATE_RED], 
@@ -4317,7 +4317,7 @@ dffe_s #(2) dff_true_hpstate2 (
     .so  ()
 );
 `else
-dff_s #(2) dff_true_hpstate2 (
+dff_s_por0 #(2) dff_true_hpstate2 (
     .din ({restore_hpstate2[`HPSTATE_RED], 
            restore_hpstate2[`HPSTATE_TLZ]}),
     .q   ({true_hpstate2[`HPSTATE_RED], 
@@ -4329,7 +4329,7 @@ dff_s #(2) dff_true_hpstate2 (
 );
 `endif
 //
-dffe_s dffe_hpstate2_priv (
+dffe_s_por0 dffe_hpstate2_priv (
     .din (restore_hpstate2[`HPSTATE_PRIV]), 
     .q   (true_hpstate2[`HPSTATE_PRIV]), 
     .en  (hpstate_priv_update_w2[2]),
@@ -4397,7 +4397,7 @@ mux3ds #(`WSR_PSTATE_VR_WIDTH) mux_restore_pstate3(
 );
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate3_w3 (
+dffe_s_por0 #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate3_w3 (
     .din ({restore_pstate3[`WSR_PSTATE_VRANGE2_HI:`WSR_PSTATE_VRANGE1_HI-1], 
            restore_pstate3[`WSR_PSTATE_VRANGE1_LO]}), 
     .q   ({restore_pstate3_w3[`WSR_PSTATE_VRANGE2_HI:`WSR_PSTATE_VRANGE1_HI-1],
@@ -4408,7 +4408,7 @@ dffe_s #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate3_w3 (
     .so  ()
 );
 `else
-dff_s #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate3_w3 (
+dff_s_por0 #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate3_w3 (
     .din ({restore_pstate3[`WSR_PSTATE_VRANGE2_HI:`WSR_PSTATE_VRANGE1_HI-1], 
            restore_pstate3[`WSR_PSTATE_VRANGE1_LO]}), 
     .q   ({restore_pstate3_w3[`WSR_PSTATE_VRANGE2_HI:`WSR_PSTATE_VRANGE1_HI-1],
@@ -4420,7 +4420,7 @@ dff_s #(`WSR_PSTATE_VR_WIDTH-1) dff_restore_pstate3_w3 (
 );
 `endif
 //
-dffe_s dffe_pstate3_priv (
+dffe_s_por0 dffe_pstate3_priv (
     .din (restore_pstate3[`WSR_PSTATE_VR_PRIV]),
     .q   (restore_pstate3_w3[`WSR_PSTATE_VR_PRIV]),
     .en  (pstate_priv_update_w2[3]),
@@ -4455,7 +4455,7 @@ mux3ds #(9) mux_restore_pstate3(
 );
 //
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`PSTATE_TRUE_WIDTH) pstate3_1 (
+dffe_s_por0 #(`PSTATE_TRUE_WIDTH) pstate3_1 (
     .din (restore_pstate3[`PSTATE_TRUE_WIDTH-1:0]), 
 	.q   (true_pstate3[`PSTATE_TRUE_WIDTH-1:0]),
     .en (~(tlu_update_pstate_l_w2[3])), .clk(clk),
@@ -4464,7 +4464,7 @@ dffe_s #(`PSTATE_TRUE_WIDTH) pstate3_1 (
     .so  ()
 );
 `else
-dff_s #(`PSTATE_TRUE_WIDTH) pstate3_1 (
+dff_s_por0 #(`PSTATE_TRUE_WIDTH) pstate3_1 (
     .din (restore_pstate3[`PSTATE_TRUE_WIDTH-1:0]), 
 	.q   (true_pstate3[`PSTATE_TRUE_WIDTH-1:0]),
     .clk (pstate3_clk),
@@ -4475,7 +4475,7 @@ dff_s #(`PSTATE_TRUE_WIDTH) pstate3_1 (
 `endif
 //
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(`PSTATE_TRUE_WIDTH-1) pstate3_1 (
+dffe_s_por0 #(`PSTATE_TRUE_WIDTH-1) pstate3_1 (
     .din ({restore_pstate3[`PSTATE_TRUE_WIDTH-1:3], 
            restore_pstate3[1:0]}), 
     .q   ({true_pstate3[`PSTATE_TRUE_WIDTH-1:3], 
@@ -4486,7 +4486,7 @@ dffe_s #(`PSTATE_TRUE_WIDTH-1) pstate3_1 (
     .so  ()
 );
 `else
-dff_s #(`PSTATE_TRUE_WIDTH-1) pstate3_1 (
+dff_s_por0 #(`PSTATE_TRUE_WIDTH-1) pstate3_1 (
     .din ({restore_pstate3[`PSTATE_TRUE_WIDTH-1:3], 
            restore_pstate3[1:0]}), 
     .q   ({true_pstate3[`PSTATE_TRUE_WIDTH-1:3], 
@@ -4498,7 +4498,7 @@ dff_s #(`PSTATE_TRUE_WIDTH-1) pstate3_1 (
 );
 `endif
 //
-dffe_s dffe_pstate3_priv (
+dffe_s_por0 dffe_pstate3_priv (
     .din (restore_pstate3[`PSTATE_PRIV]),
     .q   (true_pstate3[`PSTATE_PRIV]),
     .en  (pstate_priv_update_g[3]),
@@ -4586,7 +4586,7 @@ dffr_s #(2) dffr_true_hpst3_enb_ibe (
 //
 //
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(2) dff_true_hpstate3 (
+dffe_s_por0 #(2) dff_true_hpstate3 (
     .din ({restore_hpstate3[`HPSTATE_RED], 
            restore_hpstate3[`HPSTATE_TLZ]}),
     .q   ({true_hpstate3[`HPSTATE_RED], 
@@ -4597,7 +4597,7 @@ dffe_s #(2) dff_true_hpstate3 (
     .so  ()
 );
 `else
-dff_s #(2) dff_true_hpstate3 (
+dff_s_por0 #(2) dff_true_hpstate3 (
     .din ({restore_hpstate3[`HPSTATE_RED], 
            restore_hpstate3[`HPSTATE_TLZ]}),
     .q   ({true_hpstate3[`HPSTATE_RED], 
@@ -4609,7 +4609,7 @@ dff_s #(2) dff_true_hpstate3 (
 );
 `endif
 //
-dffe_s dffe_hpstate3_priv (
+dffe_s_por0 dffe_hpstate3_priv (
     .din (restore_hpstate3[`HPSTATE_PRIV]), 
     .q   (true_hpstate3[`HPSTATE_PRIV]), 
     .en  (hpstate_priv_update_w2[3]),
@@ -4953,7 +4953,7 @@ assign tlu_exu_rsr_data_e[`TLU_ASR_DATA_WIDTH-1:0] =
            tlu_rdpr_mx7_out[`TLU_ASR_DATA_WIDTH-1:0];
 //
 // added for timing
-dff_s #(`TLU_ASR_DATA_WIDTH) dff_tlu_exu_rsr_data_m (
+dff_s_por0 #(`TLU_ASR_DATA_WIDTH) dff_tlu_exu_rsr_data_m (
     .din (tlu_exu_rsr_data_e[`TLU_ASR_DATA_WIDTH-1:0]),
     .q   (tlu_exu_rsr_data_m[`TLU_ASR_DATA_WIDTH-1:0]),
     .clk (clk),

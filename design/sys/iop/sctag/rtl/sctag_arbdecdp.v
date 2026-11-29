@@ -320,12 +320,12 @@ wire	clk_0;
 
   clken_buf  ckbuf_0  (.clk(clk_0), .rclk(rclk), .enb_l(~mbctl_arb_l2rd_en), .tmb_l(~se));
 
-  dff_s   #(7)  ff_read_mbdata_reg_inst1    
+  dff_s_por0   #(7)  ff_read_mbdata_reg_inst1    
 			(.din(mb_data_read_data[`MBD_EVICT:`MBD_ENTRY_LO]), 
 			.clk(clk_0),
                         .q(mbf_inst_px2[`L2_EVICT:`L2_ENTRY_LO]), .se(se), .si(), .so());
 
-  dff_s   #(23)  ff_read_mbdata_reg_inst2    
+  dff_s_por0   #(23)  ff_read_mbdata_reg_inst2    
 			(.din(mb_data_read_data[`MBD_POISON:`MBD_SZ_LO]), 
 			.clk(clk_0),
                         .q(mbf_inst_px2[`L2_POISON:`L2_SZ_LO]), .se(se), .si(), .so());
@@ -383,62 +383,62 @@ wire	clk_0;
                 .sel0(~mux4_c1sel_px2), .sel1(mux4_c1sel_px2)) ;
 
 
- dff_s     #(11)    ff_inst1_c1    (.din(mux4_inst_px2[`L2_FBF:`L2_ENTRY_LO]),
+ dff_s_por0     #(11)    ff_inst1_c1    (.din(mux4_inst_px2[`L2_FBF:`L2_ENTRY_LO]),
                                 .clk(rclk),
                                .q(arbdp_inst_c1[`L2_FBF:`L2_ENTRY_LO]),
                                 .se(se), .si(), .so());
 
- dff_s     #(11)    ff_inst1_c2    (.din(arbdp_inst_c1[`L2_FBF:`L2_ENTRY_LO]),
+ dff_s_por0     #(11)    ff_inst1_c2    (.din(arbdp_inst_c1[`L2_FBF:`L2_ENTRY_LO]),
                                 .clk(rclk),
                                .q(arbdp_inst_c2[`L2_FBF:`L2_ENTRY_LO]),
                                 .se(se), .si(), .so());
 
- dff_s     #(11)    ff_inst1_c3    (.din(arbdp_inst_c2[`L2_FBF:`L2_ENTRY_LO]),
+ dff_s_por0     #(11)    ff_inst1_c3    (.din(arbdp_inst_c2[`L2_FBF:`L2_ENTRY_LO]),
                                 .clk(rclk),
                                .q(arbdp_inst_c3[`L2_FBF:`L2_ENTRY_LO]),
                                 .se(se), .si(), .so());
 
 
- dff_s     #(23)    ff_inst2_c1    (.din(mux4_inst_px2[`L2_POISON:`L2_SZ_LO]),
+ dff_s_por0     #(23)    ff_inst2_c1    (.din(mux4_inst_px2[`L2_POISON:`L2_SZ_LO]),
                                 .clk(rclk),
                                .q(arbdp_inst_c1[`L2_POISON:`L2_SZ_LO]),
                                 .se(se), .si(), .so());
 
 
- dff_s     #(23)    ff_inst2_c2    (.din(arbdp_inst_c1[`L2_POISON:`L2_SZ_LO]),
+ dff_s_por0     #(23)    ff_inst2_c2    (.din(arbdp_inst_c1[`L2_POISON:`L2_SZ_LO]),
                                 .clk(rclk),
                                .q(arbdp_inst_c2[`L2_POISON:`L2_SZ_LO]),
                                 .se(se), .si(), .so());
 
- dff_s     #(23)    ff_inst2_c3    (.din(arbdp_inst_c2[`L2_POISON:`L2_SZ_LO]),
+ dff_s_por0     #(23)    ff_inst2_c3    (.din(arbdp_inst_c2[`L2_POISON:`L2_SZ_LO]),
                                 .clk(rclk),
                                .q(arbdp_inst_c3[`L2_POISON:`L2_SZ_LO]),
                                 .se(se), .si(), .so());
 
 
- dff_s     #(23)    ff_inst2_c4    (.din(arbdp_inst_c3[`L2_POISON:`L2_SZ_LO]),
+ dff_s_por0     #(23)    ff_inst2_c4    (.din(arbdp_inst_c3[`L2_POISON:`L2_SZ_LO]),
                                 .clk(rclk),
                                .q(arbdp_inst_c4[`L2_POISON:`L2_SZ_LO]),
                                 .se(se), .si(), .so());
 
- dff_s     #(23)    ff_inst2_c5    (.din(arbdp_inst_c4[`L2_POISON:`L2_SZ_LO]),
+ dff_s_por0     #(23)    ff_inst2_c5    (.din(arbdp_inst_c4[`L2_POISON:`L2_SZ_LO]),
                                 .clk(rclk),
                                .q(arbdp_inst_c5[`L2_POISON:`L2_SZ_LO]),
                                 .se(se), .si(), .so());
 
 
- dff_s     #(23)    ff_inst2_c6    (.din(arbdp_inst_c5[`L2_POISON:`L2_SZ_LO]),
+ dff_s_por0     #(23)    ff_inst2_c6    (.din(arbdp_inst_c5[`L2_POISON:`L2_SZ_LO]),
                                 .clk(rclk),
                                .q(arbdp_inst_c6[`L2_POISON:`L2_SZ_LO]),
                                 .se(se), .si(), .so());
 
 
- dff_s     #(23)    ff_inst2_c7    (.din(arbdp_inst_c6[`L2_POISON:`L2_SZ_LO]),
+ dff_s_por0     #(23)    ff_inst2_c7    (.din(arbdp_inst_c6[`L2_POISON:`L2_SZ_LO]),
                                 .clk(rclk),
                                .q(arbdp_inst_c7[`L2_POISON:`L2_SZ_LO]),
                                 .se(se), .si(), .so());
 
- dff_s     #(23)    ff_inst2_c8    (.din(arbdp_inst_c7[`L2_POISON:`L2_SZ_LO]),
+ dff_s_por0     #(23)    ff_inst2_c8    (.din(arbdp_inst_c7[`L2_POISON:`L2_SZ_LO]),
                                 .clk(rclk),
                                .q(arbdp_inst_c8[`L2_POISON:`L2_SZ_LO]),
                                 .se(se), .si(), .so());

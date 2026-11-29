@@ -123,7 +123,7 @@ output                   dram_sctag_scb_secc_err_d1;
   // Input at the top and output at the bottom.
 
  
-	dff_s  #(39)   ff_flop_bank0_row_0      (.q({dram_scbuf_data_r2_d1[127],
+	dff_s_por0  #(39)   ff_flop_bank0_row_0      (.q({dram_scbuf_data_r2_d1[127],
 				dram_scbuf_data_r2_d1[123],
 				dram_scbuf_data_r2_d1[119],
 				dram_scbuf_data_r2_d1[115],
@@ -204,7 +204,7 @@ output                   dram_sctag_scb_secc_err_d1;
                                  .clk(rclk), .se(1'b0), .si(), .so() );
 
 	   
-	dff_s  #(39)   ff_flop_bank0_row_1      (.q({dram_scbuf_data_r2_d1[126],
+	dff_s_por0  #(39)   ff_flop_bank0_row_1      (.q({dram_scbuf_data_r2_d1[126],
 				dram_scbuf_data_r2_d1[122],
 				dram_scbuf_data_r2_d1[118],
 				dram_scbuf_data_r2_d1[114],
@@ -285,7 +285,7 @@ output                   dram_sctag_scb_secc_err_d1;
                                  .clk(rclk), .se(1'b0), .si(), .so() );
 
 	   
-	dff_s  #(39)   ff_flop_bank0_row_2      (.q({dram_scbuf_data_r2_d1[125],
+	dff_s_por0  #(39)   ff_flop_bank0_row_2      (.q({dram_scbuf_data_r2_d1[125],
 				dram_scbuf_data_r2_d1[121],
 				dram_scbuf_data_r2_d1[117],
 				dram_scbuf_data_r2_d1[113],
@@ -366,7 +366,7 @@ output                   dram_sctag_scb_secc_err_d1;
                                  .clk(rclk), .se(1'b0), .si(), .so() );
 
 	   
-	dff_s  #(39)   ff_flop_bank0_row_3      (.q({dram_scbuf_data_r2_d1[124],
+	dff_s_por0  #(39)   ff_flop_bank0_row_3      (.q({dram_scbuf_data_r2_d1[124],
 				dram_scbuf_data_r2_d1[120],
 				dram_scbuf_data_r2_d1[116],
 				dram_scbuf_data_r2_d1[112],
@@ -447,7 +447,7 @@ output                   dram_sctag_scb_secc_err_d1;
                                  .clk(rclk), .se(1'b0), .si(), .so() );
 
 
-	dff_s  #(32)   ff_bank0_row_4      (.q({scbuf_dram_wr_data_r5_d1[63],
+	dff_s_por0  #(32)   ff_bank0_row_4      (.q({scbuf_dram_wr_data_r5_d1[63],
 				scbuf_dram_wr_data_r5_d1[61],
 				scbuf_dram_wr_data_r5_d1[59],
 				scbuf_dram_wr_data_r5_d1[57],
@@ -514,7 +514,7 @@ output                   dram_sctag_scb_secc_err_d1;
                                  .clk(rclk), .se(1'b0), .si(), .so() );
 
 	   
-	dff_s  #(34)   ff_bank0_row_5      (.q({scbuf_dram_wr_data_r5_d1[62],
+	dff_s_por0  #(34)   ff_bank0_row_5      (.q({scbuf_dram_wr_data_r5_d1[62],
 				scbuf_dram_wr_data_r5_d1[60],
 				scbuf_dram_wr_data_r5_d1[58],
 				scbuf_dram_wr_data_r5_d1[56],
@@ -586,7 +586,7 @@ output                   dram_sctag_scb_secc_err_d1;
                                  .clk(rclk), .se(1'b0), .si(), .so() );
 
 
-dff_s  #(41)   ff_flop_bank0_col1_row012      (.q({sctag_dram_addr_d1[39:5],
+dff_s_por0  #(41)   ff_flop_bank0_col1_row012      (.q({sctag_dram_addr_d1[39:5],
 					sctag_dram_rd_req_id_d1[2:0],
 					sctag_dram_wr_req_d1,
 					sctag_dram_rd_dummy_req_d1,
@@ -599,7 +599,7 @@ dff_s  #(41)   ff_flop_bank0_col1_row012      (.q({sctag_dram_addr_d1[39:5],
                                  .clk(rclk), .se(1'b0), .si(), .so() );
 	  
 
-dff_s  #(12)   ff_flop_bank0_col1_row3      (.q({dram_sctag_rd_ack_d1,
+dff_s_por0  #(12)   ff_flop_bank0_col1_row3      (.q({dram_sctag_rd_ack_d1,
 					dram_sctag_wr_ack_d1,
 					dram_sctag_chunk_id_r0_d1[1:0],
 					dram_sctag_data_vld_r0_d1,

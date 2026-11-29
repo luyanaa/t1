@@ -98,13 +98,13 @@ clken_buf  clk_buf_ctag  (.clk(en_clk_ctag),                .rclk(rclk),
                           .enb_l(~sctag_scbuf_ctag_en_c7),  .tmb_l(~se));
 
 
-dff_s   #(15)  ff_sctag_scbuf_ctag_c8
+dff_s_por0   #(15)  ff_sctag_scbuf_ctag_c8
               (.q   (sctag_scbuf_ctag_c8[14:0]),
                .din (sctag_scbuf_ctag_c7[14:0]),
                .clk (en_clk_ctag),
                .se  (1'b0), .si  (), .so  ()
               ) ;
-dff_s   #(15)  ff_sctag_scbuf_ctag_c9
+dff_s_por0   #(15)  ff_sctag_scbuf_ctag_c9
               (.q   (sctag_scbuf_ctag_c9[14:0]),
                .din (sctag_scbuf_ctag_c8[14:0]),
                .clk (rclk),
@@ -118,34 +118,34 @@ assign  sctag_scbuf_we_c8 = io_read_c8 & sctag_scbuf_req_en_c8 ;
 clken_buf  clk_buf_data (.clk  (en_clk_data),         .rclk (rclk),
                          .enb_l(~sctag_scbuf_we_c8),  .tmb_l(~se));
 
-dff_s   #(1)   ff_sctag_scbuf_req_en_c8
+dff_s_por0   #(1)   ff_sctag_scbuf_req_en_c8
               (.q   (sctag_scbuf_req_en_c8),
                .din (sctag_scbuf_req_en_c7),
                .clk (rclk),
                .se  (1'b0), .si  (), .so  ());
-dff_s   #(1)   ff_sctag_scbuf_req_en_c9
+dff_s_por0   #(1)   ff_sctag_scbuf_req_en_c9
               (.q   (sctag_scbuf_req_en_c9),
                .din (sctag_scbuf_req_en_c8),
                .clk (rclk),
                .se  (1'b0), .si  (), .so  ());
-dff_s   #(1)   ff_sctag_scbuf_req_en_c10
+dff_s_por0   #(1)   ff_sctag_scbuf_req_en_c10
               (.q   (sctag_scbuf_req_en_c10),
                .din (sctag_scbuf_req_en_c9),
                .clk (rclk),
                .se  (1'b0), .si  (), .so  ());
 
 
-dff_s   #(1)   ff_sctag_scbuf_word_vld_c8
+dff_s_por0   #(1)   ff_sctag_scbuf_word_vld_c8
               (.q   (sctag_scbuf_word_vld_c8),
                .din (sctag_scbuf_word_vld_c7),
                .clk (rclk),
                .se  (1'b0), .si  (), .so  ());
-dff_s   #(1)   ff_sctag_scbuf_word_vld_c9
+dff_s_por0   #(1)   ff_sctag_scbuf_word_vld_c9
               (.q   (sctag_scbuf_word_vld_c9),
                .din (sctag_scbuf_word_vld_c8),
                .clk (rclk),
                .se  (1'b0), .si  (), .so  ());
-dff_s   #(1)   ff_sctag_scbuf_word_vld_c10
+dff_s_por0   #(1)   ff_sctag_scbuf_word_vld_c10
               (.q   (sctag_scbuf_word_vld_c10),
                .din (sctag_scbuf_word_vld_c9),
                .clk (rclk),
@@ -154,7 +154,7 @@ dff_s   #(1)   ff_sctag_scbuf_word_vld_c10
 
 assign  scdata_scbuf_decc_out_c7_buf[623:0] = scdata_scbuf_decc_out_c7[623:0];
 assign  scdata_scbuf_decc_out_c8[623:0]     = scdata_scbuf_decc_out_c7[623:0];
-dff_s   #(624) ff_scdata_scbuf_decc_out_c9
+dff_s_por0   #(624) ff_scdata_scbuf_decc_out_c9
               (.q   (scdata_scbuf_decc_out_c9[623:0]),
                .din (scdata_scbuf_decc_out_c8[623:0]),
                .clk (en_clk_data),
@@ -162,12 +162,12 @@ dff_s   #(624) ff_scdata_scbuf_decc_out_c9
 
 
 
-dff_s   #(4)   ff_sctag_scbuf_word_c8
+dff_s_por0   #(4)   ff_sctag_scbuf_word_c8
               (.q   (sctag_scbuf_word_c8[3:0]),
                .din (sctag_scbuf_word_c7[3:0]),
                .clk (rclk),
                .se  (1'b0), .si  (), .so  ());
-dff_s   #(4)   ff_sctag_scbuf_word_c9
+dff_s_por0   #(4)   ff_sctag_scbuf_word_c9
               (.q   (sctag_scbuf_word_c9[3:0]),
                .din (sctag_scbuf_word_c8[3:0]),
                .clk (rclk),
@@ -215,7 +215,7 @@ mux4ds #(39) mux_scdata_scbuf_decc_out
                .in3  (scdata_scbuf_decc_out_c9_4t1[155:117]),  .sel3 (sel_in4)
               ) ;
 
-dff_s   #(39)  ff_scdata_scbuf_decc_out_c10
+dff_s_por0   #(39)  ff_scdata_scbuf_decc_out_c10
               (.q   (scdata_scbuf_decc_out_c10[38:0]),
                .din (scdata_scbuf_decc_out_c9_16t1[38:0]),
                .clk (rclk),
@@ -244,19 +244,19 @@ mux2ds #(32) mux_data_ctag_c9
                .in0  (scdata_scbuf_dat_out_c10[31:0]),      .sel0 (~sctag_scbuf_req_en_c9),
                .in1  ({17'b0, sctag_scbuf_ctag_c9[14:0]}),  .sel1 (sctag_scbuf_req_en_c9)
               ) ;
-dff_s   #(32)  ff_data_ctag_mux_out_c10
+dff_s_por0   #(32)  ff_data_ctag_mux_out_c10
               (.q   (data_ctag_mux_out_c10[31:0]),
                .din (data_ctag_mux_out_c9[31:0]),
                .clk (rclk),
                .se  (1'b0), .si  (), .so  ()
               ) ;
-dff_s   #(1)   ff_rdmard_uncorr_err_c11
+dff_s_por0   #(1)   ff_rdmard_uncorr_err_c11
               (.q   (rdmard_uncorr_err_c11),
                .din (rdmard_uncorr_err_c10),
                .clk (rclk),
                .se  (1'b0), .si  (), .so  ()
               ) ;
-dff_s   #(1)   ff_rdmard_corr_err_c11
+dff_s_por0   #(1)   ff_rdmard_corr_err_c11
               (.q   (rdmard_corr_err_c11),
                .din (rdmard_corr_err_c10),
                .clk (rclk),

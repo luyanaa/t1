@@ -128,26 +128,26 @@ wire [`JBI_RHQ_ADDR_WIDTH-1:0]rhq_waddr;	// From u_rhq_ctl of jbi_min_rq_rhq_ctl
 // Flop Sync Pulses
 //*******************************************************************************
 
-/* dff_ns AUTO_TEMPLATE (
+/* dff_ns_por0 AUTO_TEMPLATE (
  .din(cpu_rx_en),
  .clk(cpu_clk),
  .q(cpu_rx_en_ff),
  ); */
 
-dff_ns #(1) u_dff_cpu_rx_en_ff (/*AUTOINST*/
+dff_ns_por0 #(1) u_dff_cpu_rx_en_ff (/*AUTOINST*/
 				// Outputs
 				.q	(cpu_rx_en_ff),		 // Templated
 				// Inputs
 				.din	(cpu_rx_en),		 // Templated
 				.clk	(cpu_clk));		 // Templated
 
-/* dff_ns AUTO_TEMPLATE (
+/* dff_ns_por0 AUTO_TEMPLATE (
  .din(cpu_tx_en),
  .clk(cpu_clk),
  .q(cpu_tx_en_ff),
  ); */
 
-dff_ns #(1) u_dff_cpu_tx_en_ff (/*AUTOINST*/
+dff_ns_por0 #(1) u_dff_cpu_tx_en_ff (/*AUTOINST*/
 				// Outputs
 				.q	(cpu_tx_en_ff),		 // Templated
 				// Inputs

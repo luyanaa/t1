@@ -198,7 +198,7 @@ mux2ds #(2) mux_addr1to0_px2(.dout (addr1to0_px2[1:0] ) ,
                         .sel0(rd_addr_sel),
                         .sel1(~rd_addr_sel));
 
-dff_s    #(2) ff_addr1to0_c1   (.din(addr1to0_px2[1:0]), .clk(clk_1),
+dff_s_por0    #(2) ff_addr1to0_c1   (.din(addr1to0_px2[1:0]), .clk(clk_1),
                 .q(addr1to0_c1[1:0]), .se(se), .si(), .so());
 
 // LSb 9:8
@@ -208,7 +208,7 @@ mux2ds #(2) mux_addr9to8_px2(.dout (addr9to8_px2[1:0] ) ,
                         .sel0(rd_addr_sel),
                         .sel1(~rd_addr_sel));
 
-dff_s    #(2) ff_addr9to8_c1   (.din(addr9to8_px2[1:0]), .clk(clk_1),
+dff_s_por0    #(2) ff_addr9to8_c1   (.din(addr9to8_px2[1:0]), .clk(clk_1),
                 .q(addr9to8_c1[1:0]), .se(se), .si(), .so());
 
 
@@ -219,7 +219,7 @@ mux2ds #(1) mux_addr7_px2(.dout (addr7_px2) ,
                         .sel0(rd_addr_sel),
                         .sel1(~rd_addr_sel));
 
-dff_s    #(1) ff_addr7_c1   (.din(addr7_px2), .clk(clk_1),
+dff_s_por0    #(1) ff_addr7_c1   (.din(addr7_px2), .clk(clk_1),
                 .q(addr7_c1), .se(se), .si(), .so());
 
 

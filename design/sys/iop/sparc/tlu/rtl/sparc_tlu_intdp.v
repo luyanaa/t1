@@ -250,7 +250,7 @@ module sparc_tlu_intdp (/*AUTOARG*/
 
 generate
   if (`SPARC_SMT == 1) begin : g_b0
-     dff_s #(6) rid0_reg(.din (next_t0_rstid_i1[5:0]),
+     dff_s_por0 #(6) rid0_reg(.din (next_t0_rstid_i1[5:0]),
 		   .q   (t0_rstid_i2[5:0]),
 		   .clk (clk),
 		   .se  (se), .si(), .so());
@@ -274,19 +274,19 @@ generate
 			 .sel   (inc_ind_rstthr_i1[3]));
 
    // rst id flops
-   dff_s #(6) rid0_reg(.din (next_t0_rstid_i1[5:0]),
+   dff_s_por0 #(6) rid0_reg(.din (next_t0_rstid_i1[5:0]),
 		   .q   (t0_rstid_i2[5:0]),
 		   .clk (clk),
 		   .se  (se), .si(), .so());
-   dff_s #(6) rid1_reg(.din (next_t1_rstid_i1[5:0]),
+   dff_s_por0 #(6) rid1_reg(.din (next_t1_rstid_i1[5:0]),
 		   .q   (t1_rstid_i2[5:0]),
 		   .clk (clk),
 		   .se  (se), .si(), .so());
-   dff_s #(6) rid2_reg(.din (next_t2_rstid_i1[5:0]),
+   dff_s_por0 #(6) rid2_reg(.din (next_t2_rstid_i1[5:0]),
 		   .q   (t2_rstid_i2[5:0]),
 		   .clk (clk),
 		   .se  (se), .si(), .so());
-   dff_s #(6) rid3_reg(.din (next_t3_rstid_i1[5:0]),
+   dff_s_por0 #(6) rid3_reg(.din (next_t3_rstid_i1[5:0]),
 		   .q   (t3_rstid_i2[5:0]),
 		   .clk (clk),
 		   .se  (se), .si(), .so());
@@ -433,7 +433,7 @@ generate
    assign t0_inrr_aw_i2 = t0_inrr_i2 & t0_asi_wr_data;
    sparc_tlu_penc64 t0_invr_penc(.in  (t0_inrr_i2[63:0]),
 				 .out (t0_invr_i2[5:0]));
-   dff_s #(6) t0_invr (.din (t0_invr_i2[5:0]),
+   dff_s_por0 #(6) t0_invr (.din (t0_invr_i2[5:0]),
 		   .q   (t0_invr_i3[5:0]),
 		   .clk (clk),
 		   .se  (se), .si(), .so());
@@ -478,19 +478,19 @@ generate
 
    // Interrupt Vector Register (INVR)
    // Cannot write to INVR
-   dff_s #(6) t0_invr (.din (t0_invr_i2[5:0]),
+   dff_s_por0 #(6) t0_invr (.din (t0_invr_i2[5:0]),
 		   .q   (t0_invr_i3[5:0]),
 		   .clk (clk),
 		   .se  (se), .si(), .so());
-   dff_s #(6) t1_invr (.din (t1_invr_i2[5:0]),
+   dff_s_por0 #(6) t1_invr (.din (t1_invr_i2[5:0]),
 		   .q   (t1_invr_i3[5:0]),
 		   .clk (clk),
 		   .se  (se), .si(), .so());
-   dff_s #(6) t2_invr (.din (t2_invr_i2[5:0]),
+   dff_s_por0 #(6) t2_invr (.din (t2_invr_i2[5:0]),
 		   .q   (t2_invr_i3[5:0]),
 		   .clk (clk),
 		   .se  (se), .si(), .so());
-   dff_s #(6) t3_invr (.din (t3_invr_i2[5:0]),
+   dff_s_por0 #(6) t3_invr (.din (t3_invr_i2[5:0]),
 		   .q   (t3_invr_i3[5:0]),
 		   .clk (clk),
 		   .se  (se), .si(), .so());
@@ -535,7 +535,7 @@ endgenerate
 			   .sel3_l (~tlu_asi_rdata_mxsel_g[3]),
                .dout (int_tlu_asi_data[63:0]));
 
-   dff_s #(64) dff_tlu_lsu_int_ldxa_data_w2 (
+   dff_s_por0 #(64) dff_tlu_lsu_int_ldxa_data_w2 (
         .din (int_tlu_asi_data[63:0]),
 		.q   (tlu_lsu_int_ldxa_data_w2[63:0]),
 		.clk (clk),
@@ -576,7 +576,7 @@ endgenerate
 				.sel  (inc_ind_asi_wr_indr[0]));
 generate
   if (`SPARC_SMT == 1) begin : g_b3
-   dff_s #(11) t0_indr_reg(.din (t0_indr_next[10:0]),
+   dff_s_por0 #(11) t0_indr_reg(.din (t0_indr_next[10:0]),
 		   .q   (t0_indr[10:0]),
 		   .clk (clk),
 		   .se  (se), .si(), .so());
@@ -597,19 +597,19 @@ generate
 				.in1  (indr_wr_pkt[10:0]),
 				.sel  (inc_ind_asi_wr_indr[3]));
    
-   dff_s #(11) t0_indr_reg(.din (t0_indr_next[10:0]),
+   dff_s_por0 #(11) t0_indr_reg(.din (t0_indr_next[10:0]),
 		   .q   (t0_indr[10:0]),
 		   .clk (clk),
 		   .se  (se), .si(), .so());
-   dff_s #(11) t1_indr_reg(.din (t1_indr_next[10:0]),
+   dff_s_por0 #(11) t1_indr_reg(.din (t1_indr_next[10:0]),
 		   .q   (t1_indr[10:0]),
 		   .clk (clk),
 		   .se  (se), .si(), .so());
-   dff_s #(11) t2_indr_reg(.din (t2_indr_next[10:0]),
+   dff_s_por0 #(11) t2_indr_reg(.din (t2_indr_next[10:0]),
 		   .q   (t2_indr[10:0]),
 		   .clk (clk),
 		   .se  (se), .si(), .so());
-   dff_s #(11) t3_indr_reg(.din (t3_indr_next[10:0]),
+   dff_s_por0 #(11) t3_indr_reg(.din (t3_indr_next[10:0]),
 		   .q   (t3_indr[10:0]),
 		   .clk (clk),
 		   .se  (se), .si(), .so());

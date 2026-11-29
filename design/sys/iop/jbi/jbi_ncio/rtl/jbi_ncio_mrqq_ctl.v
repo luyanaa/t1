@@ -313,19 +313,19 @@ assign mtag_raddr  = rptr[`JBI_MRQQ_ADDR_WIDTH-1:0];
 //*******************************************************************************
 // DFF Instantiations
 //*******************************************************************************
-dff_ns #(`JBI_AD_INT_AGTID_WIDTH) u_dff_agtid_ff
+dff_ns_por0 #(`JBI_AD_INT_AGTID_WIDTH) u_dff_agtid_ff
    (.din(next_agtid_ff),
     .clk(clk),
     .q(agtid_ff)
     );
 
-dff_ns #(`JBI_AD_INT_AGTID_WIDTH) u_dff_cpuid_ff
+dff_ns_por0 #(`JBI_AD_INT_AGTID_WIDTH) u_dff_cpuid_ff
    (.din(next_cpuid_ff),
     .clk(clk),
     .q(cpuid_ff)
     );
 
-dff_ns #(`JBI_IOB_MONDO_BUS_WIDTH) u_dff_jbi_iob_mondo_data
+dff_ns_por0 #(`JBI_IOB_MONDO_BUS_WIDTH) u_dff_jbi_iob_mondo_data
    (.din(next_jbi_iob_mondo_data),
     .clk(clk),
     .q(jbi_iob_mondo_data)

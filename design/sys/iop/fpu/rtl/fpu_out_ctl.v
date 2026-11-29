@@ -153,7 +153,7 @@ assign out_id[9:0]= ({10{div_req_sel}}
 		| ({10{add_req_sel}}
 			    & add_id_out_in[9:0]);
 
-dff_s #(8) i_fp_cpx_req_cq (
+dff_s_por0 #(8) i_fp_cpx_req_cq (
 	.din	(out_id[9:2]),
 	.clk    (rclk),
 
@@ -173,7 +173,7 @@ dff_s #(8) i_fp_cpx_req_cq (
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dff_s #(2) i_req_thread (
+dff_s_por0 #(2) i_req_thread (
 	.din	(out_id[1:0]),
 	.clk    (rclk),
  
@@ -195,7 +195,7 @@ dff_s #(2) i_req_thread (
 
 assign dest_rdy_in[2:0]= {div_req_sel, mul_req_sel, add_req_sel};
 
-dff_s #(3) i_dest_rdy (
+dff_s_por0 #(3) i_dest_rdy (
 	.din	(dest_rdy_in[2:0]),
 	.clk    (rclk),
 
@@ -206,7 +206,7 @@ dff_s #(3) i_dest_rdy (
         .so     ()
 );
 
-dff_s i_add_dest_rdy (
+dff_s_por0 i_add_dest_rdy (
 	.din	(add_req_sel),
 	.clk	(rclk),
 
@@ -217,7 +217,7 @@ dff_s i_add_dest_rdy (
         .so	()
 );
 
-dff_s i_mul_dest_rdy (
+dff_s_por0 i_mul_dest_rdy (
 	.din	(mul_req_sel),
 	.clk	(rclk),
 
@@ -228,7 +228,7 @@ dff_s i_mul_dest_rdy (
         .so	()
 );
 
-dff_s i_div_dest_rdy (
+dff_s_por0 i_div_dest_rdy (
 	.din	(div_req_sel),
 	.clk	(rclk),
 

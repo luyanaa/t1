@@ -251,7 +251,7 @@ assign  sel_c8 = (oqctl_imiss_hit_c8 | oqctl_diag_acc_c8) ;
 ////////////////////////////////////////////////////////////////////////////////
 // TID (Thread ID), bit 135:134 of the CPX Packet
 ////////////////////////////////////////////////////////////////////////////////
-dff_s   #(2)   ff_arbdp_tid_c8
+dff_s_por0   #(2)   ff_arbdp_tid_c8
               (.q   (inst_tid_c8[1:0]),
                .din (arbdp_inst_tid_c7[1:0]),
                .clk (rclk),
@@ -264,7 +264,7 @@ mux2ds #(2)  mux_tid_c7
                .in1  (inst_tid_c8[1:0]),        .sel1 (sel_c8)
               ) ;
 
-dff_s   #(2)   ff_tid_c8
+dff_s_por0   #(2)   ff_tid_c8
               (.q   (tid_c8[1:0]),
                .din (tid_c7[1:0]),
                .clk (rclk),
@@ -275,7 +275,7 @@ dff_s   #(2)   ff_tid_c8
 ////////////////////////////////////////////////////////////////////////////////
 // NC (Non Cachable) bit, bit 136 of the CPX Packet
 ////////////////////////////////////////////////////////////////////////////////
-dff_s   #(1)   ff_arbdp_nc_c8
+dff_s_por0   #(1)   ff_arbdp_nc_c8
               (.q   (inst_nc_c8),
                .din (arbdp_inst_nc_c7),
                .clk (rclk),
@@ -288,7 +288,7 @@ mux2ds #(1)  mux_nc_c7
                .in1  (inst_nc_c8),        .sel1 (sel_c8)
               ) ;
 
-dff_s   #(1)   ff_nc_c8
+dff_s_por0   #(1)   ff_nc_c8
               (.q   (nc_bit_c8),
                .din (nc_bit_c7),
                .clk (rclk),
@@ -299,7 +299,7 @@ dff_s   #(1)   ff_nc_c8
 ////////////////////////////////////////////////////////////////////////////////
 // RQTYP (Return request type), bit 143:140 of the CPX Packet
 ////////////////////////////////////////////////////////////////////////////////
-dff_s   #(4)   ff_rqtyp_rtn_c8
+dff_s_por0   #(4)   ff_rqtyp_rtn_c8
               (.q   (oqctl_rqtyp_rtn_c8[3:0]),
                .din (oqctl_rqtyp_rtn_c7[3:0]),
                .clk (rclk),
@@ -322,7 +322,7 @@ dff_s   #(4)   ff_rqtyp_rtn_c8
 //____|____|___|____|____|____|____|____|____|____|____|____|____|____|
 
 ////////////////////////////////////////////////////////////////////////////////
-dff_s   #(2)   ff_l1_way_c8
+dff_s_por0   #(2)   ff_l1_way_c8
               (.q   (l1_way_c8[1:0]),
                .din (arbdp_inst_l1way_c7[1:0]),
                .clk (rclk),
@@ -349,7 +349,7 @@ mux2ds #(3)  mux_buf_c7
                .in1  ({inst_l1way_c7[1:0],1'b0}),  .sel1 (strst_ack_c7)
               ) ;
 
-dff_s   #(3)   ff_inval_buf_c8
+dff_s_por0   #(3)   ff_inval_buf_c8
               (.q   (inval_buf_c8[2:0]),
                .din (inval_buf_c7[2:0]),
                .clk (rclk),
@@ -365,7 +365,7 @@ assign  mod_sz_field_ld_c7[1] = (arbdp_inst_size_c7[1] & str_ld_hit_c7) |
                                  atm_inst_ack_c7 ;
 assign  mod_sz_field_ld_c7[0] = oqctl_pf_ack_c7 ; // only set for a Prefetch response.
 
-dff_s   #(3)   ff_ret_buf_c8
+dff_s_por0   #(3)   ff_ret_buf_c8
               (.q   (ret_buf_c8[2:0]),
                .din (mod_sz_field_ld_c7[2:0]),
                .clk (rclk),
@@ -376,7 +376,7 @@ dff_s   #(3)   ff_ret_buf_c8
 ////////////////////////////////////////////////////////////////////////////////
 // CPUID
 ////////////////////////////////////////////////////////////////////////////////
-dff_s   #(3)   ff_inst_cpuid_c8
+dff_s_por0   #(3)   ff_inst_cpuid_c8
               (.q   (inst_cpuid_c8[2:0]),
                .din (arbdp_inst_cpuid_c7[2:0]),
                .clk (rclk),
@@ -394,7 +394,7 @@ mux2ds #(3)  int_diag_sel120to118
                .in0  (cpuid_c7[2:0]),              .sel0 (~csr_or_diag_sel_c7_127to112),
                .in1  (ext_inval_data_c7[56:54]),   .sel1 (csr_or_diag_sel_c7_127to112)
               ) ;
-dff_s   #(3)   ff_inval_data120to118_c8
+dff_s_por0   #(3)   ff_inval_data120to118_c8
               (.q   (ext_inval_data_c8[120:118]),
                .din (ext_inval_data_c7[120:118]),
                .clk (rclk),
@@ -433,7 +433,7 @@ mux2ds #(3)  mux_inval_way_c7
                .in1  (cpuid_c7[2:0]),            .sel1 (fwd_req_ret_c7)
               ) ;
 
-dff_s   #(3)   ff_inval_way_c8
+dff_s_por0   #(3)   ff_inval_way_c8
               (.q   (inval_way_c8[2:0]),
                .din (inval_way_c7[2:0]),
                .clk (rclk),
@@ -448,7 +448,7 @@ mux2ds #(3)  mux_ret_way_c7
                .in1  (cpuid_c7[2:0]),           .sel1 (fwd_req_ret_c7)
               ) ;
 
-dff_s   #(3)   ff_ret_way_c8
+dff_s_por0   #(3)   ff_ret_way_c8
               (.q   (ret_way_c8[2:0]),
                .din (ret_way_c7[2:0]),
                .clk (rclk),
@@ -464,7 +464,7 @@ dff_s   #(3)   ff_ret_way_c8
 // L2. For D$ bit<11> will be ignored and four inval bits corresponding to
 // bits<5:4> == 00, 01, 10 & 11 are send. For I$ two inval bits corresponding to
 // the bit<5> == 0 & 1 are send.
-dff_s   #(6)   ff_inst_inval_index_c8
+dff_s_por0   #(6)   ff_inst_inval_index_c8
               (.q   (inst_inval_index_c8[5:0]),
                .din (arbdp_oqdp_l1_index_c7[11:6]),
                .clk (rclk),
@@ -484,7 +484,7 @@ mux2ds #(6)  int_diag_sel117to112
                .in1  (ext_inval_data_c7[53:48]),   .sel1 (csr_or_diag_sel_c7_127to112)
               ) ;
 
-dff_s   #(6)   ff_inval_data117to112_c8
+dff_s_por0   #(6)   ff_inval_data117to112_c8
               (.q   (ext_inval_data_c8[117:112]),
                .din (ext_inval_data_c7[117:112]),
                .clk (rclk),
@@ -498,7 +498,7 @@ dff_s   #(6)   ff_inval_data117to112_c8
 ////////////////////////////////////////////////////////////////////////////////
 assign  hi_inval_c7 = {ic_inval_vld_c7, dc_inval_vld_c7, arbdp_line_addr_c7} ;
 
-dff_s   #(4)   ff_hi_inval_c8
+dff_s_por0   #(4)   ff_hi_inval_c8
               (.q   (hi_inval_c8[3:0]),
                .din (hi_inval_c7[3:0]),
                .clk (rclk),
@@ -516,7 +516,7 @@ mux2ds #(4)  int_diag_sel124to121
                .in0  (cpx_hi_inval_c7[3:0]),       .sel0 (~csr_or_diag_sel_c7_127to112),
                .in1  (ext_inval_data_c7[60:57]),   .sel1 (csr_or_diag_sel_c7_127to112)
               ) ;
-dff_s   #(4)   ff_inval_data124to121_c8
+dff_s_por0   #(4)   ff_inval_data124to121_c8
               (.q   (ext_inval_data_c8[124:121]),
                .din (ext_inval_data_c7[124:121]),
                .clk (rclk),
@@ -528,7 +528,7 @@ dff_s   #(4)   ff_inval_data124to121_c8
 // bit # 125 of the payload of a inval* packet
 ////////////////////////////////////////////////////////////////
 
-dff_s   #(1)   ff_rmo_c8 (.q   (rmo_st_c8),
+dff_s_por0   #(1)   ff_rmo_c8 (.q   (rmo_st_c8),
                .din (oqctl_rmo_st_c7),
                .clk (rclk),
                .se(se), .si  (), .so  ()
@@ -544,7 +544,7 @@ mux2ds #(1)  int_diag_sel125
                .in0  (cpx_rmo_c7),              .sel0 (~csr_or_diag_sel_c7_127to112),
                .in1  (ext_inval_data_c7[61]),   .sel1 (csr_or_diag_sel_c7_127to112)
               ) ;
-dff_s   #(1)   ff_inval_data125_c8
+dff_s_por0   #(1)   ff_inval_data125_c8
               (.q   (ext_inval_data_c8[125]),
                .din (ext_inval_data_c7[125]),
                .clk (rclk),
@@ -570,7 +570,7 @@ assign  error_field_c7[1] = (async_error_c7[1] |
                             (retdp_err_c8[1] & oqctl_imiss_hit_c8)) ;
 assign  error_field_c7[0] = (async_error_c7[0]) ;
 
-dff_s   #(3)   ff_error_field_c8
+dff_s_por0   #(3)   ff_error_field_c8
               (.q   (error_field_c8[2:0]),
                .din (error_field_c7[2:0]),
                .clk (rclk),
@@ -607,7 +607,7 @@ mux2ds #(64) int_diag_sel63to0
                .in0  (dir_or_csr_data[63:0]),            .sel0 (~int_or_diag_sel_c7),
                .in1  ({25'b0, tmp_inval_data_c7[38:0]}), .sel1 (int_or_diag_sel_c7)
               ) ;
-dff_s   #(64)  ff_inval_data63to0_c8
+dff_s_por0   #(64)  ff_inval_data63to0_c8
               (.q   (ext_inval_data_c8[63:0]),
                .din (ext_inval_data_c7[63:0]),
                .clk (rclk),
@@ -624,7 +624,7 @@ mux2ds #(48) int_diag_sel111to64
                .in0  (dirdp_inval_pckt_c7[111:64]),  .sel0 (~csr_or_diag_sel_c7_111to64),
                .in1  (ext_inval_data_c7[47:0]),      .sel1 (csr_or_diag_sel_c7_111to64)
               ) ;
-dff_s   #(48)  ff_inval_data111to64_c8
+dff_s_por0   #(48)  ff_inval_data111to64_c8
               (.q   (ext_inval_data_c8[111:64]),
                .din (ext_inval_data_c7[111:64]),
                .clk (rclk),
@@ -650,7 +650,7 @@ mux2ds #(2)  int_diag_sel127to126
                .in0  (2'b0),                       .sel0 (~csr_or_diag_sel_c7_127to112),
                .in1  (ext_inval_data_c7[63:62]),   .sel1 (csr_or_diag_sel_c7_127to112)
               ) ;
-dff_s   #(2)   ff_inval_data127to126_c8
+dff_s_por0   #(2)   ff_inval_data127to126_c8
               (.q   (ext_inval_data_c8[127:126]),
                .din (ext_inval_data_c7[127:126]),
                .clk (rclk),
@@ -663,7 +663,7 @@ dff_s   #(2)   ff_inval_data127to126_c8
 // Data needs to be flopped in  OQ ARRAY 
 // Array is written in phase 2 of C6 .
 ////////////////////////////////////////////////////////////////////////////////
-dff_s   #(1)   ff_sel_inval_c8
+dff_s_por0   #(1)   ff_sel_inval_c8
               (.q   (sel_inval_c8),
                .din (sel_inval_c7),
                .clk (rclk),
@@ -689,7 +689,7 @@ mux2ds #(`CPX_WIDTH-11) mux_oq_in_data_c8
   ) ;
 
 
-dff_s   #(`CPX_WIDTH)  ff_data_rtn_d1
+dff_s_por0   #(`CPX_WIDTH)  ff_data_rtn_d1
               (.q   (staged_data_out_c9[`CPX_WIDTH-1:0]),
                .din (oq_array_data_in[`CPX_WIDTH-1:0]),
                .clk (rclk),
@@ -705,14 +705,14 @@ mux2ds #(`CPX_WIDTH) mux_oqarray_dout
   ) ;
 
 
-dff_s   #(`CPX_WIDTH)  ff_eff_oqarray_dout_d1
+dff_s_por0   #(`CPX_WIDTH)  ff_eff_oqarray_dout_d1
               (.q   (eff_oqarray_dout_d1[`CPX_WIDTH-1:0]),
                .din (eff_oqarray_dout[`CPX_WIDTH-1:0]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(`CPX_WIDTH)  ff_staged_cpx_packet_c9
+dff_s_por0   #(`CPX_WIDTH)  ff_staged_cpx_packet_c9
               (.q   (staged_cpx_packet_c9[`CPX_WIDTH-1:0]),
                .din (oqdp_cpx_data_c8[`CPX_WIDTH-1:0]),
                .clk (rclk),
@@ -727,7 +727,7 @@ dff_s   #(`CPX_WIDTH)  ff_staged_cpx_packet_c9
 // moved to oqdp.
 /////////////////////////////////////////////////////
 
-dff_s   #(3)   ff_out_mux1_sel_c8
+dff_s_por0   #(3)   ff_out_mux1_sel_c8
               (.q   (out_mux1_sel_c8[2:0]),
                .din (out_mux1_sel_c7[2:0]),
                .clk (rclk),
@@ -747,7 +747,7 @@ mux3ds #(`CPX_WIDTH)  ff_tmp_cpx_data_ca
    .in2  (staged_cpx_packet_c9[`CPX_WIDTH-1:0]),  .sel2 (mux1_sel_c8[0])  // staged packet sel
   ) ;
 
-dff_s   #(3)   ff_out_mux2_sel_c8
+dff_s_por0   #(3)   ff_out_mux2_sel_c8
               (.q   (out_mux2_sel_c8[2:0]),
                .din (out_mux2_sel_c7[2:0]),
                .clk (rclk),

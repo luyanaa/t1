@@ -244,7 +244,7 @@ reg_jdiv_vec
    // 
    // -----------------------------------------------
 
-    dff_ns  u_update_shadow_cl_dly_l(
+    dff_ns_por0  u_update_shadow_cl_dly_l(
          .din (~update_shadow_cl),
          .clk (cmp_clk),
          .q(update_shadow_cl_dly_l));

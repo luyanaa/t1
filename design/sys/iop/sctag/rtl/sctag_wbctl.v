@@ -270,28 +270,28 @@ wire	[7:0]	sel_mbid_rst;
 ////////////////////////////////////////////////////////////////////////////////
 
 
-dff_s   #(1)   ff_arbctl_wbctl_inst_vld_c3
+dff_s_por0   #(1)   ff_arbctl_wbctl_inst_vld_c3
               (.q   (arbctl_wbctl_inst_vld_c3),
                .din (arbctl_wbctl_inst_vld_c2),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(1)   ff_arbdp_inst_fb_c3
+dff_s_por0   #(1)   ff_arbdp_inst_fb_c3
               (.q   (arbdp_inst_fb_c3),
                .din (arbdp_inst_fb_c2),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(1)   ff_arbctl_wbctl_hit_off_c2
+dff_s_por0   #(1)   ff_arbctl_wbctl_hit_off_c2
               (.q   (arbctl_wbctl_hit_off_c2),
                .din (arbctl_wbctl_hit_off_c1),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(1)   ff_dram_sctag_wr_ack_d1
+dff_s_por0   #(1)   ff_dram_sctag_wr_ack_d1
               (.q   (dram_sctag_wr_ack_d1),
                .din (dram_sctag_wr_ack),
                .clk (rclk),
@@ -326,7 +326,7 @@ assign  wbtag_write_wl_c4[6] = ~wb_valid[6] & (&(wb_valid[5:0])) ;
 assign  wbtag_write_wl_c4[7] = ~wb_valid[7] & (&(wb_valid[6:0])) ;
 
 
-dff_s   #(8)   ff_wbtag_write_wl_c5
+dff_s_por0   #(8)   ff_wbtag_write_wl_c5
               (.q   (wbtag_write_wl_c5[7:0]),
                .din (wbtag_write_wl_c4[7:0]),
                .clk (rclk),
@@ -340,7 +340,7 @@ assign  enc_write_wl_c5[1]   = (wbtag_write_wl_c5[2] | wbtag_write_wl_c5[3] |
 assign  enc_write_wl_c5[2]   = (wbtag_write_wl_c5[4] | wbtag_write_wl_c5[5] |
                                 wbtag_write_wl_c5[6] | wbtag_write_wl_c5[7]) ;
 
-dff_s   #(3)   ff_enc_write_wl_c6
+dff_s_por0   #(3)   ff_enc_write_wl_c6
               (.q   (enc_write_wl_c6[2:0]),
                .din (enc_write_wl_c5[2:0]),
                .clk (rclk),
@@ -364,7 +364,7 @@ dff_s   #(3)   ff_enc_write_wl_c6
 //
 /////////////////////////////////////////////////////////////////////////////////
 
-dff_s   #(1)   ff_l2_bypass_mode_on_d1
+dff_s_por0   #(1)   ff_l2_bypass_mode_on_d1
               (.q   (l2_bypass_mode_on_d1),
                .din (l2_bypass_mode_on),
                .clk (rclk),
@@ -375,19 +375,19 @@ assign  wbtag_write_en_c3    =  dirty_evict_c3 |
                                (l2_bypass_mode_on_d1 & arbdp_inst_fb_c3 &
                                 arbctl_wbctl_inst_vld_c3) ;
 
-dff_s   #(1)   ff_wbtag_write_en_c4
+dff_s_por0   #(1)   ff_wbtag_write_en_c4
               (.q   (wbtag_write_en_c4),
                .din (wbtag_write_en_c3),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
-dff_s   #(1)   ff_wbtag_write_we_c5
+dff_s_por0   #(1)   ff_wbtag_write_we_c5
               (.q   (wbtag_write_we_c5),
                .din (wbtag_write_en_c4),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
-dff_s   #(1)   ff_wbtag_write_we_c6
+dff_s_por0   #(1)   ff_wbtag_write_we_c6
               (.q   (wbtag_write_we_c6),
                .din (wbtag_write_we_c5),
                .clk (rclk),
@@ -477,7 +477,7 @@ dffrl_s #(8)   ff_wb_acked
 
 assign	bypass_en_c1 = c1_addr_eq_wb_c4 & wbtag_write_en_c4;
 
-dff_s   #(1)   ff_bypass_en_c2
+dff_s_por0   #(1)   ff_bypass_en_c2
               (.q   (bypass_en_c2),
                .din (bypass_en_c1),
                .clk (rclk),
@@ -496,13 +496,13 @@ assign	wb_cam_hit_vec_c2 = ( wb_cam_hit_vec_tmp_c2 ) |
 			( {8{bypass_hit_en_c2}} & wbtag_write_wl_c5 ) ;
 
 
-dff_s   #(8)   ff_wb_cam_hit_vec_c3
+dff_s_por0   #(8)   ff_wb_cam_hit_vec_c3
               (.q   (wb_cam_hit_vec_c3[7:0]),
                .din (wb_cam_hit_vec_c2[7:0]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
-dff_s   #(8)   ff_wb_cam_hit_vec_c4
+dff_s_por0   #(8)   ff_wb_cam_hit_vec_c4
               (.q   (wb_cam_hit_vec_c4[7:0]),
                .din (wb_cam_hit_vec_c3[7:0]),
                .clk (rclk),
@@ -512,13 +512,13 @@ dff_s   #(8)   ff_wb_cam_hit_vec_c4
 
 assign  wbctl_hit_qual_c2 = wbctl_hit_unqual_c2 & arbctl_wbctl_inst_vld_c2 ;
 
-dff_s   #(1)   ff_wbctl_hit_qual_c3
+dff_s_por0   #(1)   ff_wbctl_hit_qual_c3
               (.q   (wbctl_hit_qual_c3),
                .din (wbctl_hit_qual_c2),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
-dff_s   #(1)   ff_wbctl_hit_qual_c4
+dff_s_por0   #(1)   ff_wbctl_hit_qual_c4
               (.q   (wbctl_hit_qual_c4),
                .din (wbctl_hit_qual_c3),
                .clk (rclk),
@@ -543,56 +543,56 @@ dff_s   #(1)   ff_wbctl_hit_qual_c4
 assign  mbid_wr_en         = wbctl_hit_qual_c4 & ~mbctl_hit_c4;
 assign  sel_insert_mbid_c4 = {8{mbid_wr_en}} & wb_cam_hit_vec_c4[7:0] ;
 
-dffe_s  #(4)   ff_mbid0
+dffe_s_por0  #(4)   ff_mbid0
               (.q   (mbid0[3:0]),
                .din (mbctl_wbctl_mbid_c4[3:0]),
                .en  (sel_insert_mbid_c4[0]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
-dffe_s  #(4)   ff_mbid1
+dffe_s_por0  #(4)   ff_mbid1
               (.q   (mbid1[3:0]),
                .din (mbctl_wbctl_mbid_c4[3:0]),
                .en  (sel_insert_mbid_c4[1]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
-dffe_s  #(4)   ff_mbid2
+dffe_s_por0  #(4)   ff_mbid2
               (.q   (mbid2[3:0]),
                .din (mbctl_wbctl_mbid_c4[3:0]),
                .en  (sel_insert_mbid_c4[2]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
-dffe_s  #(4)   ff_mbid3
+dffe_s_por0  #(4)   ff_mbid3
               (.q   (mbid3[3:0]),
                .din (mbctl_wbctl_mbid_c4[3:0]),
                .en  (sel_insert_mbid_c4[3]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
-dffe_s  #(4)   ff_mbid4
+dffe_s_por0  #(4)   ff_mbid4
               (.q   (mbid4[3:0]),
                .din (mbctl_wbctl_mbid_c4[3:0]),
                .en  (sel_insert_mbid_c4[4]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
-dffe_s  #(4)   ff_mbid5
+dffe_s_por0  #(4)   ff_mbid5
               (.q   (mbid5[3:0]),
                .din (mbctl_wbctl_mbid_c4[3:0]),
                .en  (sel_insert_mbid_c4[5]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
-dffe_s  #(4)   ff_mbid6
+dffe_s_por0  #(4)   ff_mbid6
               (.q   (mbid6[3:0]),
                .din (mbctl_wbctl_mbid_c4[3:0]),
                .en  (sel_insert_mbid_c4[6]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
-dffe_s  #(4)   ff_mbid7
+dffe_s_por0  #(4)   ff_mbid7
               (.q   (mbid7[3:0]),
                .din (mbctl_wbctl_mbid_c4[3:0]),
                .en  (sel_insert_mbid_c4[7]),
@@ -721,7 +721,7 @@ assign  enter_state2  = leave_state1 ;
 assign  leave_state2  = state[2] & (cycle_count[3:0] == 4'd12) ;
 assign  next_state[2] = (state[2] | enter_state2) & ~leave_state2 & dbb_rst_l ;
 
-dff_s   #(3)   ff_state
+dff_s_por0   #(3)   ff_state
               (.q   (state[2:0]),
                .din (next_state[2:0]),
                .clk (rclk),
@@ -765,7 +765,7 @@ assign  wb_read_wl = pick_wb_read_wl ;
 assign	rdmat_read_en = leave_state0 & pick_quad_sel[2] ;
 assign	rdmat_read_wl = pick_rdmat_read_wl;
 
-dffe_s  #(8)   ff_latched_wb_read_wl
+dffe_s_por0  #(8)   ff_latched_wb_read_wl
               (.q   (latched_wb_read_wl[7:0]),
                .din (pick_wb_read_wl[7:0]),
                .en  (leave_state0),
@@ -773,7 +773,7 @@ dffe_s  #(8)   ff_latched_wb_read_wl
                .se(se), .si  (), .so  ()
               ) ;
 
-dffe_s  #(1)   ff_latched_wb_read_en
+dffe_s_por0  #(1)   ff_latched_wb_read_en
               (.q   (latched_wb_read_en),
                .din (wb_read_en),
                .en  (leave_state0),
@@ -781,7 +781,7 @@ dffe_s  #(1)   ff_latched_wb_read_en
                .se(se), .si  (), .so  ()
               ) ;
 
-dffe_s  #(4)   ff_latched_rdmad_read_wl
+dffe_s_por0  #(4)   ff_latched_rdmad_read_wl
               (.q   (latched_rdmad_read_wl[3:0]),
                .din (pick_rdmat_read_wl[3:0]),
                .en  (leave_state0),
@@ -789,7 +789,7 @@ dffe_s  #(4)   ff_latched_rdmad_read_wl
                .se(se), .si  (), .so  ()
               ) ;
 
-dffe_s  #(1)   ff_latched_rdma_read_en
+dffe_s_por0  #(1)   ff_latched_rdma_read_en
               (.q   (latched_rdma_read_en),
                .din (rdmat_read_en),
                .en  (leave_state0),
@@ -799,7 +799,7 @@ dffe_s  #(1)   ff_latched_rdma_read_en
 
 // the following signal  indicates that the WBB buffer address
 // needs to be selected over the rdmat address.
-dff_s   #(1)   ff_wbctl_wr_addr_sel
+dff_s_por0   #(1)   ff_wbctl_wr_addr_sel
               (.q   (wbctl_wr_addr_sel),
                .din (wb_read_en),
                .clk (rclk),
@@ -810,7 +810,7 @@ dff_s   #(1)   ff_wbctl_wr_addr_sel
 // address flop that transmits the address to 
 // DRAM
 
-dff_s   #(1)   ff_wb_or_rdma_wr_req_en
+dff_s_por0   #(1)   ff_wb_or_rdma_wr_req_en
               (.q   (wb_or_rdma_wr_req_en),
                .din (leave_state0),
                .clk (rclk),
@@ -822,7 +822,7 @@ dff_s   #(1)   ff_wb_or_rdma_wr_req_en
 // request needs to be issued either from the
 // wbb or the rdmat
 
-dff_s   #(1)   ff_sctag_dram_wr_req
+dff_s_por0   #(1)   ff_sctag_dram_wr_req
               (.q   (sctag_dram_wr_req),
                .din (wb_or_rdma_wr_req_en),
                .clk (rclk),
@@ -854,7 +854,7 @@ assign	sctag_scbuf_rdma_rden_r0 =  (sctag_scbuf_evict_en_r0 & ~sctag_scbuf_evict
 assign  sctag_scbuf_ev_dword_r0   = cycle_count[2:0] ;
 assign  sctag_scbuf_evict_en_r0   = leave_state1 | (state[2] & (cycle_count < 4'd8)) ;
 
-dff_s   #(1)   ff_sctag_scbuf_evict_en_r0_d1
+dff_s_por0   #(1)   ff_sctag_scbuf_evict_en_r0_d1
               (.q   (sctag_scbuf_evict_en_r0_d1),
                .din (sctag_scbuf_evict_en_r0),
                .clk (rclk),
@@ -868,7 +868,7 @@ dff_s   #(1)   ff_sctag_scbuf_evict_en_r0_d1
 assign	sctag_jbi_wib_dequeue_prev = leave_state2 & 
 					latched_rdma_read_en ;
 
-dff_s   #(1)   ff_sctag_jbi_wib_dequeue
+dff_s_por0   #(1)   ff_sctag_jbi_wib_dequeue
               (.q   (sctag_jbi_wib_dequeue),
                .din (sctag_jbi_wib_dequeue_prev),
                .clk (rclk),
@@ -914,7 +914,7 @@ mux3ds #(3)  mux_quad_state_in
                .in1  (quad_state[2:0]),         .sel1 (sel_same_quad),
                .in2  (lshift_quad_state[2:0]),  .sel2 (sel_lshift_quad)
               ) ;
-dff_s   #(3)   ff_quad_state
+dff_s_por0   #(3)   ff_quad_state
               (.q   (quad_state[2:0]),
                .din (quad_state_in[2:0]),
                .clk (rclk),
@@ -934,7 +934,7 @@ mux3ds #(4)  mux_quad0_state_in
                .in2  (lshift_quad0_state[3:0]),  .sel2 (sel_lshift_quad0)
               ) ;
 
-dff_s   #(4)   ff_quad0_state
+dff_s_por0   #(4)   ff_quad0_state
               (.q   (quad0_state[3:0]),
                .din (quad0_state_in[3:0]),
                .clk (rclk),
@@ -954,7 +954,7 @@ mux3ds #(4)  mux_quad1_state_in
                .in2  (lshift_quad1_state[3:0]),  .sel2 (sel_lshift_quad1)
               ) ;
 
-dff_s   #(4)   ff_quad1_state
+dff_s_por0   #(4)   ff_quad1_state
               (.q   (quad1_state[3:0]),
                .din (quad1_state_in[3:0]),
                .clk (rclk),
@@ -973,7 +973,7 @@ mux3ds #(4)  mux_quad2_state_in
                .in2  (lshift_quad2_state[3:0]),  .sel2 (sel_lshift_quad2)
               ) ;
 
-dff_s   #(4)   ff_quad2_state
+dff_s_por0   #(4)   ff_quad2_state
               (.q   (quad2_state[3:0]),
                .din (quad2_state_in[3:0]),
                .clk (rclk),

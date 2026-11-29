@@ -891,19 +891,19 @@ assign next_min_csr_perf_dma_wr8 = wdq_rhq_push & pop_sm[POP_WRM_BIT];
 //*******************************************************************************
 // DFF Instantiations
 //*******************************************************************************
-dff_ns #(POP_SM_WIDTH) u_dff_pop_sm
+dff_ns_por0 #(POP_SM_WIDTH) u_dff_pop_sm
    (.din(next_pop_sm),
     .clk(clk),
     .q(pop_sm)
     );
 
-dff_ns #(`JBI_WDQ_ADDR_WIDTH+1) u_dff_wptr_d1
+dff_ns_por0 #(`JBI_WDQ_ADDR_WIDTH+1) u_dff_wptr_d1
    (.din(wptr),
     .clk(clk),
     .q(wptr_d1)
     );
 
-dff_ns #(1) u_dff_min_full_d1
+dff_ns_por0 #(1) u_dff_min_full_d1
    (.din(min_full),
     .clk(clk),
     .q(min_full_d1)

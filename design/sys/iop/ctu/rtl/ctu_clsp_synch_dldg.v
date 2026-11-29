@@ -80,50 +80,50 @@ de_dbginit_dsync_edge_dl
                    .rst_l(io_pwron_rst_l),
                    .q (start_clk_dg));
 
-     dff_ns  u_ctu_ddr0_dram_cken_dg(
+     dff_ns_por0  u_ctu_ddr0_dram_cken_dg(
                    .din (ctu_ddr0_dram_cken_dl),
                    .clk (cmp_gclk),
                    .q (ctu_ddr0_dram_cken_dg));
-     dff_ns  u_ctu_ddr1_dram_cken_dg(
+     dff_ns_por0  u_ctu_ddr1_dram_cken_dg(
                    .din (ctu_ddr1_dram_cken_dl),
                    .clk (cmp_gclk),
                    .q (ctu_ddr1_dram_cken_dg));
-     dff_ns  u_ctu_ddr2_dram_cken_dg(
+     dff_ns_por0  u_ctu_ddr2_dram_cken_dg(
                    .din (ctu_ddr2_dram_cken_dl),
                    .clk (cmp_gclk),
                    .q (ctu_ddr2_dram_cken_dg));
 
-     dff_ns  u_ctu_ddr3_dram_cken_dg(
+     dff_ns_por0  u_ctu_ddr3_dram_cken_dg(
                    .din (ctu_ddr3_dram_cken_dl),
                    .clk (cmp_gclk),
                    .q (ctu_ddr3_dram_cken_dg));
 
-     dff_ns  u_ctu_dram02_dram_cken_dg(
+     dff_ns_por0  u_ctu_dram02_dram_cken_dg(
                    .din (ctu_dram02_dram_cken_dl),
                    .clk (cmp_gclk),
                    .q (ctu_dram02_dram_cken_dg));
 
-     dff_ns  u_ctu_dram13_dram_cken_dg(
+     dff_ns_por0  u_ctu_dram13_dram_cken_dg(
                    .din (ctu_dram13_dram_cken_dl),
                    .clk (cmp_gclk),
                    .q (ctu_dram13_dram_cken_dg));
 
-     dff_ns  u_a_grst_dg(
+     dff_ns_por0  u_a_grst_dg(
                    .din (a_grst_dl),
                    .clk (cmp_gclk),
                    .q (a_grst_dg));
 
-     dff_ns  u_a_dbginit_dl(
+     dff_ns_por0  u_a_dbginit_dl(
                    .din (a_dbginit_dl),
                    .clk (cmp_gclk),
                    .q (a_dbginit_dg));
 
-     dff_ns  u_de_grst_dsync_edge_dl(
+     dff_ns_por0  u_de_grst_dsync_edge_dl(
                    .din (de_grst_dsync_edge_dl),
                    .clk (cmp_gclk),
                    .q (de_grst_dsync_edge_dg));
 
-     dff_ns  u_de_dbginit_dsync_edge_dl(
+     dff_ns_por0  u_de_dbginit_dsync_edge_dl(
                    .din (de_dbginit_dsync_edge_dl),
                    .clk (cmp_gclk),
                    .q (de_dbginit_dsync_edge_dg));

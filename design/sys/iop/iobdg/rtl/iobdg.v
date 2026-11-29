@@ -482,11 +482,11 @@ module iobdg (/*AUTOARG*/
 					    .se(se));		 // Templated
 
    // flop for rx_sync and tx_sync distribution
-   dff_ns #(1) rx_sync_ff (.din(pre_rx_sync),
+   dff_ns_por0 #(1) rx_sync_ff (.din(pre_rx_sync),
 			   .clk(cmp_rclk),
 			   .q(rx_sync));
 
-   dff_ns #(1) tx_sync_ff (.din(pre_tx_sync),
+   dff_ns_por0 #(1) tx_sync_ff (.din(pre_tx_sync),
 			   .clk(cmp_rclk),
 			   .q(tx_sync));
 

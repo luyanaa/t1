@@ -726,11 +726,11 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
 //-------------------------------------------
 
    // use soffm2 for lower setup
-   dffe_s #(4) cpxreq_reg(.din (ifd_ifc_cpxreq_nxt),
+   dffe_s_por0 #(4) cpxreq_reg(.din (ifd_ifc_cpxreq_nxt),
                         .q   (cpxreq_i2),
                         .en  (ifqadv_i1),
                         .clk (clk), .se(se), .si(), .so());
-   dffe_s #(2) cpxthr_reg(.din (ifd_ifc_cpxthr_nxt),
+   dffe_s_por0 #(2) cpxthr_reg(.din (ifd_ifc_cpxthr_nxt),
                         .q   (cpxthr_i2),
                         .en  (ifqadv_i1),
                         .clk (clk), .se(se), .si(), .so());
@@ -742,7 +742,7 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
 
    assign imissrtn_next_i2 = ifc_inv_ifqadv_i2 ? imissrtn_i2 : imissrtn_f;
    
-   dff_s #(1) imsf_ff(.din (imissrtn_next_i2),
+   dff_s_por0 #(1) imsf_ff(.din (imissrtn_next_i2),
                     .q   (imissrtn_f),
                     .clk (clk), .se (se), .si(), .so());
    
@@ -768,7 +768,7 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
                               mil_nc_vec & (mil_valid_s |
                                             errthr_d1));
 
-   dff_s #(4) nc_reg(.din (mil_nc_vec_nxt),
+   dff_s_por0 #(4) nc_reg(.din (mil_nc_vec_nxt),
                    .q   (mil_nc_vec),
                    .clk (clk), .se(se), .si(), .so());
 
@@ -782,7 +782,7 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
                       dpcxthr_d[2] & mil_nc_vec[2] |
                       dpcxthr_d[3] & mil_nc_vec[3]);
 
-   dff_s #(1) nce_ff(.din (mil_nc_d),
+   dff_s_por0 #(1) nce_ff(.din (mil_nc_d),
                    .q   (mil_nc_e),
                    .clk (clk), .se(se), .si(), .so());
    assign ifc_ifd_uncached_e = mil_nc_e;
@@ -794,7 +794,7 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
    assign uncached_i2 = ifc_inv_ifqadv_i2 ? 
 	                          uncached_fill_i2 : uncached_f;
 
-   dff_s unc_ff(.din (uncached_i2),
+   dff_s_por0 unc_ff(.din (uncached_i2),
 	            .q   (uncached_f),
 	            .clk (clk),
 	            .se  (se), .si(), .so());
@@ -840,7 +840,7 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
                          milfthr_i2[3] & fill_addr4_i2[3]);
 
    assign addrbit4_nxt_i2= ifc_inv_ifqadv_i2 ? addrbit4_i2 : filladdr4_f;
-   dff_s #(1) ab4_ff(.din (addrbit4_nxt_i2),
+   dff_s_por0 #(1) ab4_ff(.din (addrbit4_nxt_i2),
                    .q   (filladdr4_f),
                    .clk (clk),
                    .se  (se), .si(), .so());
@@ -901,7 +901,7 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
 			                        .in1  (filltid_i2),
 			                        .sel  (ifc_inv_ifqadv_i2));
 
-   dff_s #(2) wrthr_reg(.din  (next_filltid_i2),
+   dff_s_por0 #(2) wrthr_reg(.din  (next_filltid_i2),
 		                  .clk  (clk),
 		                  .q    (filltid_f),
 		                  .se   (se), .si(), .so());   
@@ -1025,7 +1025,7 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
    bw_u1_nand2_2x UZsize_acc_n2(.z (ifqadvi2_nxt),
                                 .a (ifq_fcl_wrreq_bf),
                                 .b (access_grant_l));
-   dff_s #(1) qadv_ff(.din (ifqadvi2_nxt),
+   dff_s_por0 #(1) qadv_ff(.din (ifqadvi2_nxt),
                     .q   (ifqadv_i2_ff),
                     .clk (clk), .se(se), .si(), .so());
    assign ifc_inv_ifqadv_i2 = ifqadv_i2_ff;
@@ -1049,10 +1049,10 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
 	                    ifc_inv_ifqadv_i2;
    assign ue_rep_i2 = ifd_ifc_cpxue_i2 & errpkt_i2 & ifc_inv_ifqadv_i2;
 
-   dff_s #(1) cerep_ff(.din (ce_rep_i2),
+   dff_s_por0 #(1) cerep_ff(.din (ce_rep_i2),
 		                 .q   (ifq_erb_ce_rep),
 		                 .clk (clk), .se(se), .si(), .so());
-   dff_s #(1) uerep_ff(.din (ue_rep_i2),
+   dff_s_por0 #(1) uerep_ff(.din (ue_rep_i2),
 		                 .q   (ifq_erb_ue_rep),
 		                 .clk (clk), .se(se), .si(), .so());
 
@@ -1070,18 +1070,18 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
    assign io_ue_i2 = ifd_ifc_cpxue_i2 & imissrtn_i2 & ifd_ifc_iobpkt_i2 &
 	                   ifc_inv_ifqadv_i2 & mil_uncan_i2;
 
-   dff_s #(1) l2ce_ff(.din (l2_ce_i2),
+   dff_s_por0 #(1) l2ce_ff(.din (l2_ce_i2),
 		                .q   (ifq_erb_ifet_ce),
 		                .clk (clk), .se(se), .si(), .so());
-   dff_s #(1) l2ue_ff(.din (l2_ue_i2),
+   dff_s_por0 #(1) l2ue_ff(.din (l2_ue_i2),
 		                .q   (ifq_erb_l2_ue),
 		                .clk (clk), .se(se), .si(), .so());
-   dff_s #(1) ioue_ff(.din (io_ue_i2),
+   dff_s_por0 #(1) ioue_ff(.din (io_ue_i2),
 		                .q   (ifq_erb_io_ue),
 		                .clk (clk), .se(se), .si(), .so());
 
    assign l2_miss_i2 = ifd_ifc_cpxms_i2 & imissrtn_i2 & ifc_inv_ifqadv_i2;
-   dff_s #(1) l2ms_ff(.din (l2_miss_i2),
+   dff_s_por0 #(1) l2ms_ff(.din (l2_miss_i2),
 		                .q   (l2_miss_f),
 		                .clk (clk), .se(se), .si(), .so());
 
@@ -1106,7 +1106,7 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
 //		                .q    (icmiss_thr_d),
 //		                .se   (se), .si(), .so());
 
-   dff_s #(1) icmsd_ff(.din  (fcl_ifq_icmiss_s1),
+   dff_s_por0 #(1) icmsd_ff(.din  (fcl_ifq_icmiss_s1),
 		                 .clk  (clk),
 		                 .q    (icmiss_d1),
 		                 .se   (se), .si(), .so());
@@ -1115,24 +1115,24 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
 
    // bug 5926
    assign n763 = ~ifd_ifc_newdestid_s[2];
-   dff_s #(1) iosp_ff(.din (n763),
+   dff_s_por0 #(1) iosp_ff(.din (n763),
 		                .q   (iosp_d1_l),
 		                .clk (clk), .se(se), .si(), .so());
    
    assign icmiss_thr_d = {4{icmiss_d1 | erb_ifq_ifeterr_d1 & iosp_d1_l}} & thr_d1 |
                          {4{ifeterr_e1}} & thr_e1;
    
-   dff_s #(4) thrdreg(.din  (thr_s1),
+   dff_s_por0 #(4) thrdreg(.din  (thr_s1),
 		                .clk  (clk),
 		                .q    (thr_d1),
 		                .se   (se), .si(), .so());
 
-   dff_s #(4) threreg(.din  (thr_d1),
+   dff_s_por0 #(4) threreg(.din  (thr_d1),
 		                .clk  (clk),
 		                .q    (thr_e1),
 		                .se   (se), .si(), .so());
 
-   dff_s #(1) erre_ff(.din (ifeterr_qual_d1),
+   dff_s_por0 #(1) erre_ff(.din (ifeterr_qual_d1),
                     .q   (ifeterr_e1),
                     .clk (clk), .se(se), .si(), .so());
    assign thr_match_d1e1 =  (thr_d1[0] & thr_e1[0] |
@@ -1218,11 +1218,11 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
                            dtu_ifq_kill_latest_d |
                            erb_ifq_itlberr_s1;
 
-   dff_s #(1) bfd_ff(.din (block_fetch_s1),
+   dff_s_por0 #(1) bfd_ff(.din (block_fetch_s1),
                    .q   (block_fetch_d1),
                    .clk (clk), .se(se), .si(), .so());
 
-   dff_s #(1) tlbe_ff(.din (erb_ifq_itlberr_s1),
+   dff_s_por0 #(1) tlbe_ff(.din (erb_ifq_itlberr_s1),
                     .q   (itlberr_d1),
                     .clk (clk), .se(se), .si(), .so());
    
@@ -1233,12 +1233,12 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
    
    assign retry_rdy_final_d1 = block_fetch_d1 & (icmiss_qual_d1 | 
                                                  ifeterr_qual_d1);
-   dff_s #(1) retre_ff(.din (retry_rdy_final_d1),
+   dff_s_por0 #(1) retre_ff(.din (retry_rdy_final_d1),
                      .q   (retry_rdy_e1),
                      .clk (clk), .se(se), .si(), .so());
 
    assign all_retry_rdy_e1 = {4{retry_rdy_e1}} & thr_e1;
-   dff_s #(4) retrm_reg(.din (all_retry_rdy_e1),
+   dff_s_por0 #(4) retrm_reg(.din (all_retry_rdy_e1),
                       .q   (all_retry_rdy_m1),
                      .clk (clk), .se(se), .si(), .so());
    
@@ -1246,7 +1246,7 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
 
 //   assign retry_fetch_s1 = block_fetch_s1 & fcl_ifq_icmiss_s1 & 
 //                           ~canthr_s1;
-   dff_s #(1) cans_ff(.din (canthr_s1),
+   dff_s_por0 #(1) cans_ff(.din (canthr_s1),
                     .q   (canthr_s1_del1),
                     .clk (clk), .se(se), .si(), .so());
 
@@ -1324,14 +1324,14 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
 	                                     rr_gnt;
    // POR = thread 0: the PCX thread-select flop has no reset and the
    // downstream milreq mux needs a one-hot select from the first cycle.
-   dff_s #(4, 4'b0001) pcxthr_ff(.din (dpcxthr_s),
+   dff_s_por0 #(4, 4'b0001) pcxthr_ff(.din (dpcxthr_s),
 		                  .clk (clk),
 		                  .q   (dpcxthr_d),
 		                  .se  (se), .si(), .so());
 
    assign thrid_d[0] = dpcxthr_d[3] | dpcxthr_d[1];
    assign thrid_d[1] = dpcxthr_d[3] | dpcxthr_d[2];
-   dff_s #(2) tide_reg(.din (thrid_d),
+   dff_s_por0 #(2) tide_reg(.din (thrid_d),
                      .q   (thrid_e),
                      .clk (clk), .se(se), .si(), .so());
    assign ifc_ifd_thrid_e = thrid_e;
@@ -1362,7 +1362,7 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
    // remove this
    assign destid_iob_s  = req_pending_d ? destid_iob_d :
                                           ifu_lsu_destid_s[2];
-   dff_s #(1) destd_reg(.din (destid_iob_s),
+   dff_s_por0 #(1) destd_reg(.din (destid_iob_s),
 		                  .q   (destid_iob_d),
 		                  .clk (clk), .se(se), .si(), .so());
 
@@ -1395,12 +1395,12 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
    assign err_vec_d1 = dpcxthr_d & (errthr_d1 | err_req);
    assign errinv_d1 = (|err_vec_d1[3:0]);
 
-   dff_s #(1) errinv_ff(.din (errinv_d1),
+   dff_s_por0 #(1) errinv_ff(.din (errinv_d1),
 		                  .q   (ifc_ifd_errinv_e),
 		                  .clk (clk), .se(se), .si(), .so());
    
    assign pcxreq_vbit_d = req_valid_d;   
-   dff_s #(1) pcxreqve_ff(.din  (pcxreq_vbit_d),  // same as ifu_lsu_pcxreq_d
+   dff_s_por0 #(1) pcxreqve_ff(.din  (pcxreq_vbit_d),  // same as ifu_lsu_pcxreq_d
 		                    .clk  (clk),
 		                    .q    (ifc_ifd_reqvalid_e),
 		                    .se   (se), .si(), .so());
@@ -1465,7 +1465,7 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
 //		                     .sel0 (~ifc_inv_ifqadv_i2),
 //		                     .sel1 (ifc_inv_ifqadv_i2));
 
-   dff_s #(1) icv_daff(.din  (icv_wrdata_i2),
+   dff_s_por0 #(1) icv_daff(.din  (icv_wrdata_i2),
 		                 .q    (icv_wrdata_f),
 		                 .clk  (clk),
 		                 .se   (se), .si(), .so());
@@ -1478,7 +1478,7 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
 			      .in1 (inq_wayvld_i1),
 			      .sel(inq_vld));
 
-   dff_s #(1) wayvld_ff (.din (inq_wayvld_i1_nxt),             //done
+   dff_s_por0 #(1) wayvld_ff (.din (inq_wayvld_i1_nxt),             //done
                        .q   (inq_wayvld_i1),
                        .clk (clk), .se(se), .si(), .so());
    
@@ -1489,7 +1489,7 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
 			      .in1 (ldinv_i2),
 			      .sel(ifc_ifd_ifqbyp_en_l));
 
-   dff_s #(1) ldinv_i2_ff (.din (ldinv_i2_nxt),   //done
+   dff_s_por0 #(1) ldinv_i2_ff (.din (ldinv_i2_nxt),   //done
 			 .q   (ldinv_i2),
 			 .clk (clk), .se(se), .si(), .so());   
 
@@ -1506,11 +1506,11 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
    // detect first cycle of fwdpkt and stall
    assign fwd_stall = fwdreq_i2 & ~fwdreq_i3;
    
-   dff_s #(1) freq_ff(.din (fwd_stall),
+   dff_s_por0 #(1) freq_ff(.din (fwd_stall),
                     .q   (fwdreq_i3),
                     .clk (clk), .se(se), .si(), .so());
 
-   dff_s #(1) cpx3_ff(.din (ifd_ifc_cpxnc_i2),
+   dff_s_por0 #(1) cpx3_ff(.din (ifd_ifc_cpxnc_i2),
                     .q   (cpxnc_i3),
                     .clk (clk), .se(se), .si(), .so());
 
@@ -1578,18 +1578,18 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
    assign asi_vld_next = lsu_ifu_asi_vld & byp_sel_asi_l & 
 	                       ~asireq_i2 & ~illva_i2;  // not when ack is sent
    
-   dff_s #(1) asiv0_ff(.din (asi_vld_next),
+   dff_s_por0 #(1) asiv0_ff(.din (asi_vld_next),
 		                .q   (asi_vld_i0),
 		                .clk (clk), .se(se), .si(), .so());
    assign asi_vld_qual_i0 = asi_vld_i0 & ~asireq_i2 & ~illva_i2 &
                             byp_sel_asi_l & ~illva_i1 &
                             lsu_ifu_asi_vld;
 
-   dff_s #(8) asi_reg(.din (lsu_ifu_asi_state[7:0]),
+   dff_s_por0 #(8) asi_reg(.din (lsu_ifu_asi_state[7:0]),
 		                .q   (asi_state_i1),
 		                .clk (clk), .se(se), .si(), .so());
 
-   dff_s #(2) asi_tid_reg(.din (lsu_ifu_asi_thrid[1:0]),
+   dff_s_por0 #(2) asi_tid_reg(.din (lsu_ifu_asi_thrid[1:0]),
 		                    .q   (ifq_fcl_asi_tid_bf[1:0]),
 		                    .clk (clk), .se(se), .si(), .so());
 
@@ -1694,43 +1694,43 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
                                                 ifd_ifc_asiaddr_i2[2])) &
                        asi_vld_qual_i0;
 
-   dff_s #(1) illvai1_ff(.din (illva_i0),
+   dff_s_por0 #(1) illvai1_ff(.din (illva_i0),
                        .q   (illva_i1),
                        .clk (clk), .se(se), .si(), .so());
-   dff_s #(1) illvabf_ff(.din (illva_i1),
+   dff_s_por0 #(1) illvabf_ff(.din (illva_i1),
                      .q   (illva_i2),
                      .clk (clk), .se(se), .si(), .so());
-   dff_s #(1) illvaf_ff(.din (illva_i2),
+   dff_s_por0 #(1) illvaf_ff(.din (illva_i2),
                      .q   (illva_f),
                      .clk (clk), .se(se), .si(), .so());
-   dff_s #(1) illvas_ff(.din (illva_f),
+   dff_s_por0 #(1) illvas_ff(.din (illva_f),
                       .q   (illva_s),
                       .clk (clk), .se(se), .si(), .so());
-   dff_s #(1) illvaw2_ff(.din (illva_s),
+   dff_s_por0 #(1) illvaw2_ff(.din (illva_s),
                        .q   (illva_w2),
                        .clk (clk), .se(se), .si(), .so());
    assign ifu_lsu_ldxa_illgl_va_w2 = illva_w2;
 
-   dff_s #(1) tagasi_ff(.din (asi_ic_tag_i1),
+   dff_s_por0 #(1) tagasi_ff(.din (asi_ic_tag_i1),
 		                  .q   (asi_ic_tag_i2),
 		                  .clk (clk), .se(se), .si(), .so());
-   dff_s #(1) datasi_ff(.din (asi_ic_data_i1),
+   dff_s_por0 #(1) datasi_ff(.din (asi_ic_data_i1),
 		                  .q   (asi_ic_data_i2),
 		                  .clk (clk), .se(se), .si(), .so());
 
-   dff_s #(1) asieeni2_ff(.din (asi_erren_i1),
+   dff_s_por0 #(1) asieeni2_ff(.din (asi_erren_i1),
 		                    .q   (ifq_erb_asi_erren_i2),
 		                    .clk (clk), .se(se), .si(), .so());
-   dff_s #(1) asieini2_ff(.din (asi_errinj_i1),
+   dff_s_por0 #(1) asieini2_ff(.din (asi_errinj_i1),
 		                    .q   (ifq_erb_asi_errinj_i2),
 		                    .clk (clk), .se(se), .si(), .so());
-   dff_s #(1) asiesti2_ff(.din (asi_errstat_i1),
+   dff_s_por0 #(1) asiesti2_ff(.din (asi_errstat_i1),
 		                    .q   (ifq_erb_asi_errstat_i2),
 		                    .clk (clk), .se(se), .si(), .so());
-   dff_s #(1) asieadi2_ff(.din (asi_erraddr_i1),
+   dff_s_por0 #(1) asieadi2_ff(.din (asi_erraddr_i1),
 		                    .q   (ifq_erb_asi_erraddr_i2),
 		                    .clk (clk), .se(se), .si(), .so());
-   dff_s #(1) imaski2_ff(.din (asi_imask_i1),
+   dff_s_por0 #(1) imaski2_ff(.din (asi_imask_i1),
 		                   .q   (ifq_erb_asi_imask_i2),
 		                   .clk (clk), .se(se), .si(), .so());
 
@@ -1739,11 +1739,11 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
 		                       asi_errinj_i1 | asi_errstat_i1 | asi_erraddr_i1 |
 		                       asi_imask_i1) & asi_vld_qual_i0;
 
-   dff_s #(1) asireq1_ff(.din  (ifu_asireq_i0),
+   dff_s_por0 #(1) asireq1_ff(.din  (ifu_asireq_i0),
 		                   .q    (ifu_asireq_i1),
 		                   .clk  (clk), .se(se), .si(), .so());
    
-   dff_s #(1) asivld_ff(.din  (byp_sel_asi_l),
+   dff_s_por0 #(1) asivld_ff(.din  (byp_sel_asi_l),
 		                  .q    (asireq_i2_l),
 		                  .clk  (clk), .se(se), .si(), .so());
    assign asireq_i2 = ~asireq_i2_l;
@@ -1758,7 +1758,7 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
 	                  ldinv_i1 & ~ifqadv_i1 |        //ECO 7010
                   	  ldinv_i2 & ~ifc_inv_ifqadv_i2; //ECO 7010
 
-   dff_s #(1) stal_ff(.din (stallreq_d0),
+   dff_s_por0 #(1) stal_ff(.din (stallreq_d0),
                     .q   (stallreq_d1),
                     .clk (clk), .se(se), .si(), .so());
 
@@ -1766,11 +1766,11 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
    assign ifq_fcl_stallreq = stallreq_d1;
    assign ifq_swl_stallreq = stallreq_d1;
 
-   dff_s #(1) asil1_ff(.din (lsu_ifu_asi_load),
+   dff_s_por0 #(1) asil1_ff(.din (lsu_ifu_asi_load),
 		                 .q   (asi_load_i1),
 		                 .clk (clk), .se(se), .si(), .so());
 
-   dff_s #(1) asil2_ff(.din (asi_load_i1),
+   dff_s_por0 #(1) asil2_ff(.din (asi_load_i1),
 		                 .q   (asi_load_i2),
 		                 .clk (clk), .se(se), .si(), .so());
 
@@ -1797,7 +1797,7 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
 
    // choose where the ic address should come from
 //   assign bist_op = (mbist_icache_read | mbist_icache_write);
-   dff_s #(1) bist_run_ff(.din (mbist_ifq_run_bist),
+   dff_s_por0 #(1) bist_run_ff(.din (mbist_ifq_run_bist),
                         .q   (bist_op),
                         .clk (clk), .se(se), .si(), .so());
    
@@ -1828,17 +1828,17 @@ module sparc_ifu_ifqctl(/*AUTOARG*/
    assign ifq_fcl_ictv_wrreq_bf = asi_ic_tag_i2 & asireq_i2 & ~asi_load_i2;
 
    assign rd_tag_bf = asi_ic_tag_i2 & asi_load_i2;
-   dff_s #(1) asi_srcf_ff(.din (rd_tag_bf),
+   dff_s_por0 #(1) asi_srcf_ff(.din (rd_tag_bf),
 		               .q   (ifq_erb_rdtag_f),
 		               .clk (clk), .se(se), .si(), .so());
    
    assign rdinst_bf = asi_ic_data_i2 & asi_load_i2;
-   dff_s #(1) asi_inst_ff(.din (rdinst_bf),
+   dff_s_por0 #(1) asi_inst_ff(.din (rdinst_bf),
 		               .q   (ifq_erb_rdinst_f),
 		               .clk (clk), .se(se), .si(), .so());
 
    assign asird_i1 = asi_load_i1 & (~byp_sel_asi_l | illva_i1);
-   dff_s #(1) asirdq_ff(.din (asird_i1),
+   dff_s_por0 #(1) asirdq_ff(.din (asird_i1),
                       .q   (ifq_fcl_asird_bf),
                       .clk (clk), .se(se), .si(), .so());
 

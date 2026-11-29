@@ -476,17 +476,17 @@ module iobdg_ctrl (/*AUTOARG*/
 					     .rst_l(rst_l),
 					     .q(iob_man_ucb_buf_acpt_d2));
 
-   dffe_ns #(`UCB_64PAY_PKT_WIDTH) iob_man_ucb_c2i_packet_ff (.din(c2i_packet),
+   dffe_ns_por0 #(`UCB_64PAY_PKT_WIDTH) iob_man_ucb_c2i_packet_ff (.din(c2i_packet),
 							      .en(iob_man_ucb_buf_acpt),
 							      .clk(clk),
 							      .q(iob_man_ucb_c2i_packet));
 
-   dffe_ns #(1) iob_man_ucb_c2i_packet_is_rd_req_ff (.din(c2i_packet_is_rd_req),
+   dffe_ns_por0 #(1) iob_man_ucb_c2i_packet_is_rd_req_ff (.din(c2i_packet_is_rd_req),
 						     .en(iob_man_ucb_buf_acpt),
 						     .clk(clk),
 						     .q(iob_man_ucb_c2i_packet_is_rd_req));
 
-   dffe_ns #(1) iob_man_ucb_c2i_packet_is_wr_req_ff (.din(c2i_packet_is_wr_req),
+   dffe_ns_por0 #(1) iob_man_ucb_c2i_packet_is_wr_req_ff (.din(c2i_packet_is_wr_req),
 						     .en(iob_man_ucb_buf_acpt),
 						     .clk(clk),
 						     .q(iob_man_ucb_c2i_packet_is_wr_req));
@@ -764,7 +764,7 @@ module iobdg_ctrl (/*AUTOARG*/
    assign 	creg_intctrl_wr = iob_man_ucb_buf_acpt_d2 & creg_intctrl_dec &
 		                  iob_man_ucb_c2i_packet_is_wr_req;
    
-   dff_ns #(`IOB_INT_TAB_INDEX) io_intman_addr_d1_ff (.din(io_intman_addr),
+   dff_ns_por0 #(`IOB_INT_TAB_INDEX) io_intman_addr_d1_ff (.din(io_intman_addr),
 						      .clk(clk),
 						      .q(io_intman_addr_d1));
    
@@ -781,7 +781,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                             (creg_intctrl_mask_en & {`IOB_INT_TAB_DEPTH{creg_intctrl_mask_next}}) |
 					     (~creg_intctrl_mask_en & creg_intctrl_mask_vec);
 
-   dff_ns #(`IOB_INT_TAB_DEPTH) creg_intctrl_mask_vec_ff (.din(creg_intctrl_mask_vec_next),
+   dff_ns_por0 #(`IOB_INT_TAB_DEPTH) creg_intctrl_mask_vec_ff (.din(creg_intctrl_mask_vec_next),
 							  .clk(clk),
 							  .q(creg_intctrl_mask_vec));
 
@@ -856,7 +856,7 @@ module iobdg_ctrl (/*AUTOARG*/
    // Reset Status Hi
    assign 	creg_resetstat_hi_wr = clspine_iob_resetstat_wr;
    
-   dffe_ns #(`IOB_RESET_STAT_WIDTH) creg_resetstat_hi_ff (.din(creg_resetstat_lo),
+   dffe_ns_por0 #(`IOB_RESET_STAT_WIDTH) creg_resetstat_hi_ff (.din(creg_resetstat_lo),
 							  .en(creg_resetstat_hi_wr),
 							  .clk(clk),
 							  .q(creg_resetstat_hi));
@@ -872,7 +872,7 @@ module iobdg_ctrl (/*AUTOARG*/
                 clspine_iob_resetstat_wr ? clspine_iob_resetstat :
 		                           iob_man_ucb_c2i_packet_data[`IOB_RESET_STAT_HI:`IOB_RESET_STAT_LO];
           
-   dffe_ns #(`IOB_RESET_STAT_WIDTH) creg_resetstat_lo_ff (.din(creg_resetstat_lo_next),
+   dffe_ns_por0 #(`IOB_RESET_STAT_WIDTH) creg_resetstat_lo_ff (.din(creg_resetstat_lo_next),
 							  .en(creg_resetstat_lo_wr),
 							  .clk(clk),
 							  .q(creg_resetstat_lo));
@@ -981,7 +981,7 @@ module iobdg_ctrl (/*AUTOARG*/
 
    assign 	therm_type_next = temp_trig_assert ? `UCB_IDLE_VEC : `UCB_RESUME_VEC;
 
-   dffe_ns #(`UCB_PKT_WIDTH) therm_type_ff (.din(therm_type_next),
+   dffe_ns_por0 #(`UCB_PKT_WIDTH) therm_type_ff (.din(therm_type_next),
 					    .en(temp_trig_assert|temp_trig_deassert),
 					    .clk(clk),
 					    .q(therm_type));
@@ -1083,7 +1083,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                iob_man_ucb_c2i_packet_is_wr_req &
 		                creg_jintv_dec;
 
-   dffe_ns #(`IOB_INT_VEC_WIDTH) creg_jintv_vec_ff (.din(iob_man_ucb_c2i_packet_data[`IOB_INT_VEC_WIDTH-1:0]),
+   dffe_ns_por0 #(`IOB_INT_VEC_WIDTH) creg_jintv_vec_ff (.din(iob_man_ucb_c2i_packet_data[`IOB_INT_VEC_WIDTH-1:0]),
 						    .en(creg_jintv_wr),
 						    .clk(clk),
 						    .q(creg_jintv_vec));
@@ -1125,7 +1125,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                           iob_man_ucb_c2i_packet_is_wr_req &
 		                           creg_dbg_l2_vis_maska_dec;
 
-   dffe_ns #(39) creg_dbg_l2_vis_maska_bits_ff (.din({iob_man_ucb_c2i_packet_data[51:48],
+   dffe_ns_por0 #(39) creg_dbg_l2_vis_maska_bits_ff (.din({iob_man_ucb_c2i_packet_data[51:48],
 						      iob_man_ucb_c2i_packet_data[44:40],
 						      iob_man_ucb_c2i_packet_data[33:8],
 						      iob_man_ucb_c2i_packet_data[5:2]}),
@@ -1150,7 +1150,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                           iob_man_ucb_c2i_packet_is_wr_req &
 		                           creg_dbg_l2_vis_maskb_dec;
 
-   dffe_ns #(39) creg_dbg_l2_vis_maskb_bits_ff (.din({iob_man_ucb_c2i_packet_data[51:48],
+   dffe_ns_por0 #(39) creg_dbg_l2_vis_maskb_bits_ff (.din({iob_man_ucb_c2i_packet_data[51:48],
 						      iob_man_ucb_c2i_packet_data[44:40],
 						      iob_man_ucb_c2i_packet_data[33:8],
 						      iob_man_ucb_c2i_packet_data[5:2]}),
@@ -1175,7 +1175,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                          iob_man_ucb_c2i_packet_is_wr_req &
 		                          creg_dbg_l2_vis_cmpa_dec;
 
-   dffe_ns #(39) creg_dbg_l2_vis_cmpa_bits_ff (.din({iob_man_ucb_c2i_packet_data[51:48],
+   dffe_ns_por0 #(39) creg_dbg_l2_vis_cmpa_bits_ff (.din({iob_man_ucb_c2i_packet_data[51:48],
 						     iob_man_ucb_c2i_packet_data[44:40],
 						     iob_man_ucb_c2i_packet_data[33:8],
 						     iob_man_ucb_c2i_packet_data[5:2]}),
@@ -1200,7 +1200,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                          iob_man_ucb_c2i_packet_is_wr_req &
 		                          creg_dbg_l2_vis_cmpb_dec;
 
-   dffe_ns #(39) creg_dbg_l2_vis_cmpb_bits_ff (.din({iob_man_ucb_c2i_packet_data[51:48],
+   dffe_ns_por0 #(39) creg_dbg_l2_vis_cmpb_bits_ff (.din({iob_man_ucb_c2i_packet_data[51:48],
 						     iob_man_ucb_c2i_packet_data[44:40],
 						     iob_man_ucb_c2i_packet_data[33:8],
 						     iob_man_ucb_c2i_packet_data[5:2]}),
@@ -1225,7 +1225,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                                iob_man_ucb_c2i_packet_is_wr_req &
 		                                creg_dbg_l2_vis_trig_delay_dec;
 
-   dffe_ns #(32) creg_dbg_l2_vis_trig_delay_bits_ff (.din(iob_man_ucb_c2i_packet_data[31:0]),
+   dffe_ns_por0 #(32) creg_dbg_l2_vis_trig_delay_bits_ff (.din(iob_man_ucb_c2i_packet_data[31:0]),
 						     .en(creg_dbg_l2_vis_trig_delay_wr),
 						     .clk(clk),
 						     .q(creg_dbg_l2_vis_trig_delay_bits));
@@ -1240,7 +1240,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                           iob_man_ucb_c2i_packet_is_wr_req &
 		                           creg_dbg_iob_vis_ctrl_dec;
 
-   dffe_ns #(4) creg_dbg_iob_vis_ctrl_bits_ff (.din(iob_man_ucb_c2i_packet_data[3:0]),
+   dffe_ns_por0 #(4) creg_dbg_iob_vis_ctrl_bits_ff (.din(iob_man_ucb_c2i_packet_data[3:0]),
 					       .en(creg_dbg_iob_vis_ctrl_wr),
 					       .clk(clk),
 					       .q(creg_dbg_iob_vis_ctrl_bits));
@@ -1284,7 +1284,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                           iob_man_ucb_c2i_packet_is_wr_req &
 		                           creg_dbg_enet_idleval_dec;
 
-   dffe_ns #(40) creg_dbg_enet_idleval_bits_ff (.din(iob_man_ucb_c2i_packet_data[39:0]),
+   dffe_ns_por0 #(40) creg_dbg_enet_idleval_bits_ff (.din(iob_man_ucb_c2i_packet_data[39:0]),
 						.en(creg_dbg_enet_idleval_wr),
 						.clk(clk),
 						.q(creg_dbg_enet_idleval_bits));
@@ -1321,7 +1321,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                            iob_man_ucb_c2i_packet_is_wr_req &
 		                            creg_dbg_jbus_lo_mask0_dec;
 
-   dffe_ns #(46) creg_dbg_jbus_lo_mask0_bits_ff (.din(iob_man_ucb_c2i_packet_data[45:0]),
+   dffe_ns_por0 #(46) creg_dbg_jbus_lo_mask0_bits_ff (.din(iob_man_ucb_c2i_packet_data[45:0]),
 						 .en(creg_dbg_jbus_lo_mask0_wr),
 						 .clk(clk),
 						 .q(creg_dbg_jbus_lo_mask0_bits));
@@ -1334,7 +1334,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                            iob_man_ucb_c2i_packet_is_wr_req &
 		                            creg_dbg_jbus_lo_mask1_dec;
 
-   dffe_ns #(46) creg_dbg_jbus_lo_mask1_bits_ff (.din(iob_man_ucb_c2i_packet_data[45:0]),
+   dffe_ns_por0 #(46) creg_dbg_jbus_lo_mask1_bits_ff (.din(iob_man_ucb_c2i_packet_data[45:0]),
 						 .en(creg_dbg_jbus_lo_mask1_wr),
 						 .clk(clk),
 						 .q(creg_dbg_jbus_lo_mask1_bits));
@@ -1347,7 +1347,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                           iob_man_ucb_c2i_packet_is_wr_req &
 		                           creg_dbg_jbus_lo_cmp0_dec;
 
-   dffe_ns #(44) creg_dbg_jbus_lo_cmp0_bits_ff (.din(iob_man_ucb_c2i_packet_data[43:0]),
+   dffe_ns_por0 #(44) creg_dbg_jbus_lo_cmp0_bits_ff (.din(iob_man_ucb_c2i_packet_data[43:0]),
 						.en(creg_dbg_jbus_lo_cmp0_wr),
 						.clk(clk),
 						.q(creg_dbg_jbus_lo_cmp0_bits));
@@ -1360,7 +1360,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                           iob_man_ucb_c2i_packet_is_wr_req &
 		                           creg_dbg_jbus_lo_cmp1_dec;
 
-   dffe_ns #(44) creg_dbg_jbus_lo_cmp1_bits_ff (.din(iob_man_ucb_c2i_packet_data[43:0]),
+   dffe_ns_por0 #(44) creg_dbg_jbus_lo_cmp1_bits_ff (.din(iob_man_ucb_c2i_packet_data[43:0]),
 						.en(creg_dbg_jbus_lo_cmp1_wr),
 						.clk(clk),
 						.q(creg_dbg_jbus_lo_cmp1_bits));
@@ -1373,7 +1373,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                           iob_man_ucb_c2i_packet_is_wr_req &
 		                           creg_dbg_jbus_lo_cnt0_dec;
 
-   dffe_ns #(9) creg_dbg_jbus_lo_cnt0_bits_ff (.din(iob_man_ucb_c2i_packet_data[8:0]),
+   dffe_ns_por0 #(9) creg_dbg_jbus_lo_cnt0_bits_ff (.din(iob_man_ucb_c2i_packet_data[8:0]),
 					       .en(creg_dbg_jbus_lo_cnt0_wr),
 					       .clk(clk),
 					       .q(creg_dbg_jbus_lo_cnt0_bits));
@@ -1386,7 +1386,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                           iob_man_ucb_c2i_packet_is_wr_req &
 		                           creg_dbg_jbus_lo_cnt1_dec;
 
-   dffe_ns #(9) creg_dbg_jbus_lo_cnt1_bits_ff (.din(iob_man_ucb_c2i_packet_data[8:0]),
+   dffe_ns_por0 #(9) creg_dbg_jbus_lo_cnt1_bits_ff (.din(iob_man_ucb_c2i_packet_data[8:0]),
 					       .en(creg_dbg_jbus_lo_cnt1_wr),
 					       .clk(clk),
 					       .q(creg_dbg_jbus_lo_cnt1_bits));
@@ -1399,7 +1399,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                            iob_man_ucb_c2i_packet_is_wr_req &
 		                            creg_dbg_jbus_hi_mask0_dec;
 
-   dffe_ns #(46) creg_dbg_jbus_hi_mask0_bits_ff (.din(iob_man_ucb_c2i_packet_data[45:0]),
+   dffe_ns_por0 #(46) creg_dbg_jbus_hi_mask0_bits_ff (.din(iob_man_ucb_c2i_packet_data[45:0]),
 						 .en(creg_dbg_jbus_hi_mask0_wr),
 						 .clk(clk),
 						 .q(creg_dbg_jbus_hi_mask0_bits));
@@ -1412,7 +1412,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                            iob_man_ucb_c2i_packet_is_wr_req &
 		                            creg_dbg_jbus_hi_mask1_dec;
 
-   dffe_ns #(46) creg_dbg_jbus_hi_mask1_bits_ff (.din(iob_man_ucb_c2i_packet_data[45:0]),
+   dffe_ns_por0 #(46) creg_dbg_jbus_hi_mask1_bits_ff (.din(iob_man_ucb_c2i_packet_data[45:0]),
 						 .en(creg_dbg_jbus_hi_mask1_wr),
 						 .clk(clk),
 						 .q(creg_dbg_jbus_hi_mask1_bits));
@@ -1425,7 +1425,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                           iob_man_ucb_c2i_packet_is_wr_req &
 		                           creg_dbg_jbus_hi_cmp0_dec;
 
-   dffe_ns #(44) creg_dbg_jbus_hi_cmp0_bits_ff (.din(iob_man_ucb_c2i_packet_data[43:0]),
+   dffe_ns_por0 #(44) creg_dbg_jbus_hi_cmp0_bits_ff (.din(iob_man_ucb_c2i_packet_data[43:0]),
 						.en(creg_dbg_jbus_hi_cmp0_wr),
 						.clk(clk),
 						.q(creg_dbg_jbus_hi_cmp0_bits));
@@ -1438,7 +1438,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                           iob_man_ucb_c2i_packet_is_wr_req &
 		                           creg_dbg_jbus_hi_cmp1_dec;
 
-   dffe_ns #(44) creg_dbg_jbus_hi_cmp1_bits_ff (.din(iob_man_ucb_c2i_packet_data[43:0]),
+   dffe_ns_por0 #(44) creg_dbg_jbus_hi_cmp1_bits_ff (.din(iob_man_ucb_c2i_packet_data[43:0]),
 						.en(creg_dbg_jbus_hi_cmp1_wr),
 						.clk(clk),
 						.q(creg_dbg_jbus_hi_cmp1_bits));
@@ -1451,7 +1451,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                           iob_man_ucb_c2i_packet_is_wr_req &
 		                           creg_dbg_jbus_hi_cnt0_dec;
 
-   dffe_ns #(9) creg_dbg_jbus_hi_cnt0_bits_ff (.din(iob_man_ucb_c2i_packet_data[8:0]),
+   dffe_ns_por0 #(9) creg_dbg_jbus_hi_cnt0_bits_ff (.din(iob_man_ucb_c2i_packet_data[8:0]),
 					       .en(creg_dbg_jbus_hi_cnt0_wr),
 					       .clk(clk),
 					       .q(creg_dbg_jbus_hi_cnt0_bits));
@@ -1464,7 +1464,7 @@ module iobdg_ctrl (/*AUTOARG*/
 		                           iob_man_ucb_c2i_packet_is_wr_req &
 		                           creg_dbg_jbus_hi_cnt1_dec;
 
-   dffe_ns #(9) creg_dbg_jbus_hi_cnt1_bits_ff (.din(iob_man_ucb_c2i_packet_data[8:0]),
+   dffe_ns_por0 #(9) creg_dbg_jbus_hi_cnt1_bits_ff (.din(iob_man_ucb_c2i_packet_data[8:0]),
 					       .en(creg_dbg_jbus_hi_cnt1_wr),
 					       .clk(clk),
 					       .q(creg_dbg_jbus_hi_cnt1_bits));
@@ -1517,17 +1517,17 @@ module iobdg_ctrl (/*AUTOARG*/
 		                       ~tap_mondo_acc_outstanding_d1 &
 		                       ~iob_int_ack_vld;
 
-   dffe_ns #(`UCB_64PAY_PKT_WIDTH) iob_int_ucb_c2i_packet_ff (.din(c2i_packet),
+   dffe_ns_por0 #(`UCB_64PAY_PKT_WIDTH) iob_int_ucb_c2i_packet_ff (.din(c2i_packet),
 							      .en(iob_int_ucb_buf_acpt),
 							      .clk(clk),
 							      .q(iob_int_ucb_c2i_packet));
 
-   dffe_ns #(1) iob_int_ucb_c2i_packet_is_rd_req_ff (.din(c2i_packet_is_rd_req),
+   dffe_ns_por0 #(1) iob_int_ucb_c2i_packet_is_rd_req_ff (.din(c2i_packet_is_rd_req),
 						     .en(iob_int_ucb_buf_acpt),
 						     .clk(clk),
 						     .q(iob_int_ucb_c2i_packet_is_rd_req));
 
-   dffe_ns #(1) iob_int_ucb_c2i_packet_is_wr_req_ff (.din(c2i_packet_is_wr_req),
+   dffe_ns_por0 #(1) iob_int_ucb_c2i_packet_is_wr_req_ff (.din(c2i_packet_is_wr_req),
 						     .en(iob_int_ucb_buf_acpt),
 						     .clk(clk),
 						     .q(iob_int_ucb_c2i_packet_is_wr_req));
@@ -1563,7 +1563,7 @@ module iobdg_ctrl (/*AUTOARG*/
 					      .rst_l(rst_l),
 					      .q(tap_mondo_acc_seq_d2));
 
-   dff_ns #(64) tap_mondo_dout_d2_ff (.din(tap_mondo_dout_d2_f),
+   dff_ns_por0 #(64) tap_mondo_dout_d2_ff (.din(tap_mondo_dout_d2_f),
 					  .clk(clk),
 					  .q(tap_mondo_dout_d2));
 
@@ -1591,7 +1591,7 @@ module iobdg_ctrl (/*AUTOARG*/
 					  `UCB_THR_WIDTH'b0,            // thread ID
 					  iob_int_ucb_i2c_packet_type}; // packet type
    
-   dffe_ns #(`UCB_64PAY_PKT_WIDTH) iob_int_ack_packet_ff (.din(iob_int_ucb_i2c_packet),
+   dffe_ns_por0 #(`UCB_64PAY_PKT_WIDTH) iob_int_ack_packet_ff (.din(iob_int_ucb_i2c_packet),
 							  .en(tap_mondo_rd_done),
 							  .clk(clk),
 							  .q(iob_int_ack_packet));

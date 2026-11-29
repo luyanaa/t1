@@ -166,7 +166,7 @@ assign	sctag_jbi_por_req = sctag_por_req ;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-dff_s     #(1)    ff_jbi_req_vld_s0     (.din(jbi_req_vld_buf), .clk(rclk),
+dff_s_por0     #(1)    ff_jbi_req_vld_s0     (.din(jbi_req_vld_buf), .clk(rclk),
                  .q(jbi_req_vld_s0), .se(se), .si(), .so());
 
 assign 	winv_reset = ~dbb_rst_l ;
@@ -264,7 +264,7 @@ assign	rdmadata_wen_s1[14] = ( snpiq_cnt==5'd15) ;
 assign	rdmadata_wen_s1[15] = ( snpiq_cnt==5'd16) ;
 
 
-dff_s     #(16)    ff_rdmadata_wen_s2     (.din(rdmadata_wen_s1[15:0]), .clk(rclk),
+dff_s_por0     #(16)    ff_rdmadata_wen_s2     (.din(rdmadata_wen_s1[15:0]), .clk(rclk),
                  .q(rdmadata_wen_s2[15:0]), .se(se), .si(), .so());
 
 dffre_s   #(1)  ff_winv_rq_active_s2_1  (.din(snpdp_rq_winv_s1),
@@ -280,7 +280,7 @@ assign	sctag_scbuf_rdma_wren_s2 = rdmadata_wen_s2 &
 
 
 
-dff_s     #(2)    ff_rdmad_wr_entry_s2     (.din(rdmat_wr_entry_s1[1:0]), .clk(rclk),
+dff_s_por0     #(2)    ff_rdmad_wr_entry_s2     (.din(rdmat_wr_entry_s1[1:0]), .clk(rclk),
                  .q(rdmad_wr_entry_s2[1:0]), .se(se), .si(), .so());
 
 mux2ds  #(2)    mux_rdmad_wr_entry_s2 (.dout (rdmad_wr_wl_s2[1:0]) ,

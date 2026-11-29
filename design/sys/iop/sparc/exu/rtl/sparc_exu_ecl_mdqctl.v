@@ -184,14 +184,14 @@ module sparc_exu_ecl_mdqctl (/*AUTOARG*/
 
    wire   div_zero_unqual_m;
    assign div_zero_m = div_zero_unqual_m & isdiv_m;
-   dff_s div_zero_e2m(.din(div_zero_e), .clk(clk), .q(div_zero_unqual_m), .se(se), .si(), .so());
+   dff_s_por0 div_zero_e2m(.din(div_zero_e), .clk(clk), .q(div_zero_unqual_m), .se(se), .si(), .so());
    
    // pipeling for divide valid signal (for inst_vld checking)
-   dff_s isdiv_d2e(.din(new_div_vld), .clk(clk), .q(isdiv_e),
+   dff_s_por0 isdiv_d2e(.din(new_div_vld), .clk(clk), .q(isdiv_e),
                  .se(se), .si(), .so());
-   dff_s isdiv_e2m(.din(isdiv_e_valid), .clk(clk), .q(isdiv_m),
+   dff_s_por0 isdiv_e2m(.din(isdiv_e_valid), .clk(clk), .q(isdiv_m),
                  .se(se), .si(), .so());
-   dff_s isdiv_m2w(.din(isdiv_m_valid), .clk(clk), .q(isdiv_w),
+   dff_s_por0 isdiv_m2w(.din(isdiv_m_valid), .clk(clk), .q(isdiv_w),
                  .se(se), .si(), .so());
    assign        isdiv_e_valid = isdiv_e & ~div_kill;
    assign        isdiv_m_valid = isdiv_m & ~div_kill;
@@ -219,11 +219,11 @@ module sparc_exu_ecl_mdqctl (/*AUTOARG*/
    // This requires addition checking to make sure that the kills are for the
    // proper operation.
    ////////////////////////////////////////////////////////////////////////////
-   dff_s ismul_d2e(.din(ifu_exu_muldivop_d[4]), .clk(clk), .q(ismul_e),
+   dff_s_por0 ismul_d2e(.din(ifu_exu_muldivop_d[4]), .clk(clk), .q(ismul_e),
                  .se(se), .si(), .so());
-   dff_s ismul_e2m(.din(ismul_e_valid), .clk(clk), .q(ismul_m),
+   dff_s_por0 ismul_e2m(.din(ismul_e_valid), .clk(clk), .q(ismul_m),
                  .se(se), .si(), .so());
-   dff_s ismul_m2w(.din(ismul_m_valid), .clk(clk), .q(ismul_w),
+   dff_s_por0 ismul_m2w(.din(ismul_m_valid), .clk(clk), .q(ismul_w),
                  .se(se), .si(), .so());
    assign ismul_e_valid = ismul_e & ~mul_kill;
    assign        ismul_m_valid = ismul_m & ~mul_kill & ~ismul_e;
@@ -239,7 +239,7 @@ module sparc_exu_ecl_mdqctl (/*AUTOARG*/
                                     tid_d[1:0]};
    assign mul_data_next[9:0] = (new_mul_d)? mul_input_data_d[9:0]: mul_data[9:0];
 
-   dff_s #(10) mul_data_dff(.din(mul_data_next[9:0]), .clk(clk), .q(mul_data[9:0]),
+   dff_s_por0 #(10) mul_data_dff(.din(mul_data_next[9:0]), .clk(clk), .q(mul_data[9:0]),
                           .se(se), .si(), .so());
 
    // mul kill logic
@@ -262,25 +262,25 @@ module sparc_exu_ecl_mdqctl (/*AUTOARG*/
 
    // interface with mul and state of pending mul
    assign      mul_ready_next = ismul_e_valid | (mul_ready & ~mul_exu_ack & ~mul_kill & ~ismul_e & ~invalid_mul_w);
-   dff_s mul_ready_dff(.din(mul_ready_next), .clk(clk), .q(mul_ready), .se(se), .si(), .so());
+   dff_s_por0 mul_ready_dff(.din(mul_ready_next), .clk(clk), .q(mul_ready), .se(se), .si(), .so());
    
    assign      exu_mul_input_vld = mul_ready;
    
    // If there was a valid request and an ack then start passing down pipe
    assign      mul_done_ack = mul_ready & ~mul_kill & ~ismul_e & mul_exu_ack & ~invalid_mul_w;
-   dff_s dff_done_ack2c0(.din(mul_done_ack), .clk(clk), .q(mul_done_c0),
+   dff_s_por0 dff_done_ack2c0(.din(mul_done_ack), .clk(clk), .q(mul_done_c0),
                        .se(se), .si(), .so());
    // need to check here cause this could be w
    assign        mul_done_valid_c0 = mul_done_c0 & ~mul_kill & ~invalid_mul_w & ~ismul_e;
-   dff_s dff_done_c02c1(.din(mul_done_valid_c0), .clk(clk), .q(mul_done_c1),
+   dff_s_por0 dff_done_c02c1(.din(mul_done_valid_c0), .clk(clk), .q(mul_done_c1),
                        .se(se), .si(), .so());
    // need to check here cause this could be w1
    assign        mul_done_valid_c1 = mul_done_c1 & ~mul_kill & ~ismul_e;
-   dff_s dff_done_c1c2(.din(mul_done_valid_c1), .clk(clk), .q(mul_done_c2),
+   dff_s_por0 dff_done_c1c2(.din(mul_done_valid_c1), .clk(clk), .q(mul_done_c2),
                        .se(se), .si(), .so());
-   dff_s dff_done_c22c3(.din(mul_done_c2), .clk(clk), .q(mul_done_c3),
+   dff_s_por0 dff_done_c22c3(.din(mul_done_c2), .clk(clk), .q(mul_done_c3),
                        .se(se), .si(), .so());
-   dff_s dff_done_c32c4(.din(mul_done_c3), .clk(clk), .q(ecl_div_mul_wen),
+   dff_s_por0 dff_done_c32c4(.din(mul_done_c3), .clk(clk), .q(ecl_div_mul_wen),
                        .se(se), .si(), .so());
 
    // Mul result state machine
@@ -291,7 +291,7 @@ module sparc_exu_ecl_mdqctl (/*AUTOARG*/
    assign        mdqctl_divcntl_muldone = mul_done;
 
    // mul state flop
-   dff_s  mulstate_dff(.din(next_mul_done), .clk(clk), .q(mul_done), .se(se), .si(),
+   dff_s_por0  mulstate_dff(.din(next_mul_done), .clk(clk), .q(mul_done), .se(se), .si(),
                      .so());
    
    /////////////////////////////////////////

@@ -225,7 +225,7 @@ clken_buf  ckbuf_add_exp_dp (
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dffe_s #(11) i_a1stg_in1 (
+dffe_s_por0 #(11) i_a1stg_in1 (
         .din    (inq_in1[62:52]),
         .en     (a1stg_step),
         .clk    (clk),
@@ -237,7 +237,7 @@ dffe_s #(11) i_a1stg_in1 (
         .so     ()
 );
 
-dffe_s #(11) i_a1stg_in1a (
+dffe_s_por0 #(11) i_a1stg_in1a (
 	.din	(inq_in1[62:52]),
 	.en	(a1stg_step),
 	.clk	(clk),
@@ -249,7 +249,7 @@ dffe_s #(11) i_a1stg_in1a (
         .so	()
 );
 
-dffe_s #(11) i_a1stg_in2 (
+dffe_s_por0 #(11) i_a1stg_in2 (
 	.din	(inq_in2[62:52]),
 	.en	(a1stg_step),
 	.clk	(clk),
@@ -261,7 +261,7 @@ dffe_s #(11) i_a1stg_in2 (
    	.so	()
 );
 
-dffe_s #(11) i_a1stg_in2a (
+dffe_s_por0 #(11) i_a1stg_in2a (
         .din	(inq_in2[62:52]),
         .en	(a1stg_step),
         .clk	(clk),
@@ -273,7 +273,7 @@ dffe_s #(11) i_a1stg_in2a (
         .so	()
 );
 
-dffe_s #(13) i_a1stg_dp_sngop (
+dffe_s_por0 #(13) i_a1stg_dp_sngop (
 	.din	({13{inq_op[0]}}),
 	.en	(a1stg_step),
 	.clk	(clk),
@@ -285,7 +285,7 @@ dffe_s #(13) i_a1stg_dp_sngop (
 	.so	()
 );
 
-dffe_s #(13) i_a1stg_dp_sngopa (
+dffe_s_por0 #(13) i_a1stg_dp_sngopa (
         .din	({13{inq_op[0]}}),
         .en	(a1stg_step),
         .clk	(clk),
@@ -297,7 +297,7 @@ dffe_s #(13) i_a1stg_dp_sngopa (
         .so	()
 );
 
-dffe_s #(13) i_a1stg_dp_dblop (
+dffe_s_por0 #(13) i_a1stg_dp_dblop (
 	.din	({13{inq_op[1]}}),
 	.en	(a1stg_step),
 	.clk	(clk),
@@ -309,7 +309,7 @@ dffe_s #(13) i_a1stg_dp_dblop (
 	.so	()
 );
 
-dffe_s #(13) i_a1stg_dp_dblopa (
+dffe_s_por0 #(13) i_a1stg_dp_dblopa (
 	.din	({13{inq_op[1]}}),
 	.en	(a1stg_step),
 	.clk	(clk),
@@ -321,7 +321,7 @@ dffe_s #(13) i_a1stg_dp_dblopa (
 	.so	()
 );
 
-dffe_s #(4) i_a1stg_op_7 (
+dffe_s_por0 #(4) i_a1stg_op_7 (
 	.din	({4{inq_op_7}}),
 	.en	(a1stg_step),
 	.clk	(clk),
@@ -333,7 +333,7 @@ dffe_s #(4) i_a1stg_op_7 (
 	.so	()
 );
 
-dffe_s #(11) i_a1stg_expadd3_in1 (
+dffe_s_por0 #(11) i_a1stg_expadd3_in1 (
 	.din	(inq_in1[62:52]),
 	.en	(a1stg_step),
 	.clk	(clk),
@@ -348,7 +348,7 @@ dffe_s #(11) i_a1stg_expadd3_in1 (
 assign a1stg_expadd3_in2_in[10:0]= (~(inq_in2[62:52] 
 		& {8'hff, {3{inq_op[1]}}}));
 
-dffe_s #(11) i_a1stg_expadd3_in2 (
+dffe_s_por0 #(11) i_a1stg_expadd3_in2 (
 	.din	(a1stg_expadd3_in2_in[10:0]),
 	.en	(a1stg_step),
 	.clk	(clk),
@@ -430,7 +430,7 @@ assign a2stg_exp_in[12:0]= ({13{(a1stg_faddsubd && (!a1stg_expadd1[12]))}}
 		| ({13{a1stg_fsdtoix}}
 			    & a1stg_expadd2[12:0]);
 
-dffe_s #(12) i_a2stg_exp (
+dffe_s_por0 #(12) i_a2stg_exp (
 	.din	(a2stg_exp_in[11:0]),
 	.en     (a6stg_step),
         .clk    (clk),
@@ -442,7 +442,7 @@ dffe_s #(12) i_a2stg_exp (
         .so     ()
 );
 
-dffe_s #(13) i_a2stg_expa (
+dffe_s_por0 #(13) i_a2stg_expa (
 	.din	(a2stg_exp_in[12:0]),
 	.en	(a6stg_step),
 	.clk	(clk),
@@ -476,7 +476,7 @@ assign a2stg_expadd_in2_in[12:0]= ({13{a1stg_fstod}}
 		| ({13{a1stg_fdtox}}
 			    & (~13'h043f));
 
-dffe_s #(13) i_a2stg_expadd2_in2 (
+dffe_s_por0 #(13) i_a2stg_expadd2_in2 (
         .din	(a2stg_expadd_in2_in[12:0]),
         .en	(a6stg_step),
         .clk	(clk),
@@ -518,7 +518,7 @@ assign a3stg_exp_in[12:0]= ({13{a2stg_faddsubop}}
 		| ({13{a3stg_exp_add}}
 			    & (a2stg_expadd[12:0] & {13{(!a2stg_expadd[11])}}));
 
-dffe_s #(13) i_a3stg_exp (
+dffe_s_por0 #(13) i_a3stg_exp (
         .din    (a3stg_exp_in[12:0]),
         .en     (a6stg_step),
         .clk    (clk),
@@ -550,7 +550,7 @@ assign a4stg_exp_pre1_in[12:0]= ({13{(a3stg_faddsubop && a6stg_step
 					&& (!a3stg_inc_exp_inv))}}
 			    & a3stg_exp_plus1[12:0]);
 
-dff_s #(13) i_a4stg_exp_pre1 (
+dff_s_por0 #(13) i_a4stg_exp_pre1 (
 	.din	(a4stg_exp_pre1_in[12:0]),
 	.clk	(clk),
 
@@ -565,7 +565,7 @@ assign a4stg_exp_pre3_in[12:0]= ({13{(a3stg_faddsubop && a6stg_step
 					&& (!a3stg_dec_exp_inv))}}
 			    & a3stg_exp_minus1[12:0]);
 
-dff_s #(13) i_a4stg_exp_pre3 (
+dff_s_por0 #(13) i_a4stg_exp_pre3 (
 	.din	(a4stg_exp_pre3_in[12:0]),
 	.clk	(clk),
 
@@ -583,7 +583,7 @@ assign a4stg_exp_pre2_in[12:0]= ({13{((!a3stg_fdtos_inv) && a6stg_step)}}
 		| ({13{(!a6stg_step)}}
 			    & a4stg_exp[12:0]);
 
-dff_s #(13) i_a4stg_exp_pre2 (
+dff_s_por0 #(13) i_a4stg_exp_pre2 (
 	.din	(a4stg_exp_pre2_in[12:0]),
         .clk    (clk),
 
@@ -598,7 +598,7 @@ assign a4stg_exp_pre4_in[12:0]= ({13{(a3stg_faddsubop && a6stg_step
 					&& (!a3stg_same_exp_inv))}}
 			    & a3stg_exp[12:0]);
 
-dff_s #(13) i_a4stg_exp_pre4 (
+dff_s_por0 #(13) i_a4stg_exp_pre4 (
 	.din	(a4stg_exp_pre4_in[12:0]),
 	.clk	(clk),
 
@@ -609,7 +609,7 @@ dff_s #(13) i_a4stg_exp_pre4 (
         .so     ()
 );
 
-dffe_s #(13) i_a4stg_exp2 (
+dffe_s_por0 #(13) i_a4stg_exp2 (
 	.din	(a3stg_exp[12:0]),
 	.en     (a6stg_step),
         .clk    (clk),
@@ -672,7 +672,7 @@ assign add_exp_out_in1[10:0]= (~(({11{add_exp_out_exp1}}
 		| ({11{add_exp_out_expadd}}
 			    & a4stg_expshl[10:0])));
 
-dffe_s #(11) i_add_exp_out1 (
+dffe_s_por0 #(11) i_add_exp_out1 (
 	.din	(add_exp_out_in1[10:0]),
 	.en     (a6stg_step),
         .clk    (clk),
@@ -688,7 +688,7 @@ assign add_exp_out_in2[10:0]= (~({11{(add_exp_out_expinc
 					&& a4stg_rndadd_cout)}}
 			    & a4stg_expinc[10:0]));
 
-dffe_s #(11) i_add_exp_out2 (
+dffe_s_por0 #(11) i_add_exp_out2 (
 	.din	(add_exp_out_in2[10:0]),
 	.en	(a6stg_step),
 	.clk	(clk),
@@ -703,7 +703,7 @@ dffe_s #(11) i_add_exp_out2 (
 assign add_exp_out_in3[10:0]= (~({11{add_exp_out_exp}}
 			    & a4stg_exp[10:0]));
 
-dffe_s #(11) i_add_exp_out3 (
+dffe_s_por0 #(11) i_add_exp_out3 (
 	.din	(add_exp_out_in3[10:0]),
 	.en	(a6stg_step),
 	.clk	(clk),
@@ -715,7 +715,7 @@ dffe_s #(11) i_add_exp_out3 (
 	.so	()
 );
 
-dffe_s #(11) i_add_exp_out4 (
+dffe_s_por0 #(11) i_add_exp_out4 (
 	.din	({11{a4stg_rndadd_cout}}),
 	.en	(a6stg_step),
 	.clk	(clk),

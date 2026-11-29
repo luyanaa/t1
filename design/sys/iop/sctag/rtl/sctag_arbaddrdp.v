@@ -282,7 +282,7 @@ zzpar32	par_bit	(.z(par_err_tag_c4), .d({err_tag_c4[29:0],2'b0}));
 
 assign	tecc_corr_tag_c1[0] = ( par_err_tag_c4 & ~cbit_err ) ^ err_tag_c4[0] ;
 
-dff_s     #(28) ff_tecc_corr_tag_c2   (.din(tecc_corr_tag_c1[27:0]), .clk(rclk),
+dff_s_por0     #(28) ff_tecc_corr_tag_c2   (.din(tecc_corr_tag_c1[27:0]), .clk(rclk),
                    .q(tecc_corr_tag_c2[27:0]), .se(se), .si(), .so());
 
 
@@ -331,7 +331,7 @@ dffr_s    #(10)  ff_data_ecc_idx  (.din(data_ecc_idx_plus1[9:0]),
                  .q(data_ecc_idx[9:0]), .se(se), .si(), .so());
 
 // THIS FLOP IS NEW 
-dff_s    #(10)  ff_bist_vuad_idx_px2  (.din(bist_vuad_idx_px1[9:0]),
+dff_s_por0    #(10)  ff_bist_vuad_idx_px2  (.din(bist_vuad_idx_px1[9:0]),
                  	.clk(rclk), 
                  	.q(bist_vuad_idx[9:0]), .se(se), .si(), .so());
 
@@ -389,7 +389,7 @@ clken_buf  ckbuf_idx_hold
             (.clk   (clk_idx_hold),            .rclk  (rclk),
              .enb_l (~inc_tag_ecc_cnt_c3_n),   .tmb_l (~se)
             ) ;
-dff_s     #(10)    ff_idx_hold_c2   (.din(arbdp_addr_c2[17:8]), .clk(clk_idx_hold),
+dff_s_por0     #(10)    ff_idx_hold_c2   (.din(arbdp_addr_c2[17:8]), .clk(clk_idx_hold),
                        .q(tag_ecc_idx[9:0]), .se(se), .si(), .so());
 
 
@@ -431,7 +431,7 @@ assign	arbdp_tag_idx_px2 =  data_idx_px2[9:0]; // index for tag access.
 ///////////////////////////////////////////////////////////////////////////
 
 // use a mux flop here to reduce setup.
-dff_s    #(10) ff_scdata_idx_c1   (.din(data_idx_px2[9:0]), .clk(rclk), 
+dff_s_por0    #(10) ff_scdata_idx_c1   (.din(data_idx_px2[9:0]), .clk(rclk), 
 		.q(data_idx_c1[9:0]), .se(se), .si(), .so());
 
 mux2ds	#(10) mux_c2stall(.dout (stall_idx_c1[9:0] ) ,
@@ -451,7 +451,7 @@ mux2ds	#(10) mux_data_idx_c1(.dout (data_bist_idx_c1[9:0] ) ,
 			.sel1(bist_data_enable_c1)); 
 
 // use a mux flop here to reduce setup.
-dff_s    #(10) ff_scdata_idx_c2   (.din(data_bist_idx_c1[9:0]), .clk(rclk), 
+dff_s_por0    #(10) ff_scdata_idx_c2   (.din(data_bist_idx_c1[9:0]), .clk(rclk), 
 		.q(data_bist_idx_c2[9:0]), .se(se), .si(), .so());
 
 assign	sctag_scdata_set_c2 = data_bist_idx_c2 ;
@@ -503,7 +503,7 @@ mux2ds	 #(22) 	mux_arbdp_tagdata_px2(
 //*******************************************************************
 
 // the whole tag for CAMMIng the miss buffer.
-dff_s    #(40) ff_inst_addr_c1   (.din(mux4_addr_px2[39:0]), .clk(rclk), 
+dff_s_por0    #(40) ff_inst_addr_c1   (.din(mux4_addr_px2[39:0]), .clk(rclk), 
 		.q(arbdp_addr_c1[39:0]), .se(se), .si(), .so());
 
 assign	arbdp_addr5to4_c1 = arbdp_addr_c1[5:4] ; // to arbctl for col offset stall calculation.
@@ -511,7 +511,7 @@ assign	arbdp_addr3to2_c1 = arbdp_addr_c1[3:2] ;
 assign	arbdp_ioaddr_c1 = arbdp_addr_c1[39:32] ; // to arbctl for diag acc decode
 assign	arbdp_word_addr_c1 = arbdp_addr_c1[1:0] ; // pst decode in arbdec
 
-dff_s     #(40)    ff_addr_c2   (.din(arbdp_addr_c1[39:0]), .clk(rclk),
+dff_s_por0     #(40)    ff_addr_c2   (.din(arbdp_addr_c1[39:0]), .clk(rclk),
                 .q(arbdp_addr_c2[39:0]), .se(se), .si(), .so());
 
 
@@ -527,7 +527,7 @@ assign	arbdp_diag_wr_way_c2 = arbdp_addr_c2[21:18] ;// diag wr way
 assign	arbdp_addr_start_c2 = ( arbdp_addr_c2[5:0] == 6'b0 ) ;
 
 
-dff_s     #(40)    ff_addr_c3   (.din(arbdp_addr_c2[39:0]), .clk(rclk),
+dff_s_por0     #(40)    ff_addr_c3   (.din(arbdp_addr_c2[39:0]), .clk(rclk),
               	.q(arbdp_addr_c3[39:0]), .se(se), .si(), .so());
 
 assign	arbdp_addr5to4_c3 = arbdp_addr_c3[5:4] ; // used in arbctl for dir cam
@@ -542,7 +542,7 @@ assign	arbdp_addr11to8_c3[7:4] =  arbdp_addr_c3[11:8] ;
 
 assign	arbdp_dbg_addr_c3 = {arbdp_addr_c3[5:2] };
 
-dff_s     #(40)    ff_addr_c4   (.din(arbdp_addr_c3[39:0]), .clk(rclk),
+dff_s_por0     #(40)    ff_addr_c4   (.din(arbdp_addr_c3[39:0]), .clk(rclk),
                 .q(arbdp_addr_c4[39:0]), .se(se), .si(), .so());
 
 // address for CAMMing the directory. i.e. lkup key
@@ -557,10 +557,10 @@ assign	arbdp_dir_wr_par_c3 = ^(arbdp_addr_c3[39:10]) ^ csr_wr_dirpinj_en ;
 
 
 
-dff_s     #(40)    ff_addr_c5   (.din(arbdp_addr_c4[39:0]), .clk(rclk),
+dff_s_por0     #(40)    ff_addr_c5   (.din(arbdp_addr_c4[39:0]), .clk(rclk),
                 .q(arbdp_addr_c5[39:0]), .se(se), .si(), .so());
 
-dff_s     #(40)    ff_addr_c6   (.din(arbdp_addr_c5[39:0]), .clk(rclk),
+dff_s_por0     #(40)    ff_addr_c6   (.din(arbdp_addr_c5[39:0]), .clk(rclk),
                 .q(arbdp_addr_c6[39:0]), .se(se), .si(), .so());
 
 assign	arbdp_word_addr_c6 = arbdp_addr_c6[34:32] ;// word address to csr ctl.
@@ -569,7 +569,7 @@ assign	arbdp_rdmatctl_addr_c6 = arbdp_addr_c6[5:2] ; // requrired in rdma state 
 assign	arbdp_oqdp_l1_index_c7[11:6] = arbdp_addr_c7[11:6] ; // idx bits to oqdp
 assign	arbdp_byte_addr_c6 = arbdp_addr_c6[1:0] ; // to arbdec for ctag generation
 
-dff_s     #(40)    ff_addr_c7   (.din(arbdp_addr_c6[39:0]), .clk(rclk),
+dff_s_por0     #(40)    ff_addr_c7   (.din(arbdp_addr_c6[39:0]), .clk(rclk),
                 .q(arbdp_addr_c7[39:0]), .se(se), .si(), .so());
 
 assign	arbdp_inst_byte_addr_c7 = arbdp_addr_c7[2:0] ; // byte address	to arbctl.
@@ -578,18 +578,18 @@ assign	arbdp_line_addr_c7[5:4] = arbdp_addr_c7[5:4] ;// required by oqdp   but p
 
 
 
-dff_s     #(40)    ff_addr_c8   (.din(arbdp_addr_c7[39:0]), .clk(rclk),
+dff_s_por0     #(40)    ff_addr_c8   (.din(arbdp_addr_c7[39:0]), .clk(rclk),
                 .q(arbdp_addr_c8[39:0]), .se(se), .si(), .so());
 
 assign	arbaddrdp_addr2_c8 = arbdp_addr_c8[2] ; // for cas compare.
 
-dff_s     #(40)    ff_addr_c9   (.din(arbdp_addr_c8[39:0]), .clk(rclk),
+dff_s_por0     #(40)    ff_addr_c9   (.din(arbdp_addr_c8[39:0]), .clk(rclk),
                 .q(arbdp_addr_c9[39:0]), .se(se), .si(), .so());
 
-dff_s     #(40)    ff_addr_c10   (.din(arbdp_addr_c9[39:0]), .clk(rclk),
+dff_s_por0     #(40)    ff_addr_c10   (.din(arbdp_addr_c9[39:0]), .clk(rclk),
                 .q(arbdp_addr_c10[39:0]), .se(se), .si(), .so());
 
-dff_s     #(40)    ff_addr_c11   (.din(arbdp_addr_c10[39:0]), .clk(rclk),
+dff_s_por0     #(40)    ff_addr_c11   (.din(arbdp_addr_c10[39:0]), .clk(rclk),
                 .q(arbdp_addr_c11[39:0]), .se(se), .si(), .so());
 
 ///////////////////////////////////////////////////
@@ -614,7 +614,7 @@ clken_buf  ckbuf_addr_c12
             (.clk   (clk_addr_c12),                .rclk  (rclk),
              .enb_l (~tagctl_rd64_complete_c11),   .tmb_l (~se)
             ) ;
-dff_s   #(34)  ff_arbdp_addr_c12    (.din(arbdp_addr_c11[39:6]), .clk(clk_addr_c12),
+dff_s_por0   #(34)  ff_arbdp_addr_c12    (.din(arbdp_addr_c11[39:6]), .clk(clk_addr_c12),
                .q(rdmard_addr_c12[39:6]), .se(se), .si(), .so());
 
 

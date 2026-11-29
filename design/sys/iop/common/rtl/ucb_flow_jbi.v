@@ -210,7 +210,7 @@ module ucb_flow_jbi (/*AUTOARG*/
                                  rd_buf ? {buf_head[`UCB_BUF_DEPTH-2:0],
 				           buf_head[`UCB_BUF_DEPTH-1]} :
 	                                  buf_head;
-   dff_ns #(`UCB_BUF_DEPTH) buf_head_ff (.din(buf_head_next),
+   dff_ns_por0 #(`UCB_BUF_DEPTH) buf_head_ff (.din(buf_head_next),
 					 .clk(clk),
 					 .q(buf_head));
 
@@ -222,7 +222,7 @@ module ucb_flow_jbi (/*AUTOARG*/
                                  wr_buf ? {buf_tail[`UCB_BUF_DEPTH-2:0],
 				           buf_tail[`UCB_BUF_DEPTH-1]} :
 	                                  buf_tail;
-   dff_ns #(`UCB_BUF_DEPTH) buf_tail_ff (.din(buf_tail_next),
+   dff_ns_por0 #(`UCB_BUF_DEPTH) buf_tail_ff (.din(buf_tail_next),
 					 .clk(clk),
 					 .q(buf_tail));
 
@@ -238,7 +238,7 @@ module ucb_flow_jbi (/*AUTOARG*/
    // Buffer empty
    assign 	 buf_empty_next = ((buf_head_next == buf_tail_next) &
 				   rd_buf) | ~rst_l;
-   dffe_ns #(1) buf_empty_ff (.din(buf_empty_next),
+   dffe_ns_por0 #(1) buf_empty_ff (.din(buf_empty_next),
 			      .en(rd_buf|wr_buf|~rst_l), 
 			      .clk(clk),
 			      .q(buf_empty));
@@ -254,13 +254,13 @@ module ucb_flow_jbi (/*AUTOARG*/
 	  
    // Buffer 0
    assign 	 buf0_en = buf_tail[0] & wr_buf;
-   dffe_ns #(`UCB_BUF_WIDTH) buf0_ff (.din(req_in),
+   dffe_ns_por0 #(`UCB_BUF_WIDTH) buf0_ff (.din(req_in),
 				      .en(buf0_en),
 				      .clk(clk),
 				      .q(buf0));
    // Buffer 1
    assign 	 buf1_en = buf_tail[1] & wr_buf;
-   dffe_ns #(`UCB_BUF_WIDTH) buf1_ff (.din(req_in),
+   dffe_ns_por0 #(`UCB_BUF_WIDTH) buf1_ff (.din(req_in),
 				      .en(buf1_en),
 				      .clk(clk),
 				      .q(buf1));
@@ -299,12 +299,12 @@ module ucb_flow_jbi (/*AUTOARG*/
                                  .rst_l(rst_l),
                                  .q(ack_buf_vld));
    
-   dffe_ns #(1) ack_buf_is_nack_ff (.din(rd_nack_vld),
+   dffe_ns_por0 #(1) ack_buf_is_nack_ff (.din(rd_nack_vld),
                                     .en(ack_buf_wr),
                                     .clk(clk),
                                     .q(ack_buf_is_nack));
 
-   dffe_ns #(1) ack_buf_is_data128_ff (.din(data128),
+   dffe_ns_por0 #(1) ack_buf_is_data128_ff (.din(data128),
                                        .en(ack_buf_wr),
                                        .clk(clk),
                                        .q(ack_buf_is_data128));
@@ -318,7 +318,7 @@ module ucb_flow_jbi (/*AUTOARG*/
                                thr_id_out,
                                ack_typ_out};
    
-   dffe_ns #(REG_WIDTH+`UCB_BUF_HI-`UCB_PKT_LO+1) ack_buf_ff (.din(ack_buf_in),
+   dffe_ns_por0 #(REG_WIDTH+`UCB_BUF_HI-`UCB_PKT_LO+1) ack_buf_ff (.din(ack_buf_in),
                                                               .en(ack_buf_wr),
                                                               .clk(clk),
                                                               .q(ack_buf));
@@ -352,7 +352,7 @@ module ucb_flow_jbi (/*AUTOARG*/
                                int_thr_id,
                                int_typ};
    
-   dffe_ns #(`UCB_INT_VEC_HI-`UCB_PKT_LO+1) int_buf_ff (.din(int_buf_in),
+   dffe_ns_por0 #(`UCB_INT_VEC_HI-`UCB_PKT_LO+1) int_buf_ff (.din(int_buf_in),
                                                         .en(int_buf_wr),
                                                         .clk(clk),
                                                         .q(int_buf));

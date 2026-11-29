@@ -106,19 +106,19 @@ module i2c_fdp (/*AUTOARG*/
    assign 	 iob_cpx_req_next = ({`IOB_CPU_WIDTH{int_buf_sel_next}} & int_buf_cpx_req) |
 				    ({`IOB_CPU_WIDTH{io_buf_sel_next}} & io_buf_cpx_req);
    
-   dff_ns #(`IOB_CPU_WIDTH) iob_cpx_req_cq_ff (.din(iob_cpx_req_next),
+   dff_ns_por0 #(`IOB_CPU_WIDTH) iob_cpx_req_cq_ff (.din(iob_cpx_req_next),
 					       .clk(cpu_clk),
 					       .q(iob_cpx_req_cq));
 
    assign 	 iob_cpx_data_next = ({`CPX_WIDTH{int_buf_sel_next}} & int_buf_cpx_data) |
 				     ({`CPX_WIDTH{io_buf_sel_next}} & io_buf_cpx_data);
    
-   dff_ns #(`CPX_WIDTH) iob_cpx_data_cq_ff (.din(iob_cpx_data_next),
+   dff_ns_por0 #(`CPX_WIDTH) iob_cpx_data_cq_ff (.din(iob_cpx_data_next),
 					    .clk(cpu_clk),
 					    .q(iob_cpx_data_cq));
 
    // Flop data bus one cycle to match CPX pipeline
-   dff_ns #(`CPX_WIDTH) iob_cpx_data_ca_ff (.din(iob_cpx_data_cq),
+   dff_ns_por0 #(`CPX_WIDTH) iob_cpx_data_ca_ff (.din(iob_cpx_data_cq),
 					    .clk(cpu_clk),
 					    .q(iob_cpx_data_ca));
 
@@ -130,7 +130,7 @@ module i2c_fdp (/*AUTOARG*/
    // Assemble CPX req/data
    // int_buf_dout[144:0] return data
    // int_buf_dout[152:145] cpu ID
-   dffe_ns #(`IOB_INT_BUF_WIDTH) int_buf_dout_d1_ff (.din(int_buf_dout),
+   dffe_ns_por0 #(`IOB_INT_BUF_WIDTH) int_buf_dout_d1_ff (.din(int_buf_dout),
 						     .en(int_buf_rd),
 						     .clk(cpu_clk),
 						     .q(int_buf_dout_d1));
@@ -145,7 +145,7 @@ module i2c_fdp (/*AUTOARG*/
    // Assemble CPX req/data
    // io_buf_dout[144:0]   return data
    // io_buf_dout[152:145] cpu ID
-   dffe_ns #(`IOB_IO_BUF_WIDTH) io_buf_dout_d1_ff (.din(io_buf_dout),
+   dffe_ns_por0 #(`IOB_IO_BUF_WIDTH) io_buf_dout_d1_ff (.din(io_buf_dout),
 						   .en(io_buf_rd),
 						   .clk(cpu_clk),
 						   .q(io_buf_dout_d1));

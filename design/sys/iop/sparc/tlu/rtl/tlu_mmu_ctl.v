@@ -469,7 +469,7 @@ wire	mra_field3_en, mra_field4_en ;
 
 
 wire	ifu_tlu_flush_w ;
-dff_s  #(1) stg_w (
+dff_s_por0  #(1) stg_w (
         .din    (ifu_tlu_flush_m),
         .q      (ifu_tlu_flush_w),
         .clk    (clk),
@@ -489,7 +489,7 @@ assign  flush_w_inst_vld_m =
         ifu_tlu_inst_vld_m &
         ~(lsu_mmu_flush_pipe_w & (thrid_m[1:0] == thrid_g[1:0])) ; // really lsu_flush_pipe_w
 
-dff_s  stgw_ivld (
+dff_s_por0  stgw_ivld (
         .din    (flush_w_inst_vld_m),
         .q      (inst_vld_g),
         .clk    (clk),
@@ -504,7 +504,7 @@ ifu_mmu_trap_m | ffu_tlu_ill_inst_m | exu_lsu_priority_trap_m |  spu_tlu_rsrv_il
 wire	trp_vld_m,trp_vld_g ;
 assign	trp_vld_m = flush_w_inst_vld_m & ~priority_squash_m ;
 
-dff_s  #(2) sqshstgw (
+dff_s_por0  #(2) sqshstgw (
         .din    ({priority_squash_m,trp_vld_m}),
         .q      ({priority_squash_g,trp_vld_g}),
         .clk    (clk),
@@ -515,21 +515,21 @@ dff_s  #(2) sqshstgw (
 //	Staging
 //=========================================================================================
 
-dff_s  #(2) stg_d (
+dff_s_por0  #(2) stg_d (
         .din    (ifu_lsu_thrid_s[1:0]),
         .q      (thrid_d[1:0]),
         .clk    (clk),
         .se     (1'b0),       .si (),          .so ()
         );  
 
-dff_s  #(2) stg_e (
+dff_s_por0  #(2) stg_e (
         .din    (thrid_d[1:0]),
         .q      (thrid_e[1:0]),
         .clk    (clk),
         .se     (1'b0),       .si (),          .so ()
         );  
 
-dff_s  #(5) stg_m (
+dff_s_por0  #(5) stg_m (
         .din    ({ifu_lsu_ld_inst_e,ifu_lsu_st_inst_e,
 		thrid_e[1:0],ifu_lsu_alt_space_e}),
         .q      ({ld_inst_m,st_inst_m,thrid_m[1:0],alt_space_m}),
@@ -537,7 +537,7 @@ dff_s  #(5) stg_m (
         .se     (1'b0),       .si (),          .so ()
         );  
 
-dff_s  #(6) stg_g (
+dff_s_por0  #(6) stg_g (
         .din    ({ld_inst_m,st_inst_m,thrid_m[1:0],alt_space_m,ifu_tlu_immu_miss_m}),
         .q      ({ld_inst_unflushed,st_inst_unflushed,thrid_g[1:0],alt_space_g,immu_miss_g}),
         .clk    (clk),
@@ -602,7 +602,7 @@ immu_zctxt_ps1_tsb_e | immu_nzctxt_ps1_tsb_e) & ~sehold_d1 & ~rst_tri_en) |
 
 // Extend flops to hold selects for MacroTest of MRA.
 wire [2:0] ldxa_l1mx1_sel_out ;
-dff_s #(3)   l1mx1s_stgd1(
+dff_s_por0 #(3)   l1mx1s_stgd1(
         .din    (tlu_ldxa_l1mx1_sel[2:0]), 
 	.q  	(ldxa_l1mx1_sel_out[2:0]),
         .clk 	(clk),
@@ -615,7 +615,7 @@ assign	ldxa_l1mx1_sel_d1[1] = ldxa_l1mx1_sel_out[1] & ~rst_tri_en ;
 assign	ldxa_l1mx1_sel_d1[2] = ldxa_l1mx1_sel_out[2] & ~rst_tri_en ;
 
 wire	sehold_out ;
-dff_s #(1)   seh_d1 (
+dff_s_por0 #(1)   seh_d1 (
         .din    (sehold), 
 	.q  	(sehold_out),
         .clk 	(clk),
@@ -707,7 +707,7 @@ assign	idside_nzctxt_accwr_early_m =
 	dmmu_nzctxt_ps0_tsb_en_m | immu_nzctxt_ps0_tsb_en_m |
 	dmmu_nzctxt_ps1_tsb_en_m | immu_nzctxt_ps1_tsb_en_m) & st_inst_m) ; // tsb/cfg asi wr
 
-dff_s ctacc_stgg (
+dff_s_por0 ctacc_stgg (
         .din    (idside_nzctxt_accwr_early_m),
         .q      (idside_nzctxt_accwr_early_g),
         .clk    (clk),
@@ -805,52 +805,52 @@ assign	dtacc_ctxt_en[2] = thread2_sel_g & mra_dtag_acc_en & mra_wr_vld ;
 assign	dtacc_ctxt_en[3] = thread3_sel_g & mra_dtag_acc_en & mra_wr_vld ;
 
 // Thread0
-dffe_s   itacc_ctxt0 (
+dffe_s_por0   itacc_ctxt0 (
         .din    (tag_access_nctxt_g), .q  (itacc_nctxt0),
         .en 	(itacc_ctxt_en[0]), 	.clk (clk),
         .se     (1'b0),       	.si (),          .so ()
         );
 
-dffe_s   dtacc_ctxt0 (
+dffe_s_por0   dtacc_ctxt0 (
         .din    (tag_access_nctxt_g), .q  (dtacc_nctxt0),
         .en 	(dtacc_ctxt_en[0]), 	.clk (clk),
         .se     (1'b0),       	.si (),          .so ()
         );
 
 // Thread1
-dffe_s   itacc_ctxt1 (
+dffe_s_por0   itacc_ctxt1 (
         .din    (tag_access_nctxt_g), .q  (itacc_nctxt1),
         .en 	(itacc_ctxt_en[1]), 	.clk (clk),
         .se     (1'b0),       	.si (),          .so ()
         );
 
-dffe_s   dtacc_ctxt1 (
+dffe_s_por0   dtacc_ctxt1 (
         .din    (tag_access_nctxt_g), .q  (dtacc_nctxt1),
         .en 	(dtacc_ctxt_en[1]), 	.clk (clk),
         .se     (1'b0),       	.si (),          .so ()
         );
 
 // Thread2
-dffe_s   itacc_ctxt2 (
+dffe_s_por0   itacc_ctxt2 (
         .din    (tag_access_nctxt_g), .q  (itacc_nctxt2),
         .en 	(itacc_ctxt_en[2]), 	.clk (clk),
         .se     (1'b0),       	.si (),          .so ()
         );
 
-dffe_s   dtacc_ctxt2 (
+dffe_s_por0   dtacc_ctxt2 (
         .din    (tag_access_nctxt_g), .q  (dtacc_nctxt2),
         .en 	(dtacc_ctxt_en[2]), 	.clk (clk),
         .se     (1'b0),       	.si (),          .so ()
         );
 
 // Thread3
-dffe_s   itacc_ctxt3 (
+dffe_s_por0   itacc_ctxt3 (
         .din    (tag_access_nctxt_g), .q  (itacc_nctxt3),
         .en 	(itacc_ctxt_en[3]), 	.clk (clk),
         .se     (1'b0),       	.si (),          .so ()
         );
 
-dffe_s   dtacc_ctxt3 (
+dffe_s_por0   dtacc_ctxt3 (
         .din    (tag_access_nctxt_g), .q  (dtacc_nctxt3),
         .en 	(dtacc_ctxt_en[3]), 	.clk (clk),
         .se     (1'b0),       	.si (),          .so ()
@@ -923,7 +923,7 @@ assign	dmmu_async_supported_asi_m =
 	(lsu_tlu_tlb_asi_state_m[7:0] == 8'h5E) |
 	(lsu_tlu_tlb_asi_state_m[7:0] == 8'h5F)) & tlb_ldst_inst_m ;
 
-dff_s stgg_dasi (
+dff_s_por0 stgg_dasi (
         .din    (dmmu_async_supported_asi_m),
         .q      (dmmu_async_supported_asi),
         .clk    (clk),
@@ -959,7 +959,7 @@ assign	immu_async_supported_asi_m =
 	(lsu_tlu_tlb_asi_state_m[7:0] == 8'h56) |
 	(lsu_tlu_tlb_asi_state_m[7:0] == 8'h57)) & tlb_ldst_inst_m  ;
 
-dff_s stgg_iasi (
+dff_s_por0 stgg_iasi (
         .din    (immu_async_supported_asi_m),
         .q      (immu_async_supported_asi),
         .clk    (clk),
@@ -983,7 +983,7 @@ assign  thread2_d =  thrid_d[1] & ~thrid_d[0] ;
 assign  thread3_d =  thrid_d[1] &  thrid_d[0] ;
 
 wire    [7:0]   asi_reg0_d1 ;
-dff_s #(8) stgd1_asi0 (
+dff_s_por0 #(8) stgd1_asi0 (
         .din    (lsu_asi_reg0[7:0]),
         .q      (asi_reg0_d1[7:0]),
         .clk    (clk),
@@ -991,7 +991,7 @@ dff_s #(8) stgd1_asi0 (
         );
 
 wire    [7:0]   asi_reg1_d1 ;
-dff_s #(8) stgd1_asi1 (
+dff_s_por0 #(8) stgd1_asi1 (
         .din    (lsu_asi_reg1[7:0]),
         .q      (asi_reg1_d1[7:0]),
         .clk    (clk),
@@ -999,7 +999,7 @@ dff_s #(8) stgd1_asi1 (
         );
 
 wire    [7:0]   asi_reg2_d1 ;
-dff_s #(8) stgd1_asi2 (
+dff_s_por0 #(8) stgd1_asi2 (
         .din    (lsu_asi_reg2[7:0]),
         .q      (asi_reg2_d1[7:0]),
         .clk    (clk),
@@ -1007,7 +1007,7 @@ dff_s #(8) stgd1_asi2 (
         );
 
 wire    [7:0]   asi_reg3_d1 ;
-dff_s #(8) stgd1_asi3 (
+dff_s_por0 #(8) stgd1_asi3 (
         .din    (lsu_asi_reg3[7:0]),
         .q      (asi_reg3_d1[7:0]),
         .clk    (clk),
@@ -1028,7 +1028,7 @@ assign  imm_asi_vld_d = ~ifu_lsu_imm_asi_d[8] ;
 assign  asi_state_d[7:0] = imm_asi_vld_d ? 
       ifu_lsu_imm_asi_d[7:0] : asi_reg_state[7:0] ;
 
-dff_s #(8) stgd1_asi (
+dff_s_por0 #(8) stgd1_asi (
         .din    (asi_state_d[7:0]),
         .q      (asi_state_e[7:0]),
         .clk    (clk),
@@ -1036,21 +1036,21 @@ dff_s #(8) stgd1_asi (
         );
 
 // bit8 is unused.
-dff_s #(8) stgd1_eva (
+dff_s_por0 #(8) stgd1_eva (
         .din    (exu_mmu_early_va_e[7:0]),
         .q      (early_va_m[7:0]),
         .clk    (clk),
         .se     (1'b0),       .si (),          .so ()
         );
 
-dff_s #(6) stgd1_mref (
+dff_s_por0 #(6) stgd1_mref (
         .din    ({ifu_lsu_memref_d,thread0_d,thread1_d,thread2_d,thread3_d,ifu_tlu_alt_space_d}),
         .q      ({memref_e,thread0_e, thread1_e, thread2_e, thread3_e,alt_space_e}),
         .clk    (clk),
         .se     (1'b0),       .si (),          .so ()
         );
 
-dff_s #(1) stgm_mref (
+dff_s_por0 #(1) stgm_mref (
         .din    (memref_e),
         .q      (memref_m),
         .clk    (clk),
@@ -1155,7 +1155,7 @@ always	@ (/*AUTOSENSE*/alt_space_e or asi_state_e or memref_e)
 
 wire immu_64k_ptr_m,immu_8k_ptr_m,dmmu_direct_ptr_m,dmmu_64k_ptr_m,
 dmmu_8k_ptr_m ;
-dff_s  #(19) fastasi_m (
+dff_s_por0  #(19) fastasi_m (
         .din    ({dmmu_8k_ptr_e,dmmu_64k_ptr_e,dmmu_direct_ptr_e,
 		dmmu_decode_asi58_e, immu_decode_asi50_e,
 		dmmu_zctxt_ps0_tsb_e, dmmu_zctxt_ps1_tsb_e,
@@ -1201,7 +1201,7 @@ assign	dmmu_sync_supported_asi_e =
 	dmmu_nzctxt_ps0_tsb_e | dmmu_nzctxt_ps1_tsb_e | dmmu_zctxt_cfg_e |
 	dmmu_nzctxt_cfg_e | dmmu_8k_ptr_e | dmmu_64k_ptr_e | dmmu_direct_ptr_e);
 
-dff_s stgm_dsynca (
+dff_s_por0 stgm_dsynca (
         .din    (dmmu_sync_supported_asi_e),
         .q      (dmmu_sync_supported_asi_m),
         .clk    (clk),
@@ -1245,7 +1245,7 @@ assign	immu_sync_supported_asi_e =
 	immu_nzctxt_ps0_tsb_e | immu_nzctxt_ps1_tsb_e | immu_zctxt_cfg_e |
 	immu_nzctxt_cfg_e | immu_8k_ptr_e | immu_64k_ptr_e);
 
-dff_s stgm_isynca (
+dff_s_por0 stgm_isynca (
         .din    (immu_sync_supported_asi_e),
         .q      (immu_sync_supported_asi_m),
         .clk    (clk),
@@ -1257,7 +1257,7 @@ assign	immu_sync_illgl_va_m = immu_sync_supported_asi_m & ~(immu_tag_target_en_m
 	immu_tag_access_en_m | immu_sync_fsr_en_m | immu_tsb_en_m | immu_ctxt_cfg_en_m |
 	immu_8k_ptr_en_m | immu_64k_ptr_en_m);
 
-dff_s #(2) stgg_illgl (
+dff_s_por0 #(2) stgg_illgl (
         .din    ({immu_sync_illgl_va_m,dmmu_sync_illgl_va_m}),
         .q      ({immu_sync_illgl_va_g,dmmu_sync_illgl_va_g}),
         .clk    (clk),
@@ -1265,7 +1265,7 @@ dff_s #(2) stgg_illgl (
         );
 
 // Staged to g for writes
-dff_s  #(17) fastasi_g (
+dff_s_por0  #(17) fastasi_g (
         .din    ({dmmu_tag_access_en_m,
 		dmmu_sync_fsr_en_m, dmmu_sync_far_en_m,
 		dmmu_zctxt_ps0_tsb_en_m, dmmu_zctxt_ps1_tsb_en_m,
@@ -1332,7 +1332,7 @@ always	@ (/*AUTOSENSE*/dmmu_inv_all_asi or lsu_tlu_tlb_asi_state_m
 wire lng_ltncy_en_d1 ;
 assign	tlu_lng_ltncy_en_l = ~lng_ltncy_en_d1 | sehold ;
 wire	lng_ltncy_en ;
-dff_s stgd1_lltncyen (
+dff_s_por0 stgd1_lltncyen (
         .din    (lng_ltncy_en),
         .q      (lng_ltncy_en_d1),
         .clk    (clk),
@@ -1350,7 +1350,7 @@ assign	lng_ltncy_rst =
 			(dmmu_async_illgl_va_g | immu_async_illgl_va_g)) |
 	~rst_l ;
 
-dffe_s  #(10) dtlbacc_stgg (
+dffe_s_por0  #(10) dtlbacc_stgg (
         .din    ({lsu_tlu_tlb_ldst_va_m[10:3], lsu_tlu_tlb_access_tid_m[1:0]}),
         .q      ({tlb_ldst_va_g[10:3],tlb_access_tid_g[1:0]}),
         .clk    (clk),
@@ -1435,7 +1435,7 @@ assign	tlb_rd_mode =
 		tlu_itlb_tag_rd_g | tlu_itlb_data_rd_g |	// i-side read
 		tlu_dtlb_tag_rd_g | tlu_dtlb_data_rd_g ;	// d-side read
 
-dff_s stgd1_rmode (
+dff_s_por0 stgd1_rmode (
         .din    (tlb_rd_mode),
         .q      (tlb_rd_mode_d1),
         .clk    (clk),
@@ -1443,7 +1443,7 @@ dff_s stgd1_rmode (
         );
 
 wire	dtlb_done_d1 ;	
-dff_s stgd1_ddone (
+dff_s_por0 stgd1_ddone (
         .din    (lsu_tlu_dtlb_done),
         .q      (dtlb_done_d1),
         .clk    (clk),
@@ -1451,7 +1451,7 @@ dff_s stgd1_ddone (
         );
 
 wire	itlb_done_d1 ;	
-dff_s stgd1_idone (
+dff_s_por0 stgd1_idone (
         .din    (ifu_tlu_itlb_done),
         .q      (itlb_done_d1),
         .clk    (clk),
@@ -1512,7 +1512,7 @@ assign	ldst_asi_tid[1:0] =
 	idtlb_dmp_thrid_pend[1:0] : thrid_g[1:0] ;
 
 // Thread for tlb
-dff_s  #(4) stg_w2 (
+dff_s_por0  #(4) stg_w2 (
         .din    ({ldst_asi_tid[1:0],idtlb_dmp_thrid_pend[1:0]}),
         .q      ({tlu_lsu_ldxa_tid_w2[1:0],tlu_lsu_stxa_ack_tid[1:0]}),
         .clk    (clk),
@@ -1532,7 +1532,7 @@ assign	pre_dtlb_dmp_sctxt = (dtlb_dmp_sctxt_pend) & ~tlu_admp_key_sel ;
 assign	pre_dtlb_dmp_nctxt = (dtlb_dmp_nctxt_pend) & ~tlu_admp_key_sel ;
 assign	pre_dtlb_dmp_actxt = tlu_admp_key_sel ;
 
-dff_s  #(5) dmp_stgd1 (
+dff_s_por0  #(5) dmp_stgd1 (
         .din    ({pre_dtlb_dmp_all, pre_dtlb_dmp_pctxt,
 		pre_dtlb_dmp_sctxt, pre_dtlb_dmp_nctxt, pre_dtlb_dmp_actxt}),
         .q      ({tlu_dtlb_dmp_all_g,tlu_dtlb_dmp_pctxt_g,
@@ -1656,7 +1656,7 @@ assign	tlu_itlb_dmp_pctxt_g = tlu_dtlb_dmp_pctxt_g ;
 // Timing Change - delay by 1-cycle to match vld.
 wire	pre_itlb_dmp_actxt ;
 assign	pre_itlb_dmp_actxt = tlu_admp_key_sel ;
-dff_s  #(1) preidmp_d1 (
+dff_s_por0  #(1) preidmp_d1 (
         .din    (pre_itlb_dmp_actxt),
         .q    	(tlu_itlb_dmp_actxt_g),
         .clk    (clk),
@@ -1705,7 +1705,7 @@ assign	tlb_access_rst = ~rst_l | ((lsu_tlu_dtlb_done | ifu_tlu_itlb_done) & ~(tl
 assign 	tlb_access_rst_l = ~tlb_access_rst ;	
 
 wire	tlb_access_en_l_d1 ;
-dff_s  #(1) stgd1_tlbacc (
+dff_s_por0  #(1) stgd1_tlbacc (
         .din    (tlb_access_en_l),
         .q      (tlb_access_en_l_d1),
         .clk    (clk),
@@ -1773,7 +1773,7 @@ assign	itlb_dmp_vld_g =
 // dmp_vld should be w2. kept as _g for now to avoid
 // interface change.
 wire	dtlb_dmp_vld_d1,itlb_dmp_vld_d1 ;
-dff_s  #(2) dmpvld_d1 (
+dff_s_por0  #(2) dmpvld_d1 (
         .din    ({dtlb_dmp_vld_g,itlb_dmp_vld_g}),
         .q    	({dtlb_dmp_vld_d1,itlb_dmp_vld_d1}),
         .clk    (clk),
@@ -1796,7 +1796,7 @@ assign	stxa_ack =
 	// lng-latency store needs to signal cmplt to lsu even with illegal va
 	(tlb_st_inst_unflushed & (dmmu_async_illgl_va_g | immu_async_illgl_va_g)) ;
 
-dff_s  #(1) stack_d1 (
+dff_s_por0  #(1) stack_d1 (
         .din    (stxa_ack),
         .q    	(tlu_lsu_stxa_ack),
         .clk    (clk),
@@ -1830,7 +1830,7 @@ dffre_s  #(1) dmp1_ff (
 
 
 // this is temporary - IFU is spuriously sourcing extra done signal.
-dff_s  #(1) admp_d1 (
+dff_s_por0  #(1) admp_d1 (
         .din    (tlb_admp_mode),
         .q    	(tlb_admp_mode_d1),
         .clk    (clk),
@@ -1889,7 +1889,7 @@ assign  tlu_ldxa_data_vld = tlu_ildxa_data_vld | tlu_dldxa_data_vld ;
  	// Flush needs to be removed.
 	assign	lsu_exu_ldxa_m = tlu_ldxa_data_vld & ~(dmmu_sync_illgl_va_m | immu_sync_illgl_va_m);
 
-dff_s #(1) stg_asyncdvld (
+dff_s_por0 #(1) stg_asyncdvld (
         .din    (tlu_ldxa_async_data_vld),
         .q    	(tlu_lsu_ldxa_async_data_vld),
         .clk    (clk),
@@ -1926,7 +1926,7 @@ dff_s #(1) stg_asyncdvld (
 // Macrotest support for logic in shadow of mra scan collar.
 // Scan only. Scan value valid in 2nd cycle of macrotest.
 wire	mtest_rdps0_sel ;
-dff_s  #(1) rps0d_d1 (
+dff_s_por0  #(1) rps0d_d1 (
         .din    (1'b0),
         .q      (mtest_rdps0_sel),
         .clk    (clk),
@@ -1991,14 +1991,14 @@ wire	[47:13] tsb_base_d1 ;
 wire	ps1_d1 ;
 wire	[23:0] 	va_d1 ;
 
-dff_s  #(4) tsbsize_stgd1 (
+dff_s_por0  #(4) tsbsize_stgd1 (
         .din    (tsb_size[3:0]),
         .q      (tsb_size_d1[3:0]),
         .clk    (clk),
         .se     (1'b0),       .si (),          .so ()
 ) ;
 
-dff_s  #(1) tsbsplit_stgd1 (
+dff_s_por0  #(1) tsbsplit_stgd1 (
         .din    (tsb_split),
         .q      (tsb_split_d1),
         .clk    (clk),
@@ -2007,14 +2007,14 @@ dff_s  #(1) tsbsplit_stgd1 (
 
 assign	tsb_base_d1[47:13] = tlu_tsb_base_w2_d1[47:13] ;
 
-dff_s  #(1) ps1_stgd1 (
+dff_s_por0  #(1) ps1_stgd1 (
         .din    (ps1),
         .q      (ps1_d1),
         .clk    (clk),
         .se     (1'b0),       .si (),          .so ()
 ) ;
 
-dff_s  #(24) va_stgd1 (
+dff_s_por0  #(24) va_stgd1 (
         .din    (va[23:0]),
         .q      (va_d1[23:0]),
         .clk    (clk),
@@ -2063,7 +2063,7 @@ assign	tlu_idtsb_8k_ptr[47:0] =
 assign	tsb_page_size_g[2:0] = tsb_rd_ps0_sel ? tlu_ctxt_cfg_w2[2:0] : tlu_ctxt_cfg_w2[5:3] ; 
 
 // Listening Flops for Macrotest of mra.
-dff_s #(6) ctxtcfg_listen (
+dff_s_por0 #(6) ctxtcfg_listen (
         .din    (tlu_ctxt_cfg_w2[5:0]),
         .q      (),
         .clk    (clk),
@@ -2157,7 +2157,7 @@ assign	dnzctxt_cfg_wr_en[0] = dmmu_nzctxt_cfg_en & st_inst_g & thread0_sel_g ;
 
 // Thread0
 // Zero-Ctxt Cfg PS1
-dffe_s #(3)   zctxtps1_0 (
+dffe_s_por0 #(3)   zctxtps1_0 (
         .din    (lsu_tlu_st_rs3_data_b12t0_g[10:8]), 
 	.q  	(zctxt_cfg0_ps1[2:0]),
         .en 	(dzctxt_cfg_wr_en[0]), 	.clk (clk),
@@ -2165,7 +2165,7 @@ dffe_s #(3)   zctxtps1_0 (
         );
 
 // Non-Zero-Ctxt Cfg PS1
-dffe_s #(3)   nzctxtps1_0 (
+dffe_s_por0 #(3)   nzctxtps1_0 (
         .din    (lsu_tlu_st_rs3_data_b12t0_g[10:8]), 
 	.q  	(nzctxt_cfg0_ps1[2:0]),
         .en 	(dnzctxt_cfg_wr_en[0]), 	.clk (clk),
@@ -2174,7 +2174,7 @@ dffe_s #(3)   nzctxtps1_0 (
 
 // Thread1
 // Zero-Ctxt Cfg PS1
-dffe_s #(3)   zctxtps1_1 (
+dffe_s_por0 #(3)   zctxtps1_1 (
         .din    (lsu_tlu_st_rs3_data_b12t0_g[10:8]), 
 	.q  	(zctxt_cfg1_ps1[2:0]),
         .en 	(dzctxt_cfg_wr_en[1]), 	.clk (clk),
@@ -2182,7 +2182,7 @@ dffe_s #(3)   zctxtps1_1 (
         );
 
 // Non-Zero-Ctxt Cfg PS1
-dffe_s #(3)   nzctxtps1_1 (
+dffe_s_por0 #(3)   nzctxtps1_1 (
         .din    (lsu_tlu_st_rs3_data_b12t0_g[10:8]), 
 	.q  	(nzctxt_cfg1_ps1[2:0]),
         .en 	(dnzctxt_cfg_wr_en[1]), 	.clk (clk),
@@ -2191,7 +2191,7 @@ dffe_s #(3)   nzctxtps1_1 (
 
 // Thread2
 // Zero-Ctxt Cfg PS1
-dffe_s #(3)   zctxtps1_2 (
+dffe_s_por0 #(3)   zctxtps1_2 (
         .din    (lsu_tlu_st_rs3_data_b12t0_g[10:8]), 
 	.q  	(zctxt_cfg2_ps1[2:0]),
         .en 	(dzctxt_cfg_wr_en[2]), 	.clk (clk),
@@ -2199,7 +2199,7 @@ dffe_s #(3)   zctxtps1_2 (
         );
 
 // Non-Zero-Ctxt Cfg PS1
-dffe_s #(3)   nzctxtps1_2 (
+dffe_s_por0 #(3)   nzctxtps1_2 (
         .din    (lsu_tlu_st_rs3_data_b12t0_g[10:8]), 
 	.q  	(nzctxt_cfg2_ps1[2:0]),
         .en 	(dnzctxt_cfg_wr_en[2]), 	.clk (clk),
@@ -2208,7 +2208,7 @@ dffe_s #(3)   nzctxtps1_2 (
 
 // Thread3
 // Zero-Ctxt Cfg PS1
-dffe_s #(3)   zctxtps1_3 (
+dffe_s_por0 #(3)   zctxtps1_3 (
         .din    (lsu_tlu_st_rs3_data_b12t0_g[10:8]), 
 	.q  	(zctxt_cfg3_ps1[2:0]),
         .en 	(dzctxt_cfg_wr_en[3]), 	.clk (clk),
@@ -2216,7 +2216,7 @@ dffe_s #(3)   zctxtps1_3 (
         );
 
 // Non-Zero-Ctxt Cfg PS1
-dffe_s #(3)   nzctxtps1_3 (
+dffe_s_por0 #(3)   nzctxtps1_3 (
         .din    (lsu_tlu_st_rs3_data_b12t0_g[10:8]), 
 	.q  	(nzctxt_cfg3_ps1[2:0]),
         .en 	(dnzctxt_cfg_wr_en[3]), 	.clk (clk),
@@ -2238,7 +2238,7 @@ assign	nzctxt_cfg_ps1[2:0] =
 			thread2_sel_g ? nzctxt_cfg2_ps1[2:0] :
 						nzctxt_cfg3_ps1[2:0] ;
 wire	nucleus_ctxt_g ;
-dff_s nctxt_stgg(
+dff_s_por0 nctxt_stgg(
         .din    (lsu_tlu_nucleus_ctxt_m),
         .q      (nucleus_ctxt_g),
         .clk    (clk),
@@ -2262,7 +2262,7 @@ assign thread_tl_zero_e =
                 thread1_e ? tlu_lsu_tl_zero[1] :
                         thread2_e ? tlu_lsu_tl_zero[2] : tlu_lsu_tl_zero[3];
 
-dff_s tlz_stgm(
+dff_s_por0 tlz_stgm(
         .din    (thread_tl_zero_e),
         .q      (thread_tl_zero_m),
         .clk    (clk),
@@ -2281,7 +2281,7 @@ assign  pstate_am_e =
         (thread2_e & tlu_lsu_pstate_am[2]) |
         (thread3_e & tlu_lsu_pstate_am[3]);
 
-dff_s pam_stgm(
+dff_s_por0 pam_stgm(
         .din    (pstate_am_e),
         .q      (pstate_am_m),
         .clk    (clk),
@@ -2360,7 +2360,7 @@ assign	err_inj_ack[1] = tlb_wr_vld & d_data_invrt_par ;
 assign	err_inj_ack[2] = tlb_wr_vld & i_tag_invrt_par ;
 assign	err_inj_ack[3] = tlb_wr_vld & i_data_invrt_par ;
 
-dff_s #(4) err_inj (
+dff_s_por0 #(4) err_inj (
         .din    (err_inj_ack[3:0]),
         .q      (lsu_ifu_inj_ack[3:0]),
         .clk    (clk),

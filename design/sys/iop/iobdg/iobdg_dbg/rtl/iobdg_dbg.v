@@ -264,11 +264,11 @@ module iobdg_dbg (/*AUTOARG*/
 					iob_dbg_bus[34],
 					iob_dbg_bus[32]};
    
-   dff_ns #(6) iob_vld_bus_d1_ff (.din(iob_vld_bus),
+   dff_ns_por0 #(6) iob_vld_bus_d1_ff (.din(iob_vld_bus),
 				  .clk(clk),
 				  .q(iob_vld_bus_d1));
    
-   dff_ns #(6) iob_stall_bus_d1_ff (.din(iob_stall_bus),
+   dff_ns_por0 #(6) iob_stall_bus_d1_ff (.din(iob_stall_bus),
 				    .clk(clk),
 				    .q(iob_stall_bus_d1));
    

@@ -550,7 +550,7 @@ assign	thread_sel_id_e[1] = ~thrid_e[1] &  thrid_e[0];
 assign	thread_sel_id_e[2] =  thrid_e[1] & ~thrid_e[0];
 assign	thread_sel_id_e[3] =  thrid_e[1] &  thrid_e[0];
 
-dff_s #(`TLU_THRD_NUM) dff_thread_sel_id_m (
+dff_s_por0 #(`TLU_THRD_NUM) dff_thread_sel_id_m (
     .din (thread_sel_id_e[`TLU_THRD_NUM-1:0]),
     .q   (thread_sel_id_m[`TLU_THRD_NUM-1:0]),
     .clk (clk),
@@ -559,7 +559,7 @@ dff_s #(`TLU_THRD_NUM) dff_thread_sel_id_m (
     .so  ()
 );
 
-dff_s #(`TLU_THRD_NUM) dff_thread_id_sel_g (
+dff_s_por0 #(`TLU_THRD_NUM) dff_thread_id_sel_g (
     .din (thread_sel_id_m[`TLU_THRD_NUM-1:0]),
     .q   (thread_sel_id_g[`TLU_THRD_NUM-1:0]),
     .clk (clk),
@@ -568,7 +568,7 @@ dff_s #(`TLU_THRD_NUM) dff_thread_id_sel_g (
     .so  ()
 );
 
-dff_s #(`TLU_THRD_NUM) dff_thread_id_sel_w2 (
+dff_s_por0 #(`TLU_THRD_NUM) dff_thread_id_sel_w2 (
     .din (thread_sel_id_g[`TLU_THRD_NUM-1:0]),
     .q   (thread_sel_id_w2[`TLU_THRD_NUM-1:0]),
     .clk (clk),
@@ -577,7 +577,7 @@ dff_s #(`TLU_THRD_NUM) dff_thread_id_sel_w2 (
     .so  ()
 );
 
-dff_s #(2) dff_thrid_e (
+dff_s_por0 #(2) dff_thrid_e (
     .din (ifu_tlu_thrid_d[1:0]),
     .q   (thrid_e[1:0]),
     .clk (clk),
@@ -586,7 +586,7 @@ dff_s #(2) dff_thrid_e (
     .so  ()
 );
 
-dff_s #(2) dff_thrid_m (
+dff_s_por0 #(2) dff_thrid_m (
     .din (thrid_e[1:0]),
     .q   (thrid_m[1:0]),
     .clk (clk),
@@ -595,7 +595,7 @@ dff_s #(2) dff_thrid_m (
     .so  ()
 );
 
-dff_s #(2) dff_thrid_g (
+dff_s_por0 #(2) dff_thrid_g (
     .din (thrid_m[1:0]),
     .q   (thrid_g[1:0]),
     .clk (clk),
@@ -688,7 +688,7 @@ assign gl_rw_d = sraddr[4] & ~sraddr[3] & ~sraddr[2] & ~sraddr[1] & ~sraddr[0] &
 //
 // staging of the ASR decoded controls
 // staging from d to e stage
-dff_s dff_htba_rw_d_e (
+dff_s_por0 dff_htba_rw_d_e (
     .din (htba_rw_d),
     .q   (htba_rw_e),
     .clk (clk),
@@ -697,7 +697,7 @@ dff_s dff_htba_rw_d_e (
     .so  ()
 );
 
-dff_s dff_hpstate_rw_d_e (
+dff_s_por0 dff_hpstate_rw_d_e (
     .din (hpstate_rw_d),
     .q   (hpstate_rw_e),
     .clk (clk),
@@ -706,7 +706,7 @@ dff_s dff_hpstate_rw_d_e (
     .so  ()
 );
 
-dff_s dff_htstate_rw_d_e (
+dff_s_por0 dff_htstate_rw_d_e (
     .din (htstate_rw_d),
     .q   (htstate_rw_e),
     .clk (clk),
@@ -715,7 +715,7 @@ dff_s dff_htstate_rw_d_e (
     .so  ()
 );
 
-dff_s dff_hintp_rw_e (
+dff_s_por0 dff_hintp_rw_e (
     .din (hintp_rw_d),
     .q   (hintp_rw_e),
     .clk (clk),
@@ -724,7 +724,7 @@ dff_s dff_hintp_rw_e (
     .so  ()
 );
 
-dff_s dff_htickcmp_rw_d_e (
+dff_s_por0 dff_htickcmp_rw_d_e (
     .din (htickcmp_rw_d),
     .q   (htickcmp_rw_e),
     .clk (clk),
@@ -733,7 +733,7 @@ dff_s dff_htickcmp_rw_d_e (
     .so  ()
 );
 
-dff_s dff_gl_rw_d_e (
+dff_s_por0 dff_gl_rw_d_e (
     .din (gl_rw_d),
     .q   (gl_rw_e),
     .clk (clk),
@@ -743,7 +743,7 @@ dff_s dff_gl_rw_d_e (
 );
 
 // staging from e to m stage
-dff_s dff_htba_rw_m_m (
+dff_s_por0 dff_htba_rw_m_m (
     .din (htba_rw_e),
     .q   (htba_rw_m),
     .clk (clk),
@@ -752,7 +752,7 @@ dff_s dff_htba_rw_m_m (
     .so  ()
 );
 
-dff_s dff_hpstate_rw_m_m (
+dff_s_por0 dff_hpstate_rw_m_m (
     .din (hpstate_rw_e),
     .q   (hpstate_rw_m),
     .clk (clk),
@@ -761,7 +761,7 @@ dff_s dff_hpstate_rw_m_m (
     .so  ()
 );
 
-dff_s dff_htstate_rw_m_m (
+dff_s_por0 dff_htstate_rw_m_m (
     .din (htstate_rw_e),
     .q   (htstate_rw_m),
     .clk (clk),
@@ -770,7 +770,7 @@ dff_s dff_htstate_rw_m_m (
     .so  ()
 );
 
-dff_s dff_hintp_rw_m_m (
+dff_s_por0 dff_hintp_rw_m_m (
     .din (hintp_rw_e),
     .q   (hintp_rw_m),
     .clk (clk),
@@ -779,7 +779,7 @@ dff_s dff_hintp_rw_m_m (
     .so  ()
 );
 
-dff_s dff_htickcmp_rw_m_m (
+dff_s_por0 dff_htickcmp_rw_m_m (
     .din (htickcmp_rw_e),
     .q   (htickcmp_rw_m),
     .clk (clk),
@@ -788,7 +788,7 @@ dff_s dff_htickcmp_rw_m_m (
     .so  ()
 );
 
-dff_s dff_gl_rw_m_m (
+dff_s_por0 dff_gl_rw_m_m (
     .din (gl_rw_e),
     .q   (gl_rw_m),
     .clk (clk),
@@ -798,7 +798,7 @@ dff_s dff_gl_rw_m_m (
 );
 
 // staging from e to g stage
-dff_s dff_gl_rw_m_g (
+dff_s_por0 dff_gl_rw_m_g (
     .din (gl_rw_m),
     .q   (gl_rw_g),
     .clk (clk),
@@ -807,7 +807,7 @@ dff_s dff_gl_rw_m_g (
     .so  ()
 );
 
-dff_s dff_hpstate_rw_m_g (
+dff_s_por0 dff_hpstate_rw_m_g (
     .din (hpstate_rw_m),
     .q   (hpstate_rw_g),
     .clk (clk),
@@ -816,7 +816,7 @@ dff_s dff_hpstate_rw_m_g (
     .so  ()
 );
 
-dff_s dff_htickcmp_rw_m_g (
+dff_s_por0 dff_htickcmp_rw_m_g (
     .din (htickcmp_rw_m),
     .q   (htickcmp_rw_g),
     .clk (clk),
@@ -825,7 +825,7 @@ dff_s dff_htickcmp_rw_m_g (
     .so  ()
 );
 
-dff_s dff_htba_rw_m_g (
+dff_s_por0 dff_htba_rw_m_g (
     .din (htba_rw_m),
     .q   (htba_rw_g),
     .clk (clk),
@@ -834,7 +834,7 @@ dff_s dff_htba_rw_m_g (
     .so  ()
 );
 
-dff_s dff_hintp_rw_g (
+dff_s_por0 dff_hintp_rw_g (
     .din (hintp_rw_m),
     .q   (hintp_rw_g),
     .clk (clk),
@@ -843,7 +843,7 @@ dff_s dff_hintp_rw_g (
     .so  ()
 );
 
-dff_s dff_htstate_rw_m_g (
+dff_s_por0 dff_htstate_rw_m_g (
     .din (htstate_rw_m),
     .q   (htstate_rw_g),
     .clk (clk),
@@ -853,7 +853,7 @@ dff_s dff_htstate_rw_m_g (
 );
 //
 // stage to w2
-dff_s dff_hpstate_rw_m_w2 (
+dff_s_por0 dff_hpstate_rw_m_w2 (
     .din (hpstate_rw_g),
     .q   (hpstate_rw_w2),
     .clk (clk),
@@ -1021,7 +1021,7 @@ assign gl_lvl0_update_g[`TSA_GLOBAL_WIDTH-1:0] =
 			 dnrtry_gl_lvl0_data[`TSA_GLOBAL_WIDTH-1:0]);     // done/retry restore
 			 // tlu_dnrtry_global_g[`TSA_GLOBAL_WIDTH-1:0]);     // done/retry restore
 
-dffe_s #(`TSA_GLOBAL_WIDTH) dffe_gl_lvl0_update_w2 (
+dffe_s_por0 #(`TSA_GLOBAL_WIDTH) dffe_gl_lvl0_update_w2 (
      .din (gl_lvl0_update_g[`TSA_GLOBAL_WIDTH-1:0]), 
      .q   (gl_lvl0_update_w2[`TSA_GLOBAL_WIDTH-1:0]),
      .en  (gl_update_sel_g[0]), 
@@ -1060,7 +1060,7 @@ assign gl_lvl0_new[`TSA_GLOBAL_WIDTH-1:0] =
    to make it resetable, need to brake this recirculating path and
    insert an AND gate such that local_rst_l is ANDed with the q output.
 
-dffe_s #(`TSA_GLOBAL_WIDTH) dffe_gl0 (
+dffe_s_por0 #(`TSA_GLOBAL_WIDTH) dffe_gl0 (
      .din (gl_lvl0_new[`TSA_GLOBAL_WIDTH-1:0]), 
      .q   (gl_lvl0[`TSA_GLOBAL_WIDTH-1:0]),
      .en  (gl0_en), 
@@ -1077,7 +1077,7 @@ assign gl_lvl0_or_rst[1:0] = gl_lvl0[1:0] & {2{~local_rst}};
 
 assign gl_lvl0_or_rst_or_new[1:0] = (gl0_en&~local_rst) ? gl_lvl0_new[1:0] : gl_lvl0_or_rst[1:0];
 
-dff_s    #(2) dffe_gl0 (
+dff_s_por0    #(2) dffe_gl0 (
         .din(gl_lvl0_or_rst_or_new[1:0]) ,
         .q(gl_lvl0[1:0]),
         .clk (clk), .se(se), .si(), .so());
@@ -1131,7 +1131,7 @@ assign gl_lvl1_update_g[`TSA_GLOBAL_WIDTH-1:0] =
 			 dnrtry_gl_lvl1_data[`TSA_GLOBAL_WIDTH-1:0]);     // done/retry restore
 			 // tlu_dnrtry_global_g[`TSA_GLOBAL_WIDTH-1:0]);     // done/retry restore
 
-dffe_s #(`TSA_GLOBAL_WIDTH) dffe_gl_lvl1_update_w2 (
+dffe_s_por0 #(`TSA_GLOBAL_WIDTH) dffe_gl_lvl1_update_w2 (
      .din (gl_lvl1_update_g[`TSA_GLOBAL_WIDTH-1:0]), 
      .q   (gl_lvl1_update_w2[`TSA_GLOBAL_WIDTH-1:0]),
      .en  (gl_update_sel_g[1]), 
@@ -1170,7 +1170,7 @@ assign gl_lvl1_new[`TSA_GLOBAL_WIDTH-1:0] =
    to be a mux_flop with recirculating path from q to d0 input. But
    to make it resetable, need to brake this recirculating path and
    insert an AND gate such that local_rst_l is ANDed with the q output.
-dffe_s #(`TSA_GLOBAL_WIDTH) dffe_gl1 (
+dffe_s_por0 #(`TSA_GLOBAL_WIDTH) dffe_gl1 (
      .din (gl_lvl1_new[`TSA_GLOBAL_WIDTH-1:0]), 
      .q   (gl_lvl1[`TSA_GLOBAL_WIDTH-1:0]),
      .en  (gl1_en), 
@@ -1187,7 +1187,7 @@ assign gl_lvl1_or_rst[1:0] = gl_lvl1[1:0] & {2{~local_rst}};
 
 assign gl_lvl1_or_rst_or_new[1:0] = (gl1_en&~local_rst) ? gl_lvl1_new[1:0] : gl_lvl1_or_rst[1:0];
 
-dff_s    #(2) dffe_gl1 (
+dff_s_por0    #(2) dffe_gl1 (
         .din(gl_lvl1_or_rst_or_new[1:0]) ,
         .q(gl_lvl1[1:0]),
         .clk (clk), .se(se), .si(), .so());
@@ -1235,7 +1235,7 @@ assign gl_lvl2_update_g[`TSA_GLOBAL_WIDTH-1:0] =
 			 dnrtry_gl_lvl2_data[`TSA_GLOBAL_WIDTH-1:0]);     // done/retry restore
 			 // tlu_dnrtry_global_g[`TSA_GLOBAL_WIDTH-1:0]);     // done/retry restore
 
-dffe_s #(`TSA_GLOBAL_WIDTH) dffe_gl_lvl2_update_w2 (
+dffe_s_por0 #(`TSA_GLOBAL_WIDTH) dffe_gl_lvl2_update_w2 (
      .din (gl_lvl2_update_g[`TSA_GLOBAL_WIDTH-1:0]), 
      .q   (gl_lvl2_update_w2[`TSA_GLOBAL_WIDTH-1:0]),
      .en  (gl_update_sel_g[2]), 
@@ -1274,7 +1274,7 @@ assign gl_lvl2_new[`TSA_GLOBAL_WIDTH-1:0] =
    to be a mux_flop with recirculating path from q to d0 input. But
    to make it resetable, need to brake this recirculating path and
    insert an AND gate such that local_rst_l is ANDed with the q output.
-dffe_s #(`TSA_GLOBAL_WIDTH) dffe_gl2 (
+dffe_s_por0 #(`TSA_GLOBAL_WIDTH) dffe_gl2 (
      .din (gl_lvl2_new[`TSA_GLOBAL_WIDTH-1:0]), 
      .q   (gl_lvl2[`TSA_GLOBAL_WIDTH-1:0]),
      .en  (gl2_en), 
@@ -1291,7 +1291,7 @@ assign gl_lvl2_or_rst[1:0] = gl_lvl2[1:0] & {2{~local_rst}};
 
 assign gl_lvl2_or_rst_or_new[1:0] = (gl2_en&~local_rst) ? gl_lvl2_new[1:0] : gl_lvl2_or_rst[1:0];
 
-dff_s    #(2) dffe_gl2 (
+dff_s_por0    #(2) dffe_gl2 (
         .din(gl_lvl2_or_rst_or_new[1:0]) ,
         .q(gl_lvl2[1:0]),
         .clk (clk), .se(se), .si(), .so());
@@ -1338,7 +1338,7 @@ assign gl_lvl3_update_g[`TSA_GLOBAL_WIDTH-1:0] =
 			 dnrtry_gl_lvl3_data[`TSA_GLOBAL_WIDTH-1:0]);     // done/retry restore
 			 // tlu_dnrtry_global_g[`TSA_GLOBAL_WIDTH-1:0]);     // done/retry restore
 
-dffe_s #(`TSA_GLOBAL_WIDTH) dffe_gl_lvl3_update_w2 (
+dffe_s_por0 #(`TSA_GLOBAL_WIDTH) dffe_gl_lvl3_update_w2 (
      .din (gl_lvl3_update_g[`TSA_GLOBAL_WIDTH-1:0]), 
      .q   (gl_lvl3_update_w2[`TSA_GLOBAL_WIDTH-1:0]),
      .en  (gl_update_sel_g[3]), 
@@ -1377,7 +1377,7 @@ assign gl_lvl3_new[`TSA_GLOBAL_WIDTH-1:0] =
    to be a mux_flop with recirculating path from q to d0 input. But
    to make it resetable, need to brake this recirculating path and
    insert an AND gate such that local_rst_l is ANDed with the q output.
-dffe_s #(`TSA_GLOBAL_WIDTH) dffe_gl3 (
+dffe_s_por0 #(`TSA_GLOBAL_WIDTH) dffe_gl3 (
      .din (gl_lvl3_new[`TSA_GLOBAL_WIDTH-1:0]), 
      .q   (gl_lvl3[`TSA_GLOBAL_WIDTH-1:0]),
      .en  (gl3_en), 
@@ -1394,7 +1394,7 @@ assign gl_lvl3_or_rst[1:0] = gl_lvl3[1:0] & {2{~local_rst}};
 
 assign gl_lvl3_or_rst_or_new[1:0] = (gl3_en&~local_rst) ? gl_lvl3_new[1:0] : gl_lvl3_or_rst[1:0];
 
-dff_s    #(2) dffe_gl3 (
+dff_s_por0    #(2) dffe_gl3 (
         .din(gl_lvl3_or_rst_or_new[1:0]) ,
         .q(gl_lvl3[1:0]),
         .clk (clk), .se(se), .si(), .so());
@@ -1442,7 +1442,7 @@ dffr_s dffr_tlu_exu_agp_swap (
     .so  ()
 );
 
-dff_s #(2) dff_tlu_exu_agp (
+dff_s_por0 #(2) dff_tlu_exu_agp (
     .din (agp_new[1:0]),
     .q   (tlu_exu_agp[1:0]),
     .clk (clk),
@@ -1451,7 +1451,7 @@ dff_s #(2) dff_tlu_exu_agp (
     .so  ()
 );
 
-dff_s #(2) dff_tlu_exu_agp_tid (
+dff_s_por0 #(2) dff_tlu_exu_agp_tid (
     .din (tlu_agp_tid_g[1:0]),
     .q   (tlu_exu_agp_tid[1:0]),
     .clk (clk),
@@ -1518,7 +1518,7 @@ endgenerate
 
 //
 // added for timing fixes
-dff_s #(2) dff_agp_new_w3 (
+dff_s_por0 #(2) dff_agp_new_w3 (
     .din (agp_new_w2[1:0]),
     .q   (agp_new_w3[1:0]),
     .clk (clk),
@@ -1661,7 +1661,7 @@ assign htickcmp_intdis_en[0] =
             local_rst | por_rstint0_g;
 // 
 // HTICK_CMP.INT_DIS
-dffe_s dffe_hintdis0  (
+dffe_s_por0 dffe_hintdis0  (
      .din (tlu_tick_ctl_din), 
      .q   (htick_intdis0),
      .en  (htickcmp_intdis_en[0]), 
@@ -1677,7 +1677,7 @@ assign htickcmp_intdis_en[1] =
 			local_rst | por_rstint1_g;
 // 
 // HTICK_CMP.INT_DIS
-dffe_s dffe_hintdis1  (
+dffe_s_por0 dffe_hintdis1  (
      .din (tlu_tick_ctl_din), 
      .q   (htick_intdis1),
      .en  (htickcmp_intdis_en[1]), 
@@ -1693,7 +1693,7 @@ assign htickcmp_intdis_en[2] =
 			local_rst | por_rstint2_g;
 // 
 // HTICK_CMP.INT_DIS
-dffe_s dffe_hintdis2  (
+dffe_s_por0 dffe_hintdis2  (
      .din (tlu_tick_ctl_din), 
      .q   (htick_intdis2),
      .en  (htickcmp_intdis_en[2]), 
@@ -1709,7 +1709,7 @@ assign htickcmp_intdis_en[3] =
 			local_rst | por_rstint3_g;
 // HTICK_CMP.INT_DIS
 //
-dffe_s dffe_hintdis3  (
+dffe_s_por0 dffe_hintdis3  (
      .din (tlu_tick_ctl_din), 
      .q   (htick_intdis3),
      .en  (htickcmp_intdis_en[3]), 
@@ -1865,7 +1865,7 @@ dffr_s dffr_asi_queue_rw_g (
 /*
 // assign tlu_ldst_va_e[`TLU_ASI_VA_WIDTH-1:0] = 
 //          exu_lsu_ldst_va_e[`TLU_ASI_VA_WIDTH-1:0];  
-dff_s #(`TLU_ASI_VA_WIDTH) dff_tlu_ldst_va_m (
+dff_s_por0 #(`TLU_ASI_VA_WIDTH) dff_tlu_ldst_va_m (
     .din (exu_lsu_ldst_va_e[`TLU_ASI_VA_WIDTH-1:0]),
     .q   (tlu_ldst_va_m[`TLU_ASI_VA_WIDTH-1:0]),
     .clk (clk),
@@ -2070,7 +2070,7 @@ assign nresum_err_tail_rw_m =
 // staging the ASI queue rw decodes
 // cpu_mondo_head
 /*
-dff_s dff_cpu_mondo_head_rw_m (
+dff_s_por0 dff_cpu_mondo_head_rw_m (
      .din (cpu_mondo_head_rw_e), 
      .q   (cpu_mondo_head_rw_m),
      .clk (clk),
@@ -2079,7 +2079,7 @@ dff_s dff_cpu_mondo_head_rw_m (
      .so  ()
 );
 
-dff_s dff_dev_mondo_head_rw_m (
+dff_s_por0 dff_dev_mondo_head_rw_m (
      .din (dev_mondo_head_rw_e), 
      .q   (dev_mondo_head_rw_m),
      .clk (clk),
@@ -2088,7 +2088,7 @@ dff_s dff_dev_mondo_head_rw_m (
      .so  ()
 );
 
-dff_s dff_resum_err_head_rw_m (
+dff_s_por0 dff_resum_err_head_rw_m (
      .din (resum_err_head_rw_e), 
      .q   (resum_err_head_rw_m),
      .clk (clk),
@@ -2097,7 +2097,7 @@ dff_s dff_resum_err_head_rw_m (
      .so  ()
 );
 
-dff_s dff_nresum_err_head_rw_m (
+dff_s_por0 dff_nresum_err_head_rw_m (
      .din (nresum_err_head_rw_e), 
      .q   (nresum_err_head_rw_m),
      .clk (clk),
@@ -2106,7 +2106,7 @@ dff_s dff_nresum_err_head_rw_m (
      .so  ()
 );
 
-dff_s dff_cpu_mondo_tail_rw_m (
+dff_s_por0 dff_cpu_mondo_tail_rw_m (
      .din (cpu_mondo_tail_rw_e), 
      .q   (cpu_mondo_tail_rw_m),
      .clk (clk),
@@ -2115,7 +2115,7 @@ dff_s dff_cpu_mondo_tail_rw_m (
      .so  ()
 );
 
-dff_s dff_dev_mondo_tail_rw_m (
+dff_s_por0 dff_dev_mondo_tail_rw_m (
      .din (dev_mondo_tail_rw_e), 
      .q   (dev_mondo_tail_rw_m),
      .clk (clk),
@@ -2124,7 +2124,7 @@ dff_s dff_dev_mondo_tail_rw_m (
      .so  ()
 );
 
-dff_s dff_resum_err_tail_rw_m (
+dff_s_por0 dff_resum_err_tail_rw_m (
      .din (resum_err_tail_rw_e), 
      .q   (resum_err_tail_rw_m),
      .clk (clk),
@@ -2133,7 +2133,7 @@ dff_s dff_resum_err_tail_rw_m (
      .so  ()
 );
 
-dff_s dff_nresum_err_tail_rw_m (
+dff_s_por0 dff_nresum_err_tail_rw_m (
      .din (nresum_err_tail_rw_e), 
      .q   (nresum_err_tail_rw_m),
      .clk (clk),
@@ -2156,7 +2156,7 @@ dffr_s dffr_que_ill_va_m (
 
 // staging the ASI queue rw decodes
 // cpu_mondo_head
-dff_s dff_cpu_mondo_head_rw_g (
+dff_s_por0 dff_cpu_mondo_head_rw_g (
      .din (cpu_mondo_head_rw_m), 
      .q   (cpu_mondo_head_rw_g),
      .clk (clk),
@@ -2166,7 +2166,7 @@ dff_s dff_cpu_mondo_head_rw_g (
 );
 //
 // dev_mondo_head
-dff_s dff_dev_mondo_head_rw_g (
+dff_s_por0 dff_dev_mondo_head_rw_g (
      .din (dev_mondo_head_rw_m), 
      .q   (dev_mondo_head_rw_g),
      .clk (clk),
@@ -2176,7 +2176,7 @@ dff_s dff_dev_mondo_head_rw_g (
 );
 //
 // resum_err_head
-dff_s dff_resum_err_head_rw_g (
+dff_s_por0 dff_resum_err_head_rw_g (
      .din (resum_err_head_rw_m), 
      .q   (resum_err_head_rw_g),
      .clk (clk),
@@ -2186,7 +2186,7 @@ dff_s dff_resum_err_head_rw_g (
 );
 //
 // nresum_err_head
-dff_s dff_nresum_err_head_rw_g (
+dff_s_por0 dff_nresum_err_head_rw_g (
      .din (nresum_err_head_rw_m), 
      .q   (nresum_err_head_rw_g),
      .clk (clk),
@@ -2197,7 +2197,7 @@ dff_s dff_nresum_err_head_rw_g (
 // 
 // cpu_mondo_tail
 //
-dff_s dff_cpu_mondo_tail_rw_g (
+dff_s_por0 dff_cpu_mondo_tail_rw_g (
      .din (cpu_mondo_tail_rw_m), 
      .q   (cpu_mondo_tail_rw_g),
      .clk (clk),
@@ -2208,7 +2208,7 @@ dff_s dff_cpu_mondo_tail_rw_g (
 //
 // dev_mondo_tail
 //
-dff_s dff_dev_mondo_tail_rw_g (
+dff_s_por0 dff_dev_mondo_tail_rw_g (
      .din (dev_mondo_tail_rw_m), 
      .q   (dev_mondo_tail_rw_g),
      .clk (clk),
@@ -2219,7 +2219,7 @@ dff_s dff_dev_mondo_tail_rw_g (
 //
 // resum_err_tail
 //
-dff_s dff_resum_err_tail_rw_g (
+dff_s_por0 dff_resum_err_tail_rw_g (
      .din (resum_err_tail_rw_m), 
      .q   (resum_err_tail_rw_g),
      .clk (clk),
@@ -2230,7 +2230,7 @@ dff_s dff_resum_err_tail_rw_g (
 //
 // nresum_err_tail
 //
-dff_s dff_nresum_err_tail_rw_g (
+dff_s_por0 dff_nresum_err_tail_rw_g (
      .din (nresum_err_tail_rw_m), 
      .q   (nresum_err_tail_rw_g),
      .clk (clk),
@@ -2532,7 +2532,7 @@ assign nresum_err_tail_wr_g[3] =
 // storing the head and pointers for the queues
 // thread 0
 //
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo0_head (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo0_head (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (cpu_mondo0_head[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (cpu_mondo_head_wr_g[0]), 
@@ -2542,7 +2542,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo0_head (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo0_tail (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo0_tail (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (cpu_mondo0_tail[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (cpu_mondo_tail_wr_g[0]), 
@@ -2552,7 +2552,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo0_tail (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo0_head (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo0_head (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (dev_mondo0_head[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (dev_mondo_head_wr_g[0]), 
@@ -2562,7 +2562,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo0_head (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo0_tail (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo0_tail (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (dev_mondo0_tail[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (dev_mondo_tail_wr_g[0]), 
@@ -2572,7 +2572,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo0_tail (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_resum_err0_head (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_resum_err0_head (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (resum_err0_head[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (resum_err_head_wr_g[0]), 
@@ -2582,7 +2582,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_resum_err0_head (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_resum_err0_tail (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_resum_err0_tail (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (resum_err0_tail[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (resum_err_tail_wr_g[0]), 
@@ -2592,7 +2592,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_resum_err0_tail (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err0_head (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err0_head (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (nresum_err0_head[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (nresum_err_head_wr_g[0]), 
@@ -2602,7 +2602,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err0_head (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err0_tail (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err0_tail (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (nresum_err0_tail[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (nresum_err_tail_wr_g[0]), 
@@ -2614,7 +2614,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err0_tail (
 //
 // thread 1
 //
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo1_head (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo1_head (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (cpu_mondo1_head[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (cpu_mondo_head_wr_g[1]), 
@@ -2624,7 +2624,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo1_head (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo1_tail (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo1_tail (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (cpu_mondo1_tail[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (cpu_mondo_tail_wr_g[1]), 
@@ -2634,7 +2634,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo1_tail (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo1_head (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo1_head (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (dev_mondo1_head[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (dev_mondo_head_wr_g[1]), 
@@ -2644,7 +2644,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo1_head (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo1_tail (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo1_tail (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (dev_mondo1_tail[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (dev_mondo_tail_wr_g[1]), 
@@ -2654,7 +2654,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo1_tail (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_resum_err1_head (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_resum_err1_head (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (resum_err1_head[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (resum_err_head_wr_g[1]), 
@@ -2664,7 +2664,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_resum_err1_head (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_resum_err1_tail (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_resum_err1_tail (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (resum_err1_tail[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (resum_err_tail_wr_g[1]), 
@@ -2674,7 +2674,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_resum_err1_tail (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err1_head (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err1_head (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (nresum_err1_head[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (nresum_err_head_wr_g[1]), 
@@ -2684,7 +2684,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err1_head (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err1_tail (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err1_tail (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (nresum_err1_tail[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (nresum_err_tail_wr_g[1]), 
@@ -2696,7 +2696,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err1_tail (
 //
 // thread 2
 //
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo2_head (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo2_head (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (cpu_mondo2_head[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (cpu_mondo_head_wr_g[2]), 
@@ -2706,7 +2706,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo2_head (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo2_tail (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo2_tail (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (cpu_mondo2_tail[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (cpu_mondo_tail_wr_g[2]), 
@@ -2716,7 +2716,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo2_tail (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo2_head (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo2_head (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (dev_mondo2_head[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (dev_mondo_head_wr_g[2]), 
@@ -2726,7 +2726,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo2_head (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo2_tail (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo2_tail (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (dev_mondo2_tail[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (dev_mondo_tail_wr_g[2]), 
@@ -2736,7 +2736,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo2_tail (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_resum_err2_head (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_resum_err2_head (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (resum_err2_head[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (resum_err_head_wr_g[2]), 
@@ -2746,7 +2746,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_resum_err2_head (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_resum_err2_tail (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_resum_err2_tail (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (resum_err2_tail[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (resum_err_tail_wr_g[2]), 
@@ -2756,7 +2756,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_resum_err2_tail (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err2_head (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err2_head (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (nresum_err2_head[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (nresum_err_head_wr_g[2]), 
@@ -2766,7 +2766,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err2_head (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err2_tail (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err2_tail (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (nresum_err2_tail[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (nresum_err_tail_wr_g[2]), 
@@ -2778,7 +2778,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err2_tail (
 //
 // thread 3
 //
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo3_head (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo3_head (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (cpu_mondo3_head[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (cpu_mondo_head_wr_g[3]), 
@@ -2788,7 +2788,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo3_head (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo3_tail (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo3_tail (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (cpu_mondo3_tail[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (cpu_mondo_tail_wr_g[3]), 
@@ -2798,7 +2798,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_cpu_mondo3_tail (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo3_head (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo3_head (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (dev_mondo3_head[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (dev_mondo_head_wr_g[3]), 
@@ -2808,7 +2808,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo3_head (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo3_tail (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo3_tail (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (dev_mondo3_tail[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (dev_mondo_tail_wr_g[3]), 
@@ -2818,7 +2818,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_dev_mondo3_tail (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_resum_err3_head (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_resum_err3_head (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (resum_err3_head[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (resum_err_head_wr_g[3]), 
@@ -2828,7 +2828,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_resum_err3_head (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_resum_err3_tail (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_resum_err3_tail (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (resum_err3_tail[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (resum_err_tail_wr_g[3]), 
@@ -2838,7 +2838,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_resum_err3_tail (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err3_head (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err3_head (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (nresum_err3_head[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (nresum_err_head_wr_g[3]), 
@@ -2848,7 +2848,7 @@ dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err3_head (
      .so  ()
 );
 
-dffe_s #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err3_tail (
+dffe_s_por0 #(`TLU_ASI_QUE_WIDTH) dffe_nresum_err3_tail (
      .din (tlu_asi_queue_data_g[`TLU_ASI_QUE_WIDTH-1:0]), 
      .q   (nresum_err3_tail[`TLU_ASI_QUE_WIDTH-1:0]),
      .en  (nresum_err_tail_wr_g[3]), 
@@ -3082,7 +3082,7 @@ dffr_s #(2) dffr_asi_scpd_rw_ctls (
  staged the shifted va address
  modified due to timing fix
 
-dff_s #(`SCPD_ASI_VA_ADDR_WIDTH) dff_scpd_addr_va_m (
+dff_s_por0 #(`SCPD_ASI_VA_ADDR_WIDTH) dff_scpd_addr_va_m (
     .din (scpd_addr_va_e[`SCPD_ASI_VA_ADDR_WIDTH-1:0]),
     .q   (scpd_addr_va_m[`SCPD_ASI_VA_ADDR_WIDTH-1:0]),
     .clk (clk),
@@ -3095,7 +3095,7 @@ dff_s #(`SCPD_ASI_VA_ADDR_WIDTH) dff_scpd_addr_va_m (
 assign scpd_addr_va_m[`SCPD_ASI_VA_ADDR_WIDTH-1:0] = 
             tlu_ldst_va_m[`TLU_ASI_SCPD_VA_HI:`TLU_ASI_SCPD_VA_LO];
 
-dff_s #(`SCPD_ASI_VA_ADDR_WIDTH) dff_scpd_addr_va_g (
+dff_s_por0 #(`SCPD_ASI_VA_ADDR_WIDTH) dff_scpd_addr_va_g (
     .din (scpd_addr_va_m[`SCPD_ASI_VA_ADDR_WIDTH-1:0]),
     .q   (scpd_addr_va_g[`SCPD_ASI_VA_ADDR_WIDTH-1:0]),
     .clk (clk),

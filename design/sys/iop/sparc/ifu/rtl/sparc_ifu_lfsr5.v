@@ -76,7 +76,7 @@ module sparc_ifu_lfsr5 (/*AUTOARG*/
 
    assign out = {q[0], q[2]};
 
-   dff_s #(5) lfsr_reg(.din  (q_next),
+   dff_s_por0 #(5) lfsr_reg(.din  (q_next),
                      .q    (q),
                      .clk  (clk), .se(se), .si(), .so());
    

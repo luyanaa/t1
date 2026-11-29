@@ -42,6 +42,15 @@ input   sehold, se, si, rst_l;
 output  so ;
 
 reg     [39:0]  mb_cam_data[15:0] ;
+`ifdef RTL_L2_POR_INIT
+   // Simulation-only POR clear: an FPGA BRAM comes out of configuration
+   // zeroed.  See bw_r_l2t.v for the same treatment on the tag arrays.
+   integer por_i;
+   initial begin
+      for (por_i = 0; por_i < 16; por_i = por_i + 1)
+         mb_cam_data[por_i] = 40'b0;
+   end
+`endif
 
 reg     [39:0]  dout;
 reg     [39:8]  key_d1;

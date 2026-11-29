@@ -118,21 +118,21 @@ wire            dbb_rst_l;
 
 
 ////////////////////////////////////////////////////////////////////////////////
-dff_s #(1)   ff_pcx_sctag_data_rdy_px2
+dff_s_por0 #(1)   ff_pcx_sctag_data_rdy_px2
             (.q   (pcx_sctag_data_rdy_px2),
              .din (pcx_sctag_data_rdy_px1),
              .clk (rclk),
              .se(se), .si  (), .so  ()
             ) ;
 
-dff_s #(1)   ff_pcx_sctag_data_rdy_px2_d1
+dff_s_por0 #(1)   ff_pcx_sctag_data_rdy_px2_d1
             (.q   (pcx_sctag_data_rdy_px2_d1),
              .din (pcx_sctag_data_rdy_px2),
              .clk (rclk),
              .se(se), .si  (), .so  ()
             ) ;
 
-dff_s #(1)   ff_pcx_sctag_atm_px2_p
+dff_s_por0 #(1)   ff_pcx_sctag_atm_px2_p
             (.q   (pcx_sctag_atm_px2_p),
              .din (pcx_sctag_atm_px1),
              .clk (rclk),
@@ -141,7 +141,7 @@ dff_s #(1)   ff_pcx_sctag_atm_px2_p
 
 
 
-dff_s #(1)   ff_arbctl_iqsel_px2_d1
+dff_s_por0 #(1)   ff_arbctl_iqsel_px2_d1
             (.q   (arbctl_iqsel_px2_d1),
              .din (arbctl_iqsel_px2),
              .clk (rclk),
@@ -165,7 +165,7 @@ assign set_c1_reg_inst_vld = ((que_cnt_0 | (que_cnt_1 & sel_qcount_minus1)) &
                                (que_cnt_2 &  sel_qcount_minus1)) &
                                pcx_sctag_data_rdy_px2 & arbctl_iqsel_px2) ;
 
-dff_s #(1)   ff_pcx_inst_vld_c1
+dff_s_por0 #(1)   ff_pcx_inst_vld_c1
             (.q   (c1_reg_inst_vld),
              .din (set_c1_reg_inst_vld),
              .clk (rclk),
@@ -196,7 +196,7 @@ assign inc_wr_ptr_px2 = pcx_sctag_data_rdy_px2 & (~arbctl_iqsel_px2 |
                         ((~que_cnt_0 & ~(que_cnt_1 & sel_qcount_minus1)) |
                            c1_reg_inst_vld)) ;
 
-dff_s #(1)   ff_inc_wr_ptr_c1
+dff_s_por0 #(1)   ff_inc_wr_ptr_c1
             (.q   (inc_wr_ptr_c1),
              .din (inc_wr_ptr_px2),
              .clk (rclk),
@@ -216,14 +216,14 @@ mux3ds #(4)  mux_wrptr
               ) ;
 
 
-dff_s #(4)   ff_array_wr_ptr_plus1
+dff_s_por0 #(4)   ff_array_wr_ptr_plus1
             (.q   (wrptr_plus1_d1[3:0]),
              .din (wrptr_plus1[3:0]),
              .clk (rclk),
              .se(se), .si  (), .so  ()
             ) ;
 
-dff_s #(4)   ff_array_wr_ptr
+dff_s_por0 #(4)   ff_array_wr_ptr
             (.q   (wrptr_d1[3:0]),
              .din (wrptr[3:0]),
              .clk (rclk),
@@ -355,42 +355,42 @@ assign  que_cnt_12_plus_n = (que_cnt_12_plus_p & (sel_qcount_same | sel_qcount_p
 
 
 
-dff_s #(1)   ff_que_cnt_0
+dff_s_por0 #(1)   ff_que_cnt_0
             (.q   (que_cnt_0),
              .din (que_cnt_0_n),
              .clk (rclk),
              .se(se), .si  (), .so  ()
             ) ;
 
-dff_s #(1)   ff_que_cnt_1
+dff_s_por0 #(1)   ff_que_cnt_1
             (.q   (que_cnt_1),
              .din (que_cnt_1_n),
              .clk (rclk),
              .se(se), .si  (), .so  ()
             ) ;
 
-dff_s #(1)   ff_que_cnt_1_plus
+dff_s_por0 #(1)   ff_que_cnt_1_plus
             (.q   (que_cnt_1_plus),
              .din (que_cnt_1_plus_n),
              .clk (rclk),
              .se(se), .si  (), .so  ()
             ) ;
 
-dff_s #(1)   ff_que_cnt_2
+dff_s_por0 #(1)   ff_que_cnt_2
             (.q   (que_cnt_2),
              .din (que_cnt_2_n),
              .clk (rclk),
              .se(se), .si  (), .so  ()
             ) ;
 
-dff_s #(1)   ff_que_cnt_12
+dff_s_por0 #(1)   ff_que_cnt_12
             (.q   (que_cnt_12),
              .din (que_cnt_12_n),
              .clk (rclk),
              .se(se), .si  (), .so  ()
             ) ;
 
-dff_s #(1)   ff_que_cnt_12_plus
+dff_s_por0 #(1)   ff_que_cnt_12_plus
             (.q   (que_cnt_12_plus),
              .din (que_cnt_12_plus_n),
              .clk (rclk),
@@ -414,7 +414,7 @@ assign  sel_c1reg_over_iqarray = (wrptr_d1 == rdptr_d1)  & ~sehold ;
 //                        (que_cnt_1_plus | (que_cnt_1 & ~arbctl_iqsel_px2_d1)) ;
 assign  set_iqctl_sel_iq = ~set_c1_reg_inst_vld &
                            (que_cnt_1_plus_n | (que_cnt_1_n & ~arbctl_iqsel_px2)) ;
-dff_s #(1)   ff_iqctl_sel_iq
+dff_s_por0 #(1)   ff_iqctl_sel_iq
             (.q   (iqctl_sel_iq),
              .din (set_iqctl_sel_iq),
              .clk (rclk),
@@ -423,7 +423,7 @@ dff_s #(1)   ff_iqctl_sel_iq
 
 
 //assign  iqctl_sel_c1  = c1_reg_inst_vld ;
-dff_s #(1)   ff_iqctl_sel_c1
+dff_s_por0 #(1)   ff_iqctl_sel_c1
             (.q   (iqctl_sel_c1),
              .din (set_c1_reg_inst_vld),
              .clk (rclk),
@@ -433,7 +433,7 @@ dff_s #(1)   ff_iqctl_sel_c1
 
 //assign  iqctl_sel_pcx = ~iqctl_sel_iq & ~iqctl_sel_c1 ;
 assign  set_iqctl_sel_pcx = ~set_iqctl_sel_iq & ~set_c1_reg_inst_vld ;
-dff_s #(1)   ff_iqctl_sel_pcx
+dff_s_por0 #(1)   ff_iqctl_sel_pcx
             (.q   (iqctl_sel_pcx),
              .din (set_iqctl_sel_pcx),
              .clk (rclk),
@@ -443,7 +443,7 @@ dff_s #(1)   ff_iqctl_sel_pcx
 
 
 
-dff_s #(1)   ff_iqctl_sel_iq_d1
+dff_s_por0 #(1)   ff_iqctl_sel_iq_d1
             (.q   (iqctl_sel_iq_d1),
              .din (iqctl_sel_iq),
              .clk (rclk),

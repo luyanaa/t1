@@ -85,31 +85,31 @@ wire tclk = testmode_l ? ~clk : clk;
 
 // GENERATING PAD ENABLE FOR NOISE PROTECTION
 
-dff_s #(1)	flop_io_pad_clk_bit1(
+dff_s_por0 #(1)	flop_io_pad_clk_bit1(
 		.din(dram_io_ptr_clk_inv),
 		.q(dram_io_ptr_clk_d1),
 		.clk(clk), 
 		.si(dq_pad_clk_si), .so(dq_pad_clk_si0), .se(dq_pad_clk_se));
 
-dff_s #(1)	flop_io_pad_enable_p(
+dff_s_por0 #(1)	flop_io_pad_enable_p(
 		.din(dram_io_pad_enable),
 		.q(dram_io_pad_enable_p_d1),
 		.clk(clk), 
 		.si(dq_pad_clk_si13), .so(dq_pad_clk_si1), .se(dq_pad_clk_se));
 
-dff_s #(1)	flop_io_pad_enable_pn(
+dff_s_por0 #(1)	flop_io_pad_enable_pn(
 		.din(dram_io_pad_enable_p_d1),
 		.q(dram_io_pad_enable_pn_d1),
 		.clk(tclk), 
 		.si(dq_pad_clk_si0), .so(dq_pad_clk_si13), .se(dq_pad_clk_se));
 
-dff_s #(1)	flop_io_pad_enable_n(
+dff_s_por0 #(1)	flop_io_pad_enable_n(
 		.din(dram_io_pad_enable),
 		.q(dram_io_pad_enable_n_d1),
 		.clk(tclk), 
 		.si(dq_pad_clk_si14), .so(dq_pad_clk_si2), .se(dq_pad_clk_se));
 
-dff_s #(1)	flop_io_pad_enable_np(
+dff_s_por0 #(1)	flop_io_pad_enable_np(
 		.din(dram_io_pad_enable_n_d1),
 		.q(dram_io_pad_enable_np_d1),
 		.clk(clk), 
@@ -124,12 +124,12 @@ assign dq_pad_enable = dram_io_pad_enable_d1 | (pad_ptr_pos0[0] == 1'b1); 	// pt
 
 // INSTANTIATING PAD LOGIC FOR WRITE
 
-dff_s #(1)	flop_data_pos(
+dff_s_por0 #(1)	flop_data_pos(
 		.din(data_pos),
 		.q(data_pos_d1),
 		.clk(tclk), .si(dq_pad_clk_si2), .so(dq_pad_clk_si3), .se(dq_pad_clk_se));
 
-dff_s #(1)	flop_data_neg(
+dff_s_por0 #(1)	flop_data_neg(
 		.din(data_neg),
 		.q(data_neg_d1),
 		.clk(clk), .si(dq_pad_clk_si4), .so(dq_pad_clk_si5), .se(dq_pad_clk_se)); 
@@ -138,12 +138,12 @@ wire data_out = dqs_read ? data_neg_d1 : data_pos_d1;
 
 // ENABLE
 
-dff_s #(1)        flop_drive_dqs(
+dff_s_por0 #(1)        flop_drive_dqs(
                 .din(dram_io_drive_enable),
                 .q(enable_q),
                 .clk(clk), .si(dq_pad_clk_si5), .so(dq_pad_clk_so_clk), .se(dq_pad_clk_se)); 
 
-dff_s #(1)        flop_drive_data(
+dff_s_por0 #(1)        flop_drive_data(
                 .din(enable_q),
                 .q(enable_data),
                 .clk(tclk), .si(dq_pad_clk_si3), .so(dq_pad_clk_si4), .se(dq_pad_clk_se));
@@ -178,25 +178,25 @@ assign pad_ptr2_pos[0] = pad_ptr_pos0 == 2;
 assign pad_ptr3_pos[0] = pad_ptr_pos0 == 3;
 
 // Flopping the incomming data with quarter cycle delayed DQS
-dffe_s #(1)        ff_data_pos0_in0(
+dffe_s_por0 #(1)        ff_data_pos0_in0(
                 .din(to_core),
                 .q(dram_pad_data0),
 		.en(pad_ptr0_pos[0]),
                 .clk(dqs_read), .se(dq_pad_clk_se), .si(dq_pad_clk_si6), .so(dq_pad_clk_si7));
                 
-dffe_s #(1)        ff_data_pos1_in0(
+dffe_s_por0 #(1)        ff_data_pos1_in0(
                 .din(to_core),
                 .q(dram_pad_data1),
 		.en(pad_ptr1_pos[0]),
                 .clk(dqs_read), .se(dq_pad_clk_se), .si(dq_pad_clk_si7), .so(dq_pad_clk_si8));
                 
-dffe_s #(1)        ff_data_pos2_in0(
+dffe_s_por0 #(1)        ff_data_pos2_in0(
                 .din(to_core),
                 .q(dram_pad_data2),
                 .en(pad_ptr2_pos[0]),
                 .clk(dqs_read), .se(dq_pad_clk_se), .si(dq_pad_clk_si8), .so(dq_pad_clk_si9));
                 
-dffe_s #(1)        ff_data_pos3_in0(
+dffe_s_por0 #(1)        ff_data_pos3_in0(
                 .din(to_core),
                 .q(dram_pad_data3),
                 .en(pad_ptr3_pos[0]),
@@ -204,25 +204,25 @@ dffe_s #(1)        ff_data_pos3_in0(
 
 // NEG EDGE RELATED LOGIC
 
-dffe_s #(1)        ff_data_neg0_in0(
+dffe_s_por0 #(1)        ff_data_neg0_in0(
                 .din(to_core),
                 .q(dram_neg_pad_data0),
 		.en(pad_ptr0_pos[0]),
                 .clk(~dqs_read), .se(dq_pad_clk_se), .si(dq_pad_clkn_si1), .so(dq_pad_clkn_si2));
 
-dffe_s #(1)        ff_data_neg1_in0(
+dffe_s_por0 #(1)        ff_data_neg1_in0(
                 .din(to_core),
                 .q(dram_neg_pad_data1),
 		.en(pad_ptr1_pos[0]),
                 .clk(~dqs_read), .se(dq_pad_clk_se), .si(dq_pad_clkn_si2), .so(dq_pad_clkn_si3));
 
-dffe_s #(1)        ff_data_neg2_in0(
+dffe_s_por0 #(1)        ff_data_neg2_in0(
                 .din(to_core),
                 .q(dram_neg_pad_data2),
 		.en(pad_ptr2_pos[0]),
                 .clk(~dqs_read), .se(dq_pad_clk_se), .si(dq_pad_clkn_si3), .so(dq_pad_clkn_si4));
 
-dffe_s #(1)        ff_data_neg3_in0(
+dffe_s_por0 #(1)        ff_data_neg3_in0(
                 .din(to_core),
                 .q(dram_neg_pad_data3),
 		.en(pad_ptr3_pos[0]),
@@ -237,12 +237,12 @@ assign pad_neg_data = pad_neg_cnt[1:0] == 3 ?  dram_neg_pad_data2 :
 
 // FLOP DATA TO DRAM CLK
 
-dff_s #(1)      ff_data_pos_dqs(
+dff_s_por0 #(1)      ff_data_pos_dqs(
                 .din(pad_pos_data),
                 .q(io_dram_data_in_hi),
                 .clk(clk), .se(dq_pad_clk_se), .si(dq_pad_clk_so_clk), .so(dq_pad_clk_si11));
 
-dff_s #(1)      ff_data_neg_dqs(
+dff_s_por0 #(1)      ff_data_neg_dqs(
                 .din(pad_neg_data),
                 .q(io_dram_data_in),
                 .clk(tclk), 
@@ -271,7 +271,7 @@ bw_u1_scanlg_2x lockup_latch_dqs_inv_dqs(
 
 // ADDING DUMMY FLOP FOR GOING FROM ~CLK TO CLK 
 
-dff_ns #(1)      ff_dummy_scan(
+dff_ns_por0 #(1)      ff_dummy_scan(
                 .din(dq_pad_clkn_so),
                 .q(dq_pad_clk_so),
                 .clk(clk)); 

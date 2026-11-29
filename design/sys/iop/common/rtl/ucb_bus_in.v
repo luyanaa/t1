@@ -105,7 +105,7 @@ module ucb_bus_in (/*AUTOARG*/
 			     .clk(clk),
 			     .q(vld_d1));
    
-   dffe_ns #(UCB_BUS_WIDTH) data_d1_ff (.din(data),
+   dffe_ns_por0 #(UCB_BUS_WIDTH) data_d1_ff (.din(data),
 					.en(~stall_d1),
 					.clk(clk),
 					.q(data_d1));
@@ -139,7 +139,7 @@ module ucb_bus_in (/*AUTOARG*/
 			       .clk(clk),
 			       .q(vld_buf0));
    
-   dffe_ns #(UCB_BUS_WIDTH) data_buf0_ff (.din(data_d1),
+   dffe_ns_por0 #(UCB_BUS_WIDTH) data_buf0_ff (.din(data_d1),
 					  .en(skid_buf0_en),
 					  .clk(clk),
 					  .q(data_buf0));
@@ -156,7 +156,7 @@ module ucb_bus_in (/*AUTOARG*/
 			       .clk(clk),
 			       .q(vld_buf1));
    
-   dffe_ns #(UCB_BUS_WIDTH) data_buf1_ff (.din(data_d1),
+   dffe_ns_por0 #(UCB_BUS_WIDTH) data_buf1_ff (.din(data_d1),
 					  .en(skid_buf1_en),
 					  .clk(clk),
 					  .q(data_buf1));
@@ -201,7 +201,7 @@ module ucb_bus_in (/*AUTOARG*/
    // data buffer
    assign 	 indata_buf_next = {data_mux,
 				    indata_buf[REG_WIDTH+63:UCB_BUS_WIDTH]};
-   dffe_ns #(REG_WIDTH+64) indata_buf_ff (.din(indata_buf_next),
+   dffe_ns_por0 #(REG_WIDTH+64) indata_buf_ff (.din(indata_buf_next),
 					  .en(~stall_a1),
 					  .clk(clk),
 					  .q(indata_buf));

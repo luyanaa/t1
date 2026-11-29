@@ -120,13 +120,13 @@ mux2ds #(12)  mux_valid_c1 // 2-1 mux flop
                .in1  (valid_byp_c1[11:0]),  .sel1 (~vuad_sel_rd)
               ) ;
 
-dff_s    #(12)   ff_valid_c2
+dff_s_por0    #(12)   ff_valid_c2
               (.q   (valid_c2[11:0]), .din (valid_c1[11:0]),
                .clk (rclk), .se(se), .si  (), .so  ()
 		) ;
 
 // Row16
-dff_s    #(13)   ff_valid_rd_c2	// vuad rd data c2 flop
+dff_s_por0    #(13)   ff_valid_rd_c2	// vuad rd data c2 flop
               (.q   ({parity_rd_byp_c2[3],valid_rd_byp_c2[11:0]}), 
 	       .din ({vuad_array_rd_data_c1[25],vuad_array_rd_data_c1[24:13]}),
                .clk (rclk), .se(se), .si  (), .so  ()
@@ -173,7 +173,7 @@ zzpar16  parity_vld_rd   ( .z(valid_rd_parity_c2),
 
 
 // Row9
-dff_s    #(12)   ff_valid_c3
+dff_s_por0    #(12)   ff_valid_c3
               (.q   (valid_c3[11:0]), .din (valid_c2[11:0]),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
@@ -196,7 +196,7 @@ zzpar16  parity_vld_wr   ( .z(parity_wr_c3[3]),
 
 
 //Row5
-dff_s    #(13)   ff_valid_c4	// vuad C4 flop
+dff_s_por0    #(13)   ff_valid_c4	// vuad C4 flop
               (.q   ({parity_wr_data_c4[3],valid_c4[11:0]}), 
 	       .din ({parity_wr_c3[3],valid_byp_c3_in[11:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
@@ -221,13 +221,13 @@ mux2ds #(12)  mux_valid_byp_c4c5	// Bypass mux c4/c5 to c1
 
 
 //Row2
-dff_s    #(13)   ff_valid_wr_c5	// Vuad C5 flop
+dff_s_por0    #(13)   ff_valid_wr_c5	// Vuad C5 flop
               (.q   ({parity_wr_data_c5[3],valid_wr_data_c5[11:0]}), 
 	       .din ({parity_wr_data_c4[3],valid_c4[11:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 //Row1
-dff_s    #(13)   ff_valid_wr_c6	// Vuad C6 flop
+dff_s_por0    #(13)   ff_valid_wr_c6	// Vuad C6 flop
               (.q   ({parity_wr_data_c6[3],valid_wr_data_c6[11:0]}), 
 	       .din ({parity_wr_data_c5[3],valid_wr_data_c5[11:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
@@ -253,13 +253,13 @@ mux2ds #(12)  mux_dirty_c1
                .in0  (vuad_array_rd_data_c1[11:0]),   .sel0 (vuad_sel_rd),
                .in1  (dirty_byp_c1[11:0]),  .sel1 (~vuad_sel_rd)
               ) ;
-dff_s    #(12)   ff_dirty_c2
+dff_s_por0    #(12)   ff_dirty_c2
               (.q   (dirty_c2[11:0]), .din (dirty_c1[11:0]),
                .clk (rclk), .se(se), .si  (), .so  ()
                 ) ;
 
 // Row 16
-dff_s    #(13)   ff_dirty_rd_c2   // vuad rd data c2 flop
+dff_s_por0    #(13)   ff_dirty_rd_c2   // vuad rd data c2 flop
               (.q   ({parity_rd_byp_c2[2],dirty_rd_byp_c2[11:0]}),
                .din ({vuad_array_rd_data_c1[12],vuad_array_rd_data_c1[11:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
@@ -314,7 +314,7 @@ mux2ds #(12)  mux_dirty_byp_c2_in
                .in1  (dirty_byp_c3_in[11:0]),  .sel1 (vuad_sel_c2_d1)
               ) ;
 
-dff_s   #(12)   ff_dirty_c3
+dff_s_por0   #(12)   ff_dirty_c3
               (.q   (dirty_c3[11:0]), .din (dirty_byp_c2_in[11:0]),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
@@ -338,7 +338,7 @@ zzpar16  parity_dir_wr   ( .z(parity_wr_c3[2]),
 
 
 // Row 5
-dff_s    #(13)   ff_dirty_c4      // vuad C4 flop
+dff_s_por0    #(13)   ff_dirty_c4      // vuad C4 flop
               (.q   ({parity_wr_data_c4[2],dirty_c4[11:0]}),
                .din ({parity_wr_c3[2],dirty_byp_c3_in[11:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
@@ -365,14 +365,14 @@ mux2ds #(12)  mux_dirty_byp_c4c5        // Bypass mux c4/c5 to c1
               ) ;
 
 // Row 2
-dff_s    #(13)   ff_dirty_wr_c5   // Vuad C5 flop
+dff_s_por0    #(13)   ff_dirty_wr_c5   // Vuad C5 flop
               (.q   ({parity_wr_data_c5[2],dirty_wr_data_c5[11:0]}),
                .din ({parity_wr_data_c4[2],dirty_c4[11:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
 //Row 1
-dff_s    #(13)   ff_dirty_wr_c6   // Vuad C6 flop
+dff_s_por0    #(13)   ff_dirty_wr_c6   // Vuad C6 flop
               (.q   ({parity_wr_data_c6[2],dirty_wr_data_c6[11:0]}), 
                .din ({parity_wr_data_c5[2],dirty_wr_data_c5[11:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()

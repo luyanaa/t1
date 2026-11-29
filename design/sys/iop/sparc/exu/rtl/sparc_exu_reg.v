@@ -54,7 +54,7 @@ module sparc_exu_reg (/*AUTOARG*/
             .in1 (data_in_w[SIZE-1:0]),
             .sel0(~wen_thr_w[i]),
             .sel1(wen_thr_w[i]));
-         dff_s #(SIZE) dff_reg(
+         dff_s_por0 #(SIZE) dff_reg(
             .din(data_thr_next[i][SIZE-1:0]),
             .clk(clk),
             .q  (data_thr[i][SIZE-1:0]),

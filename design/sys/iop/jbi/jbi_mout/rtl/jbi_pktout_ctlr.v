@@ -169,7 +169,7 @@ module jbi_pktout_ctlr (/*AUTOARG*/
   // Create the 'sel_queue_demux' mux select.
   assign sel_queue_demux = (sel_use_last_req)? int_requestors_p1: int_requestors;
   assign next_int_requestors_p1 = sel_queue_demux;
-  dff_ns #(7) int_requestors_p1_reg (.din(next_int_requestors_p1), .q(int_requestors_p1), .clk(clk));
+  dff_ns_por0 #(7) int_requestors_p1_reg (.din(next_int_requestors_p1), .q(int_requestors_p1), .clk(clk));
 
 
   // Create the individual queue dequeue signals.

@@ -80,13 +80,13 @@ assign	rd_data_en_c4 = {4{rd_en_c4_buf}} & rw_dec_c4_buf ;
 //---------------\/ added to prevent a write and valid bit reset conflict \/-----------
 assign	wr_data_en_c4 = {4{wr_en_c4_buf & ~warm_rst_c4 }} & rw_dec_c4_buf ;
 
-dffe_s   #(2) ff_rd_data_en_c5_en (
+dffe_s_por0   #(2) ff_rd_data_en_c5_en (
 		.q   (rd_data_en_c5[1:0]), .din (rd_data_en_c4[1:0]),
 		.en(~sehold),
                	.clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(2) ff_rd_data_en_c5 (
+dff_s_por0   #(2) ff_rd_data_en_c5 (
 		.q   (rd_data_en_c5[3:2]), .din (rd_data_en_c4[3:2]),
                	.clk (rclk), .se(se), .si  (), .so  ()
               ) ;
@@ -98,14 +98,14 @@ assign	rd_data_sel1_c5	= rd_data_en_c5[1] ;
 
 assign	rd_data_sel_left_c5 = rd_data_en_c5[0] | rd_data_en_c5[2] ;
 
-dff_s   #(1) ff_rd_data_sel_left_c6 (
+dff_s_por0   #(1) ff_rd_data_sel_left_c6 (
 		.q   (rd_data_sel_left_c6), .din (rd_data_sel_left_c5),
                	.clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
 assign	rd_data_sel_right_c5 = rd_data_en_c5[1] | rd_data_en_c5[3] ;
 
-dff_s   #(1) ff_rd_data_sel_right_c6 (
+dff_s_por0   #(1) ff_rd_data_sel_right_c6 (
 		.q   (rd_data_sel_right_c6), .din (rd_data_sel_right_c5),
                	.clk (rclk), .se(se), .si  (), .so  ()
               ) ;

@@ -163,7 +163,7 @@ module jbi_mout_csr (/*AUTOARG*/
   srffrl_ns err_req_p1_reg (.set(set_err_req_p1), .clr(clr_err_req_p1), .q(err_req_p1), .rst_l(rst_l), .clk(clk));
   //
   wire   next_inject_err_p1 = min_mout_inject_err;
-  dff_ns inject_err_p1_reg (.din(next_inject_err_p1), .q(inject_err_p1), .clk(clk));
+  dff_ns_por0 inject_err_p1_reg (.din(next_inject_err_p1), .q(inject_err_p1), .clk(clk));
 
   // On the correct driven addr/data cycle, inject the J_AD error.
   wire cycle_type_match = (jbi_err_inject_errtype)?  jbus_out_addr_cycle:  jbus_out_data_cycle;
@@ -172,7 +172,7 @@ module jbi_mout_csr (/*AUTOARG*/
 
   // Tell min block and CSRs that we did it.
   wire 	 next_inject_error_now_p1 = inject_error_now;
-  dff_ns inject_error_now_p1_reg (.din(next_inject_error_now_p1), .q(inject_error_now_p1), .clk(clk));
+  dff_ns_por0 inject_error_now_p1_reg (.din(next_inject_error_now_p1), .q(inject_error_now_p1), .clk(clk));
   //
   assign mout_min_inject_err_done = inject_error_now_p1;
   assign mout_csr_inject_output_done = inject_error_now_p1;

@@ -2447,6 +2447,33 @@ module OpenSPARCT1 (/*AUTOARG*/
     .sctag2_ctu_serial_scan_in		(ser_scan_out[30]),
     ); */
 //
+`ifndef RTL_CTU
+   // Functional-mode tie-offs for the test/scan controls when the full CTU
+   // is not built.  These nets are otherwise undriven, and a floating
+   // sehold/mem_write_disable makes the L2 SRAM models (bw_r_l2t, ...) return
+   // X on every access -- which shows up as an X way select on the first
+   // cacheable store in the full-chip bench.
+   assign ctu_tst_pre_grst_l   = 1'b1;
+   assign ctu_tst_scanmode     = 1'b0;
+   assign ctu_tst_scan_disable = 1'b0;
+   assign ctu_tst_macrotest    = 1'b0;
+   assign ctu_tst_short_chain  = 1'b0;
+   assign global_shift_enable  = 1'b0;
+   // MBIST control is also a CTU output; leaving it floating puts X on the
+   // way-select decode inside sctag (bist_data_enc_way_sel_c1).
+   assign ctu_sctag0_mbisten   = 1'b0;
+   assign ctu_sctag1_mbisten   = 1'b0;
+   assign ctu_sctag2_mbisten   = 1'b0;
+   assign ctu_sctag3_mbisten   = 1'b0;
+   // DRAM / JBus clock-domain sync pulses are also CTU outputs.  Undriven they
+   // float into the bw_clk sync chains and poison dram_l2if's rx_sync, which
+   // then makes l2if_dummy_data_cnt_val (and the packet counter enable) X.
+   assign ctu_dram_rx_sync_out = 1'b0;
+   assign ctu_dram_tx_sync_out = 1'b0;
+   assign ctu_jbus_rx_sync_out = 1'b0;
+   assign ctu_jbus_tx_sync_out = 1'b0;
+`endif
+
 `ifdef RTL_CTU
    ctu ctu
      (/*AUTOINST*/

@@ -407,7 +407,7 @@ dffrl_ns #(1) u_dffrl_j_tag_byps_out
 // DFF Instantiations
 //*******************************************************************************
 
-dff_ns #(1) u_dffrl_c_tag_byps_out
+dff_ns_por0 #(1) u_dffrl_c_tag_byps_out
    (.din(next_c_tag_byps_out),
     .clk(cpu_clk),
     .q(c_tag_byps_out)

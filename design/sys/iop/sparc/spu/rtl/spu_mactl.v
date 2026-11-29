@@ -413,7 +413,7 @@ state
 10	wait state
 11	abort
 **************/
-dff_s    #(1) state_00_ff (
+dff_s_por0    #(1) state_00_ff (
         .din(nxt_state_00) ,
         .q(cur_state_00),
         .clk (rclk), .se(se), .si(), .so());
@@ -484,13 +484,13 @@ wire spu_mactl_mactl_wen_a_reg = stxa_2ctl_reg;
 
 
 wire tr2state01_frm_state00_q,tr2state01_frm_state00_qq;
-dff_s  #(2) tr2state01_frm_state00_dly_ff (
+dff_s_por0  #(2) tr2state01_frm_state00_dly_ff (
         .din({tr2state01_frm_state00,tr2state01_frm_state00_q}) ,
         .q({tr2state01_frm_state00_q,tr2state01_frm_state00_qq}),
         .clk (rclk), .se(se), .si(), .so());
 
 wire tr2state01_frm_state10_q,tr2state01_frm_state10_qq;
-dff_s  #(2) tr2state01_frm_state10_dly_ff (
+dff_s_por0  #(2) tr2state01_frm_state10_dly_ff (
         .din({tr2state01_frm_state10,tr2state01_frm_state10_q}) ,
         .q({tr2state01_frm_state10_q,tr2state01_frm_state10_qq}),
         .clk (rclk), .se(se), .si(), .so());
@@ -542,7 +542,7 @@ for compare of tids
 
 assign ldxa_tid_match_ctlreg_tid_g = (ctlreg_tid_4cmp_2ldxa_tid[1:0] == spu_thrid_g[1:0]);
 
-dff_s #(1) ldxa_tid_match_ctl_reg_tid_ff (
+dff_s_por0 #(1) ldxa_tid_match_ctl_reg_tid_ff (
         .din(ldxa_tid_match_ctlreg_tid_g) ,
         .q(ldxa_tid_match_ctlreg_tid_g2),
         .clk (rclk), .se(se), .si(), .so()); 
@@ -678,13 +678,13 @@ wire delayed_allow_stxa_ack_pre = (stxa_2ctl_reg & stb_isempty & waiting_4stb_em
 									//b-b-b stxa's
 
 wire waiting_4stb_empty_set_dly;
-dff_s #(1) waiting_4stb_empty_set_dly_ff (
+dff_s_por0 #(1) waiting_4stb_empty_set_dly_ff (
         .din(waiting_4stb_empty_set) ,
         .q(waiting_4stb_empty_set_dly),
         .clk (rclk), .se(se), .si(), .so());
 
 wire waiting_4stb_empty_set_dly2;
-dff_s #(1) waiting_4stb_empty_set_dly2_ff (
+dff_s_por0 #(1) waiting_4stb_empty_set_dly2_ff (
         .din(waiting_4stb_empty_set_dly) ,
         .q(waiting_4stb_empty_set_dly2),
         .clk (rclk), .se(se), .si(), .so());
@@ -708,7 +708,7 @@ wire  allow_stxaack_waiting4trapack = waiting_4stb_empty_set & stb_hasbecome_emp
 						cur_state_10 & wait4_trap_ack_set;
 
 wire allow_stxaack_waiting4trapack_q;
-dff_s  #(1) allow_stxaack_waiting4trapack_ff (
+dff_s_por0  #(1) allow_stxaack_waiting4trapack_ff (
         .din(allow_stxaack_waiting4trapack) ,
         .q(allow_stxaack_waiting4trapack_q),
         .clk (rclk), .se(se), .si(), .so()); 
@@ -740,12 +740,12 @@ assign spu_mactl_streq = spu_mactl_streq_set ;
 
 wire spu_mactl_pcx_7170_sel_pre = spu_mast_streq | spu_mactl_ldop;
 
-dff_s  #(1) spu_mactl_pcx_7170_sel_ff (
+dff_s_por0  #(1) spu_mactl_pcx_7170_sel_ff (
         .din(spu_mactl_pcx_7170_sel_pre) ,
         .q(spu_mactl_pcx_7170_sel),
         .clk (rclk), .se(se), .si(), .so());
 
-dff_s  #(1) spu_mactl_pcx_wen_ff (
+dff_s_por0  #(1) spu_mactl_pcx_wen_ff (
         .din(spu_mactl_pcx_7170_sel_pre) ,
         .q(spu_mactl_pcx_wen),
         .clk (rclk), .se(se), .si(), .so());
@@ -786,7 +786,7 @@ assign spu_mactl_clr_busy_bit = clr_busy_bit_when_masync | clr_busy_bit_when_mai
 // ----------------------------------------
 
 wire done_set_pulse_q;
-dff_s  #(1) doneset_pulse_ff (
+dff_s_por0  #(1) doneset_pulse_ff (
         .din(ma_op_done) ,
         .q(done_set_pulse_q),
         .clk (rclk), .se(se), .si(), .so()); 
@@ -798,7 +798,7 @@ wire spu_mactl_ttype_vld = (~done_set_pulse_q & ma_op_done & spu_mactl_int_set) 
 									// interrupt when in abort mode.
 
 wire spu_mactl_ttype_vld_dly;
-dff_s    #(1) ma_ttype_vld_ff (
+dff_s_por0    #(1) ma_ttype_vld_ff (
         .din(spu_mactl_ttype_vld) ,
         .q(spu_mactl_ttype_vld_dly),
         .clk (rclk), .se(se), .si(), .so());
@@ -815,7 +815,7 @@ assign spu_ifu_ttype_tid_w = spu_mactl_int_set ? spu_mactl_mactl_reg[12:11] :
 										//ifu_errctl flops it as well.
 
 // ----------------------------------------
-dff_s    #(2) spu_ifu_ttype_ff (
+dff_s_por0    #(2) spu_ifu_ttype_ff (
         .din({spu_mactl_ttype,spu_mactl_ttype_vld_dly}) ,
         .q({spu_ifu_ttype_w2,spu_ifu_ttype_vld_w2}),
         .clk (rclk), .se(se), .si(), .so());
@@ -858,7 +858,7 @@ wire spu_mactl_manp_va_vld_g 	= (spu_ldst_va_g[7:0] == 8'h98);
 
 wire spu_mactl_mactl_va_vld_m 	= (spu_ldst_va_m[7:0] == 8'h80);
 
-dff_s  #(1) spu_mactl_mactl_va_vld_m_ff (
+dff_s_por0  #(1) spu_mactl_mactl_va_vld_m_ff (
         .din(spu_mactl_mactl_va_vld_m) ,
         .q(spu_mactl_mactl_va_vld_g),
         .clk (rclk), .se(se), .si(), .so());
@@ -874,7 +874,7 @@ wire spu_mactl_illgl_va_g = ~spu_mactl_ma_va_vld_g ;
 wire spu_mactl_masync_va_vld_g2, spu_mactl_mpa_va_vld_g2, spu_mactl_maaddr_va_vld_g2,
                         spu_mactl_manp_va_vld_g2, spu_mactl_mactl_va_vld_g2, spu_mactl_illgl_va_g2;
 
-dff_s  #(6) mactl_va_vld_g2_ff (
+dff_s_por0  #(6) mactl_va_vld_g2_ff (
         .din({spu_mactl_masync_va_vld_g, spu_mactl_mpa_va_vld_g, spu_mactl_maaddr_va_vld_g,
 			spu_mactl_manp_va_vld_g, spu_mactl_mactl_va_vld_g, spu_mactl_illgl_va_g}) ,
         .q({spu_mactl_masync_va_vld_g2, spu_mactl_mpa_va_vld_g2, spu_mactl_maaddr_va_vld_g2,
@@ -895,7 +895,7 @@ wire spu_mactl_asi_is_40_m;
 wire spu_mactl_asi_is_40_m_buf;
 wire spu_mactl_asi_is_40_e;
 
-dff_s  #(13) ifu_spu_pipe_ff (
+dff_s_por0  #(13) ifu_spu_pipe_ff (
         .din({ifu_lsu_ld_inst_e,ifu_lsu_st_inst_e,ifu_lsu_alt_space_e,
               ifu_tlu_thrid_e[1:0],exu_lsu_ldst_va_e[7:0]}) ,
         .q({spu_ld_inst_m,spu_st_inst_m,spu_alt_space_m,
@@ -916,7 +916,7 @@ wire spu_mactl_mactl_wen_m = spu_mactl_mactl_va_vld_m & spu_mactl_asi_is_40_m &
 wire spu_mactl_mactl_wen_m = spu_mactl_mactl_va_vld_m & spu_mactl_mactl_wen_m_prequal ;
 
 wire spu_mactl_mactl_wen_g;
-dff_s  #(1) spu_mactl_mactl_ack_ff (
+dff_s_por0  #(1) spu_mactl_mactl_ack_ff (
         .din(spu_mactl_mactl_wen_m) ,
         .q(spu_mactl_mactl_wen_g),
         .clk (rclk), .se(se), .si(), .so());
@@ -927,7 +927,7 @@ dff_s  #(1) spu_mactl_mactl_ack_ff (
 
 /*
 wire spu_mactl_mactl_wen_busy_g;
-dff_s  #(1) spu_mactl_mactl_wen_busy_m_ff (
+dff_s_por0  #(1) spu_mactl_mactl_wen_busy_m_ff (
         .din(spu_mactl_mactl_wen_busy_m) ,
         .q(spu_mactl_mactl_wen_busy_g),
         .clk (rclk), .se(se), .si(), .so());
@@ -940,27 +940,27 @@ wire spu_mactl_mactl_wen_vld_g = spu_mactl_mactl_wen_busy_g & ifu_spu_inst_vld_w
 wire spu_mactl_mactl_wen_vld_g = spu_mactl_mactl_wen_g & ifu_spu_inst_vld_w;
 
 wire spu_mactl_mactl_wen_vld_g2;
-dff_s  #(1) spu_mactl_mactl_wen_vld_g_ff (
+dff_s_por0  #(1) spu_mactl_mactl_wen_vld_g_ff (
         .din(spu_mactl_mactl_wen_vld_g) ,
         .q(spu_mactl_mactl_wen_vld_g2),
         .clk (rclk), .se(se), .si(), .so());
 
 
 
-dff_s  #(10) spu_pipe_ff (
+dff_s_por0  #(10) spu_pipe_ff (
         .din({spu_thrid_m[1:0],spu_ldst_va_m_buf[7:0]}),
         .q({spu_thrid_g[1:0],spu_ldst_va_g[7:0]}),
         .clk (rclk), .se(se), .si(), .so());
 
 
-dff_s  #(2) tid_g2_ff (
+dff_s_por0  #(2) tid_g2_ff (
         .din(spu_thrid_g[1:0]) ,
         .q(spu_thrid_g2[1:0]),
         .clk (rclk), .se(se), .si(), .so());
 
 /*
 wire [7:0] spu_mactl_asi_state_m;
-dff_s  #(8) spu_mactl_asi_state_ff (
+dff_s_por0  #(8) spu_mactl_asi_state_ff (
         .din(lsu_spu_asi_state_e[7:0]) ,
         .q(spu_mactl_asi_state_m[7:0]),
         .clk (rclk), .se(se), .si(), .so());
@@ -968,7 +968,7 @@ dff_s  #(8) spu_mactl_asi_state_ff (
 
 assign spu_mactl_asi_is_40_e = (lsu_spu_asi_state_e[7:0] == 8'h40);
 
-dff_s  #(2) spu_mactl_asi_is_40_e_ff (
+dff_s_por0  #(2) spu_mactl_asi_is_40_e_ff (
         .din({spu_mactl_asi_is_40_e, spu_mactl_asi_is_40_e}) ,
         .q({spu_mactl_asi_is_40_m, spu_mactl_asi_is_40_m_buf}),
         .clk (rclk), .se(se), .si(), .so());
@@ -981,7 +981,7 @@ wire spu_mactl_asi40_alt_ld_m = spu_mactl_asi_is_40_m & spu_alt_space_m & spu_ld
 
 
 wire spu_mactl_asi40_alt_st_g,spu_mactl_asi40_alt_ld_g;
-dff_s  #(2) vld_ldst_alt_asi40_ff (
+dff_s_por0  #(2) vld_ldst_alt_asi40_ff (
         .din({spu_mactl_asi40_alt_st_m,spu_mactl_asi40_alt_ld_m}) ,
         .q({spu_mactl_asi40_alt_st_g,spu_mactl_asi40_alt_ld_g}),
         .clk (rclk), .se(se), .si(), .so());
@@ -992,7 +992,7 @@ wire spu_mactl_asi40_alt_ld_vld_g = spu_mactl_asi40_alt_ld_g & ifu_spu_inst_vld_
 
 
 wire spu_mactl_asi40_alt_st_vld_g2,spu_mactl_asi40_alt_ld_vld_g2;
-dff_s  #(2) vld_ldst_alt_asi40_g2_ff (
+dff_s_por0  #(2) vld_ldst_alt_asi40_g2_ff (
         .din({spu_mactl_asi40_alt_st_vld_g,spu_mactl_asi40_alt_ld_vld_g}) ,
         .q({spu_mactl_asi40_alt_st_vld_g2,spu_mactl_asi40_alt_ld_vld_g2}),
         .clk (rclk), .se(se), .si(), .so());
@@ -1002,7 +1002,7 @@ dff_s  #(2) vld_ldst_alt_asi40_g2_ff (
 wire all_flush = lsu_spu_early_flush_g | tlu_spu_flush_w | ifu_spu_flush_w;
 
 wire spu_mactl_flush_g2;
-dff_s  #(1) flush_ff (
+dff_s_por0  #(1) flush_ff (
         .din(all_flush) ,
         .q(spu_mactl_flush_g2),
         .clk (rclk), .se(se), .si(), .so());
@@ -1050,7 +1050,7 @@ wire spu_lsu_stxa_ack_g2_prequal = ( spu_mactl_stxa_2ctl_reg & ~spu_mactl_disabl
 
 assign spu_lsu_stxa_ack_g2 = spu_lsu_stxa_ack_g2_prequal & ~disable_stxa_ack_4b2b_same_tid;
 
-dff_s  #(1) stxa_ack_g2_ff (
+dff_s_por0  #(1) stxa_ack_g2_ff (
         .din(spu_lsu_stxa_ack_g2) ,
         .q(spu_lsu_stxa_ack),
         .clk (rclk), .se(se), .si(), .so());
@@ -1064,7 +1064,7 @@ assign spu_lsu_stxa_ack_tid[1:0] =  (allow_stxa_ack_while_instate10 |
 
 // following is to avoid the case when the logic generates a b2b stxa ack for the same tid.
 wire [1:0] spu_lsu_stxa_ack_tid_g3;
-dff_s  #(2) stxa_ack_tid_g2_ff (
+dff_s_por0  #(2) stxa_ack_tid_g2_ff (
         .din(spu_lsu_stxa_ack_tid[1:0]) ,
         .q(spu_lsu_stxa_ack_tid_g3[1:0]),
         .clk (rclk), .se(se), .si(), .so());
@@ -1141,7 +1141,7 @@ wire spu_mactl_masync_ldxa_set = ma_op_done & masync_set & ~spu_mactl_ldxa_mpa_m
 
 wire masync_pulse_q;
 
-dff_s  #(1) masync_pulse_ff (
+dff_s_por0  #(1) masync_pulse_ff (
 	.din(spu_mactl_masync_ldxa_set) ,
 	.q(masync_pulse_q),
 	.clk (rclk), .se(se), .si(), .so());
@@ -1218,14 +1218,14 @@ wire spu_mactl_ldxa_data_vld_qual = spu_mactl_masync_ldxa_sel | spu_mactl_ldxa_m
 
 wire spu_mactl_illgl_va_vld_w;
 wire spu_mactl_ldxa_data_vld_qual_w;
-dff_s #(1) spu_mactl_ldxa_data_vld_qual_ff (
+dff_s_por0 #(1) spu_mactl_ldxa_data_vld_qual_ff (
         .din(spu_mactl_ldxa_data_vld_qual) ,
         .q(spu_mactl_ldxa_data_vld_qual_w),
         .clk (rclk), .se(se), .si(), .so());
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 wire spu_mactl_ldxa_data_vld_w;
-dff_s  #(4) ldxa_tid_vld_ff (
+dff_s_por0  #(4) ldxa_tid_vld_ff (
         //.din({spu_mactl_ldxa_tid_g2[1:0],spu_mactl_ldxa_data_vld_g2, spu_mactl_illgl_va_vld_g2}) ,
 
         .din({spu_mactl_ldxa_tid_g2[1:0],spu_mactl_ldxa_data_vld_g2, illgl_va_vld_or_drop_ldxa2masync}) ,
@@ -1268,7 +1268,7 @@ assign spu_mactl_ldxa_data_g2_select = ~(spu_mactl_mactl_ldxa_g2 |
                                          spu_mactl_mpa_ldxa_g2);
 
 wire [3:0] spu_mactl_ldxa_data_w_sel;
-dff_s  #(5) ldxa_data_sel_ff (
+dff_s_por0  #(5) ldxa_data_sel_ff (
         .din({spu_mactl_ldxa_data_g2_sel[3:0],spu_mactl_ldxa_data_g2_select}) ,
         .q({spu_mactl_ldxa_data_w_sel[3:0],spu_mactl_ldxa_data_w_select}),
         .clk (rclk), .se(se), .si(), .so());
@@ -1300,7 +1300,7 @@ assign spu_mactl_op_field_e[2:0] = spu_mactl_rsrv_data_e[2:0];
 wire spu_mactl_rsrv_wrdetect_e = spu_mactl_op_field_e[2] & ~(~(spu_mactl_op_field_e[1]|spu_mactl_op_field_e[0]));
 
 wire spu_mactl_rsrv_wrdetect_noqual_m;
-dff_s #(1) spu_mactl_rsrv_wrdetect_e_ff (
+dff_s_por0 #(1) spu_mactl_rsrv_wrdetect_e_ff (
         .din(spu_mactl_rsrv_wrdetect_e) ,
         .q(spu_mactl_rsrv_wrdetect_noqual_m),
         .clk (rclk), .se(se), .si(), .so());
@@ -1331,7 +1331,7 @@ dffre_s #(1) spu_mactl_rsrv_done_ff (
 
 wire spu_mactl_rsrv_wrdetect_m2;
 
-dff_s #(1) spu_mactl_rsrv_wrdetect_m_ff (
+dff_s_por0 #(1) spu_mactl_rsrv_wrdetect_m_ff (
         .din(spu_mactl_rsrv_wrdetect_m) ,
         .q(spu_mactl_rsrv_wrdetect_m2),
         .clk (rclk), .se(se), .si(), .so());
@@ -1342,13 +1342,13 @@ assign spu_tlu_rsrv_illgl_m = spu_mactl_rsrv_wrdetect_m ;
 // ----------------------------------------------
 
 wire spu_mactl_rsrv_wrdetect_m3;
-dff_s #(1) spu_mactl_rsrv_wrdetect_m2_ff (
+dff_s_por0 #(1) spu_mactl_rsrv_wrdetect_m2_ff (
         .din(spu_mactl_rsrv_wrdetect_m2) ,
         .q(spu_mactl_rsrv_wrdetect_m3),
         .clk (rclk), .se(se), .si(), .so());
 
 wire ifu_spu_inst_vld_w2;
-dff_s #(1) ifu_spu_inst_vld_w_dff (
+dff_s_por0 #(1) ifu_spu_inst_vld_w_dff (
         .din(ifu_spu_inst_vld_w) ,
         .q(ifu_spu_inst_vld_w2),
         .clk (rclk), .se(se), .si(), .so());
@@ -1377,7 +1377,7 @@ dffre_s  #(1) maop_vld_ff (
 // -------------------------------------------------------------------------
 wire maop_vld_set_q;
 
-dff_s  #(1) iss_pulse_ff (
+dff_s_por0  #(1) iss_pulse_ff (
         .din(maop_vld_set) ,
         .q(maop_vld_set_q),
         .clk (rclk), .se(se), .si(), .so());
@@ -1385,7 +1385,7 @@ dff_s  #(1) iss_pulse_ff (
 
 assign spu_mactl_iss_pulse = ~maop_vld_set_q & maop_vld_set;
 
-dff_s  #(1) iss_pulse_dly_ff (
+dff_s_por0  #(1) iss_pulse_dly_ff (
         .din(spu_mactl_iss_pulse) ,
         .q(spu_mactl_iss_pulse_dly),
         .clk (rclk), .se(se), .si(), .so());
@@ -1412,27 +1412,27 @@ wire spu_mactl_redop_pre = ~spu_madp_mactl_op[2] & spu_madp_mactl_op[1] &
 wire spu_mactl_expop_pre = spu_madp_mactl_op[2] & ~spu_madp_mactl_op[1] & 
 				~spu_madp_mactl_op[0];
 
-dff_s #(1) ldop_ff (
+dff_s_por0 #(1) ldop_ff (
         .din(spu_mactl_ldop_pre) ,
         .q(spu_mactl_ldop),
         .clk (rclk), .se(se), .si(), .so());
 
-dff_s #(1) stop_ff (
+dff_s_por0 #(1) stop_ff (
         .din(spu_mactl_stop_pre) ,
         .q(spu_mactl_stop),
         .clk (rclk), .se(se), .si(), .so());
 
-dff_s #(1) mulop_ff (
+dff_s_por0 #(1) mulop_ff (
         .din(spu_mactl_mulop_pre) ,
         .q(spu_mactl_mulop),
         .clk (rclk), .se(se), .si(), .so());
 
-dff_s #(1) redop_ff (
+dff_s_por0 #(1) redop_ff (
         .din(spu_mactl_redop_pre) ,
         .q(spu_mactl_redop),
         .clk (rclk), .se(se), .si(), .so());
 
-dff_s #(1) expop_ff (
+dff_s_por0 #(1) expop_ff (
         .din(spu_mactl_expop_pre) ,
         .q(spu_mactl_expop),
         .clk (rclk), .se(se), .si(), .so());
@@ -1497,7 +1497,7 @@ assign spu_mactl_madp_parflop_wen = spu_mared_not_idle | spu_mamul_oprnd2_bypass
 // -------------------------------------------------------------------------
 
 wire spu_mactl_mamem_ren_dly1,spu_mactl_mamem_ren_dly2;
-dff_s    #(2) dly_ren_ff (
+dff_s_por0    #(2) dly_ren_ff (
         .din({spu_mactl_mamem_ren,spu_mactl_mamem_ren_dly1}) ,
         .q({spu_mactl_mamem_ren_dly1,spu_mactl_mamem_ren_dly2}),
         .clk (rclk), .se(se), .si(), .so());
@@ -1515,7 +1515,7 @@ dffre_s  #(1) perr_ff (
 assign spu_mactl_perr_set = spu_mactl_perr_set_int;
 
 wire spu_mactl_perr_kill_op;
-dff_s  #(1) perr_dly_ff (
+dff_s_por0  #(1) perr_dly_ff (
         .din(spu_mactl_perr_wen) ,
         .q(spu_mactl_perr_kill_op),
         .clk (rclk), .se(se), .si(), .so());
@@ -1559,7 +1559,7 @@ wire ldxa_tid_decode2 = spu_mactl_ldxa_tid_w[1] & ~spu_mactl_ldxa_tid_w[0];
 wire ldxa_tid_decode3 = spu_mactl_ldxa_tid_w[1] & spu_mactl_ldxa_tid_w[0];
 
 /*
-dff_s  #(4) ifu_spu_nceen_ff (
+dff_s_por0  #(4) ifu_spu_nceen_ff (
         .din(ifu_spu_nceen[3:0]) ,
         .q(ifu_spu_nceen_q[3:0]),
         .clk (rclk), .se(se), .si(), .so()); 
@@ -1580,7 +1580,7 @@ wire spu_mactl_nceen_w =
 
 wire spu_ifu_corr_err_w =  spu_wen_ma_cor_err; // this is a pulse. 
 
-dff_s  #(1) spu_ifu_corr_err_w2_ff (
+dff_s_por0  #(1) spu_ifu_corr_err_w2_ff (
         .din(spu_ifu_corr_err_w) ,
         .q(spu_ifu_corr_err_w2),
         .clk (rclk), .se(se), .si(), .so());
@@ -1608,7 +1608,7 @@ assign spu_mactl_perr_rst = spu_ifu_mamem_err_w;
 wire spu_ifu_int_set = spu_mactl_int_set;
 
 
-dff_s  #(1) spu_ifu_int_w2_ff (
+dff_s_por0  #(1) spu_ifu_int_w2_ff (
         .din(spu_ifu_int_set ) ,
         .q(spu_ifu_int_w2),
         .clk (rclk), .se(se), .si(), .so());
@@ -1618,7 +1618,7 @@ dff_s  #(1) spu_ifu_int_w2_ff (
 wire spu_ifu_mamem_unc_w = spu_ifu_unc_err_w | spu_ifu_mamem_err_w;
 
 
-dff_s  #(1) spu_ifu_mamem_unc_ff (
+dff_s_por0  #(1) spu_ifu_mamem_unc_ff (
         .din(spu_ifu_mamem_unc_w ) ,
         .q(spu_ifu_mamem_unc_w2),
         .clk (rclk), .se(se), .si(), .so());

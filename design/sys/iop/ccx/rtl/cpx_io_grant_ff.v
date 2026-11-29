@@ -50,7 +50,7 @@ module cpx_io_grant_ff(/*AUTOARG*/
    input 		si;
    input 		se;
    
-   dff_s #(8) dff_ccx_com_src(
+   dff_s_por0 #(8) dff_ccx_com_src(
             .din           (cpx_io_grant_cx[7:0]),
 	    .q             (cpx_io_grant_cx2[7:0]),
 	    .clk           (rclk),

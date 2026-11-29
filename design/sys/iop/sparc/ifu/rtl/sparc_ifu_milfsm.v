@@ -353,7 +353,7 @@ module sparc_ifu_milfsm(/*AUTOARG*/
 //   assign fsm_ifc_wrreq_i2 = ic_wrreq_i2;
    assign valid_i2 = milstate[`MIL_V] & ~fsm_ifc_thr_ready;
    
-   dff_s vld_ff(.din (valid_i2),
+   dff_s_por0 vld_ff(.din (valid_i2),
 	            .q   (valid_d1),
 	            .clk (clk),
 	            .se  (se), .si(), .so());

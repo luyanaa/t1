@@ -114,7 +114,7 @@ module ucb_bus_out (/*AUTOARG*/
 		 load_outdata  ? outdata_buf_in:
 		 shift_outdata ? (outdata_buf >> UCB_BUS_WIDTH):  
 	                         outdata_buf;
-   dff_ns #(REG_WIDTH+64) outdata_buf_ff (.din(outdata_buf_next),
+   dff_ns_por0 #(REG_WIDTH+64) outdata_buf_ff (.din(outdata_buf_next),
 					  .clk(clk),
 					  .q(outdata_buf));
 

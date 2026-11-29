@@ -177,13 +177,13 @@ dffrle_ns #(`JBI_RDQ_ADDR_WIDTH+1) u_dffrle_c_rdq_wptr
 //----------------------
 // JBUS CLK
 //----------------------
-dff_ns #(`JBI_RDQ_ADDR_WIDTH+1) u_dff_rdq_wptr_d1
+dff_ns_por0 #(`JBI_RDQ_ADDR_WIDTH+1) u_dff_rdq_wptr_d1
    (.din(rdq_wptr),
     .clk(clk),
     .q(rdq_wptr_d1)
     );
 
-dff_ns #(`JBI_RDQ_ADDR_WIDTH+1) u_dff_rdq_wptr_d2
+dff_ns_por0 #(`JBI_RDQ_ADDR_WIDTH+1) u_dff_rdq_wptr_d2
    (.din(rdq_wptr_d1),
     .clk(clk),
     .q(rdq_wptr_d2)

@@ -154,7 +154,7 @@ input  [SIZE-1:0]  presyncdata;
 output [SIZE-1:0]  syncdata;
 
    
-   dffe_ns  #(SIZE)  u_synch_cl_dl_ff0(
+   dffe_ns_por0  #(SIZE)  u_synch_cl_dl_ff0(
                    .din (presyncdata[SIZE-1:0]),
                    .clk (cmp_clk),
                    .en(ctu_dram_tx_sync_early),

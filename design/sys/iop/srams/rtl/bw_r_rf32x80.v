@@ -119,7 +119,7 @@ dp_mux2es #(1) mux_sehold_rd_ctrl (
 );
 //
 // modified to match circuit implementataion
-dff_s #(1) dff_rd_ctrl_d1(
+dff_s_por0 #(1) dff_rd_ctrl_d1(
     .din ({sehold_rd_en}),
     .q   ({rd_en_d1}),
     .clk (clk), 
@@ -138,7 +138,7 @@ dp_mux2es #(21) mux_sehold_wr_ctrl (
 );
 
 // modified to match circuit implementataion
-dff_s #(21) dff_wr_ctrl_d1(
+dff_s_por0 #(21) dff_wr_ctrl_d1(
     .din ({sehold_nib_wr_en[19:0], sehold_wr_en}),
     .q   ({nib_wr_en_d1[19:0], wr_en_d1}),
     .clk (clk), 
@@ -155,7 +155,7 @@ dp_mux2es #(80) mux_sehold_din (
         .dout   (sehold_din[79:0])
 );
 
-dff_s #(80) dff_din_d1(
+dff_s_por0 #(80) dff_din_d1(
     .din (sehold_din[79:0]),
     .q   (din_d1[79:0]),
     .clk (clk), 
@@ -354,7 +354,7 @@ dp_mux2es #(6) mux_sehold_rd_ctrl (
 );
 //
 // modified to match circuit implementataion
-dff_s #(6) dff_rd_ctrl_d1(
+dff_s_por0 #(6) dff_rd_ctrl_d1(
     .din ({sehold_rd_adr[4:0], sehold_rd_en}),
     .q   ({rd_adr_d1[4:0], rd_en_d1}),
     .clk (clk), 
@@ -373,7 +373,7 @@ dp_mux2es #(26) mux_sehold_wr_ctrl (
 );
 
 // modified to match circuit implementataion
-dff_s #(26) dff_wr_ctrl_d1(
+dff_s_por0 #(26) dff_wr_ctrl_d1(
     .din ({sehold_nib_wr_en[19:0], sehold_wr_adr[4:0], sehold_wr_en}),
     .q   ({nib_wr_en_d1[19:0], wr_adr_d1[4:0], wr_en_d1}),
     .clk (clk), 
@@ -390,7 +390,7 @@ dp_mux2es #(80) mux_sehold_din (
         .dout   (sehold_din[79:0])
 );
 
-dff_s #(80) dff_din_d1(
+dff_s_por0 #(80) dff_din_d1(
     .din (sehold_din[79:0]),
     .q   (din_d1[79:0]),
     .clk (clk), 

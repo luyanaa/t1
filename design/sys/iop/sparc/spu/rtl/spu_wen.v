@@ -145,7 +145,7 @@ wire spu_wen_maln_wen_local;
 wire [1:0] l2_err_q;
 wire spu_wen_maln_wen_local_q;
 
-dff_s  #(3) l2_err_ff (
+dff_s_por0  #(3) l2_err_ff (
         .din({l2_err[1:0], spu_wen_maln_wen_local}) , 
         .q({l2_err_q[1:0], spu_wen_maln_wen_local_q}),
         .clk (rclk), .se(se), .si(), .so()); 
@@ -173,26 +173,26 @@ wire spu_lsu_store_req = spu_mactl_streq;
 
 
 wire [1:0] lsu_spu_st_ack_tid_q;
-dff_s #(2) lsu_spu_st_ack_tid_ff (
+dff_s_por0 #(2) lsu_spu_st_ack_tid_ff (
         .din(lsu_spu_st_ack_tid[1:0]) , 
         .q(lsu_spu_st_ack_tid_q[1:0]),
         .clk (rclk), .se(se), .si(), .so()); 
 
 wire lsu_spu_st_asop_q;
-dff_s #(1) lsu_spu_st_asop_ff (
+dff_s_por0 #(1) lsu_spu_st_asop_ff (
         .din(lsu_spu_st_asop) , 
         .q(lsu_spu_st_asop_q),
         .clk (rclk), .se(se), .si(), .so()); 
 
 
 wire [1:0] lsu_spu_ld_ack_tid_q;
-dff_s #(2) lsu_spu_ld_ack_tid_ff (
+dff_s_por0 #(2) lsu_spu_ld_ack_tid_ff (
         .din(lsu_spu_ld_ack_tid[1:0]) , 
         .q(lsu_spu_ld_ack_tid_q[1:0]),
         .clk (rclk), .se(se), .si(), .so()); 
 
 wire lsu_spu_ld_asop_q;
-dff_s #(1) lsu_spu_ld_asop_ff (
+dff_s_por0 #(1) lsu_spu_ld_asop_ff (
         .din(lsu_spu_ld_asop) ,
         .q(lsu_spu_ld_asop_q),
         .clk (rclk), .se(se), .si(), .so());
@@ -208,7 +208,7 @@ dff_s #(1) lsu_spu_ld_asop_ff (
 //wire spu_wen_tid_bit0 = 1'b0; 
 
 wire spu_wen_ma_st_req_q;
-dff_s #(1) spu_wen_ma_st_req_ff (
+dff_s_por0 #(1) spu_wen_ma_st_req_ff (
         .din(spu_lsu_store_req) ,
         .q(spu_wen_ma_st_req_q),
         .clk (rclk), .se(se), .si(), .so());
@@ -285,19 +285,19 @@ dffre_s  #(1) maln_vld_bit_ff (
 
 wire [1:0] lsu_spu_strm_ack_cmplt_q;
 
-dff_s  #(2) lsu_spu_strm_ff (
+dff_s_por0  #(2) lsu_spu_strm_ff (
         .din(lsu_spu_strm_ack_cmplt[1:0]) ,
         .q(lsu_spu_strm_ack_cmplt_q[1:0]),
         .clk (rclk), .se(se), .si(), .so());
 
 wire lsu_spu_st_ackvld_q;
-dff_s  #(1) lsu_spu_st_ackvld_ff (
+dff_s_por0  #(1) lsu_spu_st_ackvld_ff (
         .din(lsu_spu_st_ackvld) ,
         .q(lsu_spu_st_ackvld_q),
         .clk (rclk), .se(se), .si(), .so());
 
 wire spu_wen_ma_st_req_qq;
-dff_s  #(1) spu_wen_ma_st_req_q_ff (
+dff_s_por0  #(1) spu_wen_ma_st_req_q_ff (
         .din(spu_wen_ma_st_req_q) ,
         .q(spu_wen_ma_st_req_qq),
         .clk (rclk), .se(se), .si(), .so());

@@ -194,7 +194,7 @@ clken_buf  ckbuf_div_frac_dp (
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dffe_s #(55) i_div_frac_in1 (
+dffe_s_por0 #(55) i_div_frac_in1 (
 	.din	(inq_in1[54:0]),
 	.en	(d1stg_step),
 	.clk    (clk),
@@ -206,7 +206,7 @@ dffe_s #(55) i_div_frac_in1 (
         .so     ()
 );
 
-dffe_s #(55) i_div_frac_in2 (
+dffe_s_por0 #(55) i_div_frac_in2 (
         .din    (inq_in2[54:0]),
         .en     (d1stg_step),
         .clk    (clk),
@@ -252,7 +252,7 @@ assign div_norm_inv_in[52:0]= (~(({53{div_norm_frac_in1_dbl_norm}}
 		| ({53{div_norm_zero}}
 			    & 53'h00000000000000)));
 
-dff_s #(53) i_div_norm_inv (
+dff_s_por0 #(53) i_div_norm_inv (
 	.din	(div_norm_inv_in[52:0]),
 	.clk	(clk),
 
@@ -279,7 +279,7 @@ fpu_cnt_lead0_53b i_div_lead0 (
 	.lead0 (div_lead0[5:0])
 );
 
-dff_s #(12) i_dstg_xtra_regs (
+dff_s_por0 #(12) i_dstg_xtra_regs (
         .din    ({div_lead0[5:0], div_lead0[5:0]}),
         .clk    (clk),
 
@@ -297,7 +297,7 @@ dff_s #(12) i_dstg_xtra_regs (
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dff_s #(53) i_div_shl_data (
+dff_s_por0 #(53) i_div_shl_data (
 	.din	(div_norm[52:0]),
 	.clk    (clk),
 
@@ -313,7 +313,7 @@ dff_s #(53) i_div_shl_data (
 
 assign div_shl[52:0]= div_shl_tmp[105:53];
 
-dffe_s #(55) i_div_shl_save (
+dffe_s_por0 #(55) i_div_shl_save (
 	.din	({2'b0, div_shl[52:0]}),
 	.en	(d3stg_fdiv),
         .clk    (clk),
@@ -330,7 +330,7 @@ assign div_frac_add_in2_in[54:0]= ({55{d4stg_fdiv}}
 		| ({55{d6stg_fdiv}}
 			    & {25'b0, d6stg_fdivs, 28'b0, d6stg_fdivd});
 
-dffe_s #(55) i_div_frac_add_in2 (
+dffe_s_por0 #(55) i_div_frac_add_in2 (
 	.din	(div_frac_add_in2_in[54:0]),
 	.en	(div_frac_add_in2_load),
 	.clk    (clk),
@@ -371,7 +371,7 @@ assign div_frac_add_in1_in[54:0]= ({55{d4stg_fdiv}}
 			    & {3'b0, d6stg_frac[53:31],
 				(d6stg_frac[30:2] & {29{d6stg_fdivd}})});
 
-dffe_s #(55) i_div_frac_add_in1 (
+dffe_s_por0 #(55) i_div_frac_add_in1 (
 	.din	(div_frac_add_in1_in[54:0]),
 	.en	(div_frac_add_in1_load),
 	.clk    (clk),
@@ -383,7 +383,7 @@ dffe_s #(55) i_div_frac_add_in1 (
         .so     ()
 );
 
-dffe_s #(55) i_div_frac_add_in1a (
+dffe_s_por0 #(55) i_div_frac_add_in1a (
 	.din	(div_frac_add_in1_in[54:0]),
 	.en	(div_frac_add_in1_load),
 	.clk	(clk),
@@ -424,7 +424,7 @@ assign div_frac_out_in[54:0]= ({55{d4stg_fdiv}}
 		| ({55{div_frac_out_of}}
 			    & {55{d7stg_to_0}});
 
-dffe_s #(55) i_div_frac_out (
+dffe_s_por0 #(55) i_div_frac_out (
 	.din	(div_frac_out_in[54:0]),
 	.en	(div_frac_out_load),
 	.clk    (clk),

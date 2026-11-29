@@ -132,7 +132,7 @@ wire expop_start = spu_mactl_iss_pulse_dly & spu_mactl_expop;
 // -------------------------------------------------------------------------------
 // -------------------------------------------------------------------------------
 // -------------------------------------------------------------------------------
-dff_s    #(1) idle_state_ff (
+dff_s_por0    #(1) idle_state_ff (
         .din(nxt_idle_state) , 
         .q(cur_idle_state),
         .clk (rclk), .se(se), .si(), .so()); 
@@ -185,7 +185,7 @@ assign tr2rde_frm_idle = cur_idle_state & expop_start;
 
 /*
 wire dly_tr2rde_frm_idle;
-dff_s #(1) dly_tr2rde_frm_idle_ff (
+dff_s_por0 #(1) dly_tr2rde_frm_idle_ff (
         .din(tr2rde_frm_idle) ,
         .q(dly_tr2rde_frm_idle),
         .clk (rclk), 

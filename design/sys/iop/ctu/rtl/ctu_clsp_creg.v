@@ -663,7 +663,7 @@ dffrl_async_ns u_clsp_wr_req_vld_ff (.din( clsp_wr_req_nxt),
                                   .q (clsp_wr_req_vld)
                                  );
 
-dff_ns u_clsp_wr_req_vld_d (.din( clsp_wr_req_vld),
+dff_ns_por0 u_clsp_wr_req_vld_d (.din( clsp_wr_req_vld),
                                   .clk(jbus_clk),
                                   .q (clsp_wr_req_vld_d)
                                  );
@@ -881,7 +881,7 @@ dffrl_async_ns u_update_clkctrl_reg(.din(update_clkctrl_reg_nxt),
                                .q (update_clkctrl_reg_jl)
                                );
 
-dffe_ns #(64)  u_rd_ucb_clsp_data_in_reg (.din(ucb_clsp_data_in_reg), 
+dffe_ns_por0 #(64)  u_rd_ucb_clsp_data_in_reg (.din(ucb_clsp_data_in_reg), 
                                .clk(jbus_clk),
                                .en(update_clkctrl_reg_nxt),
                                .q (clkctrl_data_in_reg)

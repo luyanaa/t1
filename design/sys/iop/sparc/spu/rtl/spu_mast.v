@@ -93,7 +93,7 @@ wire tr2laststreq_frm_wait4stdrain;
 wire local_kill_abort;
 // -----------------------------------------------------------------
 wire streq_ack_dly;
-dff_s    #(1) streq_ack_ff (
+dff_s_por0    #(1) streq_ack_ff (
         .din(streq_ack) ,
         .q(streq_ack_dly),
         .clk (rclk), .se(se), .si(), .so());
@@ -127,7 +127,7 @@ assign spu_mast_done_set = spu_mast_done_set_q & ok_to_signal_cmplt;
 // So now i have to delay the done_set by a cycle so that the incrementer has
 // seen a store request by that time and the counter is no longer zero.
 wire spu_mast_done_wen_dly;
-dff_s    #(1) spu_mast_done_wen_ff (
+dff_s_por0    #(1) spu_mast_done_wen_ff (
         .din(spu_mast_done_wen) ,
         .q(spu_mast_done_wen_dly),
         .clk (rclk), .se(se), .si(), .so());
@@ -149,7 +149,7 @@ assign ok_to_signal_cmplt = spu_wen_allma_stacks_ok & spu_mast_done_set_stack;
 // -----------------------------------------------------------------
 wire  state_reset = reset | local_kill_abort;
 // -------------------------------------------------------------------------
-dff_s    #(1) idle_state_ff (
+dff_s_por0    #(1) idle_state_ff (
         .din(nxt_idle_state) ,
         .q(cur_idle_state),
         .clk (rclk), .se(se), .si(), .so());
@@ -198,7 +198,7 @@ wire tr2rdmem_frm_idle = cur_idle_state & start_stop;
 // this delay is because spu_mast_memren is based on nxt_rdmem_state
 // and it happens before cur_idle_state goes to zero.
 wire dly_tr2rdmem_frm_idle;
-dff_s    #(1) dly_tr2rdmem_frm_idle_ff (
+dff_s_por0    #(1) dly_tr2rdmem_frm_idle_ff (
         .din(tr2rdmem_frm_idle) ,
         .q(dly_tr2rdmem_frm_idle),
         .clk (rclk), .se(se), .si(), .so());
@@ -235,7 +235,7 @@ assign nxt_laststreq_state = (
 			 (cur_laststreq_state & ~streq_ack) );
 
 wire tr2laststreq_frm_wait4stdrain_dly;
-dff_s    #(1) tr2laststreq_frm_wait4stdrain_ff (
+dff_s_por0    #(1) tr2laststreq_frm_wait4stdrain_ff (
         .din(tr2laststreq_frm_wait4stdrain) ,
         .q(tr2laststreq_frm_wait4stdrain_dly),
         .clk (rclk), .se(se), .si(), .so());
@@ -250,13 +250,13 @@ assign spu_mast_maaddr_addrinc = cur_rdmem_state;
 assign spu_mast_memren = cur_rdmem_state & ~local_kill_abort;
 
 wire cur_rdmem_state_dly;
-dff_s    #(1) cur_rdmem_state_ff (
+dff_s_por0    #(1) cur_rdmem_state_ff (
         .din(cur_rdmem_state) ,
         .q(cur_rdmem_state_dly),
         .clk (rclk), .se(se), .si(), .so());
 
 wire cur_rdmem_state_dly2,cur_rdmem_state_dly3;
-dff_s    #(2) cur_rdmem_state_dly_ff (
+dff_s_por0    #(2) cur_rdmem_state_dly_ff (
         .din({cur_rdmem_state_dly,cur_rdmem_state_dly2}) ,
         .q({cur_rdmem_state_dly2,cur_rdmem_state_dly3}),
         .clk (rclk), .se(se), .si(), .so());
@@ -287,13 +287,13 @@ assign local_kill_abort = ((cur_rdmem_state_dly3 & start_set & ~rd_cntr_q[1]) |
 
 
 wire tr2rdmem_frm_wait4stdrain_dly;
-dff_s    #(1) tr2rdmem_frm_wait4stdrain_ff (
+dff_s_por0    #(1) tr2rdmem_frm_wait4stdrain_ff (
         .din(tr2rdmem_frm_wait4stdrain) ,
         .q(tr2rdmem_frm_wait4stdrain_dly),
         .clk (rclk), .se(se), .si(), .so());
 
 wire tr2rdmem_frm_wait4stdrain_dly2;
-dff_s    #(1) tr2rdmem_frm_wait4stdrain_dly_ff (
+dff_s_por0    #(1) tr2rdmem_frm_wait4stdrain_dly_ff (
         .din(tr2rdmem_frm_wait4stdrain_dly) ,
         .q(tr2rdmem_frm_wait4stdrain_dly2),
         .clk (rclk), .se(se), .si(), .so());

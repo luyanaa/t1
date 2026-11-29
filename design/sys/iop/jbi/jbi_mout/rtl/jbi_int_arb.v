@@ -314,7 +314,7 @@ module jbi_int_arb (/*AUTOARG*/
       endcase
     end
   wire [2:0] next_jbi_log_arb_myreq = jbi_log_arb_myreq_m1;
-  dff_ns #(3) jbi_log_arb_myreq_reg (.din(next_jbi_log_arb_myreq), .q(jbi_log_arb_myreq), .clk(clk));
+  dff_ns_por0 #(3) jbi_log_arb_myreq_reg (.din(next_jbi_log_arb_myreq), .q(jbi_log_arb_myreq), .clk(clk));
   //
   // Encode the 'int_requestors' into 'jbi_log_arb_reqtype'.
   reg [2:0] jbi_log_arb_reqtype_m1;
@@ -329,7 +329,7 @@ module jbi_int_arb (/*AUTOARG*/
       endcase
   end
   wire [2:0] next_jbi_log_arb_reqtype = jbi_log_arb_reqtype_m1;
-  dff_ns #(3) jbi_log_arb_reqtype_reg (.din(next_jbi_log_arb_reqtype), .q(jbi_log_arb_reqtype), .clk(clk));
+  dff_ns_por0 #(3) jbi_log_arb_reqtype_reg (.din(next_jbi_log_arb_reqtype), .q(jbi_log_arb_reqtype), .clk(clk));
 
 
   // "Arbitration Timeout Error" counter support.

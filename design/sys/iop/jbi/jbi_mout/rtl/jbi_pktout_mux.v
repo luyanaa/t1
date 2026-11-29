@@ -144,7 +144,7 @@ module jbi_pktout_mux (/*AUTOARG*/
 												    INSTALL_SHARED;
   wire 	 [1:0] sct0rdq_uece_err =        { sct0rdq_ue_err, 1'b0 };
   wire 	 [1:0] sct0rdq_uece_err_p1 =     { sct0rdq_ue_err_p1, 1'b0 };
-  dff_ns sct0rdq_ue_err_p1_reg (.din(sct0rdq_ue_err), .q(sct0rdq_ue_err_p1), .clk(clk));
+  dff_ns_por0 sct0rdq_ue_err_p1_reg (.din(sct0rdq_ue_err), .q(sct0rdq_ue_err_p1), .clk(clk));
   //
   wire   [7:0] sct0rdq_rd64_0_adtype =   { 2'h1, sct0rdq_target_aid, sct0rdq_trans_id };				  
   wire [127:0] sct0rdq_rd64_0_ad =       { sct0rdq_data[127:0] };
@@ -177,7 +177,7 @@ module jbi_pktout_mux (/*AUTOARG*/
 												    INSTALL_SHARED;
   wire 	 [1:0] sct1rdq_uece_err =        { sct1rdq_ue_err, 1'b0 };
   wire 	 [1:0] sct1rdq_uece_err_p1 =     { sct1rdq_ue_err_p1, 1'b0 };
-  dff_ns sct1rdq_ue_err_p1_reg (.din(sct1rdq_ue_err), .q(sct1rdq_ue_err_p1), .clk(clk));
+  dff_ns_por0 sct1rdq_ue_err_p1_reg (.din(sct1rdq_ue_err), .q(sct1rdq_ue_err_p1), .clk(clk));
   //
   wire   [7:0] sct1rdq_rd64_0_adtype =   { 2'h1, sct1rdq_target_aid, sct1rdq_trans_id };				  
   wire [127:0] sct1rdq_rd64_0_ad =       { sct1rdq_data[127:0] };
@@ -210,7 +210,7 @@ module jbi_pktout_mux (/*AUTOARG*/
 												    INSTALL_SHARED;
   wire 	 [1:0] sct2rdq_uece_err =        { sct2rdq_ue_err, 1'b0 };
   wire 	 [1:0] sct2rdq_uece_err_p1 =     { sct2rdq_ue_err_p1, 1'b0 };
-  dff_ns sct2rdq_ue_err_p1_reg (.din(sct2rdq_ue_err), .q(sct2rdq_ue_err_p1), .clk(clk));
+  dff_ns_por0 sct2rdq_ue_err_p1_reg (.din(sct2rdq_ue_err), .q(sct2rdq_ue_err_p1), .clk(clk));
   //
   wire   [7:0] sct2rdq_rd64_0_adtype =   { 2'h1, sct2rdq_target_aid, sct2rdq_trans_id };				  
   wire [127:0] sct2rdq_rd64_0_ad =       { sct2rdq_data[127:0] };
@@ -243,7 +243,7 @@ module jbi_pktout_mux (/*AUTOARG*/
 												    INSTALL_SHARED;
   wire 	 [1:0] sct3rdq_uece_err =        { sct3rdq_ue_err, 1'b0 };
   wire 	 [1:0] sct3rdq_uece_err_p1 =     { sct3rdq_ue_err_p1, 1'b0 };
-  dff_ns sct3rdq_ue_err_p1_reg (.din(sct3rdq_ue_err), .q(sct3rdq_ue_err_p1), .clk(clk));
+  dff_ns_por0 sct3rdq_ue_err_p1_reg (.din(sct3rdq_ue_err), .q(sct3rdq_ue_err_p1), .clk(clk));
   //
   wire   [7:0] sct3rdq_rd64_0_adtype =   { 2'h1, sct3rdq_target_aid[3:0], sct3rdq_trans_id[1:0] };				  
   wire [127:0] sct3rdq_rd64_0_ad =       { sct3rdq_data[127:0] };

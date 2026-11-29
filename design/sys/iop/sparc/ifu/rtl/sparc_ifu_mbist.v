@@ -220,7 +220,7 @@ module sparc_ifu_mbist(
 
 
 
-  dff_s #(8) config_reg (
+  dff_s_por0 #(8) config_reg (
                .clk      ( rclk                  ),
                .din      ( config_in[7:0]       ),
                .q        ( config_out[7:0]      ), .se(mbist_se), .si(), .so());
@@ -253,7 +253,7 @@ module sparc_ifu_mbist(
   assign loop_on_address     =    config_out[7];
 
 
-  dff_s #(8) userdata_reg (
+  dff_s_por0 #(8) userdata_reg (
                  .clk      ( rclk                    ),
                  .din      ( userdata_in[7:0]       ),
                  .q        ( userdata_out[7:0]      ), .se(mbist_se), .si(), .so());
@@ -264,7 +264,7 @@ module sparc_ifu_mbist(
 
 
 
-  dff_s #(7) user_address_reg (
+  dff_s_por0 #(7) user_address_reg (
                  .clk      ( rclk                   ),
                  .din      ( useradd_in[6:0]       ),
                  .q        ( useradd_out[6:0]      ), .se(mbist_se), .si(), .so());
@@ -281,7 +281,7 @@ module sparc_ifu_mbist(
 // /////////////////////////////////////////////////////////////////////////////
 
 
-   dff_s #(21) control_reg  (
+   dff_s_por0 #(21) control_reg  (
                       .clk   ( rclk                        ),
                       .din   ( control_in[20:0]           ),
                       .q     ( control_out[20:0]          ), .se(mbist_se), .si(), .so());
@@ -368,22 +368,22 @@ module sparc_ifu_mbist(
 ////////////////////////
 
   assign msb_rst = msb & ~reset_engine;
-  dff_s #(1) msb_d1_inst(
+  dff_s_por0 #(1) msb_d1_inst(
                    .clk      ( rclk                   ),
                    .din      ( msb_rst ),
                    .q        ( msb_d1 ), .se(mbist_se), .si(), .so());
   assign msb_d1_rst = msb_d1 & ~reset_engine;
-  dff_s #(1) msb_d2_inst(
+  dff_s_por0 #(1) msb_d2_inst(
                    .clk      ( rclk                   ),
                    .din      ( msb_d1_rst ),
                    .q        ( msb_d2 ), .se(mbist_se), .si(), .so());
   assign msb_d2_rst = msb_d2 & ~reset_engine;
-  dff_s #(1) msb_d3_inst(
+  dff_s_por0 #(1) msb_d3_inst(
                    .clk      ( rclk                   ),
                    .din      ( msb_d2_rst ),
                    .q        ( msb_d3 ), .se(mbist_se), .si(), .so());
   assign msb_d3_rst = msb_d3 & ~reset_engine;
-  dff_s #(1) msb_d4_inst(
+  dff_s_por0 #(1) msb_d4_inst(
                    .clk      ( rclk                   ),
                    .din      ( msb_d3_rst ),
                    .q        ( msb_d4 ), .se(mbist_se), .si(), .so());
@@ -399,21 +399,21 @@ module sparc_ifu_mbist(
   ////////////
   ////////////
 
-  dff_s #(1) dc_read_pipe_reg1 (
+  dff_s_por0 #(1) dc_read_pipe_reg1 (
                    .clk      ( rclk                   ),
                    .din      ( mbist_dcache_read      ),
                    .q        ( dc_read_pipe_out1      ), .se(mbist_se), .si(), .so());
 
   assign dc_read_pipe_out1_bf = dc_read_pipe_out1 & ~reset_engine;
  
-  dff_s #(1) dc_read_pipe_reg2 (
+  dff_s_por0 #(1) dc_read_pipe_reg2 (
                    .clk      ( rclk                   ),
                    .din      ( dc_read_pipe_out1_bf   ),
                    .q        ( dc_read_pipe_out2      ), .se(mbist_se), .si(), .so());
 
   assign dc_read_pipe_out2_bf = dc_read_pipe_out2 & ~reset_engine;
 
-  dff_s #(1) dc_read_pipe_reg3 (
+  dff_s_por0 #(1) dc_read_pipe_reg3 (
                    .clk      ( rclk                   ),
                    .din      ( dc_read_pipe_out2_bf   ),
                    .q        ( dc_read_pipe_out3      ), .se(mbist_se), .si(), .so());
@@ -421,7 +421,7 @@ module sparc_ifu_mbist(
   assign dc_read_pipe_out3_bf = dc_read_pipe_out3 & ~reset_engine;
   assign dcache_data_sel       =  dc_read_pipe_out3_bf;
 
-  dff_s #(1) dc_read_pipe_reg4 (
+  dff_s_por0 #(1) dc_read_pipe_reg4 (
                    .clk      ( rclk                   ),
                    .din      ( dc_read_pipe_out3_bf   ),
                    .q        ( dc_read_pipe_out4      ), .se(mbist_se), .si(), .so());
@@ -431,7 +431,7 @@ module sparc_ifu_mbist(
   ////////////
   ////////////
 
-  dff_s #(1) ic_read_pipe_reg1 (
+  dff_s_por0 #(1) ic_read_pipe_reg1 (
                    .clk      ( rclk                   ),
                    .din      ( mbist_icache_read_bf   ),
                    .q        ( ic_read_pipe_out1      ), .se(mbist_se), .si(), .so());
@@ -439,21 +439,21 @@ module sparc_ifu_mbist(
   assign ic_read_pipe_out1_bf = ic_read_pipe_out1 & ~reset_engine;
   assign mbist_icache_read = ic_read_pipe_out1;
 
-  dff_s #(1) ic_read_pipe_reg2 (
+  dff_s_por0 #(1) ic_read_pipe_reg2 (
                    .clk      ( rclk                   ),
                    .din      ( ic_read_pipe_out1_bf   ),
                    .q        ( ic_read_pipe_out2      ), .se(mbist_se), .si(), .so());
 
   assign ic_read_pipe_out2_bf = ic_read_pipe_out2 & ~reset_engine;
 
-  dff_s #(1) ic_read_pipe_reg3 (
+  dff_s_por0 #(1) ic_read_pipe_reg3 (
                    .clk      ( rclk                   ),
                    .din      ( ic_read_pipe_out2_bf   ),
                    .q        ( ic_read_pipe_out3      ), .se(mbist_se), .si(), .so());
 
   assign ic_read_pipe_out3_bf = ic_read_pipe_out3 & ~reset_engine;
 
-  dff_s #(1) ic_read_pipe_reg4 (
+  dff_s_por0 #(1) ic_read_pipe_reg4 (
                    .clk      ( rclk                   ),
                    .din      ( ic_read_pipe_out3_bf   ),
                    .q        ( ic_read_pipe_out4      ), .se(mbist_se), .si(), .so());
@@ -464,7 +464,7 @@ module sparc_ifu_mbist(
   ////////////
   ////////////
 
-  dff_s #(1) ic_write_pipe_reg1 (
+  dff_s_por0 #(1) ic_write_pipe_reg1 (
                    .clk      ( rclk                    ),
                    .din      ( mbist_icache_write_bf  ),
                    .q        ( mbist_icache_write     ), .se(mbist_se), .si(), .so());
@@ -474,24 +474,24 @@ module sparc_ifu_mbist(
 
   wire [7:0] data_pipe_out3, data_pipe_out4;
 
-  dff_s #(8) data_pipe_reg1 (
+  dff_s_por0 #(8) data_pipe_reg1 (
                    .clk      ( rclk                    ),
                    .din      ( mbist_write_data_bf[7:0]  ),
                    .q        ( data_pipe_out1[7:0]    ), .se(mbist_se), .si(), .so());
 
   assign mbist_icache_wdata = data_pipe_out1;
 
-  dff_s #(8) data_pipe_reg2 (
+  dff_s_por0 #(8) data_pipe_reg2 (
                    .clk      ( rclk                    ),
                    .din      ( data_pipe_out1[7:0]    ),
                    .q        ( data_pipe_out2[7:0]    ), .se(mbist_se), .si(), .so());
 
-  dff_s #(8) data_pipe_reg3 (
+  dff_s_por0 #(8) data_pipe_reg3 (
                    .clk      ( rclk                    ),
                    .din      ( data_pipe_out2[7:0]    ),
                    .q        ( data_pipe_out3[7:0]    ), .se(mbist_se), .si(), .so());
 
-  dff_s #(8) data_pipe_reg4 (
+  dff_s_por0 #(8) data_pipe_reg4 (
                    .clk      ( rclk                    ),
                    .din      ( data_pipe_out3[7:0]    ),
                    .q        ( data_pipe_out4[7:0]    ), .se(mbist_se), .si(), .so());
@@ -505,24 +505,24 @@ module sparc_ifu_mbist(
 
   assign mbist_word_sel_bf = loop_on_address ? useradd_out[6] : mbist_word_sel;
 
-  dff_s #(11) add_pipe_reg1 (
+  dff_s_por0 #(11) add_pipe_reg1 (
                    .clk      ( rclk                        ),
                    .din      ( {mbist_word_sel_bf, mbist_address_bf[9:0]}        ),
                    .q        ( add_pipe_out1[10:0]        ), .se(mbist_se), .si(), .so());
 
   assign mbist_address = add_pipe_out1;
 
-  dff_s #(11) add_pipe_reg2 (
+  dff_s_por0 #(11) add_pipe_reg2 (
                    .clk      ( rclk                    ),
                    .din      ( add_pipe_out1[10:0]    ),
                    .q        ( add_pipe_out2[10:0]    ), .se(mbist_se), .si(), .so());
 
-  dff_s #(11) add_pipe_reg3 (
+  dff_s_por0 #(11) add_pipe_reg3 (
                    .clk      ( rclk                    ),
                    .din      ( add_pipe_out2[10:0]    ),
                    .q        ( add_pipe_out3[10:0]    ), .se(mbist_se), .si(), .so());
 
-  dff_s #(11) add_pipe_reg4 (
+  dff_s_por0 #(11) add_pipe_reg4 (
                    .clk      ( rclk                    ),
                    .din      ( add_pipe_out3[10:0]    ),
                    .q        ( add_pipe_out4[10:0]    ), .se(mbist_se), .si(), .so());
@@ -535,7 +535,7 @@ module sparc_ifu_mbist(
 // Shared Fail Detection
 // /////////////////////////////////////////////////////////////////////////////
 
-  dff_s #(2) fail_reg       (
+  dff_s_por0 #(2) fail_reg       (
                    .clk      ( rclk                ),
                    .din      ( fail_reg_in[1:0]   ),
                    .q        ( fail_reg_out[1:0]  ), .se(mbist_se), .si(), .so());
@@ -561,7 +561,7 @@ module sparc_ifu_mbist(
 
   assign    compare_data_bf[71:0]    =    dcache_data_sel ?      mbist_dcache_data_in[71:0]:  {4'h0,mbist_icache_data_in[67:0]};
 
-  dff_s #(72) compare_data_inst(
+  dff_s_por0 #(72) compare_data_inst(
                    .clk      ( rclk                        ),
                    .din      ( compare_data_bf[71:0]   ),
                    .q        ( compare_data[71:0]  ), .se(mbist_se), .si(), .so());
@@ -582,7 +582,7 @@ module sparc_ifu_mbist(
 
 
 
-  dff_s #(11) fail_add_reg(
+  dff_s_por0 #(11) fail_add_reg(
                    .clk      ( rclk                        ),
                    .din      ( fail_add_reg_in[10:0]   ),
                    .q        ( fail_add_reg_out[10:0]  ), .se(mbist_se), .si(), .so());
@@ -594,7 +594,7 @@ module sparc_ifu_mbist(
                                                                      fail_add_reg_out[10:0];
 
 
-  dff_s #(72) fail_data_reg(
+  dff_s_por0 #(72) fail_data_reg(
                    .clk      ( rclk                      ),
                    .din      ( fail_data_reg_in[71:0]   ),
                    .q        ( fail_data_reg_out[71:0]  ), .se(mbist_se), .si(), .so());
@@ -609,7 +609,7 @@ module sparc_ifu_mbist(
                                           qual_fail                                    ?   qual_control_out[20:0]:
                                                                                            fail_control_reg_out[20:0];
 
-  dff_s #(21) fail_control_reg_inst(
+  dff_s_por0 #(21) fail_control_reg_inst(
                    .clk      ( rclk                         ),
                    .din      ( fail_control_reg_in[20:0]   ),
                    .q        ( fail_control_reg_out[20:0]  ), .se(mbist_se), .si(), .so());

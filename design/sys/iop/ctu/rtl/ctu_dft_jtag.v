@@ -2625,122 +2625,122 @@ dffrl_async_ns u_dffrl_async_pll_bypass_tap
 //*******************************************************************************
 // DFF Instantiations
 //*******************************************************************************
-dff_ns u_dff_creg_rdrtrn_load_d1 
+dff_ns_por0 u_dff_creg_rdrtrn_load_d1 
    ( .din (creg_rdrtrn_load),
      .clk (io_tck),
      .q (creg_rdrtrn_load_d1)
      );
 
-dff_ns u_dff_creg_jtag_rdrtrn_vld_d 
+dff_ns_por0 u_dff_creg_jtag_rdrtrn_vld_d 
    ( .din (creg_jtag_rdrtrn_vld),
      .clk (io_tck),
      .q (creg_jtag_rdrtrn_vld_d)
      );
 
-dff_ns u_dff_creg_jtag_rdrtrn_vld_d2 
+dff_ns_por0 u_dff_creg_jtag_rdrtrn_vld_d2 
    ( .din (creg_jtag_rdrtrn_vld_d),
      .clk (io_tck),
      .q (creg_jtag_rdrtrn_vld_d2)
      );
 
-dff_ns u_dff_tap_shift_dr_state_d1
+dff_ns_por0 u_dff_tap_shift_dr_state_d1
    (.din (tap_shift_dr_state),
     .clk (io_tck),
     .q (tap_shift_dr_state_d1)
     );
 
-dff_ns u_dff_tap_update_ir_state_d1
+dff_ns_por0 u_dff_tap_update_ir_state_d1
    ( .din (tap_update_ir_state),
      .clk (io_tck),
      .q (tap_update_ir_state_d1)
      );
 
-dff_ns u_dff_tap_update_ir_state_d2
+dff_ns_por0 u_dff_tap_update_ir_state_d2
    ( .din (tap_update_ir_state_d1),
      .clk (io_tck),
      .q (tap_update_ir_state_d2)
      );
 
-dff_ns u_dff_instr_iob_rd_d1
+dff_ns_por0 u_dff_instr_iob_rd_d1
    (.din (instr_iob_rd),
     .clk (io_tck),
     .q (instr_iob_rd_d1)
     );
 
-dff_ns u_dff_instr_iob_raddr_d1
+dff_ns_por0 u_dff_instr_iob_raddr_d1
    (.din (instr_iob_raddr),
     .clk (io_tck),
     .q (instr_iob_raddr_d1)
     );
 
-dff_ns #(3) u_dff_efc_read_mode
+dff_ns_por0 #(3) u_dff_efc_read_mode
    (.din (next_efc_read_mode),
     .clk (io_tck),
     .q (efc_read_mode)
     );
 
-dff_ns #(5) u_dff_efc_coladdr
+dff_ns_por0 #(5) u_dff_efc_coladdr
    (.din (next_efc_coladdr),
     .clk (io_tck),
     .q (efc_coladdr)
     );
 
-dff_ns #(7) u_dff_efc_rowaddr
+dff_ns_por0 #(7) u_dff_efc_rowaddr
    (.din (next_efc_rowaddr),
     .clk (io_tck),
     .q (efc_rowaddr)
     );
 
-dff_ns #(`CTU_BIST_CNT*2) u_dff_bist_result_reg
+dff_ns_por0 #(`CTU_BIST_CNT*2) u_dff_bist_result_reg
    (.din (next_bist_result_reg),
     .clk (io_tck),
     .q (bist_result_reg)
     );
 
-dff_ns #(65) u_dff_creg_rdrtrn
+dff_ns_por0 #(65) u_dff_creg_rdrtrn
    (.din (next_creg_rdrtrn),
     .clk (io_tck),
     .q (creg_rdrtrn)
     );
 
-dff_ns #(64) u_dff_creg_wdata
+dff_ns_por0 #(64) u_dff_creg_wdata
    (.din (next_creg_wdata),
     .clk (io_tck),
     .q (creg_wdata)
     );
 
-dff_ns #(40) u_dff_creg_addr
+dff_ns_por0 #(40) u_dff_creg_addr
    (.din (next_creg_addr),
     .clk (io_tck),
     .q (creg_addr)
     );
 
-dff_ns #(32) u_dff_idcode
+dff_ns_por0 #(32) u_dff_idcode
    (.din (next_idcode),
     .clk (io_tck),
     .q (idcode)
     );
 
-dff_ns #(JTAG_SDR_CNT_WIDTH) u_dff_cken_dram_wait
+dff_ns_por0 #(JTAG_SDR_CNT_WIDTH) u_dff_cken_dram_wait
    (.din (next_cken_dram_wait),
     .clk (io_tck),
     .q (cken_dram_wait)
     );
 
-dff_ns #(JTAG_SDR_CNT_WIDTH) u_dff_cken_jbus_wait
+dff_ns_por0 #(JTAG_SDR_CNT_WIDTH) u_dff_cken_jbus_wait
    (.din (next_cken_jbus_wait),
     .clk (io_tck),
     .q (cken_jbus_wait)
     );
 
-dff_ns #(JTAG_SDR_CNT_WIDTH) u_dff_cken_other_wait
+dff_ns_por0 #(JTAG_SDR_CNT_WIDTH) u_dff_cken_other_wait
    (.din (next_cken_other_wait),
     .clk (io_tck),
     .q (cken_other_wait)
     );
 
 // bug #5696
-dff_ns #(1) u_dff_pads_ctu_si_bypmux_out_ff_nsr
+dff_ns_por0 #(1) u_dff_pads_ctu_si_bypmux_out_ff_nsr
    (.din (pads_ctu_si_bypmux_out),
     .clk (io_tck),
     .q (pads_ctu_si_bypmux_out_ff)

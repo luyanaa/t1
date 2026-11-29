@@ -267,13 +267,13 @@ clken_buf mem_rddata_lcd (.clk(mem_rddata_clk), .rclk(rclk),
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s #(64) mem_rddata_ff (
+dffe_s_por0 #(64) mem_rddata_ff (
         .din(spu_mamem_rd_data_unbuf[63:0]) ,
         .q(read_data_q[63:0]),
         .en (~(~spu_mamul_oprnd1_wen)), .clk(rclk), .se(1'b0),.si (),.so ()
         );
 `else
-dff_s #(64) mem_rddata_ff (
+dff_s_por0 #(64) mem_rddata_ff (
         .din(spu_mamem_rd_data_unbuf[63:0]) ,
         .q(read_data_q[63:0]),
         .clk (mem_rddata_clk), .se(1'b0),.si (),.so ()
@@ -297,7 +297,7 @@ wire [1:0] spu_madp_mamem_rddata_par;
 assign spu_madp_mamem_rddata_par[1:0] = spu_mamem_rd_data_unbuf[65:64]; // its going out buffer.
 
 // place the following flop on the left handside.
-dff_s    #(2) par_ff (
+dff_s_por0    #(2) par_ff (
         .din(spu_madp_mamem_rddata_par[1:0]) ,
         .q(spu_madp_par_data[1:0]),
         .clk (rclk), .se(se), .si(), .so());
@@ -314,7 +314,7 @@ assign spu_madp_perr = spu_madp_upper_perr | spu_madp_lower_perr;
 // ---------------------------------------------------------
 
 wire spu_mactl_ldop_q;
-dff_s  #(1) ldop_ff (
+dff_s_por0  #(1) ldop_ff (
         .din(spu_mactl_ldop) ,
         .q(spu_mactl_ldop_q),
         .clk (rclk), .se(se),.si (),.so ()
@@ -352,13 +352,13 @@ clken_buf oprnd2_lcd (
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(64) oprnd2_ff (
+dffe_s_por0  #(64) oprnd2_ff (
         .din(spu_madp_oprnd2_data[63:0]) ,
         .q(spu_mul_op2_data[63:0]),
         .en (~(~spu_mamul_oprnd2_wen)), .clk(rclk), .se(1'b0),.si (),.so ()
         );
 `else
-dff_s  #(64) oprnd2_ff (
+dff_s_por0  #(64) oprnd2_ff (
         .din(spu_madp_oprnd2_data[63:0]) ,
         .q(spu_mul_op2_data[63:0]),
         .clk (oprnd2_clk), .se(1'b0),.si (),.so ()
@@ -380,13 +380,13 @@ dff_s  #(64) oprnd2_ff (
 
 wire spu_mactl_mpa_sel_q_upper,spu_mactl_mpa_sel_q_lower;
 
-dff_s  #(1) spu_mactl_mpa_sel_upper_ff (
+dff_s_por0  #(1) spu_mactl_mpa_sel_upper_ff (
         .din(spu_mactl_mpa_sel) ,
         .q(spu_mactl_mpa_sel_q_upper),
         .clk (rclk), .se(1'b0),.si (),.so ()
         );
 
-dff_s  #(1) spu_mactl_mpa_sel_lower_ff (
+dff_s_por0  #(1) spu_mactl_mpa_sel_lower_ff (
         .din(spu_mactl_mpa_sel) ,
         .q(spu_mactl_mpa_sel_q_lower),
         .clk (rclk), .se(1'b0),.si (),.so ()
@@ -420,7 +420,7 @@ dp_mux2es #(64) mpa_or_n_mx (
 
 
 wire [4:0] spu_maaddr_mpa_incr_val_q;
-dff_s  #(5) spu_maaddr_mpa_incr_val_ff (
+dff_s_por0  #(5) spu_maaddr_mpa_incr_val_ff (
         .din(spu_maaddr_mpa_incr_val[4:0]) ,
         .q(spu_maaddr_mpa_incr_val_q[4:0]),
         .clk (rclk), .se(1'b0), .si(), .so());
@@ -463,13 +463,13 @@ clken_buf mpa_lcd (
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(40) mpa_ff  (
+dffe_s_por0  #(40) mpa_ff  (
         .din({spu_madp_mpa_mx[39:3],3'b000}) ,
         .q(spu_madp_mpa_addr[39:0]),
         .en (~(~spu_maaddr_mpa_wen)), .clk(rclk), .se(1'b0),.si (),.so ()
         );
 `else
-dff_s  #(40) mpa_ff  (
+dff_s_por0  #(40) mpa_ff  (
         .din({spu_madp_mpa_mx[39:3],3'b000}) ,
         .q(spu_madp_mpa_addr[39:0]),
         .clk (mpa_clk), .se(1'b0),.si (),.so ()
@@ -493,13 +493,13 @@ clken_buf modulus_lcd (
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(64) modulus_ff (
+dffe_s_por0  #(64) modulus_ff (
         .din(spu_mamem_rd_data[63:0]) ,
         .q(spu_madp_modulus[63:0]),
         .en (~(~spu_mared_rdn_wen)), .clk(rclk), .se(1'b0),.si (),.so ()
         );
 `else
-dff_s  #(64) modulus_ff (
+dff_s_por0  #(64) modulus_ff (
         .din(spu_mamem_rd_data[63:0]) ,
         .q(spu_madp_modulus[63:0]),
         .clk (modulus_clk), .se(1'b0),.si (),.so ()
@@ -558,13 +558,13 @@ clken_buf exp_e_data_lcd (
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(64) exp_e_data_ff (
+dffe_s_por0  #(64) exp_e_data_ff (
         .din(spu_madp_exp_e_data[63:0]) ,
         .q(spu_madp_exp_e_data_q[63:0]),
         .en (~(~spu_maexp_e_data_wen)), .clk(rclk), .se(1'b0),.si (),.so ()
         );
 `else
-dff_s  #(64) exp_e_data_ff (
+dff_s_por0  #(64) exp_e_data_ff (
         .din(spu_madp_exp_e_data[63:0]) ,
         .q(spu_madp_exp_e_data_q[63:0]),
         .clk (exp_e_data_clk), .se(1'b0),.si (),.so ()
@@ -590,13 +590,13 @@ clken_buf mulorred_data_lcd (
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(64) mulorred_data_ff (
+dffe_s_por0  #(64) mulorred_data_ff (
         .din(mulorred_data[63:0]) ,
         .q(mulorred_data_q[63:0]),
         .en (~(~spu_mactl_madp_parflop_wen)), .clk(rclk), .se(1'b0),.si (),.so ()
         );
 `else
-dff_s  #(64) mulorred_data_ff (
+dff_s_por0  #(64) mulorred_data_ff (
         .din(mulorred_data[63:0]) ,
         .q(mulorred_data_q[63:0]),
         .clk (mulorred_data_clk), .se(1'b0),.si (),.so ()
@@ -642,7 +642,7 @@ dp_mux2es #(66) odddata_mx_sehold (
         .sel    (sehold),
         .dout   (spu_madp_odddata_mx_sehold[65:0]));
 
-dff_s  #(66) mul_ldlower_ff (
+dff_s_por0  #(66) mul_ldlower_ff (
         .din(spu_madp_odddata_mx_sehold[65:0]) ,
         .q(spu_madp_odddata[65:0]),
         .clk (rclk), .se(1'b0),.si (),.so ()
@@ -651,7 +651,7 @@ dff_s  #(66) mul_ldlower_ff (
 
 // ---------------------------------------------------------
 
-dff_s  #(64) mem_data_ff (
+dff_s_por0  #(64) mem_data_ff (
         .din(spu_mamem_rd_data[63:0]) ,
         .q(spu_madp_mem_rd_data[63:0]),
         .clk (rclk), .se(1'b0),.si (),.so ()
@@ -694,7 +694,7 @@ dp_mux2es #(66) evedata_mx_sehold (
         .sel    (sehold),
         .dout   (spu_madp_evedata_mx_sehold[65:0]));
 
-dff_s  #(66) mem_ldupper_ff (
+dff_s_por0  #(66) mem_ldupper_ff (
         .din(spu_madp_evedata_mx_sehold[65:0]) ,
         .q(spu_madp_evedata[65:0]),
         .clk (rclk), .se(1'b0),.si (),.so ()
@@ -723,13 +723,13 @@ clken_buf mampa_reg_lcd (
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(36) mampa_reg_ff (
+dffe_s_por0  #(36) mampa_reg_ff (
         .din(exu_spu_st_rs3_data_g2[38:3]) , 
         .q(spu_madp_mpa_reg[38:3]),
         .en (~(~spu_mactl_mpa_wen)), .clk(rclk), .se(1'b0),.si(),.so()
         ); 
 `else
-dff_s  #(36) mampa_reg_ff (
+dff_s_por0  #(36) mampa_reg_ff (
         .din(exu_spu_st_rs3_data_g2[38:3]) , 
         .q(spu_madp_mpa_reg[38:3]),
         .clk (mampa_reg_clk), .se(1'b0),.si(),.so()
@@ -745,13 +745,13 @@ clken_buf maaddr_reg_lcd (
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(48) maaddr_reg_ff (
+dffe_s_por0  #(48) maaddr_reg_ff (
         .din(exu_spu_st_rs3_data_g2[47:0]) , 
         .q(spu_madp_maaddr_reg_int[47:0]),
         .en (~(~spu_mactl_maaddr_wen)), .clk(rclk), .se(1'b0),.si (),.so ()
         ); 
 `else
-dff_s  #(48) maaddr_reg_ff (
+dff_s_por0  #(48) maaddr_reg_ff (
         .din(exu_spu_st_rs3_data_g2[47:0]) , 
         .q(spu_madp_maaddr_reg_int[47:0]),
         .clk (maaddr_reg_clk), .se(1'b0),.si (),.so ()
@@ -771,13 +771,13 @@ clken_buf manp_reg_lcd (
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(64) manp_reg_ff (
+dffe_s_por0  #(64) manp_reg_ff (
         .din(exu_spu_st_rs3_data_g2[63:0]) , 
         .q(spu_madp_manp_reg[63:0]),
         .en (~(~spu_mactl_manp_wen)), .clk(rclk), .se(1'b0),.si (),.so ()
         ); 
 `else
-dff_s  #(64) manp_reg_ff (
+dff_s_por0  #(64) manp_reg_ff (
         .din(exu_spu_st_rs3_data_g2[63:0]) , 
         .q(spu_madp_manp_reg[63:0]),
         .clk (manp_reg_clk), .se(1'b0),.si (),.so ()
@@ -819,13 +819,13 @@ clken_buf lnupper_data_lcd (
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(64) lnupper_data_ff (
+dffe_s_por0  #(64) lnupper_data_ff (
         .din(lsu_spu_vload_data[127:64]) ,
         .q(spu_madp_lnupper_data[63:0]),
         .en (~(~spu_wen_maln_wen)), .clk(rclk), .se(1'b0),.si (),.so ()
         );
 `else
-dff_s  #(64) lnupper_data_ff (
+dff_s_por0  #(64) lnupper_data_ff (
         .din(lsu_spu_vload_data[127:64]) ,
         .q(spu_madp_lnupper_data[63:0]),
         .clk (lnupper_data_clk), .se(1'b0),.si (),.so ()
@@ -841,13 +841,13 @@ clken_buf lnlower_data_lcd (
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(64) lnlower_data_ff (
+dffe_s_por0  #(64) lnlower_data_ff (
         .din(lsu_spu_vload_data[63:0]) ,
         .q(spu_madp_lnlower_data[63:0]),
         .en (~(~spu_wen_maln_wen)), .clk(rclk), .se(1'b0),.si (),.so ()
         );
 `else
-dff_s  #(64) lnlower_data_ff (
+dff_s_por0  #(64) lnlower_data_ff (
         .din(lsu_spu_vload_data[63:0]) ,
         .q(spu_madp_lnlower_data[63:0]),
         .clk (lnlower_data_clk), .se(1'b0),.si (),.so ()

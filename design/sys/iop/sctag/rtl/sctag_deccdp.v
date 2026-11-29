@@ -101,7 +101,7 @@ zzecc_sctag_ecc39  bit117_155
   ) ;
 
 // msb to the left
-dff_s   #(32) ff_data_rtn_c8_127_96		// arrange this flop in 4 rows.
+dff_s_por0   #(32) ff_data_rtn_c8_127_96		// arrange this flop in 4 rows.
               (.q   (retdp_data_c8[127:96]),	// interleave the bits
                .din (corr_data_c7[127:96]),	// For example, 96,100,104 .. belong to the same row
                .clk (rclk),
@@ -117,7 +117,7 @@ zzecc_sctag_ecc39  bit78_116
   ) ;
 
 // msb to the left
-dff_s   #(32) ff_data_rtn_c8_95_64		// arrange this flop in 4 rows.
+dff_s_por0   #(32) ff_data_rtn_c8_95_64		// arrange this flop in 4 rows.
               (.q   (retdp_data_c8[95:64]),	// interleave the bits
                .din (corr_data_c7[95:64]),	// For example, 64,68,8 .. belong to the same row
                .clk (rclk),
@@ -133,7 +133,7 @@ zzecc_sctag_ecc39  bit39_77
   ) ;
 
 // msb to the left
-dff_s   #(32) ff_data_rtn_c8_63_32		// arrange this flop in 4 rows.
+dff_s_por0   #(32) ff_data_rtn_c8_63_32		// arrange this flop in 4 rows.
               (.q   (retdp_data_c8[63:32]),	// interleave the bits
                .din (corr_data_c7[63:32]),	// For example, 32,36,40 .. belong to the same row
                .clk (rclk),
@@ -149,7 +149,7 @@ zzecc_sctag_ecc39  bit0_38
   ) ;
 
 // msb to the left
-dff_s   #(32) ff_data_rtn_c8_31_0		// arrange this flop in 4 rows.
+dff_s_por0   #(32) ff_data_rtn_c8_31_0		// arrange this flop in 4 rows.
               (.q   (retdp_data_c8[31:0]),	// interleave the bits
                .din (corr_data_c7[31:0]),	// For example, 32,36,40 .. belong to the same row
                .clk (rclk),
@@ -166,14 +166,14 @@ assign  error_synd_c7 = {parity3_c7,check3_c7[5:0],
                          parity1_c7,check1_c7[5:0],
                          parity0_c7,check0_c7[5:0]} ;
 
-dff_s   #(28)   ff_error_synd_c8
+dff_s_por0   #(28)   ff_error_synd_c8
               (.q   (error_synd_c8[27:0]),
                .din (error_synd_c7[27:0]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(28)   ff_lda_syndrome_c9
+dff_s_por0   #(28)   ff_lda_syndrome_c9
               (.q   (lda_syndrome_c9[27:0]),
                .din (error_synd_c8[27:0]),
                .clk (rclk),
@@ -181,7 +181,7 @@ dff_s   #(28)   ff_lda_syndrome_c9
               ) ;
 
 
-dff_s   #(1)   ff_dword_sel_c8
+dff_s_por0   #(1)   ff_dword_sel_c8
               (.q   (dword_sel_c8),
                .din (dword_sel_c7),
                .clk (rclk),

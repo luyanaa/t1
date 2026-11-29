@@ -79,23 +79,23 @@ module scdata_efuse_hdr (/*AUTOARG*/
    wire            fuse_datain_ph1;
    wire            fuse_dataout_ph2;
 
-   dff_s #(9) addr_shft_reg (.din(addr_shft_nxt),
+   dff_s_por0 #(9) addr_shft_reg (.din(addr_shft_nxt),
                            .q(addr_shft_ff), .clk(ashft_clk1),
                            .se(se), .si(), .so());
    clken_buf  ashft_clk1_buf  (.clk(ashft_clk1), .rclk(int_clk1), .enb_l(~addr_shft_en), .tmb_l(testmode_l));
    
-   dff_s  #(3) rid_reg       (.din(addr_shft_ff[3:1]), .q(fuse_red_rid[2:0]), 
+   dff_s_por0  #(3) rid_reg       (.din(addr_shft_ff[3:1]), .q(fuse_red_rid[2:0]), 
                             .clk(int_clk2), .se(se), .si(), .so());
 
    assign          wren_bit = addr_shft_ff[0];
-   dff_s #(1) datain_dly1_reg (.din(efc_scdata_fuse_data), .q(fuse_datain_ph1), 
+   dff_s_por0 #(1) datain_dly1_reg (.din(efc_scdata_fuse_data), .q(fuse_datain_ph1), 
                             .clk(int_clk1), .se(se), .si(), .so());
-   dff_s #(1) datain_dly2_reg (.din(fuse_datain_ph1), .q(fuse_red_data), 
+   dff_s_por0 #(1) datain_dly2_reg (.din(fuse_datain_ph1), .q(fuse_red_data), 
                             .clk(int_clk2), .se(se), .si(), .so());
    
-   dff_s #(1) dataout_dly1_reg (.din(red_fuse_data), .q(fuse_dataout_ph2), 
+   dff_s_por0 #(1) dataout_dly1_reg (.din(red_fuse_data), .q(fuse_dataout_ph2), 
                              .clk(int_clk1), .se(se), .si(), .so());
-   dff_s #(1) dataout_dly2_reg (.din(fuse_dataout_ph2), .q(scdata_efc_fuse_data), 
+   dff_s_por0 #(1) dataout_dly2_reg (.din(fuse_dataout_ph2), .q(scdata_efc_fuse_data), 
                              .clk(int_clk1), .se(se), .si(), .so());
    
    //------------------------------------------------------------------------

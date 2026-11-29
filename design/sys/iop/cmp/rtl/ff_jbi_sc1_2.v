@@ -65,15 +65,15 @@ module ff_jbi_sc1_2(/*AUTOARG*/
 
 
 
-   dff_s	#(32)	ff_flop_row0	(.q(jbi_sctag_req_d1[31:0]),
+   dff_s_por0	#(32)	ff_flop_row0	(.q(jbi_sctag_req_d1[31:0]),
 				 .din(jbi_sctag_req[31:0]),
 				 .clk(rclk), .se(1'b0), .si(), .so() );
 
-   dff_s	#(32)	ff_flop_row1	(.q(scbuf_jbi_data_d1[31:0]),
+   dff_s_por0	#(32)	ff_flop_row1	(.q(scbuf_jbi_data_d1[31:0]),
 				 .din(scbuf_jbi_data[31:0]),
 				 .clk(rclk), .se(1'b0), .si(), .so() );
 
-   dff_s	#(13)	ff_flop_row2	(.q({  	jbi_scbuf_ecc_d1[6:0],
+   dff_s_por0	#(13)	ff_flop_row2	(.q({  	jbi_scbuf_ecc_d1[6:0],
 					jbi_sctag_req_vld_d1, 
 					scbuf_jbi_ctag_vld_d1,
 					scbuf_jbi_ue_err_d1,

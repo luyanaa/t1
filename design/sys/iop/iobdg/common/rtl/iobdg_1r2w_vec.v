@@ -89,27 +89,27 @@ module iobdg_1r2w_vec (/*AUTOARG*/
 // Code starts here
 ////////////////////////////////////////////////////////////////////////
    // Flop write address, write data and write enable
-   dff_ns #(INDEX) wr1_a_d1_ff (.din(wr1_a),
+   dff_ns_por0 #(INDEX) wr1_a_d1_ff (.din(wr1_a),
 			   	.clk(clk),
 			   	.q(wr1_a_d1));
 
-   dff_ns #(INDEX) wr2_a_d1_ff (.din(wr2_a),
+   dff_ns_por0 #(INDEX) wr2_a_d1_ff (.din(wr2_a),
 			   	.clk(clk),
 			   	.q(wr2_a_d1));
 
-   dff_ns #(1) din1_d1_ff (.din(din1),
+   dff_ns_por0 #(1) din1_d1_ff (.din(din1),
 			   .clk(clk),
 			   .q(din1_d1));
 
-   dff_ns #(1) din2_d1_ff (.din(din2),
+   dff_ns_por0 #(1) din2_d1_ff (.din(din2),
 			   .clk(clk),
 			   .q(din2_d1));
 
-   dff_ns #(1) wen1_d1_ff (.din(wen1),
+   dff_ns_por0 #(1) wen1_d1_ff (.din(wen1),
 			   .clk(clk),
 			   .q(wen1_d1));
 
-   dff_ns #(1) wen2_d1_ff (.din(wen2),
+   dff_ns_por0 #(1) wen2_d1_ff (.din(wen2),
 			   .clk(clk),
 			   .q(wen2_d1));
 
@@ -134,19 +134,19 @@ module iobdg_1r2w_vec (/*AUTOARG*/
      end
 
    // FF's for storage
-   dff_ns #(WIDTH) vec_ff (.din(vec_next),
+   dff_ns_por0 #(WIDTH) vec_ff (.din(vec_next),
 			   .clk(clk),
 			   .q(vec));
    
    // Send vector to other clock domain
-   dffe_ns #(WIDTH) dout_vec_ff (.din(vec),
+   dffe_ns_por0 #(WIDTH) dout_vec_ff (.din(vec),
 				 .en(tx_en),
 				 .clk(clk),
 				 .q(dout_vec));
    
 
    // Flop read address
-   dff_ns #(INDEX) rd_a_d1_ff (.din(rd_a),
+   dff_ns_por0 #(INDEX) rd_a_d1_ff (.din(rd_a),
 			       .clk(clk),
 			       .q(rd_a_d1));
 

@@ -53,7 +53,7 @@ assign	dbgbus_c3 = { l2_dbg_en ,
 			arbdp_dbg_addr_c3 };
 
 
-dff_s     #(41)    ff_sctag_dbgbus_out   (.din(dbgbus_c3[40:0]), .clk(rclk),
+dff_s_por0     #(41)    ff_sctag_dbgbus_out   (.din(dbgbus_c3[40:0]), .clk(rclk),
                 .q(sctag_dbgbus_out[40:0]), .se(se), .si(), .so());
 
 endmodule

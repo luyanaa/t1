@@ -536,7 +536,7 @@ assign ncio_csr_perf_pio_rd_latency = rd_pend_cnt[4:0];
 //*******************************************************************************
 // DFF Instantiations
 //*******************************************************************************
-dff_ns #(`JBI_PRQQ_ADDR_WIDTH+1) u_dff_entry_wptr_d1
+dff_ns_por0 #(`JBI_PRQQ_ADDR_WIDTH+1) u_dff_entry_wptr_d1
    (.din(entry_wptr),
     .clk(clk),
     .q(entry_wptr_d1)

@@ -90,12 +90,12 @@ module jbi_sct_out_queues (/*AUTOARG*/
 
 
   // Add last stage of distribution pipeline to 'tx_en'.
-  dff_ns u_dff_ctu_jbi_tx_en_mout_ff     (.din(tx_en_local_m1),      .q(tx_en),                .clk(cclk));
+  dff_ns_por0 u_dff_ctu_jbi_tx_en_mout_ff     (.din(tx_en_local_m1),      .q(tx_en),                .clk(cclk));
 
   // Stage SC interface for timing reasons.
-  dff_ns #(32) scbuf_jbi_data_p1_reg     (.din(scbuf_jbi_data),     .q(scbuf_jbi_data_p1),     .clk(cclk));
-  dff_ns       scbuf_jbi_ctag_vld_p1_reg (.din(scbuf_jbi_ctag_vld), .q(scbuf_jbi_ctag_vld_p1), .clk(cclk));
-  dff_ns       scbuf_jbi_ue_err_p1_reg   (.din(scbuf_jbi_ue_err),   .q(scbuf_jbi_ue_err_p1),   .clk(cclk));
+  dff_ns_por0 #(32) scbuf_jbi_data_p1_reg     (.din(scbuf_jbi_data),     .q(scbuf_jbi_data_p1),     .clk(cclk));
+  dff_ns_por0       scbuf_jbi_ctag_vld_p1_reg (.din(scbuf_jbi_ctag_vld), .q(scbuf_jbi_ctag_vld_p1), .clk(cclk));
+  dff_ns_por0       scbuf_jbi_ue_err_p1_reg   (.din(scbuf_jbi_ue_err),   .q(scbuf_jbi_ue_err_p1),   .clk(cclk));
 
 
   // Decode SCBUF header.
@@ -191,10 +191,10 @@ module jbi_sct_out_queues (/*AUTOARG*/
 
   // Saving the SCTRDQ header.
   // When 'save_sctrdq_header' is asserted, save the subline, install_state, and jid from the SCBUF.
-  dffe_ns      saved_subline_reg        (.din(tag_subline),        .en(save_sctrdq_header), .q(saved_subline),        .clk(cclk));
-  dffe_ns      saved_install_state_reg  (.din(tag_install_state),  .en(save_sctrdq_header), .q(saved_install_state),  .clk(cclk));
-  dffe_ns      saved_unmapped_error_reg (.din(tag_unmapped_error), .en(save_sctrdq_header), .q(saved_unmapped_error), .clk(cclk));
-  dffe_ns #(6) saved_jid_reg            (.din(tag_jid),            .en(save_sctrdq_header), .q(saved_jid),            .clk(cclk));
+  dffe_ns_por0      saved_subline_reg        (.din(tag_subline),        .en(save_sctrdq_header), .q(saved_subline),        .clk(cclk));
+  dffe_ns_por0      saved_install_state_reg  (.din(tag_install_state),  .en(save_sctrdq_header), .q(saved_install_state),  .clk(cclk));
+  dffe_ns_por0      saved_unmapped_error_reg (.din(tag_unmapped_error), .en(save_sctrdq_header), .q(saved_unmapped_error), .clk(cclk));
+  dffe_ns_por0 #(6) saved_jid_reg            (.din(tag_jid),            .en(save_sctrdq_header), .q(saved_jid),            .clk(cclk));
 
 
   // Running UE accumulator.
@@ -248,10 +248,10 @@ module jbi_sct_out_queues (/*AUTOARG*/
   // Synchonize 'inc_count_cntr' to the JBus clock domain (Cmp -> JBus).
   wire [3:0] next_inc_count_cntr_presync = next_inc_count_cntr;
   wire       inc_count_cntr_presync_en = tx_en;
-  dffe_ns #(4) inc_count_cntr_presync_reg (.din(next_inc_count_cntr_presync), .en(inc_count_cntr_presync_en), .q(inc_count_cntr_presync), .clk(cclk));
+  dffe_ns_por0 #(4) inc_count_cntr_presync_reg (.din(next_inc_count_cntr_presync), .en(inc_count_cntr_presync_en), .q(inc_count_cntr_presync), .clk(cclk));
   //
   wire [3:0] next_inc_count_cntr_sync = inc_count_cntr_presync;
-  dff_ns #(4) inc_count_cntr_sync_reg (.din(next_inc_count_cntr_sync), .q(inc_count_cntr_sync), .clk(clk));
+  dff_ns_por0 #(4) inc_count_cntr_sync_reg (.din(next_inc_count_cntr_sync), .q(inc_count_cntr_sync), .clk(clk));
   //
   // Create the SCTRDQ Transaction counter 'sctrdq_trans_count'.
   wire [3:0] next_sctrdq_trans_count = (sctrdq_dec_count)? (sctrdq_trans_count + inc_count_cntr_sync - 1'b1): (sctrdq_trans_count + inc_count_cntr_sync);

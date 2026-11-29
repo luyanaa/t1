@@ -459,7 +459,7 @@ bw_u1_syncff_4x snc1_rowaddr_reg0 ( .so(), .q (snc1_rowaddr[0]),
 
 bw_u1_syncff_4x inhbpwrdn_snc1_reg ( .so(), .q (inhibit_power_down_snc_l),
 		  .ck (clk), .d (!ctu_efc_read_mode[2]), .sd(), .se(1'b0));
-dff_ns #(1)  inhbpwrdn_snc2_reg (.din(inhibit_power_down_snc_l), 
+dff_ns_por0 #(1)  inhbpwrdn_snc2_reg (.din(inhibit_power_down_snc_l), 
 		   .q(inhibit_power_down_l), .clk(clk));
 //-----------------------------------------------------------------------------
 //  Power down control
@@ -474,7 +474,7 @@ assign efa_array_power_down_nxt
 	= seq_state_idle && !(local_efc_read_start || local_fuse_bypass
 			      || local_read_en || local_dest_sample)
 	  && enable_efa_por_ff_l && inhibit_power_down_l;
-dff_ns #(1)  efa_array_power_down_reg(.din(efa_array_power_down_nxt), 
+dff_ns_por0 #(1)  efa_array_power_down_reg(.din(efa_array_power_down_nxt), 
 		   .q(efa_array_power_down_ff), .clk(clk));
 
 //-----------------------------------------------------------------------------
@@ -587,7 +587,7 @@ assign addr_cnt_max       = &addr_cnt_ff[5:0];
 assign addr_cnt_en = local_efc_read_start 
 	      || shift_done && !addr_cnt_max && seq_state_dump
               || !seq_state_dump;
-dffe_ns #(7) addr_cnt_reg (.din(addr_cnt_nxt), .en(addr_cnt_en), 
+dffe_ns_por0 #(7) addr_cnt_reg (.din(addr_cnt_nxt), .en(addr_cnt_en), 
 		   .q(addr_cnt_ff), .clk(clk));
 
 //-----------------------------------------------------------------------------
@@ -710,7 +710,7 @@ assign mrd_cnt_nxt [8:0] =
        : enter_recover ? RECOVER_CNT_START
        : mrd_cnt_dec1 & {9{!mrd_cnt_done}};
 assign mrd_cnt_done = ~|mrd_cnt_ff;
-dff_ns #(9) mrd_cnt_reg (.din(mrd_cnt_nxt), .q(mrd_cnt_ff), .clk(clk));
+dff_ns_por0 #(9) mrd_cnt_reg (.din(mrd_cnt_nxt), .q(mrd_cnt_ff), .clk(clk));
 
 //-----------------------------------------------------------------------------
 //  Read array data register
@@ -769,9 +769,9 @@ assign read_data_nxt = update_dr_jbus ? tck_shft_data_ff
 	    : efa_out_data;
 assign l2rd_id_en = enter_ashift;
 
-dffe_ns #(32) read_data_reg (.din(read_data_nxt), .en(read_data_en), 
+dffe_ns_por0 #(32) read_data_reg (.din(read_data_nxt), .en(read_data_en), 
 		   .q(read_data_ff), .clk(clk));
-dffe_ns #( 2) l2rd_id_reg (.din(block_id[1:0]), .en(l2rd_id_en), 
+dffe_ns_por0 #( 2) l2rd_id_reg (.din(block_id[1:0]), .en(l2rd_id_en), 
 		   .q(l2rd_id_ff), .clk(clk));
 
 assign valid_bits = read_data_ff[31:29];
@@ -811,7 +811,7 @@ assign rslt_status_set  = rslt_status_vect & {64{row_error}};
 assign rslt_status_clr  = rslt_status_vect & {64{!row_error}};
 
 assign rslt_status_nxt = rslt_status_set | ~rslt_status_clr & rslt_status_ff;
-dff_ns #(64) rslt_status_reg (.din(rslt_status_nxt), 
+dff_ns_por0 #(64) rslt_status_reg (.din(rslt_status_nxt), 
 			    .q(rslt_status_ff), .clk(clk));
 //-----------------------------------------------------------------------------
 // Shift control
@@ -874,7 +874,7 @@ dffrl_async_ns #(1) local_fuse_clk1_dly_reg (.din(local_fuse_clk1_ff),
 		    .q(local_fuse_clk1_dly_ff), .clk(clk), .rst_l(jbus_arst_l));
 dffrl_async_ns #(1) local_fuse_clk2_reg (.din(local_fuse_clk1_dly_ff),
 		    .q(local_fuse_clk2_ff), .clk(clk), .rst_l(jbus_arst_l));
-dff_ns #(1) local_fuse_data_reg (.din(local_fuse_data_nxt),
+dff_ns_por0 #(1) local_fuse_data_reg (.din(local_fuse_data_nxt),
 				.q(local_fuse_data_ff), .clk(clk));
 
 assign decode_enable = mrd_state_shift && (valid_row || seq_state_dest_smpl);

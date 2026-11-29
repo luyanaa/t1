@@ -158,12 +158,12 @@ dffrl_ns #(1)   ff_data_en(
 		.rst_l(rst_l),
                 .clk(clk));
 
-dff_ns #(256)   ff_l2_scrb_data(
+dff_ns_por0 #(256)   ff_l2_scrb_data(
                 .din(l2if_scrb_data[255:0]),
                 .q(dp_scrb_cor_data[255:0]),
                 .clk(clk));
 
-dff_ns #(34)    ff_l2_scrb_ecc(
+dff_ns_por0 #(34)    ff_l2_scrb_ecc(
                 .din(l2if_scrb_ecc[33:0]),
                 .q(dp_scrb_cor_ecc[33:0]),
                 .clk(clk));
@@ -250,7 +250,7 @@ assign dp_pioson_l2_data[3:0] = (que_mem_addr_d1[3:1] == 3'h0) ? dp_data_mecc0_i
 				(que_mem_addr_d1[3:1] == 3'h6) ? dp_data_mecc6_int[3:0] :
 				(que_mem_addr_d1[3:1] == 3'h7) ? dp_data_mecc7_int[3:0] : 4'h0;
 
-dff_ns #(5)	ff_mem_addr(
+dff_ns_por0 #(5)	ff_mem_addr(
 		.din(que_mem_addr[4:0]),
 		.q({que_dp_wr_data_vld, que_mem_addr_d1[3:0]}),
 		.clk(clk));
@@ -296,7 +296,7 @@ dram_ecc_gen	ecc_gen_l(
 // Save the parity till the memory addr is not changed or a new store happens
 // que_st_cmd_addr_parity is one cycle ahead of data for stores
 
-dffe_ns #(1)  	ff_st_addr_parity(
+dffe_ns_por0 #(1)  	ff_st_addr_parity(
                 .din(que_st_cmd_addr_parity),
                 .q(dp_mem_st_cmd_addr_parity),
 		.en(~que_mem_addr[0]),
@@ -304,12 +304,12 @@ dffe_ns #(1)  	ff_st_addr_parity(
 
 // Save the parity till two cycles for scrub as the data is written back to back to memory
 
-dff_ns #(1)  	ff_st_addr_parity_d1(
+dff_ns_por0 #(1)  	ff_st_addr_parity_d1(
                 .din(que_st_cmd_addr_parity),
                 .q(que_scrb_cmd_addr_parity_d1),
                 .clk(clk));
 
-dff_ns #(1)  	ff_st_addr_parity_d2(
+dff_ns_por0 #(1)  	ff_st_addr_parity_d2(
                 .din(que_scrb_cmd_addr_parity_d1),
                 .q(que_scrb_cmd_addr_parity_d2),
                 .clk(clk));
@@ -352,7 +352,7 @@ assign dp_pad_data[287:0] = {dp_pioson_l2_chunk[1] ^ ecch[15] ^ (dp_err_inj_vec[
 			dp_pioson_l2_chunk[0] ^ eccl[0] ^ dp_err_inj_vec[0], 
 				dp_mux_data[63:0], dp_mux_data[127:64]}; 
 
-dff_ns #(288)   ff_wr_pad_data(
+dff_ns_por0 #(288)   ff_wr_pad_data(
                 .din(dp_pad_data[287:0]),
                 .q(dp_wr_data_muxed_nibbles[287:0]),
                 .clk(clk));
@@ -543,7 +543,7 @@ assign dp_rd_data_muxed_nibbles[11:8] = dram_fail_over_mask[2] ? io_dram_data_in
 assign dp_rd_data_muxed_nibbles[7:4] = dram_fail_over_mask[1] ? io_dram_data_in[11:8] : io_dram_data_in[7:4]; 
 assign dp_rd_data_muxed_nibbles[3:0] = dram_fail_over_mask[0] ? io_dram_data_in[7:4] : io_dram_data_in[3:0]; 
 
-dff_ns #(288)      ff_l2_data(
+dff_ns_por0 #(288)      ff_l2_data(
                 .din({dp_rd_ecc_muxed_nibbles[31:0], dp_rd_data_muxed_nibbles[255:0]}),
                 .q({dp_ecc_in[31:0], dp_data_in[255:0]}),
                 .clk(clk));

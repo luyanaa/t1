@@ -159,7 +159,7 @@ module lsu_stb_ctldp (/*AUTOARG*/
    
    
 `ifdef FPGA_SYN_CLK_DFF
-  dffe_s #(5)  ff_spec_write_0         (
+  dffe_s_por0 #(5)  ff_spec_write_0         (
         .din    ({lsu_stb_va_m[7:6], lsu_st_rq_type_m[2:1], 
 		                      lsu_st_rmo_m}),
         .q      ({stb_state_si_0[3:2], stb_state_rtype_0[2:1],     
@@ -168,7 +168,7 @@ module lsu_stb_ctldp (/*AUTOARG*/
         .se     (se), .si (), .so ()
         );
 `else
-  dff_s #(5)  ff_spec_write_0         (
+  dff_s_por0 #(5)  ff_spec_write_0         (
         .din    ({lsu_stb_va_m[7:6], lsu_st_rq_type_m[2:1], 
 		                      lsu_st_rmo_m}),
         .q      ({stb_state_si_0[3:2], stb_state_rtype_0[2:1],     
@@ -179,7 +179,7 @@ module lsu_stb_ctldp (/*AUTOARG*/
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-  dffe_s #(5)  ff_spec_write_1         (
+  dffe_s_por0 #(5)  ff_spec_write_1         (
         .din    ({lsu_stb_va_m[7:6], lsu_st_rq_type_m[2:1], 
 		                      lsu_st_rmo_m}),
         .q      ({stb_state_si_1[3:2], stb_state_rtype_1[2:1],     
@@ -188,7 +188,7 @@ module lsu_stb_ctldp (/*AUTOARG*/
         .se     (se), .si (), .so ()
         );
 `else
-  dff_s #(5)  ff_spec_write_1         (
+  dff_s_por0 #(5)  ff_spec_write_1         (
         .din    ({lsu_stb_va_m[7:6], lsu_st_rq_type_m[2:1], 
 		                      lsu_st_rmo_m}),
         .q      ({stb_state_si_1[3:2], stb_state_rtype_1[2:1],     
@@ -199,7 +199,7 @@ module lsu_stb_ctldp (/*AUTOARG*/
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-  dffe_s #(5)  ff_spec_write_2         (
+  dffe_s_por0 #(5)  ff_spec_write_2         (
         .din    ({lsu_stb_va_m[7:6], lsu_st_rq_type_m[2:1], 
 		                    lsu_st_rmo_m}),
         .q      ({stb_state_si_2[3:2], stb_state_rtype_2[2:1],     
@@ -208,7 +208,7 @@ module lsu_stb_ctldp (/*AUTOARG*/
         .se     (se), .si (), .so ()
         );
 `else
-  dff_s #(5)  ff_spec_write_2         (
+  dff_s_por0 #(5)  ff_spec_write_2         (
         .din    ({lsu_stb_va_m[7:6], lsu_st_rq_type_m[2:1], 
 		                    lsu_st_rmo_m}),
         .q      ({stb_state_si_2[3:2], stb_state_rtype_2[2:1],     
@@ -218,7 +218,7 @@ module lsu_stb_ctldp (/*AUTOARG*/
         );
 `endif
 `ifdef FPGA_SYN_CLK_DFF
-  dffe_s #(5)  ff_spec_write_3         (
+  dffe_s_por0 #(5)  ff_spec_write_3         (
         .din    ({lsu_stb_va_m[7:6], lsu_st_rq_type_m[2:1], 
 		                    lsu_st_rmo_m}),
         .q      ({stb_state_si_3[3:2], stb_state_rtype_3[2:1],     
@@ -227,7 +227,7 @@ module lsu_stb_ctldp (/*AUTOARG*/
         .se     (se), .si (), .so ()
         );
 `else
-  dff_s #(5)  ff_spec_write_3         (
+  dff_s_por0 #(5)  ff_spec_write_3         (
         .din    ({lsu_stb_va_m[7:6], lsu_st_rq_type_m[2:1], 
 		                    lsu_st_rmo_m}),
         .q      ({stb_state_si_3[3:2], stb_state_rtype_3[2:1],     
@@ -237,7 +237,7 @@ module lsu_stb_ctldp (/*AUTOARG*/
         );
 `endif
 `ifdef FPGA_SYN_CLK_DFF
-  dffe_s #(5)  ff_spec_write_4         (
+  dffe_s_por0 #(5)  ff_spec_write_4         (
         .din    ({lsu_stb_va_m[7:6], lsu_st_rq_type_m[2:1], 
 		                    lsu_st_rmo_m}),
         .q      ({stb_state_si_4[3:2], stb_state_rtype_4[2:1],     
@@ -246,7 +246,7 @@ module lsu_stb_ctldp (/*AUTOARG*/
         .se     (se), .si (), .so ()
         );
 `else
-  dff_s #(5)  ff_spec_write_4         (
+  dff_s_por0 #(5)  ff_spec_write_4         (
         .din    ({lsu_stb_va_m[7:6], lsu_st_rq_type_m[2:1], 
 		                    lsu_st_rmo_m}),
         .q      ({stb_state_si_4[3:2], stb_state_rtype_4[2:1],     
@@ -256,7 +256,7 @@ module lsu_stb_ctldp (/*AUTOARG*/
         );
 `endif
 `ifdef FPGA_SYN_CLK_DFF
-  dffe_s #(5)  ff_spec_write_5         (
+  dffe_s_por0 #(5)  ff_spec_write_5         (
         .din    ({lsu_stb_va_m[7:6], lsu_st_rq_type_m[2:1], 
 		                    lsu_st_rmo_m}),
         .q      ({stb_state_si_5[3:2], stb_state_rtype_5[2:1],     
@@ -265,7 +265,7 @@ module lsu_stb_ctldp (/*AUTOARG*/
         .se     (se), .si (), .so ()
         );
 `else
-  dff_s #(5)  ff_spec_write_5         (
+  dff_s_por0 #(5)  ff_spec_write_5         (
         .din    ({lsu_stb_va_m[7:6], lsu_st_rq_type_m[2:1], 
 		                    lsu_st_rmo_m}),
         .q      ({stb_state_si_5[3:2], stb_state_rtype_5[2:1],     
@@ -275,7 +275,7 @@ module lsu_stb_ctldp (/*AUTOARG*/
         );
 `endif
 `ifdef FPGA_SYN_CLK_DFF
-  dffe_s #(5)  ff_spec_write_6         (
+  dffe_s_por0 #(5)  ff_spec_write_6         (
         .din    ({lsu_stb_va_m[7:6], lsu_st_rq_type_m[2:1], 
 		                    lsu_st_rmo_m}),
         .q      ({stb_state_si_6[3:2], stb_state_rtype_6[2:1],     
@@ -284,7 +284,7 @@ module lsu_stb_ctldp (/*AUTOARG*/
         .se     (se), .si (), .so ()
         );
 `else
-  dff_s #(5)  ff_spec_write_6         (
+  dff_s_por0 #(5)  ff_spec_write_6         (
         .din    ({lsu_stb_va_m[7:6], lsu_st_rq_type_m[2:1], 
 		                    lsu_st_rmo_m}),
         .q      ({stb_state_si_6[3:2], stb_state_rtype_6[2:1],     
@@ -295,7 +295,7 @@ module lsu_stb_ctldp (/*AUTOARG*/
 `endif
 
 `ifdef FPGA_SYN_CLK_DFF
-  dffe_s #(5)  ff_spec_write_7         (
+  dffe_s_por0 #(5)  ff_spec_write_7         (
         .din    ({lsu_stb_va_m[7:6], lsu_st_rq_type_m[2:1], 
 		                    lsu_st_rmo_m}),
         .q      ({stb_state_si_7[3:2], stb_state_rtype_7[2:1],     
@@ -304,7 +304,7 @@ module lsu_stb_ctldp (/*AUTOARG*/
         .se     (se), .si (), .so ()
         );
 `else
-  dff_s #(5)  ff_spec_write_7         (
+  dff_s_por0 #(5)  ff_spec_write_7         (
         .din    ({lsu_stb_va_m[7:6], lsu_st_rq_type_m[2:1], 
 		                    lsu_st_rmo_m}),
         .q      ({stb_state_si_7[3:2], stb_state_rtype_7[2:1],     

@@ -175,6 +175,21 @@ always @ (posedge clk)
 
 endmodule // dff_ns
 
+// Simulation-only variant of dff_ns with POR init gated by RTL_ANY_POR_INIT.
+module dff_ns_por0 (din, clk, q);
+parameter SIZE = 1;
+parameter [SIZE-1:0] POR = {SIZE{1'b0}};
+input	[SIZE-1:0]	din ;
+input			clk ;
+output	[SIZE-1:0]	q ;
+reg 	[SIZE-1:0]	q ;
+`ifdef RTL_ANY_POR_INIT
+initial q = POR;
+`endif
+always @ (posedge clk)
+	q[SIZE-1:0] <= din[SIZE-1:0] ;
+endmodule // dff_ns_por0
+
 // POSITIVE-EDGE TRIGGERED FLOP with SCAN, RESET
 module dffr_s (din, clk, rst, q, se, si, so);
 // synopsys template
@@ -367,6 +382,31 @@ assign so[SIZE-1:0] = q[SIZE-1:0] ;
 
 endmodule // dffe_s
 
+// Simulation-only variant of dffe_s with POR init gated by RTL_ANY_POR_INIT.
+module dffe_s_por0 (din, en, clk, q, se, si, so);
+parameter SIZE = 1;
+parameter [SIZE-1:0] POR = {SIZE{1'b0}};
+input	[SIZE-1:0]	din ;
+input			en ;
+input			clk ;
+output	[SIZE-1:0]	q ;
+input			se ;
+input	[SIZE-1:0]	si ;
+output	[SIZE-1:0]	so ;
+reg 	[SIZE-1:0]	q ;
+`ifdef RTL_ANY_POR_INIT
+initial q = POR;
+`endif
+`ifdef NO_SCAN
+always @ (posedge clk)
+  q[SIZE-1:0] <= en ? din[SIZE-1:0] : q[SIZE-1:0];
+`else
+always @ (posedge clk)
+  q[SIZE-1:0] <= se ? si[SIZE-1:0] : (en ? din[SIZE-1:0] : q[SIZE-1:0]);
+assign so[SIZE-1:0] = q[SIZE-1:0] ;
+`endif
+endmodule // dffe_s_por0
+
 // POSITIVE-EDGE TRIGGERED FLOP with enable, without SCAN
 module dffe_ns (din, en, clk, q);
 // synopsys template
@@ -394,6 +434,22 @@ always @ (posedge clk)
   q[SIZE-1:0] <= en ? din[SIZE-1:0] : q[SIZE-1:0];
 
 endmodule // dffe_ns
+
+// Simulation-only variant of dffe_ns with POR init gated by RTL_ANY_POR_INIT.
+module dffe_ns_por0 (din, en, clk, q);
+parameter SIZE = 1;
+parameter [SIZE-1:0] POR = {SIZE{1'b0}};
+input	[SIZE-1:0]	din ;
+input			en ;
+input			clk ;
+output	[SIZE-1:0]	q ;
+reg 	[SIZE-1:0]	q ;
+`ifdef RTL_ANY_POR_INIT
+initial q = POR;
+`endif
+always @ (posedge clk)
+	q[SIZE-1:0] <= en ? din[SIZE-1:0] : q[SIZE-1:0];
+endmodule // dffe_ns_por0
 
 // POSITIVE-EDGE TRIGGERED FLOP with RESET, FUNCTIONAL ENABLE, SCAN.
 module dffre_s (din, rst, en, clk, q, se, si, so);

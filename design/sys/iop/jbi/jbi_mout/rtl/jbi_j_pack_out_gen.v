@@ -78,7 +78,7 @@ module jbi_j_pack_out_gen (/*AUTOARG*/
 
 
   // Add last stage of distribution pipeline to 'tx_en'.
-  dff_ns u_dff_ctu_jbi_tx_en_mout_ff (.din(tx_en_local_m1), .q(tx_en), .clk(cclk));
+  dff_ns_por0 u_dff_ctu_jbi_tx_en_mout_ff (.din(tx_en_local_m1), .q(tx_en), .clk(cclk));
 
 
   // J_PACK_OUT encoded state machine.
@@ -146,7 +146,7 @@ module jbi_j_pack_out_gen (/*AUTOARG*/
   //
   // Register.
   wire next_sctag_req_p1 = (|dok_fatal_req_sctag[3:0]);
-  dff_ns sctag_req_p1_reg (.din(next_sctag_req_p1), .q(sctag_req_p1), .clk(cclk));
+  dff_ns_por0 sctag_req_p1_reg (.din(next_sctag_req_p1), .q(sctag_req_p1), .clk(cclk));
   //
   // Pulse catcher.  Cleared when transferred to 'sctag_req_presync_reg[]'.
   wire set_sctag_req_p2 = sctag_req_p1;
@@ -156,10 +156,10 @@ module jbi_j_pack_out_gen (/*AUTOARG*/
   // Cmp Clock to JBus Clock synchronizer.
   wire    next_sctag_req_presync = sctag_req_p2;
   wire    sctag_req_presync_en   = tx_en;
-  dffe_ns sctag_req_presync_reg (.din(next_sctag_req_presync), .en(sctag_req_presync_en), .q(sctag_req_presync), .clk(cclk));
+  dffe_ns_por0 sctag_req_presync_reg (.din(next_sctag_req_presync), .en(sctag_req_presync_en), .q(sctag_req_presync), .clk(cclk));
   //
   wire   next_sctag_req_sync = sctag_req_presync;
-  dff_ns sctag_req_sync_reg (.din(next_sctag_req_sync), .q(sctag_req_sync), .clk(clk));
+  dff_ns_por0 sctag_req_sync_reg (.din(next_sctag_req_sync), .q(sctag_req_sync), .clk(clk));
   //
   // (send_dok_fatal only needs to be pulsed since the state machine is constructed such that it will always see it.)
   assign send_dok_fatal = dok_fatal_req_csr || (sctag_req_sync && csr_jbi_error_config_fe_enb);

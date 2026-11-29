@@ -55,7 +55,7 @@ module cpx_datacx2_ff(/*AUTOARG*/
    wire [`CPX_WIDTH-1:0]		cpx_spc_data_cx2_l;	
    
    
-   dff_s #(`CPX_WIDTH) dff_ccx_data_spc(
+   dff_s_por0 #(`CPX_WIDTH) dff_ccx_data_spc(
             .din           (cpx_spc_data_cx_l[`CPX_WIDTH-1:0]),
 	    .q             (cpx_spc_data_cx2_l[`CPX_WIDTH-1:0]),
 	    .clk           (rclk),
@@ -69,7 +69,7 @@ assign cpx_spc_data_cx2 = ~cpx_spc_data_cx2_l;
 
 
 
-      dff_s #(1) dff_ccx_datardy_spc(
+      dff_s_por0 #(1) dff_ccx_datardy_spc(
             .din           (cpx_spc_data_rdy_cx),
 	    .q             (cpx_spc_data_rdy_cx2),
 	    .clk           (rclk),

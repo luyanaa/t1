@@ -282,7 +282,7 @@ wire	beyond_last_fail_d1;
 
 
 
-  dff_s #(8) config_reg (
+  dff_s_por0 #(8) config_reg (
 		.se(se), .si(), .so(),
                .clk      ( rclk                  ),
                .din      ( config_in[7:0]       ),
@@ -315,7 +315,7 @@ wire	beyond_last_fail_d1;
   assign loop_on_address     =    config_out[7];
 
 
-  dff_s #(8) userdata_reg (
+  dff_s_por0 #(8) userdata_reg (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( userdata_in[7:0]       ),
@@ -327,7 +327,7 @@ wire	beyond_last_fail_d1;
 
 
 
-  dff_s #(16) user_address_reg (
+  dff_s_por0 #(16) user_address_reg (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( useradd_in[15:0]       ),
@@ -347,7 +347,7 @@ wire	beyond_last_fail_d1;
 // /////////////////////////////////////////////////////////////////////////////
 
 
-   dff_s #(29) control_reg  (
+   dff_s_por0 #(29) control_reg  (
 		.se(se), .si(), .so(),
                       .clk   ( rclk                        ),
                       .din   ( control_in[28:0]           ),
@@ -523,7 +523,7 @@ wire	beyond_last_fail_d1;
 
 
   
-  dff_s #(1) ff_mbist_l2data_write (
+  dff_s_por0 #(1) ff_mbist_l2data_write (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( mbist_l2data_write_in),
@@ -535,19 +535,19 @@ wire	beyond_last_fail_d1;
   assign	mbist_arb_l2d_en_in = ( mbist_l2data_read_in | 
 					mbist_arb_l2d_write_in ) ;
   
-  dff_s #(1) ff_mbist_arb_l2d_write (
+  dff_s_por0 #(1) ff_mbist_arb_l2d_write (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( mbist_arb_l2d_write_in),
                  .q        ( mbist_arb_l2d_write));
 
-  dff_s #(1) ff_mbist_arb_l2d_en (
+  dff_s_por0 #(1) ff_mbist_arb_l2d_en (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( mbist_arb_l2d_en_in),
                  .q        ( mbist_arb_l2d_en));
 
-  dff_s #(1) ff_mbist_l2d_en (
+  dff_s_por0 #(1) ff_mbist_l2d_en (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( mbist_arb_l2d_en_in),
@@ -559,19 +559,19 @@ wire	beyond_last_fail_d1;
 
 
 
-  dff_s #(1) ff_mbist_l2tag_read (
+  dff_s_por0 #(1) ff_mbist_l2tag_read (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( mbist_l2tag_read_in),
                  .q        ( mbist_l2tag_read));
   
-  dff_s #(1) ff_mbist_l2tag_write (
+  dff_s_por0 #(1) ff_mbist_l2tag_write (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( mbist_l2tag_write_in),
                  .q        ( mbist_l2tag_write));
 
-  dff_s #(1) ff_mbist_arbctl_l2t_write (
+  dff_s_por0 #(1) ff_mbist_arbctl_l2t_write (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( mbist_l2tag_write_in),
@@ -579,13 +579,13 @@ wire	beyond_last_fail_d1;
 
 
   
-  dff_s #(1) ff_mbist_l2vuad_read (
+  dff_s_por0 #(1) ff_mbist_l2vuad_read (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( mbist_l2vuad_read_in),
                  .q        ( mbist_l2vuad_read));
   
-  dff_s #(1) ff_mbist_l2vuad_write (
+  dff_s_por0 #(1) ff_mbist_l2vuad_write (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( mbist_l2vuad_write_in),
@@ -627,7 +627,7 @@ wire	beyond_last_fail_d1;
 
 
   // Px2  - C8
-  dff_s #(8) l2data_read_pipe_reg (
+  dff_s_por0 #(8) l2data_read_pipe_reg (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                         ),
                    .din      ( l2data_read_pipe_in[7:0]    ),
@@ -635,7 +635,7 @@ wire	beyond_last_fail_d1;
 
 
   // Px1  - C4
-  dff_s #(5) l2tag_read_pipe_reg (
+  dff_s_por0 #(5) l2tag_read_pipe_reg (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                        ),
                    .din      ( l2tag_read_pipe_in[4:0]    ),
@@ -643,7 +643,7 @@ wire	beyond_last_fail_d1;
 
 
   // Px1  - C8
-  dff_s #(10) l2vuad_read_pipe_reg (
+  dff_s_por0 #(10) l2vuad_read_pipe_reg (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                         ),
                    .din      ( l2vuad_read_pipe_in[9:0]    ),
@@ -656,7 +656,7 @@ wire	beyond_last_fail_d1;
   // array. Hence the data needs to be flopped for 
   // 9 cycles.
 
-  dff_s #(8) data_pipe_reg1 (
+  dff_s_por0 #(8) data_pipe_reg1 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                    ),
                    .din      ( mbist_write_data_in[7:0]  ),
@@ -664,55 +664,55 @@ wire	beyond_last_fail_d1;
 
   assign	mbist_write_data = data_pipe_out1[7:0] ;
 
-  dff_s #(8) data_pipe_reg2 (
+  dff_s_por0 #(8) data_pipe_reg2 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                    ),
                    .din      ( data_pipe_out1[7:0]    ),
                    .q        ( data_pipe_out2[7:0]    ));
 
-  dff_s #(8) data_pipe_reg3 (
+  dff_s_por0 #(8) data_pipe_reg3 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                    ),
                    .din      ( data_pipe_out2[7:0]    ),
                    .q        ( data_pipe_out3[7:0]    ));
 
-  dff_s #(8) data_pipe_reg4 (
+  dff_s_por0 #(8) data_pipe_reg4 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                    ),
                    .din      ( data_pipe_out3[7:0]    ),
                    .q        ( data_pipe_out4[7:0]    ));
 
-  dff_s #(8) data_pipe_reg5 (
+  dff_s_por0 #(8) data_pipe_reg5 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                    ),
                    .din      ( data_pipe_out4[7:0]    ),
                    .q        ( data_pipe_out5[7:0]    ));
 
-  dff_s #(8) data_pipe_reg6 (
+  dff_s_por0 #(8) data_pipe_reg6 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                    ),
                    .din      ( data_pipe_out5[7:0]    ),
                    .q        ( data_pipe_out6[7:0]    ));
 
-  dff_s #(8) data_pipe_reg7 (
+  dff_s_por0 #(8) data_pipe_reg7 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                    ),
                    .din      ( data_pipe_out6[7:0]    ),
                    .q        ( data_pipe_out7[7:0]    ));
 
-  dff_s #(8) data_pipe_reg8 (
+  dff_s_por0 #(8) data_pipe_reg8 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                    ),
                    .din      ( data_pipe_out7[7:0]    ),
                    .q        ( data_pipe_out8[7:0]    ));
 
-  dff_s #(8) data_pipe_reg9 (
+  dff_s_por0 #(8) data_pipe_reg9 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                    ),
                    .din      ( data_pipe_out8[7:0]    ),
                    .q        ( data_pipe_out9[7:0]    ));
 
-  dff_s #(8) data_pipe_reg10 (
+  dff_s_por0 #(8) data_pipe_reg10 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                    ),
                    .din      ( data_pipe_out9[7:0]    ),
@@ -729,7 +729,7 @@ wire	beyond_last_fail_d1;
   // 9 cycles.
 
 
-  dff_s #(18) add_pipe_reg1 (
+  dff_s_por0 #(18) add_pipe_reg1 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                        ),
                    .din      ( add_pipe_in[17:0]          ),
@@ -801,49 +801,49 @@ assign  mbist_l2tag_dec_way[11] = dec_hi_way_sel_c1[2] &
   assign	mbist_l2vuad_vd = add_pipe_out1[10] ;
   assign	mbist_l2vuad_index = add_pipe_out1[9:0] ;
 
-  dff_s #(18) add_pipe_reg2 (
+  dff_s_por0 #(18) add_pipe_reg2 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                    ),
                    .din      ( add_pipe_out1[17:0]    ),
                    .q        ( add_pipe_out2[17:0]    ));
 
-  dff_s #(18) add_pipe_reg3 (
+  dff_s_por0 #(18) add_pipe_reg3 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                    ),
                    .din      ( add_pipe_out2[17:0]    ),
                    .q        ( add_pipe_out3[17:0]    ));
 
-  dff_s #(18) add_pipe_reg4 (
+  dff_s_por0 #(18) add_pipe_reg4 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                    ),
                    .din      ( add_pipe_out3[17:0]    ),
                    .q        ( add_pipe_out4[17:0]    ));
 
-  dff_s #(18) add_pipe_reg5 (
+  dff_s_por0 #(18) add_pipe_reg5 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                    ),
                    .din      ( add_pipe_out4[17:0]    ),
                    .q        ( add_pipe_out5[17:0]    ));
 
-  dff_s #(18) add_pipe_reg6 (
+  dff_s_por0 #(18) add_pipe_reg6 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                    ),
                    .din      ( add_pipe_out5[17:0]    ),
                    .q        ( add_pipe_out6[17:0]    ));
 
-  dff_s #(18) add_pipe_reg7 (
+  dff_s_por0 #(18) add_pipe_reg7 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                    ),
                    .din      ( add_pipe_out6[17:0]    ),
                    .q        ( add_pipe_out7[17:0]    ));
 
-  dff_s #(18) add_pipe_reg8 (
+  dff_s_por0 #(18) add_pipe_reg8 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                    ),
                    .din      ( add_pipe_out7[17:0]    ),
                    .q        ( add_pipe_out8[17:0]    ));
 
-  dff_s #(11) add_pipe_reg9 (
+  dff_s_por0 #(11) add_pipe_reg9 (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                    ),
                    .din      ( add_pipe_out8[10:0]    ),
@@ -869,7 +869,7 @@ assign  mbist_l2tag_dec_way[11] = dec_hi_way_sel_c1[2] &
 
 
   // data from retdp is flopped in order to meet timing.
-  dff_s #(39) ff_mbist_l2data_data       (
+  dff_s_por0 #(39) ff_mbist_l2data_data       (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                ),
                    .din      ( mbist_l2data_data_in[38:0]   ),
@@ -902,19 +902,19 @@ assign  mbist_l2tag_dec_way[11] = dec_hi_way_sel_c1[2] &
   assign    l2vuad_fail_p           =    l2vuad_piped_read  &&  mismatch;
 
 
-  dff_s #(1) ff_l2vuad_fail       (
+  dff_s_por0 #(1) ff_l2vuad_fail       (
 			.se(se), .si(), .so(),
                    .clk      ( rclk                ),
                    .din      (l2vuad_fail_p),
                    .q        (l2vuad_fail));
 
-  dff_s #(1) ff_l2tag_fail       (
+  dff_s_por0 #(1) ff_l2tag_fail       (
 			.se(se), .si(), .so(),
                    .clk      ( rclk                ),
                    .din      (l2tag_fail_p),
                    .q        (l2tag_fail));
 
-  dff_s #(1) ff_l2data_fail       (
+  dff_s_por0 #(1) ff_l2data_fail       (
 			.se(se), .si(), .so(),
                    .clk      ( rclk                ),
                    .din      (l2data_fail_p),
@@ -923,7 +923,7 @@ assign  mbist_l2tag_dec_way[11] = dec_hi_way_sel_c1[2] &
   assign    fail_reg_in[2:0]      =    reset_engine      ?    
 		3'h0: {qual_l2data_fail, qual_l2tag_fail, qual_l2vuad_fail}  |  fail_reg_out[2:0];
 
-  dff_s #(3) fail_reg       (
+  dff_s_por0 #(3) fail_reg       (
 		.se(se), .si(), .so(),
                    .clk      ( rclk                ),
                    .din      ( fail_reg_in[2:0]   ),
@@ -951,7 +951,7 @@ assign  mbist_l2tag_dec_way[11] = dec_hi_way_sel_c1[2] &
 
 
 
-  dff_s #(18) fail_add_reg(
+  dff_s_por0 #(18) fail_add_reg(
 		.se(se), .si(), .so(),
                    .clk      ( rclk                        ),
                    .din      ( fail_add_reg_in[17:0]   ),
@@ -965,7 +965,7 @@ assign  mbist_l2tag_dec_way[11] = dec_hi_way_sel_c1[2] &
                                                                      fail_add_reg_out[17:0];
 
 
-  dff_s #(39) fail_data_reg(
+  dff_s_por0 #(39) fail_data_reg(
 		.se(se), .si(), .so(),
                    .clk      ( rclk                      ),
                    .din      ( fail_data_reg_in[38:0]   ),
@@ -978,7 +978,7 @@ assign  mbist_l2tag_dec_way[11] = dec_hi_way_sel_c1[2] &
 
 
 
-  dff_s #(29) fail_control_reg(
+  dff_s_por0 #(29) fail_control_reg(
 		.se(se), .si(), .so(),
                    .clk      ( rclk                         ),
                    .din      ( fail_control_reg_in[28:0]   ),
@@ -992,7 +992,7 @@ assign  mbist_l2tag_dec_way[11] = dec_hi_way_sel_c1[2] &
 
   assign  beyond_last_fail  =  ( qual_control_out[28:0]    >=    fail_control_reg_out[28:0]);
 
-  dff_s #(1) ff_beyond_last_fail_d1 (
+  dff_s_por0 #(1) ff_beyond_last_fail_d1 (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( beyond_last_fail),
@@ -1015,61 +1015,61 @@ assign  mbist_l2tag_dec_way[11] = dec_hi_way_sel_c1[2] &
 
   assign  array_sel3_0 =  &array_sel[1:0] ;
 
-  dff_s #(1) ff_array_sel3_1 (
+  dff_s_por0 #(1) ff_array_sel3_1 (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( array_sel3_0),
                  .q        ( array_sel3_1));
   
-  dff_s #(1) ff_array_sel3_2 (
+  dff_s_por0 #(1) ff_array_sel3_2 (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( array_sel3_1),
                  .q        ( array_sel3_2));
   
-  dff_s #(1) ff_array_sel3_3 (
+  dff_s_por0 #(1) ff_array_sel3_3 (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( array_sel3_2),
                  .q        ( array_sel3_3));
   
-  dff_s #(1) ff_array_sel3_4 (
+  dff_s_por0 #(1) ff_array_sel3_4 (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( array_sel3_3),
                  .q        ( array_sel3_4));
   
-  dff_s #(1) ff_array_sel3_5 (
+  dff_s_por0 #(1) ff_array_sel3_5 (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( array_sel3_4),
                  .q        ( array_sel3_5));
   
-  dff_s #(1) ff_array_sel3_6 (
+  dff_s_por0 #(1) ff_array_sel3_6 (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( array_sel3_5),
                  .q        ( array_sel3_6));
   
-  dff_s #(1) ff_array_sel3_7 (
+  dff_s_por0 #(1) ff_array_sel3_7 (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( array_sel3_6),
                  .q        ( array_sel3_7));
   
-  dff_s #(1) ff_array_sel3_8 (
+  dff_s_por0 #(1) ff_array_sel3_8 (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( array_sel3_7),
                  .q        ( array_sel3_8));
   
-  dff_s #(1) ff_array_sel3_9 (
+  dff_s_por0 #(1) ff_array_sel3_9 (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( array_sel3_8),
                  .q        ( array_sel3_9));
   
-  dff_s #(1) ff_array_sel3_10 (
+  dff_s_por0 #(1) ff_array_sel3_10 (
 		.se(se), .si(), .so(),
                  .clk      ( rclk                    ),
                  .din      ( array_sel3_9),

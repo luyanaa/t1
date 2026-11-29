@@ -126,14 +126,14 @@ start_clk_early_jl, shadreg_div_mult, force_cken
                            .rst_l(io_pwron_rst_l),
                            .clk (clk),
                            .q (nstep_start));
-    dff_ns  u_nstep_start_dly_nsr(
+    dff_ns_por0  u_nstep_start_dly_nsr(
                            .din (nstep_start),
                            .clk (clk),
                            .q (nstep_start_dly));
 
     assign nstep_start_1sht = nstep_start & ~nstep_start_dly  ;
 
-    dff_ns  u_nstep_start_dly1_nsr(
+    dff_ns_por0  u_nstep_start_dly1_nsr(
                            .din (nstep_start_dly),
                            .clk (clk),
                            .q (nstep_start_dly1));
@@ -149,7 +149,7 @@ start_clk_early_jl, shadreg_div_mult, force_cken
    // 
    // -----------------------------------------------
 
-    dff_ns  u_cnt_ld_sync_nsr(
+    dff_ns_por0  u_cnt_ld_sync_nsr(
                          .din (~cnt_ld_sync),
                          .clk (clk),
                          .q(cnt_ld_sync_dly_l));
@@ -232,7 +232,7 @@ start_clk_early_jl, shadreg_div_mult, force_cken
 
     assign coin_edge_nxt =  (lcm_cnt[13:0] == 14'd3) ;
 
-    dff_ns  u_start_clk_edge_nsr(
+    dff_ns_por0  u_start_clk_edge_nsr(
                            .din (coin_edge_nxt),
                            .clk (clk),
                            .q (coin_edge));

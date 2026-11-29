@@ -220,7 +220,7 @@ module sparc_exu_div (/*AUTOARG*/
    assign        div_ecl_d_62 = d[62];
 
    // FF for d
-   dff_s #(128) d_dff(.din(dnext[127:0]), .clk(clk), .q(d[127:0]), .se(se), .si(), .so());
+   dff_s_por0 #(128) d_dff(.din(dnext[127:0]), .clk(clk), .q(d[127:0]), .se(se), .si(), .so());
 
    ////////////////////////////
    // Logic for X (divisor)
@@ -239,7 +239,7 @@ module sparc_exu_div (/*AUTOARG*/
                     .sel2(ecl_div_almostlast_cycle));
 
    // FF for x
-   dff_s #(64) x_dff(.din(xnext[63:0]), .clk(clk), .q(x[63:0]), .se(se), .si(), .so());
+   dff_s_por0 #(64) x_dff(.din(xnext[63:0]), .clk(clk), .q(x[63:0]), .se(se), .si(), .so());
 
 
    ///////////////////////////
@@ -312,7 +312,7 @@ module sparc_exu_div (/*AUTOARG*/
                               .sel0(ecl_div_mul_get_new_data),
                               .sel1(ecl_div_mul_get_32bit_data),
                               .sel2(ecl_div_mul_keep_data));
-   dff_s #(128) mul_data_dff(.din(next_mul_data[127:0]), .clk(clk), .q(mul_data_out[127:0]),
+   dff_s_por0 #(128) mul_data_dff(.din(next_mul_data[127:0]), .clk(clk), .q(mul_data_out[127:0]),
                            .se(se), .si(), .so());
    assign        exu_mul_rs1_data = mul_data_out[63:0];
    assign        exu_mul_rs2_data = mul_data_out[127:64];
@@ -323,7 +323,7 @@ module sparc_exu_div (/*AUTOARG*/
    dp_mux2es #(64) mul_result_mux(.dout(mul_result_next[63:0]), .in0(mul_result[63:0]),
                            .in1(mul_exu_data_g[63:0]),
                            .sel(ecl_div_mul_wen));
-   dff_s #(64) mul_result_dff(.din(mul_result_next[63:0]), .clk(clk), .q(mul_result[63:0]),
+   dff_s_por0 #(64) mul_result_dff(.din(mul_result_next[63:0]), .clk(clk), .q(mul_result[63:0]),
                         .se(se), .si(), .so());
 
    

@@ -147,7 +147,7 @@ clken_buf  clk_buf_mbdata  (.clk(en_clk_mbdata),
 				.tmb_l(~se));
 
 
-dff_s   #(64)  ff_read_mbdata_reg    (.din(mb_data_read_data[63:0]), .clk(en_clk_mbdata),
+dff_s_por0   #(64)  ff_read_mbdata_reg    (.din(mb_data_read_data[63:0]), .clk(en_clk_mbdata),
                         .q(mbf_data_px2[63:0]), .se(se), .si(), .so());
 
 
@@ -176,12 +176,12 @@ mux2ds  #(64) mux2_instr_px   (.dout (arbdp_mux2_data_px2[63:0]) ,
                                .sel0(~mux4_c1sel_px2),
                                .sel1(mux4_c1sel_px2)) ;
 
-dff_s     #(64)    ff_data_c1     (.din(arbdp_mux2_data_px2[63:0]), .clk(rclk),
+dff_s_por0     #(64)    ff_data_c1     (.din(arbdp_mux2_data_px2[63:0]), .clk(rclk),
                    .q(arbdp_inst_data_c1[63:0]), .se(se), .si(), .so());
 
 
 // data ecc data flopped to C9
-dff_s     #(64)    ff_deccdp_data_c9     (.din(deccdp_arbdp_data_c8[63:0]), .clk(rclk), 
+dff_s_por0     #(64)    ff_deccdp_data_c9     (.din(deccdp_arbdp_data_c8[63:0]), .clk(rclk), 
 		 .q(deccdp_data_c9[63:0]), .se(se), .si(), .so());
 
 
@@ -235,7 +235,7 @@ mux2ds  #(32) mux_wr_data_c1_63to32    (.dout (arbdp_wr_data_c1[31:0]),
                                 .sel0(~bist_or_diag_acc_c1), // default
                                 .sel1(bist_or_diag_acc_c1)); // bist or diagnostic enable.
 
-dff_s     #(32)    ff_data31to0_c2   (.din(arbdp_wr_data_c1[31:0]), .clk(rclk),
+dff_s_por0     #(32)    ff_data31to0_c2   (.din(arbdp_wr_data_c1[31:0]), .clk(rclk),
                                .q(arbdp_wr_data_c2[31:0]), .se(se), .si(), .so());
 
 
@@ -260,7 +260,7 @@ mux2ds  #(32) mux_wr_data_c1      (.dout (arbdp_wr_data_c1[63:32]),
                                 .sel0(~bist_or_diag_acc_c1),	// default
                                 .sel1(bist_or_diag_acc_c1));	// bist or diagnostic enable
 
-dff_s     #(32)    ff_data63to32_c2   (.din(arbdp_wr_data_c1[63:32]), .clk(rclk), 
+dff_s_por0     #(32)    ff_data63to32_c2   (.din(arbdp_wr_data_c1[63:32]), .clk(rclk), 
 				.q(arbdp_wr_data_c2[63:32]), .se(se), .si(), .so());
 
 
@@ -278,7 +278,7 @@ mux2ds  #(7) mux_wr_ecc0to6_c1      (.dout (arbdp_wr_ecc_c1[6:0]),
                                 .sel0(~bist_or_diag_acc_c1),	// default
                                 .sel1(bist_or_diag_acc_c1));	// bist or diagnostic enable
 
-dff_s     #(7)    ff_ecc0to6_c2   (.din(arbdp_wr_ecc_c1[6:0]), .clk(rclk),
+dff_s_por0     #(7)    ff_ecc0to6_c2   (.din(arbdp_wr_ecc_c1[6:0]), .clk(rclk),
                                .q(arbdp_inst_ecc_c2[6:0]), .se(se), .si(), .so());
 
 
@@ -295,7 +295,7 @@ mux2ds  #(7) mux_wr_ecc7to13_c2     (.dout (arbdp_wr_ecc_c1[13:7]),
                                 .sel0(~bist_or_diag_acc_c1),// default
                                 .sel1(bist_or_diag_acc_c1)); // bist or diagnostic enable
 
-dff_s     #(7)    ff_ecc7to13_c2   (.din(arbdp_wr_ecc_c1[13:7]), .clk(rclk),
+dff_s_por0     #(7)    ff_ecc7to13_c2   (.din(arbdp_wr_ecc_c1[13:7]), .clk(rclk),
                                .q(arbdp_inst_ecc_c2[13:7]), .se(se), .si(), .so());
 
 
@@ -311,31 +311,31 @@ assign	arbdp_store_data_c2=  { arbdp_wr_data_c2[63:32], arbdp_inst_ecc_c2[13:7],
 // C3.. C8 staging flops.
 //**********************************************
 
-dff_s     #(64)    ff_data_c2   (.din(arbdp_inst_data_c1[63:0]), .clk(rclk),
+dff_s_por0     #(64)    ff_data_c2   (.din(arbdp_inst_data_c1[63:0]), .clk(rclk),
                                .q(arbdp_inst_data_c2[63:0]), .se(se), .si(), .so());
 
 assign	arbdata_wr_data_c2 = arbdp_inst_data_c2[33:0] ; // data to the tag for diagnostic
 							// writes.
-dff_s     #(64)    ff_data_c3   (.din(arbdp_inst_data_c2[63:0]), .clk(rclk),
+dff_s_por0     #(64)    ff_data_c3   (.din(arbdp_inst_data_c2[63:0]), .clk(rclk),
                                .q(arbdp_inst_data_c3[63:0]), .se(se), .si(), .so());
 
 							// diagostic writes.
-dff_s     #(64)    ff_data_c4   (.din(arbdp_inst_data_c3[63:0]), .clk(rclk),
+dff_s_por0     #(64)    ff_data_c4   (.din(arbdp_inst_data_c3[63:0]), .clk(rclk),
                                .q(arbdp_inst_data_c4[63:0]), .se(se), .si(), .so());
 
-dff_s     #(64)    ff_data_c5   (.din(arbdp_inst_data_c4[63:0]), .clk(rclk),
+dff_s_por0     #(64)    ff_data_c5   (.din(arbdp_inst_data_c4[63:0]), .clk(rclk),
                                .q(arbdp_inst_data_c5[63:0]), .se(se), .si(), .so());
 
 
-dff_s     #(64)    ff_data_c6   (.din(arbdp_inst_data_c5[63:0]), .clk(rclk),
+dff_s_por0     #(64)    ff_data_c6   (.din(arbdp_inst_data_c5[63:0]), .clk(rclk),
                                .q(arbdp_inst_data_c6[63:0]), .se(se), .si(), .so());
 
-dff_s     #(64)    ff_data_c7   (.din(arbdp_inst_data_c6[63:0]), .clk(rclk),
+dff_s_por0     #(64)    ff_data_c7   (.din(arbdp_inst_data_c6[63:0]), .clk(rclk),
                                .q(arbdp_inst_data_c7[63:0]), .se(se), .si(), .so());
 
 assign	arbdp_oqdp_int_ret_c7 = arbdp_inst_data_c7[17:0] ; // interrupt vector to oqdp.
 
-dff_s     #(64)    ff_data_c8   (.din(arbdp_inst_data_c7[63:0]), .clk(rclk),
+dff_s_por0     #(64)    ff_data_c8   (.din(arbdp_inst_data_c7[63:0]), .clk(rclk),
                                .q(arbdp_inst_data_c8[63:0]), .se(se), .si(), .so());
 
 //**********************************************

@@ -56,12 +56,12 @@ wire tclk = testmode_l ? ~clk : clk;
 
 // INSTANTIATING PAD LOGIC
 
-dff_s #(1)	flop_enable(
+dff_s_por0 #(1)	flop_enable(
 		.din(dram_io_drive_enable),
 		.q(enable_q),
 		.clk(clk), .si(dqs_pad_clk_si), .so(dqs_pad_clk_si1), .se(dqs_pad_clk_se));
 
-dff_s #(1)	flop_ch_enable(
+dff_s_por0 #(1)	flop_ch_enable(
 		.din(dram_io_channel_disabled),
 		.q(ch_disabled),
 		.clk(clk), .si(dqs_pad_clk_si1), .so(dqs_pad_clk_si2), .se(dqs_pad_clk_se));
@@ -70,7 +70,7 @@ assign clk_sel = (enable_q | ~testmode_l) ? clk : to_core;
 
 assign oe = enable_q;
 
-dff_s #(1)	flop_drive_dqs(
+dff_s_por0 #(1)	flop_drive_dqs(
 		.din(dram_io_drive_data),
 		.q(drive_dqs_q),
 		.clk(tclk), .si(dqs_pad_clk_si2), .so(dqs_pad_clk_so), .se(dqs_pad_clk_se));

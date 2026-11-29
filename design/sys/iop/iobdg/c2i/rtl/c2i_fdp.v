@@ -184,7 +184,7 @@ module c2i_fdp (/*AUTOARG*/
    /*****************************************************************
     * Flop data from PCX
     *****************************************************************/ 
-   dff_ns #(`PCX_WIDTH) pcx_iob_data_ff (.din(pcx_iob_data_px2),
+   dff_ns_por0 #(`PCX_WIDTH) pcx_iob_data_ff (.din(pcx_iob_data_px2),
 					 .clk(cpu_clk),
 					 .q(pcx_iob_data));
 
@@ -200,22 +200,22 @@ module c2i_fdp (/*AUTOARG*/
     * Mondo data0/data1/busy table write data
     *****************************************************************/
    // Convert from BSC to CPU clock
-   dffe_ns #(`IOB_MONDO_DATA_WIDTH) io_mondo_data0_din_ff (.din(io_mondo_data0_din_s),
+   dffe_ns_por0 #(`IOB_MONDO_DATA_WIDTH) io_mondo_data0_din_ff (.din(io_mondo_data0_din_s),
 						      	   .en(rx_sync),
 						      	   .clk(cpu_clk),
 						      	   .q(io_mondo_data0_din));
    
-   dffe_ns #(`IOB_MONDO_DATA_WIDTH) io_mondo_data1_din_ff (.din(io_mondo_data1_din_s),
+   dffe_ns_por0 #(`IOB_MONDO_DATA_WIDTH) io_mondo_data1_din_ff (.din(io_mondo_data1_din_s),
 						      	   .en(rx_sync),
 						      	   .clk(cpu_clk),
 						      	   .q(io_mondo_data1_din));
    
-   dffe_ns #(`IOB_MONDO_SRC_WIDTH) io_mondo_source_din_ff (.din(io_mondo_source_din_s),
+   dffe_ns_por0 #(`IOB_MONDO_SRC_WIDTH) io_mondo_source_din_ff (.din(io_mondo_source_din_s),
 						      	   .en(rx_sync),
 						      	   .clk(cpu_clk),
 						      	   .q(io_mondo_source_din));
    
-   dffe_ns #(64) tap_mondo_din_ff (.din(tap_mondo_din_s),
+   dffe_ns_por0 #(64) tap_mondo_din_ff (.din(tap_mondo_din_s),
 				   .en(rx_sync),
 				   .clk(cpu_clk),
 				   .q(tap_mondo_din));
@@ -223,21 +223,21 @@ module c2i_fdp (/*AUTOARG*/
    assign 	mondo_data0_din = io_mondo_data_wr ? io_mondo_data0_din :
 	                                             tap_mondo_din;
    
-   dff_ns #(`IOB_MONDO_DATA_WIDTH) mondo_data0_din_d1_ff (.din(mondo_data0_din),
+   dff_ns_por0 #(`IOB_MONDO_DATA_WIDTH) mondo_data0_din_d1_ff (.din(mondo_data0_din),
 							  .clk(cpu_clk),
 							  .q(mondo_data0_din_d1));
    
    assign 	mondo_data1_din = io_mondo_data_wr ? io_mondo_data1_din :
 	                                             tap_mondo_din;
    
-   dff_ns #(`IOB_MONDO_DATA_WIDTH) mondo_data1_din_d1_ff (.din(mondo_data1_din),
+   dff_ns_por0 #(`IOB_MONDO_DATA_WIDTH) mondo_data1_din_d1_ff (.din(mondo_data1_din),
 							  .clk(cpu_clk),
 							  .q(mondo_data1_din_d1));
    
    assign 	mondo_source_din = io_mondo_data_wr ? io_mondo_source_din :
 	                                              tap_mondo_din[`IOB_MONDO_SRC_WIDTH-1:0];
    
-   dff_ns #(`IOB_MONDO_SRC_WIDTH) mondo_source_din_d1_ff (.din(mondo_source_din),
+   dff_ns_por0 #(`IOB_MONDO_SRC_WIDTH) mondo_source_din_d1_ff (.din(mondo_source_din),
 							  .clk(cpu_clk),
 							  .q(mondo_source_din_d1));
 
@@ -264,44 +264,44 @@ module c2i_fdp (/*AUTOARG*/
                              ({64{mondo_addr_creg_mdata1_dec_d1}}  & mondo_data1_dout_byp) |
 		             ({64{mondo_addr_creg_mbusy_dec_d1}}   & {58'b0,mondo_busy_dout,mondo_source_dout_byp});
    
-   dffe_ns #(64) cpu_mondo_dout_d2_ff (.din(mondo_dout),
+   dffe_ns_por0 #(64) cpu_mondo_dout_d2_ff (.din(mondo_dout),
 				       .en(cpu_mondo_rd_d1),
 				       .clk(cpu_clk),
 				       .q(cpu_mondo_dout_d2));
 
    
-   dff_ns #(`IOB_CPU_INDEX) cpu_mondo_cpu_id_d1_ff (.din(pcx_iob_data[`PCX_CP_HI:`PCX_CP_LO]),
+   dff_ns_por0 #(`IOB_CPU_INDEX) cpu_mondo_cpu_id_d1_ff (.din(pcx_iob_data[`PCX_CP_HI:`PCX_CP_LO]),
 						    .clk(cpu_clk),
 						    .q(cpu_mondo_cpu_id_d1));
    
-   dff_ns #(`IOB_CPU_INDEX) cpu_mondo_cpu_id_d2_ff (.din(cpu_mondo_cpu_id_d1),
+   dff_ns_por0 #(`IOB_CPU_INDEX) cpu_mondo_cpu_id_d2_ff (.din(cpu_mondo_cpu_id_d1),
 						    .clk(cpu_clk),
 						    .q(cpu_mondo_cpu_id_d2));
    
    
-   dff_ns #(`IOB_THR_INDEX) cpu_mondo_thr_id_d1_ff (.din(pcx_iob_data[`PCX_TH_HI:`PCX_TH_LO]),
+   dff_ns_por0 #(`IOB_THR_INDEX) cpu_mondo_thr_id_d1_ff (.din(pcx_iob_data[`PCX_TH_HI:`PCX_TH_LO]),
 						    .clk(cpu_clk),
 						    .q(cpu_mondo_thr_id_d1));
    
-   dff_ns #(`IOB_THR_INDEX) cpu_mondo_thr_id_d2_ff (.din(cpu_mondo_thr_id_d1),
+   dff_ns_por0 #(`IOB_THR_INDEX) cpu_mondo_thr_id_d2_ff (.din(cpu_mondo_thr_id_d1),
 						    .clk(cpu_clk),
 						    .q(cpu_mondo_thr_id_d2));
 
    
-   dff_ns #(`PCX_P_HI-`PCX_P_LO+1) cpu_mondo_pkt_id_d1_ff (.din(pcx_iob_data[`PCX_P_HI:`PCX_P_LO]),
+   dff_ns_por0 #(`PCX_P_HI-`PCX_P_LO+1) cpu_mondo_pkt_id_d1_ff (.din(pcx_iob_data[`PCX_P_HI:`PCX_P_LO]),
 							   .clk(cpu_clk),
 							   .q(cpu_mondo_pkt_id_d1));
    
-   dff_ns #(`PCX_P_HI-`PCX_P_LO+1) cpu_mondo_pkt_id_d2_ff (.din(cpu_mondo_pkt_id_d1),
+   dff_ns_por0 #(`PCX_P_HI-`PCX_P_LO+1) cpu_mondo_pkt_id_d2_ff (.din(cpu_mondo_pkt_id_d1),
 							   .clk(cpu_clk),
 							   .q(cpu_mondo_pkt_id_d2));
 
    
-   dff_ns #(1) cpu_mondo_b109_d1_ff (.din(pcx_iob_data[109]),
+   dff_ns_por0 #(1) cpu_mondo_b109_d1_ff (.din(pcx_iob_data[109]),
 				     .clk(cpu_clk),
 				     .q(cpu_mondo_b109_d1));
    
-   dff_ns #(1) cpu_mondo_b109_d2_ff (.din(cpu_mondo_b109_d1),
+   dff_ns_por0 #(1) cpu_mondo_b109_d2_ff (.din(cpu_mondo_b109_d1),
 				     .clk(cpu_clk),
 				     .q(cpu_mondo_b109_d2));
 
@@ -341,13 +341,13 @@ module c2i_fdp (/*AUTOARG*/
    /*****************************************************************
     * Interrupt status table, Mondo data0/data1/busy table read data (TAP read)
     *****************************************************************/ 
-   dffe_ns #(64) tap_mondo_dout_d2_ff (.din(mondo_dout),
+   dffe_ns_por0 #(64) tap_mondo_dout_d2_ff (.din(mondo_dout),
 				       .en(tap_mondo_rd_d1),
 				       .clk(cpu_clk),
 				       .q(tap_mondo_dout_d2));
 
    // Send result back to BSC clock domain   
-   dffe_ns #(64) tap_mondo_dout_d2_f_ff (.din(tap_mondo_dout_d2),
+   dffe_ns_por0 #(64) tap_mondo_dout_d2_f_ff (.din(tap_mondo_dout_d2),
 					 .en(tx_sync),
 					 .clk(cpu_clk),
 					 .q(tap_mondo_dout_d2_f));

@@ -135,22 +135,22 @@ testmux_sel, rst_tri_en, arst_l
   //
   // 'rd_enb' pipeline.
   wire next_rd_enb = rd_enb_m1;
-  dff_ns rd_enb_reg (.din(next_rd_enb), .q(rd_enb), .clk(clk));
+  dff_ns_por0 rd_enb_reg (.din(next_rd_enb), .q(rd_enb), .clk(clk));
 
   // 'ram_wr_addr' synchronizer (Cmp -> JBus).
   wire [4:0] next_wr_addr_presync = ram_wr_addr_m1;
   wire       wr_addr_presync_en = tx_en;
-  dffe_ns #(5) wr_addr_presync_reg (.din(next_wr_addr_presync), .en(wr_addr_presync_en), .q(wr_addr_presync), .clk(cclk));
+  dffe_ns_por0 #(5) wr_addr_presync_reg (.din(next_wr_addr_presync), .en(wr_addr_presync_en), .q(wr_addr_presync), .clk(cclk));
   //
   wire [4:0] next_wr_addr_sync = wr_addr_presync;
-  dff_ns  #(5) wr_addr_sync_reg (.din(next_wr_addr_sync), .q(wr_addr_sync), .clk(clk));
+  dff_ns_por0  #(5) wr_addr_sync_reg (.din(next_wr_addr_sync), .q(wr_addr_sync), .clk(clk));
 
   // 'ram_rd_addr' synchronizer (JBus -> Cmp).
   wire [4:0] next_rd_addr_presync = ram_rd_addr;
-  dff_ns #(5) rd_addr_presync_reg (.din(next_rd_addr_presync), .q(rd_addr_presync), .clk(clk));
+  dff_ns_por0 #(5) rd_addr_presync_reg (.din(next_rd_addr_presync), .q(rd_addr_presync), .clk(clk));
   //
   wire [4:0] next_rd_addr_sync = rd_addr_presync;
-  dff_ns #(5) rd_addr_sync_reg (.din(next_rd_addr_sync), .q(rd_addr_sync), .clk(cclk));
+  dff_ns_por0 #(5) rd_addr_sync_reg (.din(next_rd_addr_sync), .q(rd_addr_sync), .clk(cclk));
 
 
 

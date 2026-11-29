@@ -203,7 +203,7 @@ clken_buf  ckbuf_mul_frac_dp (
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dffe_s #(55) i_mul_frac_in1 (
+dffe_s_por0 #(55) i_mul_frac_in1 (
         .din    (inq_in1[54:0]),
         .en     (m6stg_step),
         .clk    (clk),
@@ -215,7 +215,7 @@ dffe_s #(55) i_mul_frac_in1 (
         .so     ()
 );
 
-dffe_s #(55) i_mul_frac_in2 (
+dffe_s_por0 #(55) i_mul_frac_in2 (
         .din    (inq_in2[54:0]),
         .en     (m6stg_step),
         .clk    (clk),
@@ -309,7 +309,7 @@ fpu_cnt_lead0_53b i_m1stg_ld0_2 (
 
 assign m4stg_frac_105= m4stg_frac[105];
 
-dffe_s #(56) i_mstg_xtra_regs (
+dffe_s_por0 #(56) i_mstg_xtra_regs (
 	.din	({{6{m4stg_sh_cnt_in[5]}}, 
 			{6{m4stg_sh_cnt_in[4]}},
 			m4stg_sh_cnt_in[5:0],
@@ -370,7 +370,7 @@ assign m5stg_frac_pre1_in[54:0]= ~(({55{(m4stg_left_shift_step && m4stg_shl[55])
 		| ({55{(!m6stg_step)}}
 			    & m5stg_fracb[54:0]));
 
-dff_s #(55) i_m5stg_frac_pre1 (
+dff_s_por0 #(55) i_m5stg_frac_pre1 (
 	.din	(m5stg_frac_pre1_in[54:0]),
 	.clk    (clk),
 
@@ -391,7 +391,7 @@ assign m5stg_frac_pre2_in[54:0]= ~({55{(m4stg_left_shift_step
 					&& (!m4stg_shl[55]))}}
 			    & {m4stg_shl[53:0], 1'b0});
 
-dff_s #(55) i_m5stg_frac_pre2 (
+dff_s_por0 #(55) i_m5stg_frac_pre2 (
 	.din	(m5stg_frac_pre2_in[54:0]),
 	.clk	(clk),
 
@@ -411,7 +411,7 @@ assign m5stg_frac_pre3_in[54:0]= ~({55{(m4stg_right_shift_step
 					&& m4stg_shr[55])}}
 			    & m4stg_shr[54:0]);
 
-dff_s #(55) i_m5stg_frac_pre3 (
+dff_s_por0 #(55) i_m5stg_frac_pre3 (
 	.din	(m5stg_frac_pre3_in[54:0]),
 	.clk	(clk),
 
@@ -431,7 +431,7 @@ assign m5stg_frac_pre4_in[54:0]= ~({55{(m4stg_right_shift_step
 					&& (!m4stg_shr[55]))}}
 			    & {m4stg_shr[53:0], 1'b0});
 
-dff_s #(55) i_m5stg_frac_pre4 (
+dff_s_por0 #(55) i_m5stg_frac_pre4 (
 	.din	(m5stg_frac_pre4_in[54:0]),
 	.clk	(clk),
 
@@ -487,7 +487,7 @@ assign mul_frac_out_in[51:0]= ({52{mul_frac_out_fracadd}}
 		| ({52{m5stg_in_of}}
 			    & {52{m5stg_to_0}});
 
-dffe_s #(52) i_mul_frac_out (
+dffe_s_por0 #(52) i_mul_frac_out (
 	.din	(mul_frac_out_in[51:0]),
 	.en     (m6stg_step),
         .clk    (clk),

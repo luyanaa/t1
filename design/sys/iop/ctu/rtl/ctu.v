@@ -1172,40 +1172,40 @@ ctu_or2 u_ctu_ddr3_iodll_rst_l_or2_ecobug (/*AUTOINST*/
 
   // Duplicate the cmp pipe 
 
-    /* dff_ns AUTO_TEMPLATE (
+    /* dff_ns_por0 AUTO_TEMPLATE (
               .din (cmp_grst_out_l),
               .q (cmp_grst_pipe1_l),
               .rst_l(io_pwron_rst_l),
               .clk (cmp_gclk_int),
        );
      */
-    dff_ns u_cmp_header_cmp_rst_pipe1(/*AUTOINST*/
+    dff_ns_por0 u_cmp_header_cmp_rst_pipe1(/*AUTOINST*/
 				      // Outputs
 				      .q(cmp_grst_pipe1_l),	 // Templated
 				      // Inputs
 				      .din(cmp_grst_out_l),	 // Templated
 				      .clk(cmp_gclk_int));	 // Templated
-    /* dff_ns AUTO_TEMPLATE (
+    /* dff_ns_por0 AUTO_TEMPLATE (
               .din (cmp_grst_pipe1_l),
               .q (cmp_grst_pipe2_l),
               .rst_l(io_pwron_rst_l),
               .clk (cmp_gclk_int),
        );
      */
-    dff_ns u_cmp_header_cmp_rst_pipe2(/*AUTOINST*/
+    dff_ns_por0 u_cmp_header_cmp_rst_pipe2(/*AUTOINST*/
 				      // Outputs
 				      .q(cmp_grst_pipe2_l),	 // Templated
 				      // Inputs
 				      .din(cmp_grst_pipe1_l),	 // Templated
 				      .clk(cmp_gclk_int));	 // Templated
-    /* dff_ns AUTO_TEMPLATE (
+    /* dff_ns_por0 AUTO_TEMPLATE (
               .din (cmp_grst_pipe2_l),
               .q (cmp_grst_l),
               .rst_l(io_pwron_rst_l),
               .clk (cmp_gclk_int),
        );
      */
-    dff_ns u_cmp_header_cmp_rst_pipe3(/*AUTOINST*/
+    dff_ns_por0 u_cmp_header_cmp_rst_pipe3(/*AUTOINST*/
 				      // Outputs
 				      .q(cmp_grst_l),		 // Templated
 				      // Inputs

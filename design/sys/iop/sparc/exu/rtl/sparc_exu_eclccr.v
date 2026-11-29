@@ -101,16 +101,16 @@ module sparc_exu_eclccr (/*AUTOARG*/
 
 
    // D2E flops
-   dff_s dff_setcc_d2e(.din(ifu_exu_setcc_d), .clk(clk), .q(setcc_e),
+   dff_s_por0 dff_setcc_d2e(.din(ifu_exu_setcc_d), .clk(clk), .q(setcc_e),
                      .se(se), .si(), .so());
    
    // E stage
    assign       alu_cc_e = {alu_xcc_e, alu_icc_e};
    assign       valid_setcc_e = setcc_e & ~ifu_exu_kill_e;
 
-   dff_s #(8) dff_cc_e2m(.din(alu_cc_e[7:0]), .clk(clk), .q(alu_cc_m[7:0]),
+   dff_s_por0 #(8) dff_cc_e2m(.din(alu_cc_e[7:0]), .clk(clk), .q(alu_cc_m[7:0]),
                   .se(se), .si(), .so());
-   dff_s dff_setcc_e2m(.din(valid_setcc_e), .clk(clk), .q(setcc_m),
+   dff_s_por0 dff_setcc_e2m(.din(valid_setcc_e), .clk(clk), .q(setcc_m),
                      .se(se), .si(), .so());
    
    // M stage
@@ -121,9 +121,9 @@ module sparc_exu_eclccr (/*AUTOARG*/
                             .sel0(~tlu_exu_cwpccr_update_m),
                             .sel1(tlu_exu_cwpccr_update_m));
 
-   dff_s #(8) dff_cc_m2w(.din(ccr_m[7:0]), .clk(clk), .q(alu_cc_w[7:0]),
+   dff_s_por0 #(8) dff_cc_m2w(.din(ccr_m[7:0]), .clk(clk), .q(alu_cc_w[7:0]),
                   .se(se), .si(), .so());
-   dff_s dff_setcc_m2w(.din(valid_setcc_m), .clk(clk), .q(setcc_w),
+   dff_s_por0 dff_setcc_m2w(.din(valid_setcc_m), .clk(clk), .q(setcc_w),
                      .se(se), .si(), .so());
 
    // W stage
@@ -137,7 +137,7 @@ module sparc_exu_eclccr (/*AUTOARG*/
                           .in0(byp_ecl_wrccr_data_w[7:0]),
                           .in1(alu_cc_w[7:0]));
 
-   dff_s #(3) setcc_g2w2 (.din({wb_ccr_setcc_g, wb_ccr_thr_g[1:0]}), .clk(clk), 
+   dff_s_por0 #(3) setcc_g2w2 (.din({wb_ccr_setcc_g, wb_ccr_thr_g[1:0]}), .clk(clk), 
                         .q({setcc_w2, thr_w2[1:0]}),
                         .se(se), .si(), .so());
 
@@ -161,7 +161,7 @@ module sparc_exu_eclccr (/*AUTOARG*/
             .in1(divcntl_ccr_cc_w2[7:0]),
             .in2(ccr_thr[gi][7:0]));
          // store new value
-         dff_s #(8) dff_ccr(
+         dff_s_por0 #(8) dff_ccr(
             .din(ccrin_thr[gi][7:0]), .clk(clk),
             .q(ccr_thr[gi][7:0]), .se(se), .si(), .so());
       end

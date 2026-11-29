@@ -232,13 +232,13 @@ dffrl_async    #(1)    reset_flop      (.q(dbb_rst_l),
                                         .din(grst_l),
                                         .se(se), .si(), .so());
 
-dff_s   #(1)    ff_evict_c3_1
+dff_s_por0   #(1)    ff_evict_c3_1
               (.q   (evict_vld_c3_1),
                .din (arbctl_evict_vld_c2),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
-dff_s   #(1)    ff_evict_c3_2
+dff_s_por0   #(1)    ff_evict_c3_2
               (.q   (evict_vld_c3_2),
                .din (arbctl_evict_vld_c2),
                .clk (rclk),
@@ -292,19 +292,19 @@ assign	par_err_c2 = arbctl_tagdp_perr_vld_c2 & |(tag_parity_c2 & vuad_dp_valid_c
 // In mbctl, it is used in the insertion expression provided
 // the instruction also misses the $ and FB.
 
-dff_s  #(1)  ff_tagdp_par_err_c3  (.din(par_err_c2), .clk(rclk),
+dff_s_por0  #(1)  ff_tagdp_par_err_c3  (.din(par_err_c2), .clk(rclk),
                               .q(par_err_c3), .se(se), .si(), .so());
 
-dff_s  #(1)  ff_tagdp_par_err_c3_2  (.din(par_err_c2), .clk(rclk),
+dff_s_por0  #(1)  ff_tagdp_par_err_c3_2  (.din(par_err_c2), .clk(rclk),
                               .q(par_err_c3_2), .se(se), .si(), .so());
 
-dff_s  #(1)  ff_tagdp_mbctl_par_err_c3  (.din(par_err_c2), .clk(rclk),
+dff_s_por0  #(1)  ff_tagdp_mbctl_par_err_c3  (.din(par_err_c2), .clk(rclk),
                               .q(tagdp_mbctl_par_err_c3), .se(se), .si(), .so());
 
-dff_s  #(1)  ff_tagdp_tagctl_par_err_c3  (.din(par_err_c2), .clk(rclk),
+dff_s_por0  #(1)  ff_tagdp_tagctl_par_err_c3  (.din(par_err_c2), .clk(rclk),
                               .q(tagdp_tagctl_par_err_c3), .se(se), .si(), .so());
 
-dff_s  #(1)  ff_tagdp_arbctl_par_err_c3  (.din(par_err_c2), .clk(rclk),
+dff_s_por0  #(1)  ff_tagdp_arbctl_par_err_c3  (.din(par_err_c2), .clk(rclk),
                               .q(tagdp_arbctl_par_err_c3), .se(se), .si(), .so());
 
 
@@ -318,19 +318,19 @@ dff_s  #(1)  ff_tagdp_arbctl_par_err_c3  (.din(par_err_c2), .clk(rclk),
 assign	nondep_tagdp_par_err_c3 = par_err_c3 & ~mbctl_hit_c3;
 
 
-dff_s  #(1)  ff_tagdp_par_err_c4  (.din(nondep_tagdp_par_err_c3), .clk(rclk),
+dff_s_por0  #(1)  ff_tagdp_par_err_c4  (.din(nondep_tagdp_par_err_c3), .clk(rclk),
                               .q(tagdp_par_err_c4), .se(se), .si(), .so());
 
-dff_s  #(1)  ff_tagdp_par_err_c5  (.din(tagdp_par_err_c4), .clk(rclk),
+dff_s_por0  #(1)  ff_tagdp_par_err_c5  (.din(tagdp_par_err_c4), .clk(rclk),
                               .q(tagdp_par_err_c5), .se(se), .si(), .so());
 
-dff_s  #(1)  ff_tag_error_c6  (.din(tagdp_par_err_c5), .clk(rclk),
+dff_s_por0  #(1)  ff_tag_error_c6  (.din(tagdp_par_err_c5), .clk(rclk),
                               .q(tag_error_c6), .se(se), .si(), .so());
 
-dff_s  #(1)  ff_tag_error_c7  (.din(tag_error_c6), .clk(rclk),
+dff_s_por0  #(1)  ff_tag_error_c7  (.din(tag_error_c6), .clk(rclk),
                               .q(tag_error_c7), .se(se), .si(), .so());
 
-dff_s  #(1)  ff_tag_error_c8  (.din(tag_error_c7), .clk(rclk),
+dff_s_por0  #(1)  ff_tag_error_c8  (.din(tag_error_c7), .clk(rclk),
                               .q(tag_error_c8), .se(se), .si(), .so());
 
 
@@ -352,28 +352,28 @@ dff_s  #(1)  ff_tag_error_c8  (.din(tag_error_c7), .clk(rclk),
 /////////////////////////////////////////////
 
 
-dff_s  #(1)  ff_l2_dir_map_on_d1  (.din(l2_dir_map_on), .clk(rclk),
+dff_s_por0  #(1)  ff_l2_dir_map_on_d1  (.din(l2_dir_map_on), .clk(rclk),
 		  .q(l2_dir_map_on_d1), .se(se), .si(), .so());
 
-dff_s  #(4)  ff_diag_way_c3  (.din(arbdp_diag_wr_way_c2[3:0]), .clk(rclk),
+dff_s_por0  #(4)  ff_diag_way_c3  (.din(arbdp_diag_wr_way_c2[3:0]), .clk(rclk),
           .q(diag_wr_way_c3[3:0]), .se(se), .si(), .so());
 
-dff_s  #(4)  ff_diag_way_c4  (.din(diag_wr_way_c3[3:0]), .clk(rclk),
+dff_s_por0  #(4)  ff_diag_way_c4  (.din(diag_wr_way_c3[3:0]), .clk(rclk),
           .q(diag_wr_way_c4[3:0]), .se(se), .si(), .so());
 
-dff_s  #(4)  ff_lru_quad_muxsel_c2  (.din(lru_quad_muxsel_c2[3:0]), .clk(rclk),
+dff_s_por0  #(4)  ff_lru_quad_muxsel_c2  (.din(lru_quad_muxsel_c2[3:0]), .clk(rclk),
 	  .q(lru_quad_muxsel_c3[3:0]), .se(se), .si(), .so());
 
-dff_s  #(4)  ff_bist_way_c1  (.din(bist_way_px[3:0]), .clk(rclk),
+dff_s_por0  #(4)  ff_bist_way_c1  (.din(bist_way_px[3:0]), .clk(rclk),
 	  .q(bist_way_c1[3:0]), .se(se), .si(), .so());
 
-dff_s  #(4)  ff_bist_way_c2  (.din(bist_way_c1[3:0]), .clk(rclk),
+dff_s_por0  #(4)  ff_bist_way_c2  (.din(bist_way_c1[3:0]), .clk(rclk),
 	  .q(bist_way_c2[3:0]), .se(se), .si(), .so());
 
-dff_s  #(1)  ff_bist_enable_c1  (.din(bist_enable_px), .clk(rclk),
+dff_s_por0  #(1)  ff_bist_enable_c1  (.din(bist_enable_px), .clk(rclk),
 	  .q(bist_enable_c1), .se(se), .si(), .so());
 
-dff_s  #(1)  ff_bist_enable_c2  (.din(bist_enable_c1), .clk(rclk),
+dff_s_por0  #(1)  ff_bist_enable_c2  (.din(bist_enable_c1), .clk(rclk),
 	  .q(bist_enable_c2), .se(se), .si(), .so());
 
 
@@ -496,7 +496,7 @@ assign	use_dec_sel_c2 = ( ~arbctl_normal_tagacc_c2  |
 				bist_enable_c2 |
 				l2_dir_map_on_d1 ) ;
 
-dff_s  #(1)  ff_use_dec_sel_c3  (.din(use_dec_sel_c2), .clk(rclk),
+dff_s_por0  #(1)  ff_use_dec_sel_c3  (.din(use_dec_sel_c2), .clk(rclk),
           .q(use_dec_sel_c3), .se(se), .si(), .so());
 
 assign	muxsel_triad3_way_c2[1:0] = dir_triad3_way_c2[1:0];
@@ -514,7 +514,7 @@ mux2ds #(3) mux_tag_triad0_muxsel_c2 ( .dout (tag_triad0_muxsel_c2[2:0]),
               			.sel0(use_dec_sel_c2), 
 				.sel1(~use_dec_sel_c2));
 
-dff_s  #(3)  ff_tag_triad0_muxsel_c2  (.din(tag_triad0_muxsel_c2[2:0]), .clk(rclk),
+dff_s_por0  #(3)  ff_tag_triad0_muxsel_c2  (.din(tag_triad0_muxsel_c2[2:0]), .clk(rclk),
                        .q(tag_triad0_muxsel_c3[2:0]), .se(se), .si(), .so());
 
 // rst_tri_en required for mux ex
@@ -533,7 +533,7 @@ mux2ds #(3) mux_tag_triad1_muxsel_c2 ( .dout (tag_triad1_muxsel_c2[2:0]),
                                 .sel0(use_dec_sel_c2),
                                 .sel1(~use_dec_sel_c2));
 
-dff_s  #(3)  ff_tag_triad1_muxsel_c2  (.din(tag_triad1_muxsel_c2[2:0]), .clk(rclk),
+dff_s_por0  #(3)  ff_tag_triad1_muxsel_c2  (.din(tag_triad1_muxsel_c2[2:0]), .clk(rclk),
                        .q(tag_triad1_muxsel_c3[2:0]), .se(se), .si(), .so());
 
 // rst_tri_en required for mux ex
@@ -553,7 +553,7 @@ mux2ds #(3) mux_tag_triad2_muxsel_c2 ( .dout (tag_triad2_muxsel_c2[2:0]),
                                 .sel0(use_dec_sel_c2),
                                 .sel1(~use_dec_sel_c2));
 
-dff_s  #(3)  ff_tag_triad2_muxsel_c2  (.din(tag_triad2_muxsel_c2[2:0]), .clk(rclk),
+dff_s_por0  #(3)  ff_tag_triad2_muxsel_c2  (.din(tag_triad2_muxsel_c2[2:0]), .clk(rclk),
                        .q(tag_triad2_muxsel_c3[2:0]), .se(se), .si(), .so());
 
 // rst_tri_en required for mux ex
@@ -573,7 +573,7 @@ mux2ds #(3) mux_tag_triad3_muxsel_c2 ( .dout (tag_triad3_muxsel_c2[2:0]),
                                 .sel0(use_dec_sel_c2),
                                 .sel1(~use_dec_sel_c2));
 
-dff_s  #(3)  ff_tag_triad3_muxsel_c2  (.din(tag_triad3_muxsel_c2[2:0]), .clk(rclk),
+dff_s_por0  #(3)  ff_tag_triad3_muxsel_c2  (.din(tag_triad3_muxsel_c2[2:0]), .clk(rclk),
                        .q(tag_triad3_muxsel_c3[2:0]), .se(se), .si(), .so());
 
 // rst_tri_en required for mux ex
@@ -589,7 +589,7 @@ assign  triad3_muxsel_c3[0] = tag_triad3_muxsel_c3[0]  |  rst_tri_en ;
 
 
 
-dff_s  #(4)  ff_dir_quad_way_c3  (.din(dir_quad_way_c2[3:0]), .clk(rclk),
+dff_s_por0  #(4)  ff_dir_quad_way_c3  (.din(dir_quad_way_c2[3:0]), .clk(rclk),
                               .q(dir_quad_way_c3[3:0]), .se(se), .si(), .so());
 
 
@@ -773,7 +773,7 @@ mux3ds  #(4) mux_lru_st   (.dout (lru_state_p[3:0]),
 			    .sel2(no_lshift_lru));
 
 
-dff_s    #(4)   ff_lru_state   (.din(lru_state_p[3:0]),
+dff_s_por0    #(4)   ff_lru_state   (.din(lru_state_p[3:0]),
                                .clk(rclk),
                                .q(lru_state[3:0]),
                                .se(se),
@@ -795,7 +795,7 @@ mux3ds  #(3) mux_lru_st_triad0   (.dout (lru_state_triad0_p[2:0]),
                             .sel2(no_lshift_lru_triad0));
 
 
-dff_s    #(3)   ff_lru_state_triad0   (.din(lru_state_triad0_p[2:0]),
+dff_s_por0    #(3)   ff_lru_state_triad0   (.din(lru_state_triad0_p[2:0]),
                                .clk(rclk),
                                .q(lru_state_triad0[2:0]),
                                .se(se),
@@ -817,7 +817,7 @@ mux3ds  #(3) mux_lru_st_triad1   (.dout (lru_state_triad1_p[2:0]),
                             .sel2(no_lshift_lru_triad1));
 
 
-dff_s    #(3)   ff_lru_state_triad1   (.din(lru_state_triad1_p[2:0]),
+dff_s_por0    #(3)   ff_lru_state_triad1   (.din(lru_state_triad1_p[2:0]),
                                .clk(rclk),
                                .q(lru_state_triad1[2:0]),
                                .se(se),
@@ -838,7 +838,7 @@ mux3ds  #(3) mux_lru_st_triad2   (.dout (lru_state_triad2_p[2:0]),
                             .sel2(no_lshift_lru_triad2));
 
 
-dff_s    #(3)   ff_lru_state_triad2   (.din(lru_state_triad2_p[2:0]),
+dff_s_por0    #(3)   ff_lru_state_triad2   (.din(lru_state_triad2_p[2:0]),
                                .clk(rclk),
                                .q(lru_state_triad2[2:0]),
                                .se(se),
@@ -860,7 +860,7 @@ mux3ds  #(3) mux_lru_st_triad3   (.dout (lru_state_triad3_p[2:0]),
                             .sel2(no_lshift_lru_triad3));
 
 
-dff_s    #(3)   ff_lru_state_triad3   (.din(lru_state_triad3_p[2:0]),
+dff_s_por0    #(3)   ff_lru_state_triad3   (.din(lru_state_triad3_p[2:0]),
                                .clk(rclk),
                                .q(lru_state_triad3[2:0]),
                                .se(se),
@@ -888,7 +888,7 @@ dff_s    #(3)   ff_lru_state_triad3   (.din(lru_state_triad3_p[2:0]),
 
 assign	spec_alloc_c2 = ( tag_way_sel_c2 & vuad_dp_valid_c2 ) ;
 
-dff_s    #(12)   ff_spec_alloc_c3   (.din(spec_alloc_c2[11:0]),
+dff_s_por0    #(12)   ff_spec_alloc_c3   (.din(spec_alloc_c2[11:0]),
                                .clk(rclk), .q(spec_alloc_c3[11:0]),
                                .se(se), .si(), .so());
 

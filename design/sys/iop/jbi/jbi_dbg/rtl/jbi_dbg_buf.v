@@ -154,7 +154,7 @@ bw_rf_16x65 #(1, 1, 1, 0) u_dbg_hi_buf1
 	  dbgq_hi_rdata1[`JBI_DBGQ_WIDTH-1:0]} )         // Data out
     );
 
-dff_ns #(1) u_dff_dbgq_hi_rdata_sel
+dff_ns_por0 #(1) u_dff_dbgq_hi_rdata_sel
    (.din(next_dbgq_hi_rdata_sel),
     .clk(clk),
     .q(dbgq_hi_rdata_sel)
@@ -218,7 +218,7 @@ bw_rf_16x65 #(1, 1, 1, 0) u_dbg_lo_buf1
 	  dbgq_lo_rdata1[`JBI_DBGQ_WIDTH-1:0]} )         // Data out
     );
 
-dff_ns #(1) u_dff_dbgq_lo_rdata_sel
+dff_ns_por0 #(1) u_dff_dbgq_lo_rdata_sel
    (.din(next_dbgq_lo_rdata_sel),
     .clk(clk),
     .q(dbgq_lo_rdata_sel)

@@ -1033,7 +1033,7 @@ assign	tlu_htickcmp_en_l[2] =	~((htickcmp_rw_g & wsr_inst_g & thread2_wsel_g));
 assign	tlu_htickcmp_en_l[3] =	~((htickcmp_rw_g & wsr_inst_g & thread3_wsel_g));
 
 // modified for bug 1266 and 1264
-dff_s dff_stgg_va_oor_jl_ret_g (
+dff_s_por0 dff_stgg_va_oor_jl_ret_g (
     .din (exu_tlu_va_oor_jl_ret_m), 
 	.q   (va_oor_jl_ret_g),
     .clk (clk),
@@ -1072,7 +1072,7 @@ dffr_s dffr_va_oor_data_acc_excp_w2 (
 );
 //
 // exu should qualify with priv bit. Assume ttype vld is asserted.
-dff_s #(1) dff_stgg_sir_g (
+dff_s_por0 #(1) dff_stgg_sir_g (
     .din (ifu_tlu_sir_inst_m), 
 	.q   (sir_inst_g),
     .clk (clk),
@@ -1119,7 +1119,7 @@ assign	tlu_lsu_redmode_rst[3]	=
 	        ((rstint_taken |  sirint_taken) & thread3_rsel_g) | 
               tpl_maxless1[3] | internal_wdr_trap[3] | local_rst ;
 
-dff_s #(`TLU_THRD_NUM) dff_tlu_lsu_redmode_rst_d1 (
+dff_s_por0 #(`TLU_THRD_NUM) dff_tlu_lsu_redmode_rst_d1 (
     .din (tlu_lsu_redmode_rst[`TLU_THRD_NUM-1:0]),
 	.q   (tlu_lsu_redmode_rst_d1[`TLU_THRD_NUM-1:0]),
     .clk (clk),
@@ -1133,7 +1133,7 @@ assign	redmode_insertion =
 //	sir_inst_g;					// sigm inst in priv mode
 //
 // added for timing
-dff_s dff_redmode_insertion_w2 (
+dff_s_por0 dff_redmode_insertion_w2 (
     .din (redmode_insertion),
 	.q   (redmode_insertion_w2),
     .clk (clk),
@@ -1256,7 +1256,7 @@ assign	thrd_rsel_g[0] = 	(thread0_rsel_g & ~pending_thrd_event_taken) | pending_
 assign	thrd_rsel_g[1] = 	(thread1_rsel_g & ~pending_thrd_event_taken) | pending_thrd1_event_taken;
 assign	thrd_rsel_g[2] = 	(thread2_rsel_g & ~pending_thrd_event_taken) | pending_thrd2_event_taken;
 
-dff_s #(`TLU_THRD_NUM-1) dff_thrd_rsel_w2 (
+dff_s_por0 #(`TLU_THRD_NUM-1) dff_thrd_rsel_w2 (
     .din (thrd_rsel_g[`TLU_THRD_NUM-2:0]),
     .q   (thrd_rsel_w2[`TLU_THRD_NUM-2:0]),
     .clk (clk),
@@ -1385,7 +1385,7 @@ assign	ttype_unwritten_sel = ttype_rw_e & ~ttype_written;
 
 //=========================================================================================
 
-dff_s #(2) dff_stgdntry_m (
+dff_s_por0 #(2) dff_stgdntry_m (
     .din ({done_inst_e,retry_inst_e}), 
 	.q   ({done_inst_m_tmp,retry_inst_m_tmp}),
     .clk (clk),
@@ -1487,7 +1487,7 @@ dffr_s #(3) dff_true_pc_sel_w (
     .so  ()
 );
 
-dff_s #(49) dff_ifu_npc_w (
+dff_s_por0 #(49) dff_ifu_npc_w (
     .din (ifu_tlu_npc_m[48:0]), 	
     .q   (ifu_npc_w[48:0]),
     .clk (clk),
@@ -1498,7 +1498,7 @@ dff_s #(49) dff_ifu_npc_w (
 
 assign tlu_true_pc_sel_w[2:0] = true_pc_sel_w[2:0];
 
-dff_s #(2) dff_stgdntry_g (
+dff_s_por0 #(2) dff_stgdntry_g (
     .din ({done_inst_m,retry_inst_m}),
 	.q   ({done_inst_g_tmp,retry_inst_g_tmp}),
     .clk (clk),
@@ -1554,7 +1554,7 @@ assign  tlu_dnrtry3_inst_g = dnrtry3_inst_g;
 // 
 assign	dnrtry_inst_g = (done_inst_g | retry_inst_g) & 
                        ~(inst_ifu_flush_w | local_early_flush_pipe_w);
-dff_s #(2) dff_stgdntry_e (
+dff_s_por0 #(2) dff_stgdntry_e (
     .din ({ifu_tlu_done_inst_d,ifu_tlu_retry_inst_d}), 
 	.q   ({done_inst_e,retry_inst_e}),
     .clk (clk),
@@ -1572,7 +1572,7 @@ assign	thread3_rsel_d =  thrid_d[1] &  thrid_d[0];
 
 //
 // modified due to rte failure 
-dff_s #(2) dff_thrid_e (
+dff_s_por0 #(2) dff_thrid_e (
     .din (thrid_d[1:0]),
 	.q   (thrid_e[1:0]),
     .clk (clk),
@@ -1581,7 +1581,7 @@ dff_s #(2) dff_thrid_e (
     .so  ()
 );
 
-dff_s #(2) dff_thrid_m (
+dff_s_por0 #(2) dff_thrid_m (
     .din (thrid_e[1:0]),
     .q   (thrid_m[1:0]),
     .clk (clk),
@@ -1590,7 +1590,7 @@ dff_s #(2) dff_thrid_m (
     .so  ()
 );
 
-dff_s #(2) dff_thrid_g (
+dff_s_por0 #(2) dff_thrid_g (
     .din (thrid_m[1:0]),
     .q   (thrid_g[1:0]),
     .clk (clk),
@@ -1610,7 +1610,7 @@ assign	tlu_thrd_rsel_e[2] = thread2_rsel_e;
 assign	tlu_thrd_rsel_e[3] = thread3_rsel_e;
 //
 // added for timing
-dff_s #(`TLU_THRD_NUM) dff_thread_stg_m (
+dff_s_por0 #(`TLU_THRD_NUM) dff_thread_stg_m (
     .din ({thread3_rsel_e, thread2_rsel_e, thread1_rsel_e, thread0_rsel_e}),
     .q   ({thread3_stg_m, thread2_stg_m, thread1_stg_m, thread0_stg_m}),
     .clk (clk),
@@ -1634,7 +1634,7 @@ assign	thread1_rsel_dec_g = ~thrid_g[1] &  thrid_g[0];
 assign	thread2_rsel_dec_g =  thrid_g[1] & ~thrid_g[0]; 
 assign	thread3_rsel_dec_g =  (&thrid_g[1:0]);
 
-dff_s #(`TLU_THRD_NUM) dff_thread_rsel_g (
+dff_s_por0 #(`TLU_THRD_NUM) dff_thread_rsel_g (
     .din ({thread3_rsel_m, thread2_rsel_m, thread1_rsel_m, thread0_rsel_m}),
     .q   ({thread3_rsel_g, thread2_rsel_g, thread1_rsel_g, thread0_rsel_g}),
     .clk (clk),
@@ -1643,7 +1643,7 @@ dff_s #(`TLU_THRD_NUM) dff_thread_rsel_g (
     .so  ()
 );
 
-dff_s #(`TLU_THRD_NUM) dff_thread_wsel_g (
+dff_s_por0 #(`TLU_THRD_NUM) dff_thread_wsel_g (
     .din ({thread3_rsel_m, thread2_rsel_m, thread1_rsel_m, thread0_rsel_m}),
     .q   ({thread3_wsel_g, thread2_wsel_g, thread1_wsel_g, thread0_wsel_g}),
     .clk (clk),
@@ -1660,7 +1660,7 @@ assign	thread3_rsel_g = thread3_rsel_dec_g;
 */
 // 
 
-dff_s #(2) dff_stgdntry_w2 (
+dff_s_por0 #(2) dff_stgdntry_w2 (
     .din ({done_inst_g,retry_inst_g}),
 	.q   ({done_inst_w2,retry_inst_w2}),
     .clk (clk),
@@ -1685,7 +1685,7 @@ assign tlu_inst_vld_nq_m =
            ifu_tlu_inst_vld_m & ~((thrid_g[1:0] == tlu_exu_tid_m[1:0]) & 
            tlu_flush_all_w);
 
-dff_s dff_stgivld_g (
+dff_s_por0 dff_stgivld_g (
     .din (inst_vld_m),
     .q   (inst_vld_nf_g),
     .clk (clk),
@@ -1716,7 +1716,7 @@ assign inst_vld_g =
        // inst_vld_nf_g & ~(inst_ifu_flush_w | lsu_tlu_defr_trp_taken_g | 
        // ((thrid_w2[1:0] == thrid_g[1:0]) & lsu_defr_trap_g));
 
-dff_s dff_stgivld_w2 (
+dff_s_por0 dff_stgivld_w2 (
     .din (inst_vld_g),
 	.q   (inst_vld_w2),
     .clk (clk),
@@ -1729,7 +1729,7 @@ dff_s dff_stgivld_w2 (
 // assign	cwp_fastcmplt_g = cwp_fastcmplt_w & inst_vld_g;
 assign	cwp_fastcmplt_g = cwp_fastcmplt_uq_g & inst_vld_g;
 
-dff_s dff_stgfcmplt_w2 (
+dff_s_por0 dff_stgfcmplt_w2 (
     .din (cwp_fastcmplt_g),
 	.q   (cwp_fastcmplt_w2),
     .clk (clk),
@@ -1771,7 +1771,7 @@ assign	true_trap_tid_g[1:0] =
              (dside_sync_trap_g | lsu_defr_trap_g) ? thrid_g[1:0] :
               early_trap_tid_g[1:0];
 
-dff_s #(2) dff_true_trap_tid_w2 (
+dff_s_por0 #(2) dff_true_trap_tid_w2 (
     .din (true_trap_tid_g[1:0]),
     .q   (true_trap_tid_w2[1:0]),
     .clk (clk),
@@ -1883,7 +1883,7 @@ assign ifu_thrd_flush_w[3] = inst_ifu_flush2_w & thread3_rsel_dec_g;
 
 
 // INTERRUPT
-dff_s #(9) dff_stgint_g (
+dff_s_por0 #(9) dff_stgint_g (
    .din ({ifu_rstint_m,ifu_hwint_m,ifu_swint_m,int_tlu_rstid_m[5:0]}),
    .q   ({rstint_g,hwint_g,swint_g,rstid_g[5:0]}),
    .clk	(clk),
@@ -1903,7 +1903,7 @@ assign	por_rstint3_g = por_rstint_g & thread3_rsel_g;
 // added for bug 4749 
 assign	xir_rstint_g = ((rstid_g[5:0] == 6'h03) & rstint_g);
 
-dff_s dff_por_rstint_w2 (
+dff_s_por0 dff_por_rstint_w2 (
     .din (por_rstint_g),
 	.q   (por_rstint_w2),
     .clk (clk),
@@ -2108,7 +2108,7 @@ assign	ifu_ttype_vld_m =
 */
 
 // REGULAR TRAP
-dff_s #(20) dff_stgeftt_g (
+dff_s_por0 #(20) dff_stgeftt_g (
     .din ({exu_tlu_ttype_m[8:0],exu_tlu_ttype_vld_m,ifu_tlu_ttype_m[8:0],ifu_ttype_vld_m}), 
     .q   ({exu_ttype_g[8:0],exu_ttype_vld_g,ifu_ttype_tmp_g[8:0],ifu_ttype_vld_tmp_g}), 
     .clk (clk),
@@ -2894,7 +2894,7 @@ mux3ds #(`TSA_TTYPE_WIDTH) mx_early_sync_ttype (
 ); 
 //
 // added for timing 
-dff_s #(`TSA_TTYPE_WIDTH) dff_early_sync_ttype_w2 (
+dff_s_por0 #(`TSA_TTYPE_WIDTH) dff_early_sync_ttype_w2 (
     .din (early_sync_ttype_g[`TSA_TTYPE_WIDTH-1:0]), 
     .q   (early_sync_ttype_w2[`TSA_TTYPE_WIDTH-1:0]),
     .clk (clk),
@@ -2915,7 +2915,7 @@ assign	sync_trap_taken_g =
      //  lsu_defr_trap_g | pib_wrap_trap_g; 
 // 
 // added for timing
-dff_s dff_sync_trap_taken_w2 (
+dff_s_por0 dff_sync_trap_taken_w2 (
     .din (sync_trap_taken_g), 
 	.q   (sync_trap_taken_w2),
     .clk (clk),
@@ -2955,7 +2955,7 @@ assign spill_thrd2 =  exu_tlu_spill_tid[1] & ~exu_tlu_spill_tid[0];
 assign spill_thrd3 =  exu_tlu_spill_tid[1] &  exu_tlu_spill_tid[0];
 // 
 // added for bug 3499
-dff_s #(`TLU_THRD_NUM) dff_cwp_en_thrd_reset (
+dff_s_por0 #(`TLU_THRD_NUM) dff_cwp_en_thrd_reset (
     .din ({pend_to_thrd3_reset, pend_to_thrd2_reset,
            pend_to_thrd1_reset, pend_to_thrd0_reset}),
     .q   (cwp_en_thrd_reset[`TLU_THRD_NUM-1:0]),
@@ -3294,7 +3294,7 @@ assign pich_cnt_hld_rst_g[3:0] =
 			{4{~(lsu_ttype_vld_w | tlu_flush_all_w)}};
 
 
-dff_s #(4) dff_pich_cnt_hld_rst_g (
+dff_s_por0 #(4) dff_pich_cnt_hld_rst_g (
     .din (pich_cnt_hld_rst_g[3:0]),
     .q   (pich_cnt_hld_rst_w2[3:0]),
     .clk (clk),
@@ -3359,7 +3359,7 @@ dffre_s dffre_pend_pich_cnt_adj_3 (
 assign	trap_taken_g = 	thrd0_traps | thrd1_traps | thrd2_traps | thrd3_traps;
 // 
 // added for timing 
-dff_s dff_trap_taken_w2 (
+dff_s_por0 dff_trap_taken_w2 (
     .din (trap_taken_g), 	
     .q   (trap_taken_w2),
     .clk (clk),
@@ -3381,7 +3381,7 @@ assign pend_trap_tid_g[1:0] =
 			       (pending_trap_sel[2] ? 2'b10 : 
                         2'b11)); 
 
-dff_s #(2) dff_pend_trap_tid_w2 (
+dff_s_por0 #(2) dff_pend_trap_tid_w2 (
     .din (pend_trap_tid_g[1:0]),
     .q   (pend_trap_tid_w2[1:0]),
     .clk (clk),
@@ -3476,7 +3476,7 @@ mux4ds #(`TSA_TTYPE_WIDTH) mx_tba_ttype_w2 (
     .dout (tba_ttype_w1[`TSA_TTYPE_WIDTH-1:0])
 ); 
 
-dff_s #(`TSA_TTYPE_WIDTH) dff_tba_ttype_w1 (
+dff_s_por0 #(`TSA_TTYPE_WIDTH) dff_tba_ttype_w1 (
     .din (tba_ttype_g[`TSA_TTYPE_WIDTH-1:0]), 
     .q   (tba_ttype_w1[`TSA_TTYPE_WIDTH-1:0]),
     .clk (clk),
@@ -3531,7 +3531,7 @@ mux3ds #(`TSA_TTYPE_WIDTH) mx_adj_lsu_ttype_m2 (
 ); 
 */
 // added for timing 
-dff_s #(`TSA_TTYPE_WIDTH) dff_lsu_tlu_ttype_w2 (
+dff_s_por0 #(`TSA_TTYPE_WIDTH) dff_lsu_tlu_ttype_w2 (
     .din (lsu_tlu_ttype_m2[`TSA_TTYPE_WIDTH-1:0]), 
     .q   (lsu_tlu_ttype_w2[`TSA_TTYPE_WIDTH-1:0]),
     .clk (clk),
@@ -3541,7 +3541,7 @@ dff_s #(`TSA_TTYPE_WIDTH) dff_lsu_tlu_ttype_w2 (
 );
 //
 /*
-dff_s #(`TSA_TTYPE_WIDTH-2) dff_lsu_tlu_async_ttype_w2 (
+dff_s_por0 #(`TSA_TTYPE_WIDTH-2) dff_lsu_tlu_async_ttype_w2 (
     .din (lsu_tlu_async_ttype_g[`TSA_TTYPE_WIDTH-3:0]), 
     .q   (lsu_tlu_async_ttype_w2[`TSA_TTYPE_WIDTH-3:0]),
     .clk (clk),
@@ -3577,7 +3577,7 @@ mux4ds #(`TSA_TTYPE_WIDTH) mx_final_ttype_w2 (
 //
 // modified for timing
 /*
-dff_s #(`TSA_TTYPE_WIDTH) dff_tlu_final_ttype_w2 (
+dff_s_por0 #(`TSA_TTYPE_WIDTH) dff_tlu_final_ttype_w2 (
     .din (final_ttype_g[`TSA_TTYPE_WIDTH-1:0]),
     .q   (final_ttype_w2[`TSA_TTYPE_WIDTH-1:0]),
     .clk (clk),
@@ -3607,7 +3607,7 @@ mux4ds #(`TSA_TTYPE_WIDTH) mx_pending_ttype (
 ); 
 //
 // added for timing 
-dff_s #(`TSA_TTYPE_WIDTH) dff_pending_ttype_w2 (
+dff_s_por0 #(`TSA_TTYPE_WIDTH) dff_pending_ttype_w2 (
     .din (pending_ttype[`TSA_TTYPE_WIDTH-1:0]), 
     .q   (pending_ttype_w2[`TSA_TTYPE_WIDTH-1:0]),
     .clk (clk),
@@ -3633,7 +3633,7 @@ assign rst_hwint_ttype_g[`TSA_TTYPE_WIDTH-3:0] =
           ((rst_ttype_sel[1])? wrap_tlz_ttype[6:0]:
             `HWINT_INT);  
 
-dff_s #(`TSA_TTYPE_WIDTH-2) dff_rst_hwint_ttype_w2 (
+dff_s_por0 #(`TSA_TTYPE_WIDTH-2) dff_rst_hwint_ttype_w2 (
     .din (rst_hwint_ttype_g[`TSA_TTYPE_WIDTH-3:0]),
     .q   (rst_hwint_ttype_w2[`TSA_TTYPE_WIDTH-3:0]),
     .clk (clk),
@@ -3668,7 +3668,7 @@ mux3ds #(`TSA_TTYPE_WIDTH-2) mx_rst_ttype_g (
 ); 
 //
 // added for timing 
-dff_s #(`TSA_TTYPE_WIDTH-2) dff_rst_ttype_w2 (
+dff_s_por0 #(`TSA_TTYPE_WIDTH-2) dff_rst_ttype_w2 (
     .din (rst_ttype_g[`TSA_TTYPE_WIDTH-3:0]),
     .q   (rst_ttype_w2[`TSA_TTYPE_WIDTH-3:0]),
     .clk (clk),
@@ -3727,7 +3727,7 @@ mux4ds #(`TSA_TTYPE_WIDTH-2) mx_rst_hwdr_ttype (
 ); 
 //
 // added for timing
-dff_s #(`TSA_TTYPE_WIDTH-2) dff_rst_hwdr_ttype_w2 (
+dff_s_por0 #(`TSA_TTYPE_WIDTH-2) dff_rst_hwdr_ttype_w2 (
     .din (rst_hwdr_ttype_g[`TSA_TTYPE_WIDTH-3:0]), 
     .q   (rst_hwdr_ttype_w2[`TSA_TTYPE_WIDTH-3:0]),
     .clk (clk),
@@ -3841,7 +3841,7 @@ mux2ds #(49) mx_trap_pc_w1 (
        .dout (trap_pc_w1[48:0])
 );           
 //
-dff_s #(49) dff_trap_pc_w2 (
+dff_s_por0 #(49) dff_trap_pc_w2 (
     .din (trap_pc_w1[48:0]), 	
     .q   (trap_pc_w2[48:0]),
     .clk (clk),
@@ -3860,7 +3860,7 @@ mux2ds #(49) mx_trap_npc_w1 (
        .dout (trap_npc_w1[48:0])
 );           
 //
-dff_s #(49) dff_trap_npc_w2 (
+dff_s_por0 #(49) dff_trap_npc_w2 (
     .din (trap_npc_w1[48:0]), 	
     .q   (trap_npc_w2[48:0]),
     .clk (clk),
@@ -4098,7 +4098,7 @@ assign	tsa_rd_vld = 	ifu_tlu_done_inst_d | ifu_tlu_retry_inst_d | // done/retry
              tlu_htstate_rw_d) & ifu_tlu_rsr_inst_d; // rdpr-tsa
 //
 // added for timing
-dff_s dff_tsa_rd_vld_e ( 
+dff_s_por0 dff_tsa_rd_vld_e ( 
     .din (tsa_rd_vld),
 	.q   (tsa_rd_vld_e),
     .clk (clk),
@@ -4111,7 +4111,7 @@ dff_s dff_tsa_rd_vld_e (
 assign	tsa_rd_en = ifu_tlu_done_inst_d | ifu_tlu_retry_inst_d | // done/retry
                     (~(|sraddr2[4:2]) & ifu_tlu_rsr_inst_d); // rdpr-tsa
 // 
-dff_s #(`TLU_THRD_NUM) dff_thread_wsel_w2 (
+dff_s_por0 #(`TLU_THRD_NUM) dff_thread_wsel_w2 (
     .din ({thread3_wsel_g, thread2_wsel_g, thread1_wsel_g, thread0_wsel_g}),
     .q   ({thread3_wsel_w2, thread2_wsel_w2, thread1_wsel_w2, thread0_wsel_w2}),
     .clk (clk),
@@ -4168,7 +4168,7 @@ assign	tsa_rd_tid[1:0]  = thrid_d[1:0];
 // it will be difficult to do this thru a write to the tsa while reset is occuring.
 // Instead a bit will be used to mark whether the tt for a thread has been written to.
 // If it hasn't then a '1' has to be inserted into the 
-dff_s dff_rst_d1 (
+dff_s_por0 dff_rst_d1 (
     .din (local_rst),
     .q   (reset_d1),
     .clk (clk),
@@ -4322,7 +4322,7 @@ assign pic_rsr_d =
           
 // Stage to E1.
 
-dff_s dff_tpc_rw_e (
+dff_s_por0 dff_tpc_rw_e (
     .din (tpc_rw_d),
     .q   (tpc_rw_e),
     .clk (clk),
@@ -4331,7 +4331,7 @@ dff_s dff_tpc_rw_e (
     .so  ()
 );
 						
-dff_s dff_tnpc_rw_e (
+dff_s_por0 dff_tnpc_rw_e (
     .din (tnpc_rw_d),
     .q   (tnpc_rw_e),
     .clk (clk),
@@ -4340,7 +4340,7 @@ dff_s dff_tnpc_rw_e (
     .so  ()
 );
 						
-dff_s dff_tstate_rw_e (
+dff_s_por0 dff_tstate_rw_e (
     .din (tstate_rw_d),
     .q   (tstate_rw_e),
     .clk (clk),
@@ -4349,7 +4349,7 @@ dff_s dff_tstate_rw_e (
     .so  ()
 );
 						
-dff_s dff_ttype_rw_e (
+dff_s_por0 dff_ttype_rw_e (
     .din (ttype_rw_d),
     .q   (ttype_rw_e),
     .clk (clk),
@@ -4358,7 +4358,7 @@ dff_s dff_ttype_rw_e (
     .so  ()
 );
 						
-dff_s dff_tick_rw_e (
+dff_s_por0 dff_tick_rw_e (
     .din (tick_rw_d),
     .q   (tick_rw_e),
     .clk (clk),
@@ -4367,7 +4367,7 @@ dff_s dff_tick_rw_e (
     .so  ()
 );
 						
-dff_s dff_tick_npriv_r_e (
+dff_s_por0 dff_tick_npriv_r_e (
     .din (tick_npriv_r_d),
     .q   (tick_npriv_r_e),
     .clk (clk),
@@ -4376,7 +4376,7 @@ dff_s dff_tick_npriv_r_e (
     .so  ()
 );
 						
-dff_s dff_tickcmp_rw_e (
+dff_s_por0 dff_tickcmp_rw_e (
     .din (tickcmp_rw_d),
     .q   (tickcmp_rw_e),
     .clk (clk),
@@ -4385,7 +4385,7 @@ dff_s dff_tickcmp_rw_e (
     .so  ()
 );
 						
-dff_s dff_tba_rw_e (
+dff_s_por0 dff_tba_rw_e (
     .din (tba_rw_d),
     .q   (tba_rw_e),
     .clk (clk),
@@ -4394,7 +4394,7 @@ dff_s dff_tba_rw_e (
     .so  ()
 );
 						
-dff_s dff_pstate_rw_e (
+dff_s_por0 dff_pstate_rw_e (
     .din (pstate_rw_d),
     .q   (pstate_rw_e),
     .clk (clk),
@@ -4403,7 +4403,7 @@ dff_s dff_pstate_rw_e (
     .so  ()
 );
 						
-dff_s dff_tl_rw_d_e (
+dff_s_por0 dff_tl_rw_d_e (
     .din (tl_rw_d),
     .q   (tl_rw_e),
     .clk (clk),
@@ -4412,7 +4412,7 @@ dff_s dff_tl_rw_d_e (
     .so  ()
 );
 						
-dff_s dff_pil_rw_d_e (
+dff_s_por0 dff_pil_rw_d_e (
     .din (pil_rw_d),
     .q   (pil_rw_e),
     .clk (clk),
@@ -4421,7 +4421,7 @@ dff_s dff_pil_rw_d_e (
     .so  ()
 );
 						
-dff_s dff_set_sftint_e (
+dff_s_por0 dff_set_sftint_e (
     .din (set_sftint_d),
     .q   (set_sftint_e),
     .clk (clk),
@@ -4430,7 +4430,7 @@ dff_s dff_set_sftint_e (
     .so  ()
 );
 						
-dff_s dff_clr_sftint_e (
+dff_s_por0 dff_clr_sftint_e (
     .din (clr_sftint_d),
     .q   (clr_sftint_e),
     .clk (clk),
@@ -4439,7 +4439,7 @@ dff_s dff_clr_sftint_e (
     .so  ()
 );
 						
-dff_s dff_sftint_rg_rw_e (
+dff_s_por0 dff_sftint_rg_rw_e (
     .din (sftint_rg_rw_d),
     .q   (sftint_rg_rw_e),
     .clk (clk),
@@ -4448,7 +4448,7 @@ dff_s dff_sftint_rg_rw_e (
     .so  ()
 );
 
-dff_s dff_pcr_rsr_e (
+dff_s_por0 dff_pcr_rsr_e (
     .din (pcr_rsr_d),
     .q   (pcr_rsr_e),
     .clk (clk),
@@ -4457,7 +4457,7 @@ dff_s dff_pcr_rsr_e (
     .so  ()
 );
 
-dff_s dff_pic_rsr_e (
+dff_s_por0 dff_pic_rsr_e (
     .din (pic_rsr_d),
     .q   (pic_rsr_e),
     .clk (clk),
@@ -4468,7 +4468,7 @@ dff_s dff_pic_rsr_e (
 //
 // modified due to timing
 /*
-dff_s dff_wsr_inst_d_e (
+dff_s_por0 dff_wsr_inst_d_e (
     .din (wsr_inst_d),
     .q   (wsr_inst_e),
     .clk (clk),
@@ -4479,7 +4479,7 @@ dff_s dff_wsr_inst_d_e (
 */
 assign	wsr_inst_e	= lsu_tlu_wsr_inst_e; 
 
-dff_s dff_stickcmp_rw_e (
+dff_s_por0 dff_stickcmp_rw_e (
     .din (stickcmp_rw_d),
     .q   (stickcmp_rw_e),
     .clk (clk),
@@ -4490,7 +4490,7 @@ dff_s dff_stickcmp_rw_e (
 						
 // Stage to E2.
 
-dff_s dff_tpc_rw_m (
+dff_s_por0 dff_tpc_rw_m (
    .din (tpc_rw_e),
    .q   (tpc_rw_m),
    .clk (clk),
@@ -4499,7 +4499,7 @@ dff_s dff_tpc_rw_m (
    .so  ()
 );
 						
-dff_s dff_tnpc_rw_m (
+dff_s_por0 dff_tnpc_rw_m (
    .din (tnpc_rw_e),
    .q   (tnpc_rw_m),
    .clk (clk),
@@ -4508,7 +4508,7 @@ dff_s dff_tnpc_rw_m (
    .so  ()
 );
 						
-dff_s dff_tstate_rw_m (
+dff_s_por0 dff_tstate_rw_m (
     .din (tstate_rw_e),
     .q   (tstate_rw_m),
     .clk (clk),
@@ -4517,7 +4517,7 @@ dff_s dff_tstate_rw_m (
     .so  ()
 );
 						
-dff_s dff_ttype_rw_m (
+dff_s_por0 dff_ttype_rw_m (
    .din (ttype_rw_e),
    .q   (ttype_rw_m),
    .clk (clk),
@@ -4526,7 +4526,7 @@ dff_s dff_ttype_rw_m (
    .so  ()
 );
 						
-dff_s dff_tick_rw_m (
+dff_s_por0 dff_tick_rw_m (
    .din (tick_rw_e),
    .q   (tick_rw_m),
    .clk (clk),
@@ -4535,7 +4535,7 @@ dff_s dff_tick_rw_m (
    .so  ()
 );
 						
-dff_s dff_tick_npriv_r_m (
+dff_s_por0 dff_tick_npriv_r_m (
    .din (tick_npriv_r_e),
    .q   (tick_npriv_r_m),
    .clk (clk),
@@ -4544,7 +4544,7 @@ dff_s dff_tick_npriv_r_m (
    .so  ()
 );
 						
-dff_s dff_tickcmp_rw_m (
+dff_s_por0 dff_tickcmp_rw_m (
    .din (tickcmp_rw_e),
    .q   (tickcmp_rw_m),
    .clk (clk),
@@ -4554,7 +4554,7 @@ dff_s dff_tickcmp_rw_m (
 );
 //
 // added for timing - moved from hypervisor
-dff_s dff_htickcmp_rw_m_m (
+dff_s_por0 dff_htickcmp_rw_m_m (
     .din (tlu_htickcmp_rw_e),
     .q   (htickcmp_rw_m),
     .clk (clk),
@@ -4563,7 +4563,7 @@ dff_s dff_htickcmp_rw_m_m (
     .so  ()
 );
 						
-dff_s dff_tba_rw_m (
+dff_s_por0 dff_tba_rw_m (
    .din (tba_rw_e),
    .q   (tba_rw_m),
    .clk (clk),
@@ -4572,7 +4572,7 @@ dff_s dff_tba_rw_m (
    .so  ()
 );
 						
-dff_s dff_pstate_rw_m (
+dff_s_por0 dff_pstate_rw_m (
    .din (pstate_rw_e),
    .q   (pstate_rw_m),
    .clk (clk),
@@ -4581,7 +4581,7 @@ dff_s dff_pstate_rw_m (
    .so  ()
 );
 						
-dff_s dff_tl_rw_m (
+dff_s_por0 dff_tl_rw_m (
     .din (tl_rw_e),
     .q   (tl_rw_m),
     .clk (clk),
@@ -4590,7 +4590,7 @@ dff_s dff_tl_rw_m (
     .so  ()
 );
 						
-dff_s dff_pil_rw_m (
+dff_s_por0 dff_pil_rw_m (
     .din (pil_rw_e),
     .q   (pil_rw_m),
     .clk (clk),
@@ -4599,7 +4599,7 @@ dff_s dff_pil_rw_m (
     .so  ()
 );
 						
-dff_s dff_set_sftint_m (
+dff_s_por0 dff_set_sftint_m (
     .din (set_sftint_e),
     .q   (set_sftint_m),
     .clk (clk),
@@ -4608,7 +4608,7 @@ dff_s dff_set_sftint_m (
     .so  ()
 );
 						
-dff_s dff_clr_sftint_m (
+dff_s_por0 dff_clr_sftint_m (
     .din (clr_sftint_e),
     .q   (clr_sftint_m),
     .clk (clk),
@@ -4617,7 +4617,7 @@ dff_s dff_clr_sftint_m (
     .so  ()
 );
 						
-dff_s dff_sftint_rg_rw_m (
+dff_s_por0 dff_sftint_rg_rw_m (
     .din (sftint_rg_rw_e),
     .q   (sftint_rg_rw_m),
     .clk (clk),
@@ -4626,7 +4626,7 @@ dff_s dff_sftint_rg_rw_m (
     .so  ()
 );
 						
-dff_s dff_wsr_inst_m (
+dff_s_por0 dff_wsr_inst_m (
     .din (wsr_inst_e),
     .q   (wsr_inst_m),
     .clk (clk),
@@ -4636,7 +4636,7 @@ dff_s dff_wsr_inst_m (
 );
 //
 // added for hypervisor support
-dff_s dff_stickcmp_rw_m (
+dff_s_por0 dff_stickcmp_rw_m (
     .din (stickcmp_rw_e),
     .q   (stickcmp_rw_m),
     .clk (clk),
@@ -4645,7 +4645,7 @@ dff_s dff_stickcmp_rw_m (
     .so  ()
 );
 
-dff_s dff_tpc_rw_g (
+dff_s_por0 dff_tpc_rw_g (
     .din (tpc_rw_m),
     .q   (tpc_rw_g),
     .clk (clk),
@@ -4654,7 +4654,7 @@ dff_s dff_tpc_rw_g (
     .so  ()
 );
 						
-dff_s dff_tnpc_rw_g (
+dff_s_por0 dff_tnpc_rw_g (
     .din (tnpc_rw_m),
     .q   (tnpc_rw_g),
     .clk (clk),
@@ -4663,7 +4663,7 @@ dff_s dff_tnpc_rw_g (
     .so  ()
 );
 						
-dff_s dff_tstate_rw_g (
+dff_s_por0 dff_tstate_rw_g (
     .din (tstate_rw_m),
     .q   (tstate_rw_g),
     .clk (clk),
@@ -4672,7 +4672,7 @@ dff_s dff_tstate_rw_g (
     .so  ()
 );
 						
-dff_s dff_ttype_rw_g (
+dff_s_por0 dff_ttype_rw_g (
     .din (ttype_rw_m),
     .q   (ttype_rw_g),
     .clk (clk),
@@ -4681,7 +4681,7 @@ dff_s dff_ttype_rw_g (
     .so  ()
 );
 						
-dff_s dff_tick_rw_g (
+dff_s_por0 dff_tick_rw_g (
     .din (tick_rw_m),
     .q   (tick_rw_g),
     .clk (clk),
@@ -4690,7 +4690,7 @@ dff_s dff_tick_rw_g (
     .so  ()
 );
 						
-dff_s dff_tick_npriv_r_g (
+dff_s_por0 dff_tick_npriv_r_g (
      .din (tick_npriv_r_m),
      .q   (tick_npriv_r_g),
      .clk (clk),
@@ -4699,7 +4699,7 @@ dff_s dff_tick_npriv_r_g (
      .so  ()
 );
 						
-dff_s dff_tickcmp_rw_g (
+dff_s_por0 dff_tickcmp_rw_g (
      .din (tickcmp_rw_m),
      .q   (tickcmp_rw_g),
      .clk (clk),
@@ -4709,7 +4709,7 @@ dff_s dff_tickcmp_rw_g (
 );
 //
 // added for timing - moved form hyperv
-dff_s dff_htickcmp_rw_m_g (
+dff_s_por0 dff_htickcmp_rw_m_g (
     .din (htickcmp_rw_m),
     .q   (htickcmp_rw_g),
     .clk (clk),
@@ -4718,7 +4718,7 @@ dff_s dff_htickcmp_rw_m_g (
     .so  ()
 );
 						
-dff_s dff_tba_rw_g (
+dff_s_por0 dff_tba_rw_g (
      .din (tba_rw_m),
      .q   (tba_rw_g),
      .clk (clk),
@@ -4727,7 +4727,7 @@ dff_s dff_tba_rw_g (
      .so  ()
 );
 						
-dff_s dff_pstate_rw_g (
+dff_s_por0 dff_pstate_rw_g (
     .din (pstate_rw_m),
     .q   (pstate_rw_g),
     .clk (clk),
@@ -4736,7 +4736,7 @@ dff_s dff_pstate_rw_g (
     .so  ()
 );
 
-dff_s dff_pstate_rw_w2 (
+dff_s_por0 dff_pstate_rw_w2 (
     .din (pstate_rw_g),
     .q   (pstate_rw_w2),
     .clk (clk),
@@ -4745,7 +4745,7 @@ dff_s dff_pstate_rw_w2 (
     .so  ()
 );
 
-dff_s dff_tl_rw_g (
+dff_s_por0 dff_tl_rw_g (
     .din (tl_rw_m),
     .q   (tl_rw_g),
     .clk (clk),
@@ -4754,7 +4754,7 @@ dff_s dff_tl_rw_g (
     .so  ()
 );
 
-dff_s dff_tl_rw_w2 (
+dff_s_por0 dff_tl_rw_w2 (
     .din (tl_rw_g),
     .q   (tl_rw_w2),
     .clk (clk),
@@ -4763,7 +4763,7 @@ dff_s dff_tl_rw_w2 (
     .so  ()
 );
 						
-dff_s dff_pil_rw_g (
+dff_s_por0 dff_pil_rw_g (
     .din (pil_rw_m),
     .q   (pil_rw_g),
     .clk (clk),
@@ -4772,7 +4772,7 @@ dff_s dff_pil_rw_g (
     .so  ()
 );
 
-dff_s dff_tpc_rw_w2 (
+dff_s_por0 dff_tpc_rw_w2 (
     .din (tpc_rw_g),
     .q   (tpc_rw_w2),
     .clk (clk),
@@ -4781,7 +4781,7 @@ dff_s dff_tpc_rw_w2 (
     .so  ()
 );
 						
-dff_s dff_tnpc_rw_w2 (
+dff_s_por0 dff_tnpc_rw_w2 (
     .din (tnpc_rw_g),
     .q   (tnpc_rw_w2),
     .clk (clk),
@@ -4790,7 +4790,7 @@ dff_s dff_tnpc_rw_w2 (
     .so  ()
 );
 						
-dff_s dff_tstate_rw_w2 (
+dff_s_por0 dff_tstate_rw_w2 (
     .din (tstate_rw_g),
     .q   (tstate_rw_w2),
     .clk (clk),
@@ -4799,7 +4799,7 @@ dff_s dff_tstate_rw_w2 (
     .so  ()
 );
 						
-dff_s dff_ttype_rw_w2 (
+dff_s_por0 dff_ttype_rw_w2 (
     .din (ttype_rw_g),
     .q   (ttype_rw_w2),
     .clk (clk),
@@ -4808,7 +4808,7 @@ dff_s dff_ttype_rw_w2 (
     .so  ()
 );
 
-dff_s dff_htstate_rw_w2 (
+dff_s_por0 dff_htstate_rw_w2 (
     .din (tlu_htstate_rw_g),
     .q   (htstate_rw_w2),
     .clk (clk),
@@ -4817,7 +4817,7 @@ dff_s dff_htstate_rw_w2 (
     .so  ()
 );
 						
-dff_s dff_set_sftint_g (
+dff_s_por0 dff_set_sftint_g (
     .din (set_sftint_m),
     .q   (set_sftint_g),
     .clk (clk),
@@ -4826,7 +4826,7 @@ dff_s dff_set_sftint_g (
     .so  ()
 );
 						
-dff_s dff_clr_sftint_g (
+dff_s_por0 dff_clr_sftint_g (
     .din (clr_sftint_m),
     .q   (clr_sftint_g),
     .clk (clk),
@@ -4835,7 +4835,7 @@ dff_s dff_clr_sftint_g (
     .so  ()
 );
 						
-dff_s dff_sftint_rg_rw_g (
+dff_s_por0 dff_sftint_rg_rw_g (
     .din (sftint_rg_rw_m),
     .q   (sftint_rg_rw_g),
     .clk (clk),
@@ -4844,7 +4844,7 @@ dff_s dff_sftint_rg_rw_g (
     .so  ()
 );
 						
-dff_s dff_wsr_inst_g (
+dff_s_por0 dff_wsr_inst_g (
     .din (wsr_inst_m),
     .q   (wsr_inst_g_unflushed),
     .clk (clk),
@@ -4853,7 +4853,7 @@ dff_s dff_wsr_inst_g (
     .so  ()
 );
 
-dff_s dff_wsr_inst_w2 (
+dff_s_por0 dff_wsr_inst_w2 (
     .din (wsr_inst_g),
     .q   (wsr_inst_w2),
     .clk (clk),
@@ -4862,7 +4862,7 @@ dff_s dff_wsr_inst_w2 (
     .so  ()
 );
 
-dff_s dff_tlu_gl_rw_g (
+dff_s_por0 dff_tlu_gl_rw_g (
     .din (tlu_gl_rw_m),
     .q   (tlu_gl_rw_g),
     .clk (clk),
@@ -4873,7 +4873,7 @@ dff_s dff_tlu_gl_rw_g (
 
 //
 // added for hypervisor support
-dff_s dff_stickcmp_rw_g (
+dff_s_por0 dff_stickcmp_rw_g (
     .din (stickcmp_rw_m),
     .q   (stickcmp_rw_g),
     .clk (clk),
@@ -4924,7 +4924,7 @@ assign	tlu_tickcmp_sel[3] =  tckctr[1] &  tckctr[0];
 assign	tick_ctl_din = tlu_wsr_data_b63_w | local_rst | por_rstint_g;
 assign  tlu_tick_ctl_din = tick_ctl_din;
 
-dffe_s dffe_npt0 (
+dffe_s_por0 dffe_npt0 (
     .din (tick_ctl_din), 
     .q   (tick_npt0),
     .en  (tick_en[0]), 
@@ -4934,7 +4934,7 @@ dffe_s dffe_npt0 (
     .so  ()
 );
 
-dffe_s dffe_npt1 (
+dffe_s_por0 dffe_npt1 (
     .din (tick_ctl_din), 
     .q   (tick_npt1),
     .en  (tick_en[1]), 
@@ -4944,7 +4944,7 @@ dffe_s dffe_npt1 (
     .so  ()
 );
 
-dffe_s dffe_npt2 (
+dffe_s_por0 dffe_npt2 (
     .din (tick_ctl_din), 
     .q   (tick_npt2),
     .en  (tick_en[2]), 
@@ -4954,7 +4954,7 @@ dffe_s dffe_npt2 (
     .so  ()
 );
 
-dffe_s dffe_npt3 (
+dffe_s_por0 dffe_npt3 (
     .din (tick_ctl_din), 
     .q   (tick_npt3),
     .en  (tick_en[3]), 
@@ -5126,7 +5126,7 @@ assign	tlu_sftint_penc_sel[3] =  sftintctr[1] &  sftintctr[0];
 */
 
 //  Flop sftint values on a per thread basis.
-dffe_s #(4) dffe_sftint_id0  (
+dffe_s_por0 #(4) dffe_sftint_id0  (
     .din (tlu_sftint_id[3:0]), 
     .q   (sftint0_id[3:0]),
     .en  (tlu_sftint_penc_sel[0]), 
@@ -5136,7 +5136,7 @@ dffe_s #(4) dffe_sftint_id0  (
     .so  ()
 );
 
-dffe_s #(4) dffe_sftint_id1  (
+dffe_s_por0 #(4) dffe_sftint_id1  (
     .din (tlu_sftint_id[3:0]), 
     .q   (sftint1_id[3:0]),
     .en  (tlu_sftint_penc_sel[1]), 
@@ -5146,7 +5146,7 @@ dffe_s #(4) dffe_sftint_id1  (
     .so  ()
 );
 
-dffe_s #(4) dffe_sftint_id2  (
+dffe_s_por0 #(4) dffe_sftint_id2  (
     .din (tlu_sftint_id[3:0]), 
     .q   (sftint2_id[3:0]),
     .en  (tlu_sftint_penc_sel[2]), 
@@ -5156,7 +5156,7 @@ dffe_s #(4) dffe_sftint_id2  (
     .so  ()
 );
 
-dffe_s #(4) dffe_sftint_id3  (
+dffe_s_por0 #(4) dffe_sftint_id3  (
     .din (tlu_sftint_id[3:0]), 
     .q   (sftint3_id[3:0]),
     .en  (tlu_sftint_penc_sel[3]), 
@@ -5501,7 +5501,7 @@ assign	pil2_en	= pil_rw_g & wsr_inst_g & thread2_wsel_g;
 assign	pil3_en	= pil_rw_g & wsr_inst_g & thread3_wsel_g; 
 
 // THREAD 0
-dffe_s #(4) dffe_pil0 (
+dffe_s_por0 #(4) dffe_pil0 (
     .din (tlu_wsr_data_w[3:0]),
     .q   (true_pil0[3:0]),
     .en  (pil0_en),
@@ -5512,7 +5512,7 @@ dffe_s #(4) dffe_pil0 (
 );
 // 
 // THREAD 1
-dffe_s #(4) dffe_pil1 (
+dffe_s_por0 #(4) dffe_pil1 (
     .din (tlu_wsr_data_w[3:0]),
     .q   (true_pil1[3:0]),
     .en  (pil1_en),
@@ -5523,7 +5523,7 @@ dffe_s #(4) dffe_pil1 (
 );
 // 
 // THREAD 2
-dffe_s #(4) dffe_pil2 (
+dffe_s_por0 #(4) dffe_pil2 (
     .din (tlu_wsr_data_w[3:0]),
     .q   (true_pil2[3:0]),
     .en  (pil2_en),
@@ -5534,7 +5534,7 @@ dffe_s #(4) dffe_pil2 (
 );
 //
 // THREAD 3
-dffe_s #(4) dffe_pil3 (
+dffe_s_por0 #(4) dffe_pil3 (
     .din (tlu_wsr_data_w[3:0]),
     .q   (true_pil3[3:0]),
     .en  (pil3_en),
@@ -5548,7 +5548,7 @@ dffe_s #(4) dffe_pil3 (
 //	TL for Threads
 //=========================================================================================
 //
-dff_s dff_stgim_g (
+dff_s_por0 dff_stgim_g (
     .din (ifu_tlu_immu_miss_m), 
     .q  (immu_miss_g),
     .clk (clk),
@@ -5588,7 +5588,7 @@ assign thrd0_traps =
             (tlu_gl_rw_g & wsr_inst_g))); 
 //
 // trap level will get updated next cycle.
-dff_s #(1) dff_stgw2_0 (
+dff_s_por0 #(1) dff_stgw2_0 (
     .din (thrd0_traps), 
     .q   (thrd0_traps_w2),
     .clk (clk),
@@ -5610,7 +5610,7 @@ assign wsr_trp_lvl0_data_w[2:0] =
            ((maxtl_wr_sel)? `MAXTL: tlu_wsr_data_w[2:0]);
 //
 // added for timing
-dff_s #(3) dff_wsr_trp_lvl0_data_w2 (
+dff_s_por0 #(3) dff_wsr_trp_lvl0_data_w2 (
     .din (wsr_trp_lvl0_data_w[2:0]),
     .q   (wsr_trp_lvl0_data_w2[2:0]),
     .clk (clk),
@@ -5639,7 +5639,7 @@ assign tl0_en =
 
 // Reset required as processor will start out at tl0 after reset.
 // tl has to be correctly defined for all conditions !!!
-dffe_s #(3) dffe_tl0 (
+dffe_s_por0 #(3) dffe_tl0 (
     .din (trp_lvl0_new[2:0]),
     .q   (trp_lvl0[2:0]),
     .en  (tl0_en),
@@ -5664,7 +5664,7 @@ assign thrd1_traps =
             (tlu_gl_rw_g & wsr_inst_g))); 
 //
 // trap level will get updated next cycle.
-dff_s #(1) dff_stgw2_1 (
+dff_s_por0 #(1) dff_stgw2_1 (
     .din (thrd1_traps),
     .q  (thrd1_traps_w2),
     .clk (clk),
@@ -5686,7 +5686,7 @@ assign wsr_trp_lvl1_data_w[2:0] =
            ((maxtl_wr_sel)? `MAXTL: tlu_wsr_data_w[2:0]);
 //
 // added for timing
-dff_s #(3) dff_wsr_trp_lvl1_data_w2 (
+dff_s_por0 #(3) dff_wsr_trp_lvl1_data_w2 (
     .din (wsr_trp_lvl1_data_w[2:0]),
     .q   (wsr_trp_lvl1_data_w2[2:0]),
     .clk (clk),
@@ -5715,7 +5715,7 @@ assign tl1_en =
 
 // Reset required as processor will start out at tl1 after reset.
 // tl has to be correctly defined for all conditions !!!
-dffe_s #(3) dffe_tl1 (
+dffe_s_por0 #(3) dffe_tl1 (
     .din (trp_lvl1_new[2:0]),
     .q   (trp_lvl1[2:0]),
     .en  (tl1_en),
@@ -5741,7 +5741,7 @@ assign thrd2_traps =
              (tlu_gl_rw_g & wsr_inst_g))); 
 
 // trap level will get updated next cycle.
-dff_s #(1) dff_stgw2_2 (
+dff_s_por0 #(1) dff_stgw2_2 (
     .din (thrd2_traps), 
     .q   (thrd2_traps_w2),
     .clk (clk),
@@ -5763,7 +5763,7 @@ assign wsr_trp_lvl2_data_w[2:0] =
            ((maxtl_wr_sel)? `MAXTL: tlu_wsr_data_w[2:0]);
 //
 // added for timing
-dff_s #(3) dff_wsr_trp_lvl2_data_w2 (
+dff_s_por0 #(3) dff_wsr_trp_lvl2_data_w2 (
     .din (wsr_trp_lvl2_data_w[2:0]),
     .q   (wsr_trp_lvl2_data_w2[2:0]),
     .clk (clk),
@@ -5792,7 +5792,7 @@ assign tl2_en =
 
 // Reset required as processor will start out at tl1 after reset.
 // tl has to be correctly defined for all conditions !!!
-dffe_s #(3) dffe_tl2 (
+dffe_s_por0 #(3) dffe_tl2 (
     .din (trp_lvl2_new[2:0]),
     .q   (trp_lvl2[2:0]),
     .en  (tl2_en),
@@ -5817,7 +5817,7 @@ assign thrd3_traps =
             (tlu_gl_rw_g & wsr_inst_g))); 
 
 // trap level will get updated next cycle.
-dff_s #(1) dff_stgw2_3 (
+dff_s_por0 #(1) dff_stgw2_3 (
     .din (thrd3_traps), 
     .q   (thrd3_traps_w2),
     .clk (clk),
@@ -5839,7 +5839,7 @@ assign wsr_trp_lvl3_data_w[2:0] =
            ((maxtl_wr_sel)? `MAXTL: tlu_wsr_data_w[2:0]);
 //
 // added for timing
-dff_s #(3) dff_wsr_trp_lvl3_data_w2 (
+dff_s_por0 #(3) dff_wsr_trp_lvl3_data_w2 (
     .din (wsr_trp_lvl3_data_w[2:0]),
     .q   (wsr_trp_lvl3_data_w2[2:0]),
     .clk (clk),
@@ -5868,7 +5868,7 @@ assign tl3_en =
             dnrtry_inst_w2[3]; 
 
 // Reset required as processor will start out at tl1 after reset.
-dffe_s #(3) dffe_tl3 (
+dffe_s_por0 #(3) dffe_tl3 (
     .din (trp_lvl3_new[2:0]),
     .q   (trp_lvl3[2:0]),
     .en  (tl3_en),
@@ -5889,7 +5889,7 @@ assign tlz_thread_set[1] = ~(tlu_lsu_tl_zero[1] | (|(trp_lvl1_new[2:0]))) & tl1_
 assign tlz_thread_set[2] = ~(tlu_lsu_tl_zero[2] | (|(trp_lvl2_new[2:0]))) & tl2_en;
 assign tlz_thread_set[3] = ~(tlu_lsu_tl_zero[3] | (|(trp_lvl3_new[2:0]))) & tl3_en;
 
-dff_s #(`TLU_THRD_NUM) dff_tlz_thread_data (
+dff_s_por0 #(`TLU_THRD_NUM) dff_tlz_thread_data (
     .din (tlz_thread_set[`TLU_THRD_NUM-1:0]),
 	.q   (tlz_thread_data[`TLU_THRD_NUM-1:0]),
     .clk (clk),
@@ -6150,7 +6150,7 @@ dffr_s dffr_immu_va_oor_brnchetc_m (
     .so  ()
 );
 
-dff_s dff_memref_e (
+dff_s_por0 dff_memref_e (
     .din (ifu_lsu_memref_d),
     .q   (memref_e),
     .clk (clk),
@@ -6160,7 +6160,7 @@ dff_s dff_memref_e (
 );
 
 
-dff_s dff_memref_m (
+dff_s_por0 dff_memref_m (
     .din (memref_e),// ifu_tlu_flsh_inst_e
     .q   (memref_m),// flsh_inst_m
     .clk (clk),
@@ -6183,7 +6183,7 @@ assign	pstate_am =
 	(thread2_rsel_m & tlu_pstate_am[2]) |
 	(thread3_rsel_m & tlu_pstate_am[3]);
 
-dff_s #(1) dff_am_stgg (
+dff_s_por0 #(1) dff_am_stgg (
     .din (pstate_am),
     .q   (tlu_addr_msk_g),
     .clk (clk),
@@ -6218,7 +6218,7 @@ assign isfsr_ftype_sel[2] =
 
 assign	isfsr_trp_wr_m = |isfsr_ftype_sel[2:0];
 
-dff_s #(1) dff_isfsrw_stgg (
+dff_s_por0 #(1) dff_isfsrw_stgg (
         .din (isfsr_trp_wr_m),
         .q   (isfsr_trp_wr_g),
         .clk (clk),
@@ -6227,7 +6227,7 @@ dff_s #(1) dff_isfsrw_stgg (
         .so  ()
 );
 
-dff_s #(1) dff_itag_acc_sel_g (
+dff_s_por0 #(1) dff_itag_acc_sel_g (
         .din (isfsr_trp_wr_m | ifu_tlu_immu_miss_m),
         .q   (itag_acc_sel_g),
         .clk (clk),
@@ -6255,7 +6255,7 @@ assign	isfsr_ftype_m[4:1] = 4'b0000;
 assign	isfsr_ftype_m[0] = isfsr_ftype_sel[0];
 //
 // modified due to timing
-dff_s #(8) dff_isfsr_stgg (
+dff_s_por0 #(8) dff_isfsr_stgg (
     .din ({isfsr_ftype_m[6:0],isfsr_flt_vld_m}), // pstate_priv, 
 	.q   ({isfsr_ftype_g[6:0],isfsr_flt_vld_g}), // pstate_priv_g,
     .clk (clk),
@@ -6272,7 +6272,7 @@ dff_s #(8) dff_isfsr_stgg (
 assign isfsr_ctxt_g[1:0] =
 	       trp_lvl_zero ? 2'b00 : 2'b10;
 
-dff_s #(1) dff_thread_tl_zero_m (
+dff_s_por0 #(1) dff_thread_tl_zero_m (
     .din (thread_tl_zero),
     .q   (thread_tl_zero_m),
     .clk (clk),
@@ -6281,7 +6281,7 @@ dff_s #(1) dff_thread_tl_zero_m (
     .so ()
 );
 
-dff_s #(1) dff_thread_tl_zero_g (
+dff_s_por0 #(1) dff_thread_tl_zero_g (
     .din (thread_tl_zero_m),
     .q   (thread_tl_zero_g),
     .clk (clk),
@@ -6299,7 +6299,7 @@ assign	tlu_isfsr_din_g[23:0] =
 
 assign	dmmu_va_oor_m = exu_tlu_va_oor_m & ~pstate_am & memref_m & ~lsu_tlu_squash_va_oor_m;
 
-dff_s #(3) dff_dsfsr_stgg (
+dff_s_por0 #(3) dff_dsfsr_stgg (
     .din ({dmmu_va_oor_m,// memref_m,
            exu_tlu_misalign_addr_jmpl_rtn_m,
 	       lsu_tlu_misalign_addr_ldst_atm_m}),
@@ -6322,7 +6322,7 @@ assign agp_tid_sel =
 assign	agp_tid_g[1:0] = 
             agp_tid_sel ? thrid_g[1:0] : trap_tid_g[1:0]; 
 
-dff_s #(2) dff_tlu_agp_tid_w2 (
+dff_s_por0 #(2) dff_tlu_agp_tid_w2 (
     .din (agp_tid_g[1:0]),
     .q   (agp_tid_w2[1:0]),
     .clk (clk),
@@ -6332,7 +6332,7 @@ dff_s #(2) dff_tlu_agp_tid_w2 (
 );
 //
 // added for timing
-dff_s #(2) dff_agp_tid_w3 (
+dff_s_por0 #(2) dff_agp_tid_w3 (
     .din (agp_tid_w2[1:0]),
     .q   (agp_tid_w3[1:0]),
     .clk (clk),
@@ -6349,7 +6349,7 @@ assign tlu_exu_agp_tid[1:0] = agp_tid_w3[1:0];
 //=========================================================================================
 // code moved to tlu_misctl
 /*
-dff_s #(8) dff_ccr_stgm (
+dff_s_por0 #(8) dff_ccr_stgm (
     .din (tsa_rdata_ccr[7:0]),
     .q   (tlu_exu_ccr_m[7:0]),
     .clk (clk),
@@ -6358,7 +6358,7 @@ dff_s #(8) dff_ccr_stgm (
     .so  ()
 );
 
-dff_s #(3) dff_cwp_stgm (
+dff_s_por0 #(3) dff_cwp_stgm (
     .din (tsa_rdata_cwp[2:0]),
     .q   (tlu_exu_cwp_m[2:0]),
     .clk (clk),
@@ -6367,7 +6367,7 @@ dff_s #(3) dff_cwp_stgm (
     .so  ()
 );
 
-dff_s #(8) dff_lsu_asi_m (
+dff_s_por0 #(8) dff_lsu_asi_m (
     .din (tsa_rdata_asi[7:0]),
     .q   (tlu_lsu_asi_m[7:0]),
     .clk (clk),
@@ -6417,7 +6417,7 @@ assign	cwp_cmplt_rtry_g =
 		(cwp_cmplt3_pending & pending_thrd3_event_taken & cwp_retry3); 
 // 
 
-dff_s #(2) dff_ccmplt_stgw2 (
+dff_s_por0 #(2) dff_ccmplt_stgw2 (
     .din ({cwp_cmplt_g,cwp_cmplt_rtry_g}),
     .q   ({cwp_cmplt_w2,cwp_cmplt_rtry_w2}),
     .clk (clk),
@@ -6475,7 +6475,7 @@ assign sscan_tt3_din[`TSA_TTYPE_WIDTH-1:0] =
            (sscan_tt_wr_sel[3]) ? 
             final_ttype_w2[`TSA_TTYPE_WIDTH-1:0] : tsa_rdata_ttype_m[`TSA_TTYPE_WIDTH-1:0];  
 //
-dffe_s #(`TSA_TTYPE_WIDTH) dffe_sscan_tt0_data (
+dffe_s_por0 #(`TSA_TTYPE_WIDTH) dffe_sscan_tt0_data (
     .din (sscan_tt0_din[`TSA_TTYPE_WIDTH-1:0]), 
     .q   (sscan_tt0_data[`TSA_TTYPE_WIDTH-1:0]),
     .en  (sscan_ttype_en[0]), 
@@ -6485,7 +6485,7 @@ dffe_s #(`TSA_TTYPE_WIDTH) dffe_sscan_tt0_data (
     .so  ()
 );
 
-dffe_s #(`TSA_TTYPE_WIDTH) dffe_sscan_tt1_data (
+dffe_s_por0 #(`TSA_TTYPE_WIDTH) dffe_sscan_tt1_data (
     .din (sscan_tt1_din[`TSA_TTYPE_WIDTH-1:0]), 
     .q   (sscan_tt1_data[`TSA_TTYPE_WIDTH-1:0]),
     .en  (sscan_ttype_en[1]), 
@@ -6495,7 +6495,7 @@ dffe_s #(`TSA_TTYPE_WIDTH) dffe_sscan_tt1_data (
     .so  ()
 );
 
-dffe_s #(`TSA_TTYPE_WIDTH) dffe_sscan_tt2_data (
+dffe_s_por0 #(`TSA_TTYPE_WIDTH) dffe_sscan_tt2_data (
     .din (sscan_tt2_din[`TSA_TTYPE_WIDTH-1:0]), 
     .q   (sscan_tt2_data[`TSA_TTYPE_WIDTH-1:0]),
     .en  (sscan_ttype_en[2]), 
@@ -6505,7 +6505,7 @@ dffe_s #(`TSA_TTYPE_WIDTH) dffe_sscan_tt2_data (
     .so  ()
 );
 
-dffe_s #(`TSA_TTYPE_WIDTH) dffe_sscan_tt3_data (
+dffe_s_por0 #(`TSA_TTYPE_WIDTH) dffe_sscan_tt3_data (
     .din (sscan_tt3_din[`TSA_TTYPE_WIDTH-1:0]), 
     .q   (sscan_tt3_data[`TSA_TTYPE_WIDTH-1:0]),
     .en  (sscan_ttype_en[3]), 
@@ -6515,7 +6515,7 @@ dffe_s #(`TSA_TTYPE_WIDTH) dffe_sscan_tt3_data (
     .so  ()
 );
 
-dff_s #(`TSA_TTYPE_WIDTH) dff_tsa_rdata_ttype_m (
+dff_s_por0 #(`TSA_TTYPE_WIDTH) dff_tsa_rdata_ttype_m (
     .din (tsa_rdata_ttype[`TSA_TTYPE_WIDTH-1:0]), 
 	.q   (tsa_rdata_ttype_m[`TSA_TTYPE_WIDTH-1:0]),
     .clk (clk),
@@ -6524,7 +6524,7 @@ dff_s #(`TSA_TTYPE_WIDTH) dff_tsa_rdata_ttype_m (
     .so  ()
 );
 
-dff_s dff_tsa_rd_vld_e ( 
+dff_s_por0 dff_tsa_rd_vld_e ( 
     .din (tsa_rd_vld),
 	.q   (tsa_rd_vld_e),
     .clk (clk),
@@ -6533,7 +6533,7 @@ dff_s dff_tsa_rd_vld_e (
     .so  ()
 );
 
-dff_s dff_tsa_rd_vld_m (
+dff_s_por0 dff_tsa_rd_vld_m (
     .din (tsa_rd_vld_e),
 	.q   (tsa_rd_vld_m),
     .clk (clk),

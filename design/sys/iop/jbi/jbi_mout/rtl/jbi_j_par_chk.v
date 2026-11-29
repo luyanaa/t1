@@ -101,80 +101,80 @@ module jbi_j_par_chk (/*AUTOARG*/
 
   // Register the external J_PAR signal to avoid timing problems.
   wire next_j_par_p2 = j_par_p1;
-  dff_ns j_par_p2_reg (.din(next_j_par_p2), .q(j_par_p2), .clk(clk));
+  dff_ns_por0 j_par_p2_reg (.din(next_j_par_p2), .q(j_par_p2), .clk(clk));
 
 
   // Register the external J_REQ4/5_IN_L, and J_PACK4/5 signals to avoid timing problems.
   wire next_j_req4_in_l_p2 = j_req4_in_l_p1;
-  dff_ns j_req4_in_l_p2_reg (.din(next_j_req4_in_l_p2), .q(j_req4_in_l_p2), .clk(clk));
+  dff_ns_por0 j_req4_in_l_p2_reg (.din(next_j_req4_in_l_p2), .q(j_req4_in_l_p2), .clk(clk));
   wire next_j_req4_in_l_p3 = j_req4_in_l_p2;
-  dff_ns j_req4_in_l_p3_reg (.din(next_j_req4_in_l_p3), .q(j_req4_in_l_p3), .clk(clk));
+  dff_ns_por0 j_req4_in_l_p3_reg (.din(next_j_req4_in_l_p3), .q(j_req4_in_l_p3), .clk(clk));
   wire next_j_req4_in_l_p4 = j_req4_in_l_p3;
-  dff_ns j_req4_in_l_p4_reg (.din(next_j_req4_in_l_p4), .q(j_req4_in_l_p4), .clk(clk));
+  dff_ns_por0 j_req4_in_l_p4_reg (.din(next_j_req4_in_l_p4), .q(j_req4_in_l_p4), .clk(clk));
   //
   wire next_j_req5_in_l_p2 = j_req5_in_l_p1;
-  dff_ns j_req5_in_l_p2_reg (.din(next_j_req5_in_l_p2), .q(j_req5_in_l_p2), .clk(clk));
+  dff_ns_por0 j_req5_in_l_p2_reg (.din(next_j_req5_in_l_p2), .q(j_req5_in_l_p2), .clk(clk));
   wire next_j_req5_in_l_p3 = j_req5_in_l_p2;
-  dff_ns j_req5_in_l_p3_reg (.din(next_j_req5_in_l_p3), .q(j_req5_in_l_p3), .clk(clk));
+  dff_ns_por0 j_req5_in_l_p3_reg (.din(next_j_req5_in_l_p3), .q(j_req5_in_l_p3), .clk(clk));
   wire next_j_req5_in_l_p4 = j_req5_in_l_p3;
-  dff_ns j_req5_in_l_p4_reg (.din(next_j_req5_in_l_p4), .q(j_req5_in_l_p4), .clk(clk));
+  dff_ns_por0 j_req5_in_l_p4_reg (.din(next_j_req5_in_l_p4), .q(j_req5_in_l_p4), .clk(clk));
   //
   wire [2:0] next_j_pack4_p2 = j_pack4_p1;
-  dff_ns #(3) j_pack4_p2_reg (.din(next_j_pack4_p2), .q(j_pack4_p2), .clk(clk));
+  dff_ns_por0 #(3) j_pack4_p2_reg (.din(next_j_pack4_p2), .q(j_pack4_p2), .clk(clk));
   wire [2:0] next_j_pack4_p3 = j_pack4_p2;
-  dff_ns #(3) j_pack4_p3_reg (.din(next_j_pack4_p3), .q(j_pack4_p3), .clk(clk));
+  dff_ns_por0 #(3) j_pack4_p3_reg (.din(next_j_pack4_p3), .q(j_pack4_p3), .clk(clk));
   wire [2:0] next_j_pack4_p4 = j_pack4_p3;
-  dff_ns #(3) j_pack4_p4_reg (.din(next_j_pack4_p4), .q(j_pack4_p4), .clk(clk));
+  dff_ns_por0 #(3) j_pack4_p4_reg (.din(next_j_pack4_p4), .q(j_pack4_p4), .clk(clk));
   wire [2:0] next_j_pack4_p5 = j_pack4_p4;
-  dff_ns #(3) j_pack4_p5_reg (.din(next_j_pack4_p5), .q(j_pack4_p5), .clk(clk));
+  dff_ns_por0 #(3) j_pack4_p5_reg (.din(next_j_pack4_p5), .q(j_pack4_p5), .clk(clk));
   //
   wire [2:0] next_j_pack5_p2 = j_pack5_p1;
-  dff_ns #(3) j_pack5_p2_reg (.din(next_j_pack5_p2), .q(j_pack5_p2), .clk(clk));
+  dff_ns_por0 #(3) j_pack5_p2_reg (.din(next_j_pack5_p2), .q(j_pack5_p2), .clk(clk));
   wire [2:0] next_j_pack5_p3 = j_pack5_p2;
-  dff_ns #(3) j_pack5_p3_reg (.din(next_j_pack5_p3), .q(j_pack5_p3), .clk(clk));
+  dff_ns_por0 #(3) j_pack5_p3_reg (.din(next_j_pack5_p3), .q(j_pack5_p3), .clk(clk));
   wire [2:0] next_j_pack5_p4 = j_pack5_p3;
-  dff_ns #(3) j_pack5_p4_reg (.din(next_j_pack5_p4), .q(j_pack5_p4), .clk(clk));
+  dff_ns_por0 #(3) j_pack5_p4_reg (.din(next_j_pack5_p4), .q(j_pack5_p4), .clk(clk));
   wire [2:0] next_j_pack5_p5 = j_pack5_p4;
-  dff_ns #(3) j_pack5_p5_reg (.din(next_j_pack5_p5), .q(j_pack5_p5), .clk(clk));
+  dff_ns_por0 #(3) j_pack5_p5_reg (.din(next_j_pack5_p5), .q(j_pack5_p5), .clk(clk));
 
 
   // Stage our J_REQ0_OUT_L, and J_PACK0/1 signals 3 cycles to align them to those we got from the external devices.
   wire next_j_req0_out_l = j_req0_out_l_m1;
-  dff_ns j_req0_out_l_reg (.din(next_j_req0_out_l), .q(j_req0_out_l), .clk(clk));
+  dff_ns_por0 j_req0_out_l_reg (.din(next_j_req0_out_l), .q(j_req0_out_l), .clk(clk));
   wire next_j_req0_out_l_p1 = j_req0_out_l;
-  dff_ns j_req0_out_l_p1_reg (.din(next_j_req0_out_l_p1), .q(j_req0_out_l_p1), .clk(clk));
+  dff_ns_por0 j_req0_out_l_p1_reg (.din(next_j_req0_out_l_p1), .q(j_req0_out_l_p1), .clk(clk));
   wire next_j_req0_out_l_p2 = j_req0_out_l_p1;
-  dff_ns j_req0_out_l_p2_reg (.din(next_j_req0_out_l_p2), .q(j_req0_out_l_p2), .clk(clk));
+  dff_ns_por0 j_req0_out_l_p2_reg (.din(next_j_req0_out_l_p2), .q(j_req0_out_l_p2), .clk(clk));
   wire next_j_req0_out_l_p3 = j_req0_out_l_p2;
-  dff_ns j_req0_out_l_p3_reg (.din(next_j_req0_out_l_p3), .q(j_req0_out_l_p3), .clk(clk));
+  dff_ns_por0 j_req0_out_l_p3_reg (.din(next_j_req0_out_l_p3), .q(j_req0_out_l_p3), .clk(clk));
   wire next_j_req0_out_l_p4 = j_req0_out_l_p3;
-  dff_ns j_req0_out_l_p4_reg (.din(next_j_req0_out_l_p4), .q(j_req0_out_l_p4), .clk(clk));
+  dff_ns_por0 j_req0_out_l_p4_reg (.din(next_j_req0_out_l_p4), .q(j_req0_out_l_p4), .clk(clk));
   //
   wire [2:0] next_j_pack0 = j_pack0_m1;
-  dff_ns #(3) j_pack0_reg (.din(next_j_pack0), .q(j_pack0), .clk(clk));
+  dff_ns_por0 #(3) j_pack0_reg (.din(next_j_pack0), .q(j_pack0), .clk(clk));
   wire [2:0] next_j_pack0_p1 = j_pack0;
-  dff_ns #(3) j_pack0_p1_reg (.din(next_j_pack0_p1), .q(j_pack0_p1), .clk(clk));
+  dff_ns_por0 #(3) j_pack0_p1_reg (.din(next_j_pack0_p1), .q(j_pack0_p1), .clk(clk));
   wire [2:0] next_j_pack0_p2 = j_pack0_p1;
-  dff_ns #(3) j_pack0_p2_reg (.din(next_j_pack0_p2), .q(j_pack0_p2), .clk(clk));
+  dff_ns_por0 #(3) j_pack0_p2_reg (.din(next_j_pack0_p2), .q(j_pack0_p2), .clk(clk));
   wire [2:0] next_j_pack0_p3 = j_pack0_p2;
-  dff_ns #(3) j_pack0_p3_reg (.din(next_j_pack0_p3), .q(j_pack0_p3), .clk(clk));
+  dff_ns_por0 #(3) j_pack0_p3_reg (.din(next_j_pack0_p3), .q(j_pack0_p3), .clk(clk));
   wire [2:0] next_j_pack0_p4 = j_pack0_p3;
-  dff_ns #(3) j_pack0_p4_reg (.din(next_j_pack0_p4), .q(j_pack0_p4), .clk(clk));
+  dff_ns_por0 #(3) j_pack0_p4_reg (.din(next_j_pack0_p4), .q(j_pack0_p4), .clk(clk));
   wire [2:0] next_j_pack0_p5 = j_pack0_p4;
-  dff_ns #(3) j_pack0_p5_reg (.din(next_j_pack0_p5), .q(j_pack0_p5), .clk(clk));
+  dff_ns_por0 #(3) j_pack0_p5_reg (.din(next_j_pack0_p5), .q(j_pack0_p5), .clk(clk));
   //
   wire [2:0] next_j_pack1 = j_pack1_m1;
-  dff_ns #(3) j_pack1_reg (.din(next_j_pack1), .q(j_pack1), .clk(clk));
+  dff_ns_por0 #(3) j_pack1_reg (.din(next_j_pack1), .q(j_pack1), .clk(clk));
   wire [2:0] next_j_pack1_p1 = j_pack1;
-  dff_ns #(3) j_pack1_p1_reg (.din(next_j_pack1_p1), .q(j_pack1_p1), .clk(clk));
+  dff_ns_por0 #(3) j_pack1_p1_reg (.din(next_j_pack1_p1), .q(j_pack1_p1), .clk(clk));
   wire [2:0] next_j_pack1_p2 = j_pack1_p1;
-  dff_ns #(3) j_pack1_p2_reg (.din(next_j_pack1_p2), .q(j_pack1_p2), .clk(clk));
+  dff_ns_por0 #(3) j_pack1_p2_reg (.din(next_j_pack1_p2), .q(j_pack1_p2), .clk(clk));
   wire [2:0] next_j_pack1_p3 = j_pack1_p2;
-  dff_ns #(3) j_pack1_p3_reg (.din(next_j_pack1_p3), .q(j_pack1_p3), .clk(clk));
+  dff_ns_por0 #(3) j_pack1_p3_reg (.din(next_j_pack1_p3), .q(j_pack1_p3), .clk(clk));
   wire [2:0] next_j_pack1_p4 = j_pack1_p3;
-  dff_ns #(3) j_pack1_p4_reg (.din(next_j_pack1_p4), .q(j_pack1_p4), .clk(clk));
+  dff_ns_por0 #(3) j_pack1_p4_reg (.din(next_j_pack1_p4), .q(j_pack1_p4), .clk(clk));
   wire [2:0] next_j_pack1_p5 = j_pack1_p4;
-  dff_ns #(3) j_pack1_p5_reg (.din(next_j_pack1_p5), .q(j_pack1_p5), .clk(clk));
+  dff_ns_por0 #(3) j_pack1_p5_reg (.din(next_j_pack1_p5), .q(j_pack1_p5), .clk(clk));
 
 
   // Assign default values to missing signals.
@@ -191,9 +191,9 @@ module jbi_j_par_chk (/*AUTOARG*/
   wire j_par_internal = ~^{ j_req0_out_l_p2, j_req1_in_l_p2,  j_req2_in_l_p2,  j_req3_in_l_p2,  j_req4_in_l_p2,  j_req5_in_l_p2,  j_req6_in_l_p2,
 			    j_pack0_p3[2:0], j_pack1_p3[2:0], j_pack2_p3[2:0], j_pack3_p3[2:0], j_pack4_p3[2:0], j_pack5_p3[2:0], j_pack6_p3[2:0] };
   wire 	 next_j_par_internal_p1 = j_par_internal;
-  dff_ns j_par_internal_p1_reg (.din(next_j_par_internal_p1), .q(j_par_internal_p1), .clk(clk));
+  dff_ns_por0 j_par_internal_p1_reg (.din(next_j_par_internal_p1), .q(j_par_internal_p1), .clk(clk));
   wire 	 next_j_par_internal_p2 = j_par_internal_p1;
-  dff_ns j_par_internal_p2_reg (.din(next_j_par_internal_p2), .q(j_par_internal_p2), .clk(clk));
+  dff_ns_por0 j_par_internal_p2_reg (.din(next_j_par_internal_p2), .q(j_par_internal_p2), .clk(clk));
 
 
   // Compare J_PAR against calculated parity.

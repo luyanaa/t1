@@ -187,7 +187,7 @@ assign		sctag_scbuf_fbwr_wen_r2 = scbuf_fbwr_wen_r2 ;
 /////////////////////////////////////////
 // Repeater for ctag from arbdec.
 /////////////////////////////////////////
-dff_s   #(15)  ff_sctag_scbuf_ctag_c7    (.din(arbdec_ctag_c6[14:0]), .clk(rclk),
+dff_s_por0   #(15)  ff_sctag_scbuf_ctag_c7    (.din(arbdec_ctag_c6[14:0]), .clk(rclk),
                     .q(sctag_scbuf_ctag_c7[14:0]), .se(se), .si(), .so());
 
 /////////////////////////////////////////
@@ -203,7 +203,7 @@ assign	rdma_wr_ptr_s1[3] = ( rdma_valid[0] & rdma_valid[1] & rdma_valid[2])
 assign	rdmat_wr_entry_s1[0] = ( rdma_wr_ptr_s1[1] | rdma_wr_ptr_s1[3] ) ;
 assign	rdmat_wr_entry_s1[1] = ( rdma_wr_ptr_s1[2] | rdma_wr_ptr_s1[3] ) ;
 
-dff_s   #(4)  ff_rdma_wr_ptr_s2    (.din(rdma_wr_ptr_s1[3:0]), .clk(rclk),
+dff_s_por0   #(4)  ff_rdma_wr_ptr_s2    (.din(rdma_wr_ptr_s1[3:0]), .clk(rclk),
                     .q(rdma_wr_ptr_s2[3:0]), .se(se), .si(), .so());
 
 assign	rdmat_wr_wl_s2 = rdma_wr_ptr_s2 ;
@@ -258,7 +258,7 @@ dffrl_s   #(4)  ff_valid_bit    (.din(rdma_valid_prev[3:0]), .clk(rclk),
 //		   dram. 
 ////////////////////////////////////////////////////////////////////
 
-dff_s   #(1)   ff_arbctl_wbctl_hit_off_c2
+dff_s_por0   #(1)   ff_arbctl_wbctl_hit_off_c2
               (.q   (arbctl_wbctl_hit_off_c2),
                .din (arbctl_wbctl_hit_off_c1),
                .clk (rclk),
@@ -271,13 +271,13 @@ assign	rdma_cam_hit_vec_c2 =  ( rdmat_cam_match_c2 &
 
 assign 	rdmatctl_hit_unqual_c2 = |( rdma_cam_hit_vec_c2 )  ;
 
-dff_s   #(4)   ff_rdma_cam_hit_vec_c3
+dff_s_por0   #(4)   ff_rdma_cam_hit_vec_c3
               (.q   (rdma_cam_hit_vec_c3[3:0]),
                .din (rdma_cam_hit_vec_c2[3:0]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
-dff_s   #(4)   ff_rdma_cam_hit_vec_c4
+dff_s_por0   #(4)   ff_rdma_cam_hit_vec_c4
               (.q   (rdma_cam_hit_vec_c4[3:0]),
                .din (rdma_cam_hit_vec_c3[3:0]),
                .clk (rclk),
@@ -287,13 +287,13 @@ dff_s   #(4)   ff_rdma_cam_hit_vec_c4
 assign	rdmatctl_hit_qual_c2 = rdmatctl_hit_unqual_c2 & 
 			arbctl_wbctl_inst_vld_c2 ;
 
-dff_s   #(1)   ff_rdmatctl_hit_qual_c3
+dff_s_por0   #(1)   ff_rdmatctl_hit_qual_c3
               (.q   (rdmatctl_hit_qual_c3),
                .din (rdmatctl_hit_qual_c2),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
-dff_s   #(1)   ff_rdmatctl_hit_qual_c4
+dff_s_por0   #(1)   ff_rdmatctl_hit_qual_c4
               (.q   (rdmatctl_hit_qual_c4),
                .din (rdmatctl_hit_qual_c3),
                .clk (rclk),
@@ -320,19 +320,19 @@ dff_s   #(1)   ff_rdmatctl_hit_qual_c4
 assign  mbid_wr_en = rdmatctl_hit_qual_c4 & ~mbctl_hit_c4;
 assign  sel_insert_mbid_c4 = {4{mbid_wr_en}} & rdma_cam_hit_vec_c4 ;
 
-dffe_s   #(4)  ff_mbid0    (.din( mbctl_wbctl_mbid_c4[3:0]), 
+dffe_s_por0   #(4)  ff_mbid0    (.din( mbctl_wbctl_mbid_c4[3:0]), 
 			.en(sel_insert_mbid_c4[0]),
                         .clk(rclk), .q(mbid0[3:0]), .se(se), .si(), .so());
 
-dffe_s   #(4)  ff_mbid1    (.din(mbctl_wbctl_mbid_c4[3:0]), 
+dffe_s_por0   #(4)  ff_mbid1    (.din(mbctl_wbctl_mbid_c4[3:0]), 
 			.en(sel_insert_mbid_c4[1]), 
 			.clk(rclk), .q(mbid1[3:0]), .se(se), .si(), .so());
 
-dffe_s   #(4)  ff_mbid2    (.din(mbctl_wbctl_mbid_c4[3:0]), 
+dffe_s_por0   #(4)  ff_mbid2    (.din(mbctl_wbctl_mbid_c4[3:0]), 
 			.en(sel_insert_mbid_c4[2]),
                         .clk(rclk), .q(mbid2[3:0]), .se(se), .si(), .so());
 
-dffe_s   #(4)  ff_mbid3    (.din(mbctl_wbctl_mbid_c4[3:0]), 
+dffe_s_por0   #(4)  ff_mbid3    (.din(mbctl_wbctl_mbid_c4[3:0]), 
 			.en(sel_insert_mbid_c4[3]), 
 			.clk(rclk), .q(mbid3[3:0]), .se(se), .si(), .so());
 
@@ -385,7 +385,7 @@ assign	rdmatctl_mbctl_dep_mbid = enc_mbid[3:0];
 // bit without any need for bypassing.
 ///////////////////////////////////////////////////////////////////////////////
 
-dff_s   #(2)  ff_rdma_entry_c4    (.din( arbdp_rdma_entry_c3[1:0]), 
+dff_s_por0   #(2)  ff_rdma_entry_c4    (.din( arbdp_rdma_entry_c3[1:0]), 
                         .clk(rclk), .q(rdma_entry_c4[1:0]), .se(se), .si(), .so());
 
 assign	noalloc_evict_dram_c4[0] = ( rdma_entry_c4[1:0] == 2'b00 ) & 
@@ -429,42 +429,42 @@ dffrl_s    #(4)   ff_rdma_acked   (.din(rdma_acked_in[3:0]), .clk(rclk),
 		   	.rst_l(dbb_rst_l),
                   	.q(rdma_acked[3:0]), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_sctag_scbuf_fbrd_en_c3    (.din(fbctl_fbd_rd_en_c2), .clk(rclk),
+dff_s_por0   #(1)  ff_sctag_scbuf_fbrd_en_c3    (.din(fbctl_fbd_rd_en_c2), .clk(rclk),
                         .q(sctag_scbuf_fbrd_en_c3), .se(se), .si(), .so());
 
-dff_s   #(3)  ff_sctag_scbuf_fbrd_wl_c3    (.din(fbctl_fbd_rd_entry_c2[2:0]),
+dff_s_por0   #(3)  ff_sctag_scbuf_fbrd_wl_c3    (.din(fbctl_fbd_rd_entry_c2[2:0]),
                         .clk(rclk),
                        .q(sctag_scbuf_fbrd_wl_c3[2:0]), .se(se), .si(), .so());
 
-dff_s   #(3)  ff_sctag_scbuf_fbwr_wl_r2    (.din(fbctl_fbd_wr_entry_r1[2:0]),
+dff_s_por0   #(3)  ff_sctag_scbuf_fbwr_wl_r2    (.din(fbctl_fbd_wr_entry_r1[2:0]),
                         .clk(rclk),
                        .q(sctag_scbuf_fbwr_wl_r2[2:0]), .se(se), .si(), .so());
 
 
 
-dff_s   #(1)  ff_inc_rdma_cnt_c5    (.din(tagctl_inc_rdma_cnt_c4), .clk(rclk),
+dff_s_por0   #(1)  ff_inc_rdma_cnt_c5    (.din(tagctl_inc_rdma_cnt_c4), .clk(rclk),
                 .q(inc_rdma_cnt_c5), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_inc_rdma_cnt_c6    (.din(inc_rdma_cnt_c5), .clk(rclk),
+dff_s_por0   #(1)  ff_inc_rdma_cnt_c6    (.din(inc_rdma_cnt_c5), .clk(rclk),
                 .q(inc_rdma_cnt_c6), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_inc_rdma_cnt_c7    (.din(inc_rdma_cnt_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_inc_rdma_cnt_c7    (.din(inc_rdma_cnt_c6), .clk(rclk),
                 .q(inc_rdma_cnt_c7), .se(se), .si(), .so());
 
 assign  sctag_scbuf_word_vld_c7 = inc_rdma_cnt_c7 ;
 
-dff_s   #(1)  ff_set_rdma_reg_vld_c5    (.din(tagctl_set_rdma_reg_vld_c4), .clk(rclk),
+dff_s_por0   #(1)  ff_set_rdma_reg_vld_c5    (.din(tagctl_set_rdma_reg_vld_c4), .clk(rclk),
                 .q(set_rdma_reg_vld_c5), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_set_rdma_reg_vld_c6    (.din(set_rdma_reg_vld_c5), .clk(rclk),
+dff_s_por0   #(1)  ff_set_rdma_reg_vld_c6    (.din(set_rdma_reg_vld_c5), .clk(rclk),
                 .q(set_rdma_reg_vld_c6), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_set_rdma_reg_vld_c7    (.din(set_rdma_reg_vld_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_set_rdma_reg_vld_c7    (.din(set_rdma_reg_vld_c6), .clk(rclk),
                 .q(set_rdma_reg_vld_c7), .se(se), .si(), .so());
 
 assign  sctag_scbuf_ctag_en_c7 = set_rdma_reg_vld_c7 ;
 
-dff_s   #(1)  ff_tagctl_jbi_req_en_c7    (.din(tagctl_jbi_req_en_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_tagctl_jbi_req_en_c7    (.din(tagctl_jbi_req_en_c6), .clk(rclk),
                 .q(jbi_req_en_c7), .se(se), .si(), .so());
 
 assign  sctag_scbuf_req_en_c7 = jbi_req_en_c7 ;
@@ -491,7 +491,7 @@ mux2ds  #(4) mux_rdma_state_in   (.dout (rdma_state_in[3:0]),
                                 .sel1(~inc_state_en));
 
 
-dffe_s   #(4)  ff_rdmard_st  (.din(rdma_state_in[3:0]),
+dffe_s_por0   #(4)  ff_rdmard_st  (.din(rdma_state_in[3:0]),
                  .en(rdma_state_en), .clk(rclk),
                  .q(rdma_state[3:0]), .se(se), .si(), .so());
 
@@ -516,19 +516,19 @@ assign  sctag_scbuf_word_c7 = rdma_state ;
 //--------------------------------------------------------------------
 //
 /////////////////////////////////////////////////////////////////////////
-dff_s   #(1)  ff_rdmard_cerr_c12    (.din(scbuf_sctag_rdma_cerr_c10), .clk(rclk),
+dff_s_por0   #(1)  ff_rdmard_cerr_c12    (.din(scbuf_sctag_rdma_cerr_c10), .clk(rclk),
                         .q(rdmard_cerr_c12), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_rdmard_uerr_c12    (.din(scbuf_sctag_rdma_uerr_c10), .clk(rclk),
+dff_s_por0   #(1)  ff_rdmard_uerr_c12    (.din(scbuf_sctag_rdma_uerr_c10), .clk(rclk),
                         .q(rdmard_uerr_c12), .se(se), .si(), .so());
 
 
 
 
-dff_s   #(1)  ff_ev_uerr_r6    (.din(scbuf_sctag_ev_uerr_r5), .clk(rclk),
+dff_s_por0   #(1)  ff_ev_uerr_r6    (.din(scbuf_sctag_ev_uerr_r5), .clk(rclk),
                 .q(ev_uerr_r6), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_ev_cerr_r6    (.din(scbuf_sctag_ev_cerr_r5), .clk(rclk),
+dff_s_por0   #(1)  ff_ev_cerr_r6    (.din(scbuf_sctag_ev_cerr_r5), .clk(rclk),
                 .q(ev_cerr_r6), .se(se), .si(), .so());
 
 endmodule

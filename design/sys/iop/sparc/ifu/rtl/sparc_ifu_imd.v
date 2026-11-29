@@ -140,12 +140,12 @@ module sparc_ifu_imd(/*AUTOARG*/
    // Contains the immediate data and branch offset muxes
    //--------
    
-   dff_s #(32) inst_d_reg(.din  (fdp_dtu_inst_s),
+   dff_s_por0 #(32) inst_d_reg(.din  (fdp_dtu_inst_s),
 		      .clk  (clk),
 		      .q    (dtu_inst_d),
 		      .se   (se), .si(), .so());
 
-   dff_s #(1) ifu_lsu_imm_asi_inst(.din  (fdp_dtu_inst_s[13]),
+   dff_s_por0 #(1) ifu_lsu_imm_asi_inst(.din  (fdp_dtu_inst_s[13]),
                       .clk  (clk),
                       .q    (ifu_lsu_imm_asi_vld_f),
                       .se   (se), .si(), .so());
@@ -208,7 +208,7 @@ module sparc_ifu_imd(/*AUTOARG*/
    assign ifu_exu_rd_d[4] = (dtu_inst_d[29] & ~dcl_imd_call_inst_d) ^
 			      (ifu_exu_rd_d[3] & fcl_imd_oddwin_d);
    
-   dff_s #(5) rde_ff(.din (ifu_exu_rd_d[4:0]),
+   dff_s_por0 #(5) rde_ff(.din (ifu_exu_rd_d[4:0]),
 		 .clk (clk),
 		 .q   (ifu_lsu_rd_e[4:0]),
 		 .se  (se), .si(), .so());

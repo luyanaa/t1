@@ -151,7 +151,7 @@ clken_buf  ckbuf_div_exp_dp (
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dffe_s #(11) i_div_exp_in1 (
+dffe_s_por0 #(11) i_div_exp_in1 (
         .din    (inq_in1[62:52]),
         .en     (d1stg_step),
         .clk    (clk),
@@ -163,7 +163,7 @@ dffe_s #(11) i_div_exp_in1 (
         .so     ()
 );
 
-dffe_s #(11) i_div_exp_in2 (
+dffe_s_por0 #(11) i_div_exp_in2 (
         .din    (inq_in2[62:52]),
         .en     (d1stg_step),
         .clk    (clk),
@@ -214,7 +214,7 @@ assign div_exp1_in[12:0]= ({13{div_exp1_expadd1}}
 		| ({13{div_exp1_zero}}
 			    & 13'h0000);
 
-dffe_s #(13) i_div_exp1 (
+dffe_s_por0 #(13) i_div_exp1 (
 	.din	(div_exp1_in[12:0]),
 	.en	(div_exp1_load),
 	.clk    (clk),
@@ -261,7 +261,7 @@ assign div_exp_out_in[12:0]= ({13{(div_exp_out_expadd2
 			&& (div_frac_add_52_inv || d7stg_rndup_inv))}}
 			    & div_exp_out[12:0]);
 
-dffe_s #(13) i_div_exp_out (
+dffe_s_por0 #(13) i_div_exp_out (
 	.din	(div_exp_out_in[12:0]),
 	.en	(div_exp_out_load),
 	.clk    (clk),

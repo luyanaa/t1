@@ -581,7 +581,7 @@ assign  ld_way_mx2_g[1:0] =
 //(ldst_dbl_g & st_inst_vld_unflushed & lsu_quad_asi_g) ? 2'b01 :  //quad st, obsolete
         casa_g ? 2'b00 : ld_way_mx1_g[1:0] ;
 
-dff_s #(2)  ff_ld_way_mx2_w2 (
+dff_s_por0 #(2)  ff_ld_way_mx2_w2 (
         .din    (ld_way_mx2_g[1:0]),
         .q      (ld_way_mx2_w2[1:0]),
         .clk    (clk),
@@ -604,28 +604,28 @@ wire	qword_access0,qword_access1,qword_access2,qword_access3;
 
 // Extend by 1-b to add support for 3rd size bit for iospace.
 // move the flops from qdp1 to qctl1
-dffe_s #(2)  ff_lmq0_pcx_pkt_way (
+dffe_s_por0 #(2)  ff_lmq0_pcx_pkt_way (
            .din    (lsu_lmq_pkt_way_w2[1:0]),
            .q      (lmq0_pcx_pkt_way_tmp[1:0]),
            .en     (lmq_enable_w2[0]),
            .clk    (clk),
            .se     (1'b0),       .si (),          .so ()
            );
-dffe_s #(2)  ff_lmq1_pcx_pkt_way (
+dffe_s_por0 #(2)  ff_lmq1_pcx_pkt_way (
            .din    (lsu_lmq_pkt_way_w2[1:0]),
            .q      (lmq1_pcx_pkt_way_tmp[1:0]),
            .en     (lmq_enable_w2[1]),
            .clk    (clk),
            .se     (1'b0),       .si (),          .so ()
            );
-dffe_s #(2)  ff_lmq2_pcx_pkt_way (
+dffe_s_por0 #(2)  ff_lmq2_pcx_pkt_way (
            .din    (lsu_lmq_pkt_way_w2[1:0]),
            .q      (lmq2_pcx_pkt_way_tmp[1:0]),
            .en     (lmq_enable_w2[2]),
            .clk    (clk),
            .se     (1'b0),       .si (),          .so ()
            );
-dffe_s #(2)  ff_lmq3_pcx_pkt_way (
+dffe_s_por0 #(2)  ff_lmq3_pcx_pkt_way (
            .din    (lsu_lmq_pkt_way_w2[1:0]),
            .q      (lmq3_pcx_pkt_way_tmp[1:0]),
            .en     (lmq_enable_w2[3]),
@@ -634,28 +634,28 @@ dffe_s #(2)  ff_lmq3_pcx_pkt_way (
            );
 
 // Q Word Access to IO
-dffe_s   ff_lmq0_qw (
+dffe_s_por0   ff_lmq0_qw (
            .din    (lsu_quad_word_access_g),
            .q      (qword_access0),
            .en     (lmq_enable[0]),
            .clk    (clk),
            .se     (1'b0),       .si (),          .so ()
            );
-dffe_s   ff_lmq1_qw (
+dffe_s_por0   ff_lmq1_qw (
            .din    (lsu_quad_word_access_g),
            .q      (qword_access1),
            .en     (lmq_enable[1]),
            .clk    (clk),
            .se     (1'b0),       .si (),          .so ()
            );
-dffe_s   ff_lmq2_qw(
+dffe_s_por0   ff_lmq2_qw(
            .din    (lsu_quad_word_access_g),
            .q      (qword_access2),
            .en     (lmq_enable[2]),
            .clk    (clk),
            .se     (1'b0),       .si (),          .so ()
            );
-dffe_s   ff_lmq3_qw (
+dffe_s_por0   ff_lmq3_qw (
            .din    (lsu_quad_word_access_g),
            .q      (qword_access3),
            .en     (lmq_enable[3]),
@@ -701,7 +701,7 @@ assign dfq_byp_tid_sel[3]  =  (lsu_dfq_byp_tid[1:0]==2'b11);
 
 wire  [3:0]  lsu_dfq_byp_tid_d1_sel_tmp ;
    
-dffe_s #(4)  dfq_byp_tid_sel_ff (
+dffe_s_por0 #(4)  dfq_byp_tid_sel_ff (
            .din    (dfq_byp_tid_sel[3:0]),
            .q      (lsu_dfq_byp_tid_d1_sel_tmp[3:0]),
            .en     (dfq_byp_ff_en),
@@ -721,14 +721,14 @@ assign  lsu_dfq_byp_tid_d1_sel[3]    =  lsu_dfq_byp_tid_d1_sel_tmp[3]    | rst_t
 
 
 wire [1:0] thrid_m, thrid_g ;
-dff_s #(2)  stgm_thrid (
+dff_s_por0 #(2)  stgm_thrid (
         .din    (ifu_tlu_thrid_e[1:0]),
         .q      (thrid_m[1:0]),
         .clk    (clk),
         .se     (1'b0),       .si (),          .so ()
         );
 
-dff_s  #(2) stgg_thrid (
+dff_s_por0  #(2) stgg_thrid (
         .din    (thrid_m[1:0]),
         .q      (thrid_g[1:0]),
         .clk    (clk),
@@ -744,7 +744,7 @@ assign	flush_w_inst_vld_m =
 	ifu_tlu_inst_vld_m & 
 	~(qctl1_flush_pipe_w & (thrid_m[1:0] == thrid_g[1:0])) ; // really lsu_flush_pipe_w
    
-dff_s  stgw_ivld (
+dff_s_por0  stgw_ivld (
         .din    (flush_w_inst_vld_m),
         .q      (lsu_inst_vld_tmp),
         .clk    (clk),
@@ -795,7 +795,7 @@ assign	lsu_inst_vld_w = lsu_inst_vld_tmp & ~qctl1_flush_pipe_w ;
 
 wire  ld_sec_hit_thrd0_w2,ld_sec_hit_thrd1_w2,ld_sec_hit_thrd2_w2,ld_sec_hit_thrd3_w2;
 
-dff_s #(4) ff_ld_sec_hit_thrd0to3_d1 (
+dff_s_por0 #(4) ff_ld_sec_hit_thrd0to3_d1 (
         .din    ({ld_sec_hit_thrd0,ld_sec_hit_thrd1,ld_sec_hit_thrd2,ld_sec_hit_thrd3}),
         .q      ({ld_sec_hit_thrd0_w2,ld_sec_hit_thrd1_w2,ld_sec_hit_thrd2_w2,ld_sec_hit_thrd3_w2}),
         .clk    (clk),
@@ -863,7 +863,7 @@ assign  lmq_byp_misc_sel_e[3] = ld_thrd_byp_sel_e[3]  |        // select for ldx
 // M-Stage 
 //10/27/03 - add rst_tri_en for the select - lsu_lmq_byp_misc_sel to qdp1
 wire  [3:0]  lsu_lmq_byp_misc_sel_tmp ;
-dff_s #(4)  stgg_lbsel (
+dff_s_por0 #(4)  stgg_lbsel (
         .din    (lmq_byp_misc_sel_e[3:0]),
         .q      (lsu_lmq_byp_misc_sel_tmp[3:0]),
         .clk    (clk),
@@ -904,7 +904,7 @@ assign  ld3_inst_vld_e = ld_inst_vld_e & thread3_e ;
      
 assign ldst_va_m[7:6] = lsu_ldst_va_m[7:6];
    
-dff_s  #(6) stgm_ad_m (
+dff_s_por0  #(6) stgm_ad_m (
         .din    ({ld0_inst_vld_e,ld1_inst_vld_e,
     ld2_inst_vld_e,ld3_inst_vld_e,ifu_lsu_ldst_fp_e,
     ifu_lsu_ldst_dbl_e}),
@@ -916,7 +916,7 @@ dff_s  #(6) stgm_ad_m (
         ); 
 
 
-dff_s  #(8) stgm_ad_g (
+dff_s_por0  #(8) stgm_ad_g (
         .din    ({ldst_va_m[7:6],ld0_inst_vld_m,ld1_inst_vld_m,
         //.din    ({ldst_va_m[8:6],ld0_inst_vld_m,ld1_inst_vld_m,
     ld2_inst_vld_m,ld3_inst_vld_m,ldst_fp_m,
@@ -937,28 +937,28 @@ assign  ld2_inst_vld_g = ld2_inst_vld_unflushed & lsu_inst_vld_w ;
 assign  ld3_inst_vld_g = ld3_inst_vld_unflushed & lsu_inst_vld_w ;
 //assign  st_inst_vld_g  = st_inst_vld_unflushed & lsu_inst_vld_w  ;
 
-dff_s  #(4) ivld_stgw2 (
+dff_s_por0  #(4) ivld_stgw2 (
         .din    ({ld0_inst_vld_g,ld1_inst_vld_g,ld2_inst_vld_g,ld3_inst_vld_g}),
         .q    	({ld0_inst_vld_w2,ld1_inst_vld_w2,ld2_inst_vld_w2,ld3_inst_vld_w2}),
         .clk  (clk),
         .se     (1'b0),       .si (),          .so ()
   );
 
-dff_s  #(4) th_stgm (
+dff_s_por0  #(4) th_stgm (
         .din    ({thread0_e,thread1_e,thread2_e,thread3_e}),
         .q      ({thread0_m,thread1_m,thread2_m,thread3_m}),
         .clk  (clk),
         .se     (1'b0),       .si (),          .so ()
   );
 
-dff_s  #(4) th_stgg (
+dff_s_por0  #(4) th_stgg (
         .din    ({thread0_m,thread1_m,thread2_m,thread3_m}),
         .q      ({thread0_g,thread1_g,thread2_g,thread3_g}),
         .clk  (clk),
         .se     (1'b0),       .si (),          .so ()
   );
 
-dff_s  #(4) th_stgw2 (
+dff_s_por0  #(4) th_stgw2 (
         .din    ({thread0_g,thread1_g,thread2_g,thread3_g}),
         .q      ({thread0_w2,thread1_w2,thread2_w2,thread3_w2}),
         .clk  (clk),
@@ -1021,7 +1021,7 @@ wire  ifu_destid_en ;
 assign  ifu_destid_en  =  ~ifu_lsu_pcxreq_d | (lsu_ifu_pcxpkt_ack_d & ~ifu_lsu_pcxpkt_e_b50);
 
 wire  [2:0]  ifu_destid_d;
-dffe_s #(3)  ff_ifu_destid_d (
+dffe_s_por0 #(3)  ff_ifu_destid_d (
            .din    (ifu_lsu_destid_s[2:0]),
            .q      (ifu_destid_d[2:0]),
            .en     (ifu_destid_en),
@@ -1048,7 +1048,7 @@ assign imiss_l2bnk_dest[4] = imiss_l2bnk_addr[2] ;
 
 assign  fpst_vld_m = ffu_lsu_data[80] & ffu_lsu_data[79] ;
 
-dff_s  fpst_stg (
+dff_s_por0  fpst_stg (
         .din    (fpst_vld_m),
         .q      (fpst_vld_g),
         .clk  (clk),
@@ -1085,7 +1085,7 @@ assign  fpop_pkt_vld = fpop_pkt_vld_unmasked ; // & ~ffu_lsu_kill_fpop_rq ;
 
 assign  fpop_atom_req = fpop_pkt1 & fpop_pcx_rq_sel ;
 
-dff_s  fpatm_stg (
+dff_s_por0  fpatm_stg (
         .din    (fpop_atom_req),
         .q      (fpop_atom_rq_pq),
         .clk  (clk),
@@ -1108,7 +1108,7 @@ assign  lsu_spu_ldst_ack =
   strm_pcx_rq_sel_d2 & ~pcx_req_squash_d1 ;  // spu request sent to pcx.
   //strm_pcx_rq_sel_d1 & ~pcx_req_squash ;  // spu request sent to pcx.
 
-dff_s #(1) rqsel_d2 (
+dff_s_por0 #(1) rqsel_d2 (
   .din (strm_pcx_rq_sel_d1),
   .q   (strm_pcx_rq_sel_d2),
   .clk (clk),
@@ -1116,14 +1116,14 @@ dff_s #(1) rqsel_d2 (
 );              
 
 wire spu_ack_d1 ;
-dff_s #(1) spuack_d1 (
+dff_s_por0 #(1) spuack_d1 (
   .din (lsu_spu_ldst_ack),
   .q   (spu_ack_d1),
   .clk (clk),
   .se     (1'b0),       .si (),          .so ()
 );              
 
-dff_s #(2) ff_spu_lsu_ldst_pckt_d1 (
+dff_s_por0 #(2) ff_spu_lsu_ldst_pckt_d1 (
   .din (spu_lsu_ldst_pckt[`PCX_AD_LO+7:`PCX_AD_LO+6]),
   .q   (strm_l2bnk_addr[1:0]),
   .clk (clk),
@@ -1143,7 +1143,7 @@ assign strm_l2bnk_dest[4] = 1'b0 ;
 
 wire  strm_pkt_vld_unmasked ;
 
-dff_s #(1) spu_pkt_vld_d1 (
+dff_s_por0 #(1) spu_pkt_vld_d1 (
         .din    (spu_lsu_ldst_pckt_vld),
         .q      (strm_pkt_vld_unmasked),
         .clk    (clk),
@@ -1169,7 +1169,7 @@ assign  strm_pkt_vld =
 // Thread0
 wire	[2:1]	stb0_rqtype ;
 wire	[2:0]	stb0_rqaddr ; 
-dff_s #(5) stgd1_s0rq (
+dff_s_por0 #(5) stgd1_s0rq (
         .din    ({stb0_atm_rq_type[2:1], stb0_l2b_addr[2:0]}),
         .q      ({stb0_rqtype[2:1],stb0_rqaddr[2:0]}),
         .clk  	(clk),
@@ -1179,7 +1179,7 @@ dff_s #(5) stgd1_s0rq (
 // Thread1
 wire	[2:1]	stb1_rqtype ;
 wire	[2:0]	stb1_rqaddr ; 
-dff_s #(5) stgd1_s1rq (
+dff_s_por0 #(5) stgd1_s1rq (
         .din    ({stb1_atm_rq_type[2:1], stb1_l2b_addr[2:0]}),
         .q      ({stb1_rqtype[2:1],stb1_rqaddr[2:0]}),
         .clk  	(clk),
@@ -1189,7 +1189,7 @@ dff_s #(5) stgd1_s1rq (
 // Thread2
 wire	[2:1]	stb2_rqtype ;
 wire	[2:0]	stb2_rqaddr ; 
-dff_s #(5) stgd1_s2rq (
+dff_s_por0 #(5) stgd1_s2rq (
         .din    ({stb2_atm_rq_type[2:1], stb2_l2b_addr[2:0]}),
         .q      ({stb2_rqtype[2:1],stb2_rqaddr[2:0]}),
         .clk  	(clk),
@@ -1199,7 +1199,7 @@ dff_s #(5) stgd1_s2rq (
 // Thread3
 wire	[2:1]	stb3_rqtype ;
 wire	[2:0]	stb3_rqaddr ; 
-dff_s #(5) stgd1_s3rq (
+dff_s_por0 #(5) stgd1_s3rq (
         .din    ({stb3_atm_rq_type[2:1], stb3_l2b_addr[2:0]}),
         .q      ({stb3_rqtype[2:1],stb3_rqaddr[2:0]}),
         .clk  	(clk),
@@ -1208,7 +1208,7 @@ dff_s #(5) stgd1_s3rq (
 
 wire	stb0_rd_for_pcx,stb1_rd_for_pcx,stb2_rd_for_pcx,stb3_rd_for_pcx ;
 wire	stb0_rd_for_pcx_tmp,stb1_rd_for_pcx_tmp,stb2_rd_for_pcx_tmp,stb3_rd_for_pcx_tmp ;
-dff_s #(4) stgd1_rdpcx (
+dff_s_por0 #(4) stgd1_rdpcx (
         .din    (stb_rd_for_pcx[3:0]),
         .q      ({stb3_rd_for_pcx_tmp,stb2_rd_for_pcx_tmp,stb1_rd_for_pcx_tmp,stb0_rd_for_pcx_tmp}),
         .clk  	(clk),
@@ -1319,7 +1319,7 @@ assign st3_l2bnk_dest[4] =  stb3_rqaddr[2] ;
    wire       ld_03_inst_vld_g;
    wire       bld_pcx_rq_sel_d1;
    
-dff_s  stgg_blkasi (
+dff_s_por0  stgg_blkasi (
         .din    (lsu_blk_asi_m),
         .q      (blk_asi_g),
         .clk  	(clk),
@@ -1333,7 +1333,7 @@ assign	bld_helper_cmplt_e = lsu_fldd_vld_en & bld_dout & (
                              bld_dcd_thrd[3] & lsu_dfill_dcd_thrd[3] );
 
    
-dff_s #(1) stgm_bldhlpr (
+dff_s_por0 #(1) stgm_bldhlpr (
         .din    (bld_helper_cmplt_e),
         .q    	(bld_helper_cmplt_m),
         .clk  	(clk),
@@ -1342,7 +1342,7 @@ dff_s #(1) stgm_bldhlpr (
 
 assign	lsu_bld_helper_cmplt_m = bld_helper_cmplt_m ;
 
-dff_s #(1) stgg_bldhlpr (
+dff_s_por0 #(1) stgg_bldhlpr (
         .din    (bld_helper_cmplt_m),
         .q    	(bld_helper_cmplt_g),
         .clk  	(clk),
@@ -1350,21 +1350,21 @@ dff_s #(1) stgg_bldhlpr (
         );
 
 wire	alt_space_m, alt_space_g, alt_space_w2 ;
-dff_s stg_aspacem(
+dff_s_por0 stg_aspacem(
         .din    (ifu_lsu_alt_space_e),
         .q    	(alt_space_m),
         .clk  	(clk),
         .se     (1'b0),       .si (),          .so ()
         );
 
-dff_s stg_aspaceg(
+dff_s_por0 stg_aspaceg(
         .din    (alt_space_m),
         .q    	(alt_space_g),
         .clk  	(clk),
         .se     (1'b0),       .si (),          .so ()
         );
 
-dff_s stg_aspacew2 (
+dff_s_por0 stg_aspacew2 (
         .din    (alt_space_g),
         .q    	(alt_space_w2),
         .clk  	(clk),
@@ -1387,7 +1387,7 @@ dff_s stg_aspacew2 (
 		//~lsu_tlb_perr_ld_rq_kill_w ; // Bug 4645
 
 wire	bld_w2 ;
-dff_s #(1) bldstg (
+dff_s_por0 #(1) bldstg (
         .din    (bld_g),
         .q      (bld_w2),
         .clk  (clk),
@@ -1462,7 +1462,7 @@ assign  bld_annul[1] =  bld_dcd_thrd[1] & (bld_dout & ~(bld_cnt[1] & bld_cnt[0])
 assign  bld_annul[2] =  bld_dcd_thrd[2] & (bld_dout & ~(bld_cnt[1] & bld_cnt[0])) ;
 assign  bld_annul[3] =  bld_dcd_thrd[3] & (bld_dout & ~(bld_cnt[1] & bld_cnt[0])) ;
 
-dff_s #(4) bannul_d1 (
+dff_s_por0 #(4) bannul_d1 (
         .din    (bld_annul[3:0]),
         .q      (bld_annul_d1[3:0]),
         .clk  (clk),
@@ -1485,7 +1485,7 @@ dffre_s #(3)   bld_cpx_cnt (
         .se   (1'b0),       .si (),          .so ()
         );
 
-dff_s #(3) bld_cnt_stg (
+dff_s_por0 #(3) bld_cnt_stg (
         .din    (bld_rd_dout_m[2:0]),
         .q      (bld_rd_dout[2:0]),
         .clk  (clk),
@@ -1503,7 +1503,7 @@ assign   addr_b54[1:0] = bld_cnt[1:0];
 /*wire bld_rq_w2 ;
 assign bld_rq_w2 = bld_dout; */
 
-dff_s #(2) blkrq_d1 (
+dff_s_por0 #(2) blkrq_d1 (
         .din    ({addr_b54[1:0]}),
         .q      ({lsu_bld_rq_addr[1:0]}),
         .clk  (clk),
@@ -1527,14 +1527,14 @@ assign	lsu_bld_pcx_rq = bld_pcx_rq_sel_d1 & bld_dout ;
 // Staging pref.
 wire pref_inst_m, pref_inst_g ;
 
-dff_s  stgm_prf (
+dff_s_por0  stgm_prf (
         .din    (ifu_lsu_pref_inst_e),
         .q      (pref_inst_m),
         .clk  (clk),
         .se     (1'b0),       .si (),          .so ()
         );
 
-dff_s  stgg_prf (
+dff_s_por0  stgg_prf (
         .din    (pref_inst_m),
         .q      (pref_inst_g),
         .clk  (clk),
@@ -1542,7 +1542,7 @@ dff_s  stgg_prf (
         );
 
 // Performance Ctr Info
-dff_s #(4)  stgg_dmiss (
+dff_s_por0 #(4)  stgg_dmiss (
         .din    ({ld3_l2cache_rq,ld2_l2cache_rq,ld1_l2cache_rq,ld0_l2cache_rq}),
         .q      (lsu_tlu_dcache_miss_w2[3:0]),
         .clk  (clk),
@@ -1573,7 +1573,7 @@ assign  pref_vld3_g = pref_inst_g & thread3_g ;
 // Shift full-raw/partial-raw logic from rw_ctl to qctl1
 
 wire    ldquad_inst_g ;
-dff_s  ldq_stgg (
+dff_s_por0  ldq_stgg (
   .din    (lsu_ldquad_inst_m), .q (ldquad_inst_g),
   .clk    (clk),
   .se   (1'b0), .si (), .so ()
@@ -1603,7 +1603,7 @@ assign	partial_raw_g = |stb_ld_partial_raw[7:0] ;
 
 wire	stb_cam_mhit_w2 ;
 wire	stb_not_empty_w2 ;
-dff_s #(6) stgw2_rawcond (
+dff_s_por0 #(6) stgw2_rawcond (
         .din    ({full_raw_g,partial_raw_g,stb_cam_mhit,ldq_hit_g,io_ld,stb_not_empty}),
         .q      ({full_raw_w2,partial_raw_w2,stb_cam_mhit_w2,ldq_hit_w2,io_ld_w2,
 		stb_not_empty_w2}),
@@ -1629,7 +1629,7 @@ assign  ld_stb_partial_raw_w2 =
 //=========================================================================================
 
 /*wire	ld_stb_full_raw_w2 ;
-dff_s #(1) stgw2_fraw (
+dff_s_por0 #(1) stgw2_fraw (
         .din    (ld_stb_full_raw_g),
         .q      (ld_stb_full_raw_w2),
         .clk  (clk),
@@ -1652,7 +1652,7 @@ wire	ld3_ldbl_rq_w2 ;
  wire		non_l2bnk_w2 ;
  wire [7:6]	ldst_va_w2 ;
 
-dff_s #(7) stgw2_l2crqmx (
+dff_s_por0 #(7) stgw2_l2crqmx (
         .din    ({
                 //ld_pcx_pkt_wy_g[1:0],
  		pref_rq_vld0_g,pref_rq_vld1_g,pref_rq_vld2_g,pref_rq_vld3_g,
@@ -1723,14 +1723,14 @@ assign  atomic_g = casa_g | lsu_swap_g | lsu_ldstub_g ;
    wire dbl_force_l2access_w2;
    assign dbl_force_l2access_g = ldst_dbl_g & ~(ldst_fp_g & ~(alt_space_g & blk_asi_g));
    
-dff_s #(2) stgw2_atm (
+dff_s_por0 #(2) stgw2_atm (
         .din    ({atomic_g, dbl_force_l2access_g}),
         .q      ({atomic_w2,dbl_force_l2access_w2}),
         .clk  (clk),
         .se     (1'b0),       .si (),          .so ()
         );
 
-dff_s #(1) stgw2_perrkill (
+dff_s_por0 #(1) stgw2_perrkill (
         .din    (lsu_tlb_perr_ld_rq_kill_w),
         .q      (perr_ld_rq_kill_w2),
         .clk  (clk),
@@ -1738,14 +1738,14 @@ dff_s #(1) stgw2_perrkill (
         );
 
 wire	asi_internal_g,asi_internal_w2;
-dff_s #(1) stgg_intasi (
+dff_s_por0 #(1) stgg_intasi (
         .din    (asi_internal_m),
         .q      (asi_internal_g),
         .clk  (clk),
         .se     (1'b0),       .si (),          .so ()
         );
 
-dff_s #(1) stgw2_intasi (
+dff_s_por0 #(1) stgw2_intasi (
         .din    (asi_internal_g),
         .q      (asi_internal_w2),
         .clk  (clk),
@@ -1819,7 +1819,7 @@ dffre_s #(2)  ld0_vld (
 wire    atomic_or_ldxa_internal_rq_m ;
 assign  atomic_or_ldxa_internal_rq_m  =  atomic_m | lda_internal_m ;
 
-dff_s #(1) ff_atomic_or_ldxa_internal_rq_g (
+dff_s_por0 #(1) ff_atomic_or_ldxa_internal_rq_g (
         .din    (atomic_or_ldxa_internal_rq_m),
         .q      (atomic_or_ldxa_internal_rq_g),
         .clk  (clk),
@@ -1832,7 +1832,7 @@ assign  ld0_spec_vld_g  =  ld0_inst_vld_unflushed & lsu_inst_vld_tmp & ~dbl_forc
                            ~(ld1_pkt_vld_unmasked | ld2_pkt_vld_unmasked | ld3_pkt_vld_unmasked);
 //assign  ld0_spec_vld_g  =  ld0_inst_vld_unflushed & lsu_inst_vld_tmp & ~dbl_force_l2access_g & tlb_cam_hit_g ;
 
-dff_s #(1) ff_ld0_spec_pick_vld_w2 (
+dff_s_por0 #(1) ff_ld0_spec_pick_vld_w2 (
         .din    (ld0_spec_pick_vld_g),
         .q      (ld0_spec_pick_vld_w2),
         .clk  (clk),
@@ -1860,14 +1860,14 @@ assign  ld0_pkt_vld = ld0_pkt_vld_tmp | ld0_spec_vld_g ;
 assign  ld0_fill_reset = reset | (lsu_dfq_ld_vld & lsu_dcfill_active_e & dfq_byp_sel[0]) ;
 
 
-dff_s #(4) stgm_lduwyd1 (
+dff_s_por0 #(4) stgm_lduwyd1 (
         .din    ({ld0_fill_reset,ld1_fill_reset,ld2_fill_reset,ld3_fill_reset}),
         .q      ({ld0_fill_reset_d1,ld1_fill_reset_d1,ld2_fill_reset_d1,ld3_fill_reset_d1}),
         .clk  (clk),
         .se     (1'b0),       .si (),          .so ()
         );
 
-dff_s #(4) stgm_lduwyd2 (
+dff_s_por0 #(4) stgm_lduwyd2 (
         .din    ({ld0_fill_reset_d1,ld1_fill_reset_d1,ld2_fill_reset_d1,ld3_fill_reset_d1}),
         .q      ({ld0_fill_reset_d2_tmp,ld1_fill_reset_d2_tmp,ld2_fill_reset_d2_tmp,ld3_fill_reset_d2_tmp}),
         .clk  (clk),
@@ -1879,7 +1879,7 @@ wire  ld0_l2cache_rq_g_tmp;
 
 assign ld0_l2cache_rq_g_tmp  =  ld0_l2cache_rq_g & ~pref_inst_g ;
 
-dff_s #(1) ff_ld0_l2cache_rq_w2 (
+dff_s_por0 #(1) ff_ld0_l2cache_rq_w2 (
         .din    (ld0_l2cache_rq_g_tmp),
         .q      (ld0_l2cache_rq_w2_tmp),
         .clk  (clk),
@@ -1923,7 +1923,7 @@ assign	ld0_unfilled = ld0_unfilled_tmp ;
 assign  non_l2bnk = tlb_pgnum_g[39]  & ~(~tlb_pgnum_g[38]  & tlb_pgnum_g[37]) ;
 
 // ld l2bank address
-dffe_s  #(3) ld0_l2bnka (
+dffe_s_por0  #(3) ld0_l2bnka (
         .din    ({non_l2bnk_mx0,ldst_va_mx0[7:6]}),
         .q      (ld0_l2bnk_addr[2:0]),
   .en (ld0_l2cache_rq),
@@ -1947,7 +1947,7 @@ assign  ld0_l2bnk_addr_mx[2:0]  =  ld0_pkt_vld_unmasked ? ld0_l2bnk_addr[2:0] :
 //7/21/03: timing fix - non_l2bnk_mx0 (uses tlb_pgnum_g[39:37] which arrives in qctl1 ~400ps)
 //         this will cause timing paths in spec pick in w-cycle; hence assume $able access for
 //         spec pick and kill pkt vld in w2
-dff_s #(1) ff_non_l2bnk_mx0_d1 (
+dff_s_por0 #(1) ff_non_l2bnk_mx0_d1 (
         .din    (non_l2bnk_mx0),
         .q      (non_l2bnk_mx0_d1),
         .clk  (clk),
@@ -2005,7 +2005,7 @@ assign  ld1_spec_vld_g  =  ld1_inst_vld_unflushed & lsu_inst_vld_tmp & ~dbl_forc
                            ~(ld0_pkt_vld_unmasked | ld2_pkt_vld_unmasked | ld3_pkt_vld_unmasked);
 //assign  ld1_spec_vld_g  =  ld1_inst_vld_unflushed & lsu_inst_vld_tmp & ~dbl_force_l2access_g & tlb_cam_hit_g ;
 
-dff_s #(1) ff_ld1_spec_pick_vld_w2 (
+dff_s_por0 #(1) ff_ld1_spec_pick_vld_w2 (
         .din    (ld1_spec_pick_vld_g),
         .q      (ld1_spec_pick_vld_w2),
         .clk  (clk),
@@ -2033,7 +2033,7 @@ wire  ld1_l2cache_rq_w2_tmp;
 
 assign ld1_l2cache_rq_g_tmp  =  ld1_l2cache_rq_g & ~pref_inst_g ;
  
-dff_s #(1) ff_ld1_l2cache_rq_w2 (
+dff_s_por0 #(1) ff_ld1_l2cache_rq_w2 (
          .din    (ld1_l2cache_rq_g_tmp),
          .q      (ld1_l2cache_rq_w2_tmp),
          .clk  (clk),
@@ -2072,7 +2072,7 @@ assign	ld1_fill_reset_d2 = ld1_fill_reset_d2_tmp | ld1_l2cache_rq_kill ;
 assign	ld1_unfilled = ld1_unfilled_tmp ;
 
 // ld l2bank address
-dffe_s  #(3) ld1_l2bnka (
+dffe_s_por0  #(3) ld1_l2bnka (
         .din    ({non_l2bnk_mx1,ldst_va_mx1[7:6]}),
         .q      (ld1_l2bnk_addr[2:0]),
   .en (ld1_l2cache_rq),
@@ -2097,7 +2097,7 @@ assign  ld1_l2bnk_addr_mx[2:0]  =  ld1_pkt_vld_unmasked  ? ld1_l2bnk_addr[2:0] :
 //7/21/03: timing fix - non_l2bnk_mx0 (uses tlb_pgnum_g[39:37] which arrives in qctl1 ~400ps)
 //         this will cause timing paths in spec pick in w-cycle; hence assume $able access for
 //         spec pick and kill pkt vld in w2
-dff_s #(1) ff_non_l2bnk_mx1_d1 (
+dff_s_por0 #(1) ff_non_l2bnk_mx1_d1 (
         .din    (non_l2bnk_mx1),
         .q      (non_l2bnk_mx1_d1),
         .clk  (clk),
@@ -2159,7 +2159,7 @@ assign  ld2_spec_vld_g  =  ld2_inst_vld_unflushed & lsu_inst_vld_tmp & ~dbl_forc
                            ~(ld0_pkt_vld_unmasked | ld1_pkt_vld_unmasked | ld3_pkt_vld_unmasked);
 //assign  ld2_spec_vld_g  =  ld2_inst_vld_unflushed & lsu_inst_vld_tmp & ~dbl_force_l2access_g & tlb_cam_hit_g ;
 
-dff_s #(1) ff_ld2_spec_pick_vld_w2 (
+dff_s_por0 #(1) ff_ld2_spec_pick_vld_w2 (
         .din    (ld2_spec_pick_vld_g),
         .q      (ld2_spec_pick_vld_w2),
         .clk  (clk),
@@ -2187,7 +2187,7 @@ wire  ld2_l2cache_rq_w2_tmp;
 
 assign ld2_l2cache_rq_g_tmp  =  ld2_l2cache_rq_g & ~pref_inst_g ;
 
-dff_s #(1) ff_ld2_l2cache_rq_w2 (
+dff_s_por0 #(1) ff_ld2_l2cache_rq_w2 (
          .din    (ld2_l2cache_rq_g_tmp),
          .q      (ld2_l2cache_rq_w2_tmp),
          .clk  (clk),
@@ -2225,7 +2225,7 @@ assign	ld2_fill_reset_d2 = ld2_fill_reset_d2_tmp | ld2_l2cache_rq_kill ;
 assign	ld2_unfilled = ld2_unfilled_tmp ;
 
 // ld l2bank address
-dffe_s  #(3) ld2_l2bnka (
+dffe_s_por0  #(3) ld2_l2bnka (
         .din    ({non_l2bnk_mx2,ldst_va_mx2[7:6]}),
         .q      (ld2_l2bnk_addr[2:0]),
   .en (ld2_l2cache_rq),
@@ -2250,7 +2250,7 @@ assign  ld2_l2bnk_addr_mx[2:0]  =  ld2_pkt_vld_unmasked ? ld2_l2bnk_addr[2:0] :
 //7/21/03: timing fix - non_l2bnk_mx0 (uses tlb_pgnum_g[39:37] which arrives in qctl1 ~400ps)
 //         this will cause timing paths in spec pick in w-cycle; hence assume $able access for
 //         spec pick and kill pkt vld in w2
-dff_s #(1) ff_non_l2bnk_mx2_d1 (
+dff_s_por0 #(1) ff_non_l2bnk_mx2_d1 (
         .din    (non_l2bnk_mx2),
         .q      (non_l2bnk_mx2_d1),
         .clk  (clk),
@@ -2311,7 +2311,7 @@ assign  ld3_spec_vld_g  =  ld3_inst_vld_unflushed & lsu_inst_vld_tmp & ~dbl_forc
 //assign  ld3_spec_vld_g  =  ld3_inst_vld_unflushed & lsu_inst_vld_tmp & ~dbl_force_l2access_g & tlb_cam_hit_g ;
 
 
-dff_s #(1) ff_ld3_spec_pick_vld_w2 (
+dff_s_por0 #(1) ff_ld3_spec_pick_vld_w2 (
         .din    (ld3_spec_pick_vld_g),
         .q      (ld3_spec_pick_vld_w2),
         .clk  (clk),
@@ -2338,7 +2338,7 @@ wire  ld3_l2cache_rq_w2_tmp;
 
 assign ld3_l2cache_rq_g_tmp  =  ld3_l2cache_rq_g & ~pref_inst_g ;
 
-dff_s #(1) ff_ld3_l2cache_rq_w2 (
+dff_s_por0 #(1) ff_ld3_l2cache_rq_w2 (
          .din    (ld3_l2cache_rq_g_tmp),
          .q      (ld3_l2cache_rq_w2_tmp),
          .clk  (clk),
@@ -2376,7 +2376,7 @@ assign	ld3_fill_reset_d2 = ld3_fill_reset_d2_tmp | ld3_l2cache_rq_kill ;
 assign	ld3_unfilled = ld3_unfilled_tmp;
 
 // ld l2bank address
-dffe_s  #(3) ld3_l2bnka (
+dffe_s_por0  #(3) ld3_l2bnka (
         .din    ({non_l2bnk_mx3,ldst_va_mx3[7:6]}),
         .q      (ld3_l2bnk_addr[2:0]),
   .en (ld3_l2cache_rq),
@@ -2401,7 +2401,7 @@ assign  ld3_l2bnk_addr_mx[2:0]  =  ld3_pkt_vld_unmasked ? ld3_l2bnk_addr[2:0] :
 //7/21/03: timing fix - non_l2bnk_mx0 (uses tlb_pgnum_g[39:37] which arrives in qctl1 ~400ps)
 //         this will cause timing paths in spec pick in w-cycle; hence assume $able access for
 //         spec pick and kill pkt vld in w2
-dff_s #(1) ff_non_l2bnk_mx3_d1 (
+dff_s_por0 #(1) ff_non_l2bnk_mx3_d1 (
         .din    (non_l2bnk_mx3),
         .q      (non_l2bnk_mx3_d1),
         .clk  (clk),
@@ -2420,14 +2420,14 @@ assign ld3_l2bnk_dest[4] =  ld3_l2bnk_addr_mx[2] ;
 //  LMQ Miscellaneous Control
 //=================================================================================================
 
-dff_s #(1) stgm_cas (
+dff_s_por0 #(1) stgm_cas (
         .din    (ifu_lsu_casa_e),
         .q      (casa_m),
         .clk  (clk),
         .se     (1'b0),       .si (),          .so ()
         );
 
-dff_s  #(1) stgg_cas (
+dff_s_por0  #(1) stgg_cas (
         .din    (casa_m),
         .q      (casa_g),
         .clk  (clk),
@@ -2456,14 +2456,14 @@ dff_s  #(1) stgg_cas (
 // timing fix: 9/15/03 - reduce loading on pcx_rq_for_stb[3:0] to stb_clt[0-3]. it had FO2 (stb_ctl,qdp2 - cap=0.5-0.8)
 //             move the flop from qdp2 to qctl1
 
-dff_s #(4)  ff_pcx_rq_for_stb_d1 (
+dff_s_por0 #(4)  ff_pcx_rq_for_stb_d1 (
         .din    (pcx_rq_for_stb[3:0]),
         .q      (pcx_rq_for_stb_d1[3:0]),
         .clk    (clk),
         .se     (1'b0),       .si (),          .so ()
         );                                
 
-dff_s #(4)  srqsel_d1 (
+dff_s_por0 #(4)  srqsel_d1 (
         .din    (pcx_rq_for_stb[3:0]),
         //.q      ({st3_pcx_rq_tmp, st2_pcx_rq_tmp,st1_pcx_rq_tmp, st0_pcx_rq_tmp}),
         .q      ({st3_pcx_rq_sel_d1, st2_pcx_rq_sel_d1,st1_pcx_rq_sel_d1, st0_pcx_rq_sel_d1}),
@@ -2471,14 +2471,14 @@ dff_s #(4)  srqsel_d1 (
         .se     (1'b0),       .si (),          .so ()
         );                                
 
-dff_s #(4)  srqsel_d2 (
+dff_s_por0 #(4)  srqsel_d2 (
         .din      ({st3_pcx_rq_sel_d1, st2_pcx_rq_sel_d1,st1_pcx_rq_sel_d1, st0_pcx_rq_sel_d1}),
         .q      ({st3_pcx_rq_sel_d2, st2_pcx_rq_sel_d2,st1_pcx_rq_sel_d2, st0_pcx_rq_sel_d2}),
         .clk    (clk),
         .se     (1'b0),       .si (),          .so ()
         );                                
 
-dff_s #(4)  srqsel_d3 (
+dff_s_por0 #(4)  srqsel_d3 (
         .din    ({st3_pcx_rq_sel_d2, st2_pcx_rq_sel_d2,st1_pcx_rq_sel_d2, st0_pcx_rq_sel_d2}),
         .q      ({st3_pcx_rq_sel_d3, st2_pcx_rq_sel_d3,st1_pcx_rq_sel_d3, st0_pcx_rq_sel_d3}),
         .clk    (clk),
@@ -2517,7 +2517,7 @@ dffre_s #(1)  ldrawp0_dis (
         .se     (1'b0),       .si (),          .so ()
         );                                
 
-dffe_s #(3)  ldrawp0_ackid (
+dffe_s_por0 #(3)  ldrawp0_ackid (
         .din    (ld_rawp_st_ackid_w2[2:0]),
         .q      (ld0_rawp_ackid[2:0]),
         .en     (ld0_inst_vld_w2),
@@ -2554,7 +2554,7 @@ dffre_s #(1)  ldrawp1_dis (
         .se     (1'b0),       .si (),          .so ()
         );                                
 
-dffe_s #(3)  ldrawp1_ackid (
+dffe_s_por0 #(3)  ldrawp1_ackid (
         .din    (ld_rawp_st_ackid_w2[2:0]),
         .q      (ld1_rawp_ackid[2:0]),
         .en     (ld1_inst_vld_w2),
@@ -2588,7 +2588,7 @@ dffre_s #(1)  ldrawp2_dis (
         .se     (1'b0),       .si (),          .so ()
         );                                
 
-dffe_s #(3)  ldrawp2_ackid (
+dffe_s_por0 #(3)  ldrawp2_ackid (
         .din    (ld_rawp_st_ackid_w2[2:0]),
         .q      (ld2_rawp_ackid[2:0]),
         .en     (ld2_inst_vld_w2),
@@ -2622,7 +2622,7 @@ dffre_s #(1)  ldrawp3_dis (
         .se     (1'b0),       .si (),          .so ()
         );                                
 
-dffe_s #(3)  ldrawp3_ackid (
+dffe_s_por0 #(3)  ldrawp3_ackid (
         .din    (ld_rawp_st_ackid_w2[2:0]),
         .q      (ld3_rawp_ackid[2:0]),
         .en     (ld3_inst_vld_w2),
@@ -2653,7 +2653,7 @@ wire    intrpt_pkt_vld_unmasked ;
 assign intrpt_vld_en = ~intrpt_pkt_vld_unmasked ;
 //assign intrpt_vld_en = ~lsu_intrpt_pkt_vld ;
 
-dff_s #(1) intpkt_stgd2 (
+dff_s_por0 #(1) intpkt_stgd2 (
         .din    (intrpt_pcx_rq_sel_d1),
         .q      (intrpt_pcx_rq_sel_d2),
         .clk    (clk),
@@ -2681,7 +2681,7 @@ assign  intrpt_clr =
   (intrpt_thread[3] & lsu_stb_empty[3]) ;
 
 wire	intrpt_clr_d1 ;
-dff_s #(1) intclr_stgd1 (
+dff_s_por0 #(1) intclr_stgd1 (
         .din    (intrpt_clr),
         .q      (intrpt_clr_d1),
         .clk    (clk),
@@ -2695,7 +2695,7 @@ assign  intrpt_cmplt[1] = lsu_tlu_pcxpkt_ack & intrpt_thread[1] ;
 assign  intrpt_cmplt[2] = lsu_tlu_pcxpkt_ack & intrpt_thread[2] ;
 assign  intrpt_cmplt[3] = lsu_tlu_pcxpkt_ack & intrpt_thread[3] ;
 
-dff_s #(4) intrpt_stg (
+dff_s_por0 #(4) intrpt_stg (
         .din    (intrpt_cmplt[3:0]),
         .q      (lsu_intrpt_cmplt[3:0]),
         .clk    (clk),
@@ -2709,7 +2709,7 @@ intrpt_pkt_vld_unmasked & ~(intrpt_pcx_rq_sel_d1 | intrpt_pcx_rq_sel_d2) & intrp
 // intrpt l2bank address
 // ?? Can interrupt requests go to io-bridge ??
 // Using upper 3b of 5b thread field of INTR_W to address 4 l2 banks
-dffe_s #(3) intrpt_l2bnka (
+dffe_s_por0 #(3) intrpt_l2bnka (
         .din    ({1'b0,tlu_lsu_pcxpkt_l2baddr[11:10]}),
         .q      (intrpt_l2bnk_addr[2:0]),
         .en     (intrpt_vld_en),
@@ -2754,7 +2754,7 @@ assign lmq_enable[2] = (ld2_inst_vld_unflushed | pref_vld2_g) & lsu_inst_vld_tmp
 assign lmq_enable[3] = (ld3_inst_vld_unflushed | pref_vld3_g) & lsu_inst_vld_tmp & ~ifu_lsu_flush_w ; 
         
 // timing fix: 5/19/03: move secondary hit way generation to w2
-dff_s #(4) ff_lmq_enable_w2 (
+dff_s_por0 #(4) ff_lmq_enable_w2 (
         .din    (lmq_enable[3:0]),
         .q      (lmq_enable_w2[3:0]),
         .clk    (clk),
@@ -2825,7 +2825,7 @@ assign  st1_atom_rq = (st1_pcx_rq_sel & st1_atomic_vld) ;
 assign  st2_atom_rq = (st2_pcx_rq_sel & st2_atomic_vld) ;
 assign  st3_atom_rq = (st3_pcx_rq_sel & st3_atomic_vld) ;
 
-dff_s #(8)  avlds_d1 (
+dff_s_por0 #(8)  avlds_d1 (
         .din    ({st0_atom_rq,st1_atom_rq,st2_atom_rq,st3_atom_rq,
     st0_cas_vld,st1_cas_vld,st2_cas_vld,st3_cas_vld}),
         .q      ({st0_atom_rq_d1,st1_atom_rq_d1,st2_atom_rq_d1,st3_atom_rq_d1,
@@ -2834,7 +2834,7 @@ dff_s #(8)  avlds_d1 (
         .se     (1'b0),       .si (),          .so ()
         );
 
-dff_s #(8)  avlds_d2 (
+dff_s_por0 #(8)  avlds_d2 (
         .din    ({st0_atom_rq_d1,st1_atom_rq_d1,st2_atom_rq_d1,st3_atom_rq_d1,
     st0_cas_vld_d1,st1_cas_vld_d1,st2_cas_vld_d1,st3_cas_vld_d1}),
         .q      ({st0_atom_rq_d2,st1_atom_rq_d2,st2_atom_rq_d2,st3_atom_rq_d2,
@@ -2848,7 +2848,7 @@ assign st_atom_rq = st0_atom_rq | st1_atom_rq | st2_atom_rq | st3_atom_rq ;
 //assign st_atom_rq_d1 = st0_atom_rq_d1 | st1_atom_rq_d1 | st2_atom_rq_d1 | st3_atom_rq_d1 ; 
 
 // timing fix: 7/28/03 - move the OR before flop
-dff_s #(1)  ff_st_atom_pq (
+dff_s_por0 #(1)  ff_st_atom_pq (
   .din (st_atom_rq),
   .q   (st_atom_rq_d1),
   .clk (clk),
@@ -2876,7 +2876,7 @@ assign st_cas_rq_d2 =
 wire  spc_pcx_atom_w, spc_pcx_atom_pq_tmp ;
 assign spc_pcx_atom_w  =  st_atom_rq | fpop_atom_req ;
 
-dff_s #(1)  ff_spc_pcx_atom_pq (
+dff_s_por0 #(1)  ff_spc_pcx_atom_pq (
   .din (spc_pcx_atom_w),
   .q   (spc_pcx_atom_pq_tmp),
   .clk (clk),
@@ -2923,7 +2923,7 @@ assign strm_pcx_rq_vld =
 wire lsu_fwdpkt_vld_d1 ;
 wire	[4:0]	fwdpkt_dest_d1 ;
 // This delay is to compensate for the 1-cycle delay for internal rd/wr.
-dff_s #(6)  fvld_stgd1 (
+dff_s_por0 #(6)  fvld_stgd1 (
   .din ({lsu_fwdpkt_vld,lsu_fwdpkt_dest[4:0]}),
   .q   ({lsu_fwdpkt_vld_d1,fwdpkt_dest_d1[4:0]}),
   .clk (clk),
@@ -3132,7 +3132,7 @@ assign lsu_st_pcx_rq_vld  =  st0_pcx_rq_vld | st1_pcx_rq_vld | st2_pcx_rq_vld | 
 //bug3503
 assign stb_cam_hit_w  =  stb_cam_hit_bf & lsu_inst_vld_w ;
 
-dff_s #(1)  stb_cam_hit_stg_w2  (
+dff_s_por0 #(1)  stb_cam_hit_stg_w2  (
   .din (stb_cam_hit_w),
   .q   (stb_cam_hit_w2),
   .clk (clk),
@@ -3336,7 +3336,7 @@ assign  ld1_pcx_rq_sel = ld1_pcx_rq_vld & ~ld0_pcx_rq_vld ;
 assign  ld2_pcx_rq_sel = ld2_pcx_rq_vld & ~(ld0_pcx_rq_vld | ld1_pcx_rq_vld);
 assign  ld3_pcx_rq_sel = ld3_pcx_rq_vld & ~(ld0_pcx_rq_vld | ld1_pcx_rq_vld | ld2_pcx_rq_vld)   ; */
 
-dff_s #(4)  lrsel_stgd1 (
+dff_s_por0 #(4)  lrsel_stgd1 (
         .din    ({ld0_pcx_rq_sel, ld1_pcx_rq_sel, ld2_pcx_rq_sel, ld3_pcx_rq_sel}),
         .q      ({ld0_pcx_rq_sel_d1, ld1_pcx_rq_sel_d1, ld2_pcx_rq_sel_d1, ld3_pcx_rq_sel_d1}),
         .clk  (clk),
@@ -3350,7 +3350,7 @@ assign  lsu_ld2_pcx_rq_sel_d1  =  ld2_pcx_rq_sel_d1 & ~lsu_ld2_spec_vld_kill_w2 
 assign  lsu_ld3_pcx_rq_sel_d1  =  ld3_pcx_rq_sel_d1 & ~lsu_ld3_spec_vld_kill_w2 ;
 
 
-dff_s #(4)  lrsel_stgd2 (
+dff_s_por0 #(4)  lrsel_stgd2 (
         .din    ({lsu_ld0_pcx_rq_sel_d1, lsu_ld1_pcx_rq_sel_d1, lsu_ld2_pcx_rq_sel_d1, lsu_ld3_pcx_rq_sel_d1}),
         .q      ({ld0_pcx_rq_sel_d2, ld1_pcx_rq_sel_d2, ld2_pcx_rq_sel_d2, ld3_pcx_rq_sel_d2}),
         .clk  (clk),
@@ -3369,7 +3369,7 @@ assign  ld_pcxpkt_vld =
   lsu_ld0_pcx_rq_sel_d1 | lsu_ld1_pcx_rq_sel_d1 | lsu_ld2_pcx_rq_sel_d1 | lsu_ld3_pcx_rq_sel_d1 ;
   //ld0_pcx_rq_sel_d1 | ld1_pcx_rq_sel_d1 | ld2_pcx_rq_sel_d1 | ld3_pcx_rq_sel_d1 ;
 
-dff_s #(1)  icindx_stgd1 (
+dff_s_por0 #(1)  icindx_stgd1 (
         .din    (ld_pcxpkt_vld), 
 	.q  	(lsu_ifu_ld_pcxpkt_vld),
         .clk  	(clk),
@@ -3476,7 +3476,7 @@ assign  dtag_perr_pkt2_vld[2] =  lsu_ld2_pcx_rq_sel_d1 & lsu_dtag_perror_w2[2];
 assign  dtag_perr_pkt2_vld[3] =  lsu_ld3_pcx_rq_sel_d1 & lsu_dtag_perror_w2[3];
 
 //bug:2877 - dtag parity error 2nd packet request; flop to sync w/ ld?_pcx_rq_sel_d2
-dff_s #(4) ff_dtag_perr_pkt2_vld_d1 (
+dff_s_por0 #(4) ff_dtag_perr_pkt2_vld_d1 (
         .din    (dtag_perr_pkt2_vld[3:0]), 
         .q      (dtag_perr_pkt2_vld_d1[3:0]),
         .clk    (clk),
@@ -3492,14 +3492,14 @@ assign	mcycle_squash_d1 =
   //(|lsu_error_rst[3:0]) | // dtag parity error requires two ld pkts
   spc_pcx_atom_pq_buf2 ;   // cas/fpop
 
-dff_s #(1)  sqsh_stgd1 (
+dff_s_por0 #(1)  sqsh_stgd1 (
         .din    (pcx_req_squash), 
 	.q  	(pcx_req_squash_d1),
         .clk  	(clk),
         .se     (1'b0),       .si (),          .so ()
         ); 
 
-dff_s #(1)  sqsh_stgd2 (
+dff_s_por0 #(1)  sqsh_stgd2 (
         .din    (pcx_req_squash_d1), 
 	.q  	(pcx_req_squash_d2),
         .clk  	(clk),
@@ -3514,7 +3514,7 @@ assign  lsu_pcx_req_squash3 = lsu_pcx_req_squash ;
 
 assign  lsu_pcx_req_squash_d1 = pcx_req_squash_d1 ;
 
-dff_s #(5)  rsel_stgd1 (
+dff_s_por0 #(5)  rsel_stgd1 (
         //.din    ({imiss_strm_pcx_rq_sel,
         .din    ({
     imiss_pcx_rq_sel, strm_pcx_rq_sel, intrpt_pcx_rq_sel, fpop_pcx_rq_sel,
@@ -3529,28 +3529,28 @@ dff_s #(5)  rsel_stgd1 (
 
 assign  lsu_imiss_pcx_rq_sel_d1  =  imiss_pcx_rq_sel_d1;
 
-dff_s  imrqs_stgd2 (
+dff_s_por0  imrqs_stgd2 (
         .din    (imiss_pcx_rq_sel_d1), 
 	.q  	(imiss_pcx_rq_sel_d2),
         .clk  	(clk),
         .se     (1'b0),       .si (),          .so ()
         ); 
 
-dff_s  fwdrqs_stgd2 (
+dff_s_por0  fwdrqs_stgd2 (
         .din    (fwdpkt_pcx_rq_sel_d1), 
 	.q  	(fwdpkt_pcx_rq_sel_d2),
         .clk  	(clk),
         .se     (1'b0),       .si (),          .so ()
         ); 
 
-dff_s  fwdrqs_stgd3 (
+dff_s_por0  fwdrqs_stgd3 (
         .din    (fwdpkt_pcx_rq_sel_d2), 
 	.q  	(fwdpkt_pcx_rq_sel_d3),
         .clk  	(clk),
         .se     (1'b0),       .si (),          .so ()
         ); 
 
-dff_s  fpop_stgd2 (
+dff_s_por0  fpop_stgd2 (
         .din    (fpop_pcx_rq_sel_d1), .q  (fpop_pcx_rq_sel_d2),
         .clk    (clk),
         .se     (1'b0),       .si (),          .so ()
@@ -3562,7 +3562,7 @@ wire	ld_pcx_rq_sel_d1,st_pcx_rq_sel_d1;
 wire    all_pcx_rq_pick_b2 ;
 assign  all_pcx_rq_pick_b2  =  sehold ? st_pcx_rq_sel_d1 : all_pcx_rq_pick[2] ;
 
-dff_s #(2)  pick_stgd1 (
+dff_s_por0 #(2)  pick_stgd1 (
         .din    ({all_pcx_rq_pick_b2, all_pcx_rq_pick[1]}), 
         .q      ({st_pcx_rq_sel_d1,ld_pcx_rq_sel_d1}),
         //.din    ({all_pcx_rq_pick[3], all_pcx_rq_pick_b2, all_pcx_rq_pick[1]}), 
@@ -3699,7 +3699,7 @@ assign spc_pcx_req_g[4:0] =
 
 //timing fix: 9/19/03 - instantiate buffer for spc_pcx_req_pq
 wire  [4:0]  spc_pcx_req_pq_tmp ;
-dff_s #(5)  rq_stgpq (
+dff_s_por0 #(5)  rq_stgpq (
         .din    (spc_pcx_req_g[4:0]), .q  (spc_pcx_req_pq_tmp[4:0]),
         .clk  (clk),
         .se     (1'b0),       .si (),          .so ()
@@ -3736,7 +3736,7 @@ assign spc_pcx_req_update_g[4:0] =
         //{5{(ld_pcx_rq_vld | st_pcx_rq_vld | imiss_pcx_rq_vld | strm_pcx_rq_vld | intrpt_pcx_rq_vld | fpop_pcx_rq_vld | fwdpkt_rq_vld)}}) ;
                                         // Standard request
 
-dff_s #(5)  urq_stgpq (
+dff_s_por0 #(5)  urq_stgpq (
         .din    (spc_pcx_req_update_g[4:0]), .q  (spc_pcx_req_update_w2[4:0]),
         .clk  (clk),
         .se     (1'b0),       .si (),          .so ()
@@ -3802,7 +3802,7 @@ assign  st2_atomic_pend  =  (pcx_rq_for_stb_tmp[2] & st2_atomic_vld & ~st2_qmon_
 assign  st3_atomic_pend  =  (pcx_rq_for_stb_tmp[3] & st3_atomic_vld & ~st3_qmon_2entry_avail) |  //set
                             (st3_atomic_pend_d1 & ~st3_qmon_2entry_avail) ;		     //recycle/reset
 
-dff_s #(4)  ff_st0to3_atomic_pend_d1 (
+dff_s_por0 #(4)  ff_st0to3_atomic_pend_d1 (
         .din ({st3_atomic_pend,st2_atomic_pend,st1_atomic_pend,st0_atomic_pend}),
         .q   ({st3_atomic_pend_d1,st2_atomic_pend_d1,st1_atomic_pend_d1,st0_atomic_pend_d1}),
         .clk  (clk),
@@ -3827,7 +3827,7 @@ assign fpop_atomic_pend = (fpop_pcx_rq_sel_tmp & ~fpop_qmon_2entry_avail) |
 
 assign  fpop_q_wr[4:0] = fpop_atomic_pend_d1 ? pre_qwr[4:0] : queue_write[4:0] ;
 
-dff_s #(1)  ff_fpop_atomic_pend_d1 (
+dff_s_por0 #(1)  ff_fpop_atomic_pend_d1 (
         .din (fpop_atomic_pend),
         .q   (fpop_atomic_pend_d1),
         .clk  (clk),
@@ -3835,7 +3835,7 @@ dff_s #(1)  ff_fpop_atomic_pend_d1 (
         ); 
 
 
-dff_s #(5)  ff_mcycle_mask_qwr_b4to0 (
+dff_s_por0 #(5)  ff_mcycle_mask_qwr_b4to0 (
         .din ({fpop_atomic_pend,mcycle_mask_qwr[3:0]}), 
         .q   (mcycle_mask_qwr_d1[4:0]),
         .clk  (clk),
@@ -4088,21 +4088,21 @@ assign  misc_thrd_pick_status_din[3:0]  =  misc_thrd_pick_din[3:0] & ~{4{all_thr
 assign  all_thrd_pick_rst  =  ld_thrd_pick_rst & st_thrd_pick_rst & misc_thrd_pick_rst ;
 
 
-dff_s    #(4) ff_ld_thrd_force(
+dff_s_por0    #(4) ff_ld_thrd_force(
         .din    (ld_thrd_pick_status_din[3:0]),
         .q      (ld_thrd_pick_status[3:0]),
         .clk    (clk),
         .se     (1'b0),       .si (),          .so ()
         );
 
-dff_s    #(4) ff_st_thrd_force(
+dff_s_por0    #(4) ff_st_thrd_force(
         .din    (st_thrd_pick_status_din[3:0]),
         .q      (st_thrd_pick_status[3:0]),
         .clk    (clk),
         .se     (1'b0),       .si (),          .so ()
         );
 
-dff_s    #(4) ff_misc_thrd_force(
+dff_s_por0    #(4) ff_misc_thrd_force(
         .din    (misc_thrd_pick_status_din[3:0]),
         .q      (misc_thrd_pick_status[3:0]),
         .clk    (clk),

@@ -56,7 +56,7 @@ module sparc_exu_div_yreg (/*AUTOARG*/
    wire [31:0]   yreg_data_w1;
 
    // pass along yreg w to w2 (for control signal timing)
-   dff_s #(32) yreg_dff_w2w2(.din(byp_div_yreg_data_w[31:0]), .clk(clk),
+   dff_s_por0 #(32) yreg_dff_w2w2(.din(byp_div_yreg_data_w[31:0]), .clk(clk),
                              .q(yreg_data_w1[31:0]), .se(se), .si(), .so());
 
    genvar i;
@@ -73,7 +73,7 @@ module sparc_exu_div_yreg (/*AUTOARG*/
             .in1(mul_div_yreg_data_g[31:0]),
             .in2(yreg_thr[i][31:0]),
             .in3({ecl_div_yreg_data_31_g, yreg_thr[i][31:1]}));
-         dff_s #(32) dff_yreg(
+         dff_s_por0 #(32) dff_yreg(
             .din(next_yreg_thr[i][31:0]), .clk(clk),
             .q(yreg_thr[i][31:0]), .se(se), .si(), .so());
       end

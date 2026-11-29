@@ -692,39 +692,39 @@ wire		que_channel_picked_internal;
 //////////////////////////////////////////////////////////////////
 // Flopping the cpu domain signals to dram domain
 //////////////////////////////////////////////////////////////////
-dff_ns #(2) ff_rd_wr_val(
+dff_ns_por0 #(2) ff_rd_wr_val(
         .din    ({l2if_wr_req, l2if_rd_req}),
         .q      ({que_wr_req, que_rd_req}),
         .clk    (clk));
 
-dff_ns #(3) ff_rd_id(
+dff_ns_por0 #(3) ff_rd_id(
         .din    (l2if_rd_id),
         .q      (que_rd_id0),
         .clk    (clk));
 
-dff_ns #(72) ff_rd_wr_addr(
+dff_ns_por0 #(72) ff_rd_wr_addr(
         .din    ({l2if_rd_addr, l2if_wr_addr}),
         .q      ({que_rd_addr0, que_wr_addr0}),
         .clk    (clk));
 
-dff_ns #(98) ff_ucb_req(
+dff_ns_por0 #(98) ff_ucb_req(
         .din    ({l2if_que_rd_req_vld, l2if_que_wr_req_vld, l2if_que_addr[31:0], 
 			l2if_que_data[63:0]}),
         .q    ({que_ucb_rd_req_vld, que_ucb_wr_req_vld, que_ucb_addr[31:0], 
 			que_ucb_data[63:0]}),
         .clk    (clk));
 
-dff_ns #(60) ff_err1_regs(
+dff_ns_por0 #(60) ff_err1_regs(
         .din    ({l2if_dbg_trig_en, l2if_err_addr_reg[35:0], l2if_err_sts_reg[22:0]}),
         .q      ({que_dbg_trig_en, que_err_addr_reg[35:0], que_err_sts_reg[22:0]}),
         .clk    (clk));
 
-dff_ns #(54) ff_err2_regs(
+dff_ns_por0 #(54) ff_err2_regs(
         .din    ({l2if_err_loc[35:0], l2if_err_cnt[17:0]}),
         .q      ({que_err_loc[35:0], que_err_cnt[17:0]}),
         .clk    (clk));
 
-dff_ns #(3) ff_wr_index0(
+dff_ns_por0 #(3) ff_wr_index0(
         .din    (l2if_data_wr_addr[2:0]),
         .q      (que_cpu_wr_addr[2:0]),
         .clk    (clk));
@@ -795,7 +795,7 @@ assign wqb0entry7wren =  ~writeqbank0vld7 & writeqbank0vld6 & writeqbank0vld5 & 
 //////////////////////////////////////////////////////////////////
 
 // Stage these so that reset happens 1 cycle later then the request got picked
-dff_ns #(5) ff_cmd_picked(
+dff_ns_por0 #(5) ff_cmd_picked(
         .din    ({que_channel_picked_internal, que_b0_cmd_picked, que_b0_index_picked[2:0]}),
         .q      ({que_channel_picked_internal_d1, que_b0_cmd_picked_d1, 
 			que_b0_index_picked_d1[2:0]}),
@@ -805,7 +805,7 @@ dff_ns #(5) ff_cmd_picked(
 wire que_b0_rd_picked_in = que_b0_rd_picked & ~que_b0_cmd_picked & 
 					(que_channel_picked_internal == que_channel_disabled);
 
-dff_ns  #(4) ff_index_en (
+dff_ns_por0  #(4) ff_index_en (
         .din    ({que_cmd_picked, que_scrb_picked, que_b0_wr_index_pend, que_b0_rd_picked_in}),
         .q    	({que_cmd_picked_d1, que_scrb_picked_d1, que_b0_wr_index_pend_d1, que_b0_rd_picked_d1}),
         .clk    (clk));
@@ -895,49 +895,49 @@ dffrle_ns readqbank0vld7flop (
 
 // Address
 
-dffe_ns #(36) 	readqbank0addr0flop (
+dffe_ns_por0 #(36) 	readqbank0addr0flop (
         .din    (que_rd_addr0[35:0]),
         .q      (readqbank0addr0[35:0]),
         .en     (rqb0entry0wren),
         .clk    (clk));
 
-dffe_ns #(36) 	readqbank0addr1flop (
+dffe_ns_por0 #(36) 	readqbank0addr1flop (
         .din    (que_rd_addr0[35:0]),
         .q      (readqbank0addr1[35:0]),
         .en     (rqb0entry1wren),
         .clk    (clk));
 
-dffe_ns #(36) 	readqbank0addr2flop (
+dffe_ns_por0 #(36) 	readqbank0addr2flop (
         .din    (que_rd_addr0[35:0]),
         .q      (readqbank0addr2[35:0]),
         .en     (rqb0entry2wren),
         .clk    (clk));
 
-dffe_ns #(36) 	readqbank0addr3flop (
+dffe_ns_por0 #(36) 	readqbank0addr3flop (
         .din    (que_rd_addr0[35:0]),
         .q      (readqbank0addr3[35:0]),
         .en     (rqb0entry3wren),
         .clk    (clk));
 
-dffe_ns #(36) readqbank0addr4flop (
+dffe_ns_por0 #(36) readqbank0addr4flop (
         .din    (que_rd_addr0[35:0]),
         .q      (readqbank0addr4[35:0]),
         .en     (rqb0entry4wren),
         .clk    (clk));
 
-dffe_ns #(36) readqbank0addr5flop (
+dffe_ns_por0 #(36) readqbank0addr5flop (
         .din    (que_rd_addr0[35:0]),
         .q      (readqbank0addr5[35:0]),
         .en     (rqb0entry5wren),
         .clk    (clk));
 
-dffe_ns #(36) readqbank0addr6flop (
+dffe_ns_por0 #(36) readqbank0addr6flop (
         .din    (que_rd_addr0[35:0]),
         .q      (readqbank0addr6[35:0]),
         .en     (rqb0entry6wren),
         .clk    (clk));
 
-dffe_ns #(36) readqbank0addr7flop (
+dffe_ns_por0 #(36) readqbank0addr7flop (
         .din    (que_rd_addr0[35:0]),
         .q      (readqbank0addr7[35:0]),
         .en     (rqb0entry7wren),
@@ -945,49 +945,49 @@ dffe_ns #(36) readqbank0addr7flop (
 
 // Request ID
 
-dffe_ns  #(3) readqbank0id0flop (
+dffe_ns_por0  #(3) readqbank0id0flop (
         .din    (que_rd_id0[2:0]),
         .q      (readqbank0id0[2:0]),
         .en     (rqb0entry0wren),
         .clk    (clk));
 
-dffe_ns  #(3) readqbank0id1flop (
+dffe_ns_por0  #(3) readqbank0id1flop (
         .din    (que_rd_id0[2:0]),
         .q      (readqbank0id1[2:0]),
         .en     (rqb0entry1wren),
         .clk    (clk));
 
-dffe_ns  #(3) readqbank0id2flop (
+dffe_ns_por0  #(3) readqbank0id2flop (
         .din    (que_rd_id0[2:0]),
         .q      (readqbank0id2[2:0]),
         .en     (rqb0entry2wren),
         .clk    (clk));
 
-dffe_ns  #(3) readqbank0id3flop (
+dffe_ns_por0  #(3) readqbank0id3flop (
         .din    (que_rd_id0[2:0]),
         .q      (readqbank0id3[2:0]),
         .en     (rqb0entry3wren),
         .clk    (clk));
 
-dffe_ns  #(3) readqbank0id4flop (
+dffe_ns_por0  #(3) readqbank0id4flop (
         .din    (que_rd_id0[2:0]),
         .q      (readqbank0id4[2:0]),
         .en     (rqb0entry4wren),
         .clk    (clk));
 
-dffe_ns  #(3) readqbank0id5flop (
+dffe_ns_por0  #(3) readqbank0id5flop (
         .din    (que_rd_id0[2:0]),
         .q      (readqbank0id5[2:0]),
         .en     (rqb0entry5wren),
         .clk    (clk));
 
-dffe_ns  #(3) readqbank0id6flop (
+dffe_ns_por0  #(3) readqbank0id6flop (
         .din    (que_rd_id0[2:0]),
         .q      (readqbank0id6[2:0]),
         .en     (rqb0entry6wren),
         .clk    (clk));
 
-dffe_ns  #(3) readqbank0id7flop (
+dffe_ns_por0  #(3) readqbank0id7flop (
         .din    (que_rd_id0[2:0]),
         .q      (readqbank0id7[2:0]),
         .en     (rqb0entry7wren),
@@ -1170,98 +1170,98 @@ dffrle_ns writeqbank0vld7flop (
 
 // Address 
 
-dffe_ns  #(36) writeqbank0entry0flop (
+dffe_ns_por0  #(36) writeqbank0entry0flop (
         .din    (que_wr_addr0[35:0]),
         .q      (writeqbank0addr0[35:0]), 
         .en     (wqb0entry0wren),
         .clk    (clk));
 
-dffe_ns  #(36) writeqbank0entry1flop (
+dffe_ns_por0  #(36) writeqbank0entry1flop (
         .din    (que_wr_addr0[35:0]),
         .q      (writeqbank0addr1[35:0]),
         .en     (wqb0entry1wren),
         .clk    (clk));
 
-dffe_ns  #(36) writeqbank0entry2flop (
+dffe_ns_por0  #(36) writeqbank0entry2flop (
         .din    (que_wr_addr0[35:0]),
         .q      (writeqbank0addr2[35:0]),
         .en     (wqb0entry2wren),
         .clk    (clk));
 
-dffe_ns  #(36) writeqbank0entry3flop (
+dffe_ns_por0  #(36) writeqbank0entry3flop (
         .din    (que_wr_addr0[35:0]),
         .q      (writeqbank0addr3[35:0]),
         .en     (wqb0entry3wren),
         .clk    (clk));
 
-dffe_ns  #(36) writeqbank0entry4flop (
+dffe_ns_por0  #(36) writeqbank0entry4flop (
         .din    (que_wr_addr0[35:0]),
         .q      (writeqbank0addr4[35:0]),
         .en     (wqb0entry4wren),
         .clk    (clk));
 
-dffe_ns  #(36) writeqbank0entry5flop (
+dffe_ns_por0  #(36) writeqbank0entry5flop (
         .din    (que_wr_addr0[35:0]),
         .q      (writeqbank0addr5[35:0]),
         .en     (wqb0entry5wren),
         .clk    (clk));
 
-dffe_ns  #(36) writeqbank0entry6flop (
+dffe_ns_por0  #(36) writeqbank0entry6flop (
         .din    (que_wr_addr0[35:0]),
         .q      (writeqbank0addr6[35:0]),
         .en     (wqb0entry6wren),
         .clk    (clk));
 
-dffe_ns  #(36) writeqbank0entry7flop (
+dffe_ns_por0  #(36) writeqbank0entry7flop (
         .din    (que_wr_addr0[35:0]),
         .q      (writeqbank0addr7[35:0]),
         .en     (wqb0entry7wren),
         .clk    (clk));
 
 // Data write address
-dffe_ns  #(3) writeqentry0flop (
+dffe_ns_por0  #(3) writeqentry0flop (
         .din    (que_cpu_wr_addr[2:0]),
         .q      (writeqaddr0[2:0]), 
         .en     (wqb0entry0wren),
         .clk    (clk));
 
-dffe_ns  #(3) writeqentry1flop (
+dffe_ns_por0  #(3) writeqentry1flop (
         .din    (que_cpu_wr_addr[2:0]),
         .q      (writeqaddr1[2:0]),
         .en     (wqb0entry1wren),
         .clk    (clk));
 
-dffe_ns  #(3) writeqentry2flop (
+dffe_ns_por0  #(3) writeqentry2flop (
         .din    (que_cpu_wr_addr[2:0]),
         .q      (writeqaddr2[2:0]),
         .en     (wqb0entry2wren),
         .clk    (clk));
 
-dffe_ns  #(3) writeqentry3flop (
+dffe_ns_por0  #(3) writeqentry3flop (
         .din    (que_cpu_wr_addr[2:0]),
         .q      (writeqaddr3[2:0]),
         .en     (wqb0entry3wren),
         .clk    (clk));
 
-dffe_ns  #(3) writeqentry4flop (
+dffe_ns_por0  #(3) writeqentry4flop (
         .din    (que_cpu_wr_addr[2:0]),
         .q      (writeqaddr4[2:0]),
         .en     (wqb0entry4wren),
         .clk    (clk));
 
-dffe_ns  #(3) writeqentry5flop (
+dffe_ns_por0  #(3) writeqentry5flop (
         .din    (que_cpu_wr_addr[2:0]),
         .q      (writeqaddr5[2:0]),
         .en     (wqb0entry5wren),
         .clk    (clk));
 
-dffe_ns  #(3) writeqentry6flop (
+dffe_ns_por0  #(3) writeqentry6flop (
         .din    (que_cpu_wr_addr[2:0]),
         .q      (writeqaddr6[2:0]),
         .en     (wqb0entry6wren),
         .clk    (clk));
 
-dffe_ns  #(3) writeqentry7flop (
+dffe_ns_por0  #(3) writeqentry7flop (
         .din    (que_cpu_wr_addr[2:0]),
         .q      (writeqaddr7[2:0]),
         .en     (wqb0entry7wren),
@@ -1338,7 +1338,7 @@ wire que_this_channel_picked_d1 = (que_channel_picked_internal_d1 == que_channel
 wire que_rd_ras_picked_d1 = ~que_scrb_picked_d1 & (~que_b0_wr_index_pend_d1 & que_b0_rd_picked_d1) &
                         que_this_channel_picked_d1 & (|que_ras_picked_d1[7:0]);
 
-dff_ns  #(2) 	ras_picked_d2 (
+dff_ns_por0  #(2) 	ras_picked_d2 (
         .din    ({que_b0_index_en, que_rd_ras_picked_d1}),
         .q      ({que_b0_index_en_d1, que_rd_ras_picked_d2}),
         .clk    (clk));
@@ -1771,17 +1771,17 @@ dffrle_ns #(8) b0_collapse_fifo_ent7(
         .en(que_b0_index7_en),
         .clk(clk));
 
-dff_ns #(2)     ff_rd_index0_en(
+dff_ns_por0 #(2)     ff_rd_index0_en(
         .din({que_b0_index1_en, que_b0_index2_en}),
         .q({que_b0_index1_en_d1, que_b0_index2_en_d1}),
         .clk(clk));
 
-dff_ns #(3)     ff_rd_index3_en(
+dff_ns_por0 #(3)     ff_rd_index3_en(
         .din({que_b0_index3_en, que_b0_index4_en, que_b0_index5_en}),
         .q({que_b0_index3_en_d1, que_b0_index4_en_d1, que_b0_index5_en_d1}),
         .clk(clk));
 
-dff_ns #(2)     ff_rd_index6_en(
+dff_ns_por0 #(2)     ff_rd_index6_en(
         .din({que_b0_index6_en, que_b0_index7_en}),
         .q({que_b0_index6_en_d1, que_b0_index7_en_d1}),
         .clk(clk));
@@ -1798,7 +1798,7 @@ assign que_b0_wr_index[7:0] = {que_wr_addr0[35], que_wr_addr0[33], que_wr_addr_b
 assign que_b0_wr_index_en = que_wr_req & ~que_wr_addr0[32] & ~que_b0_wrq_full; 
 
 // Stage these so that reset happens 1 cycle later then the request got picked
-dff_ns  #(1) ff_wr_index_en (
+dff_ns_por0  #(1) ff_wr_index_en (
         .din    (que_b0_wr_picked),
         .q    	(que_b0_wr_picked_d1),
         .clk    (clk));
@@ -1807,7 +1807,7 @@ wire que_wr_ras_picked_d1 = ~que_scrb_picked_d1 &
                         (que_b0_wr_index_pend_d1 | ~que_b0_rd_picked_d1 & que_b0_wr_picked_d1) &
                         que_this_channel_picked_d1 & (|que_ras_picked_d1);
 
-dff_ns  #(2) 	wr_ras_picked_d2 (
+dff_ns_por0  #(2) 	wr_ras_picked_d2 (
         .din    ({que_b0_wr_index_en, que_wr_ras_picked_d1}),
         .q      ({que_b0_wr_index_en_d1, que_wr_ras_picked_d2}),
         .clk    (clk));
@@ -2238,17 +2238,17 @@ dffrle_ns #(8) b0_wr_collapse_fifo_ent7(
         .en(que_b0_wr_index7_en),
         .clk(clk));
 
-dff_ns #(2)	ff_wr_index0_en(
+dff_ns_por0 #(2)	ff_wr_index0_en(
         .din({que_b0_wr_index1_en, que_b0_wr_index2_en}),
         .q({que_b0_wr_index1_en_d1, que_b0_wr_index2_en_d1}),
         .clk(clk));
 
-dff_ns #(3)	ff_wr_index3_en(
+dff_ns_por0 #(3)	ff_wr_index3_en(
         .din({que_b0_wr_index3_en, que_b0_wr_index4_en, que_b0_wr_index5_en}),
         .q({que_b0_wr_index3_en_d1, que_b0_wr_index4_en_d1, que_b0_wr_index5_en_d1}),
         .clk(clk));
 
-dff_ns #(2)	ff_wr_index6_en(
+dff_ns_por0 #(2)	ff_wr_index6_en(
         .din({que_b0_wr_index6_en, que_b0_wr_index7_en}),
         .q({que_b0_wr_index6_en_d1, que_b0_wr_index7_en_d1}),
         .clk(clk));
@@ -2461,32 +2461,32 @@ wire [7:0] que_scrb_indx_val = que_scrb_bank_valid[7:0] &
 
 // Keep track of delayed val for resetting the wr valid que after ras_picked
 
-dff_ns #(24) 	ff_rd_indx0_val(
+dff_ns_por0 #(24) 	ff_rd_indx0_val(
         	.din({que_b0_indx0_val, que_b0_indx1_val, que_b0_indx2_val}),
         	.q({que_b0_indx0_val_d1, que_b0_indx1_val_d1, que_b0_indx2_val_d1}),
         	.clk(clk));
 
-dff_ns #(24) 	ff_rd_indx3_val(
+dff_ns_por0 #(24) 	ff_rd_indx3_val(
         	.din({que_b0_indx3_val, que_b0_indx4_val, que_b0_indx5_val}),
         	.q({que_b0_indx3_val_d1, que_b0_indx4_val_d1, que_b0_indx5_val_d1}),
         	.clk(clk));
 
-dff_ns #(16) 	ff_rd_indx6_val(
+dff_ns_por0 #(16) 	ff_rd_indx6_val(
         	.din({que_b0_indx6_val, que_b0_indx7_val}),
         	.q({que_b0_indx6_val_d1, que_b0_indx7_val_d1}),
         	.clk(clk));
 
-dff_ns #(24)    ff_wr_indx0_val(
+dff_ns_por0 #(24)    ff_wr_indx0_val(
                 .din({que_b0_wr_indx0_val, que_b0_wr_indx1_val, que_b0_wr_indx2_val}),
                 .q({que_b0_wr_indx0_val_d1, que_b0_wr_indx1_val_d1, que_b0_wr_indx2_val_d1}),
                 .clk(clk));
 
-dff_ns #(24)    ff_wr_indx3_val(
+dff_ns_por0 #(24)    ff_wr_indx3_val(
                 .din({que_b0_wr_indx3_val, que_b0_wr_indx4_val, que_b0_wr_indx5_val}),
                 .q({que_b0_wr_indx3_val_d1, que_b0_wr_indx4_val_d1, que_b0_wr_indx5_val_d1}),
                 .clk(clk));
 
-dff_ns #(16)    ff_wr_indx6_val(
+dff_ns_por0 #(16)    ff_wr_indx6_val(
                 .din({que_b0_wr_indx6_val, que_b0_wr_indx7_val}),
                 .q({que_b0_wr_indx6_val_d1, que_b0_wr_indx7_val_d1}),
                 .clk(clk));
@@ -2538,7 +2538,7 @@ assign que_bank_valids[7:0] =  (que_this_ch_valids[7:0] | ch1_que_l2req_valids[7
 // These ARB should be reset on dram_dbginit_l so its repeatable.
 
 // Flop dgbinit before using it.
-dff_ns #(1) 	ff_dbginit(
+dff_ns_por0 #(1) 	ff_dbginit(
         	.din(dram_dbginit_l),
         	.q(que_dbginit_l),
         	.clk(clk));
@@ -3732,7 +3732,7 @@ assign que_scrb_addr_p1[32:0] = two_channel_mode ?
 					que_scrb_cas_addr[8:0], que_scrb_bank[2:0], 4'h0};
 
 // Flop enable to hold the address till the ecc address error can capture this.
-dff_ns #(1) ff_scrb_wr_vld_d1(
+dff_ns_por0 #(1) ff_scrb_wr_vld_d1(
                 .din(que_scrb_write_valid),
                 .q(que_scrb_write_valid_d1),
                 .clk(clk));
@@ -3970,14 +3970,14 @@ wire [14:0]	que_mux_cas_adr_d1;
 wire [2:0]	que_bank_adr_d1;
 wire [2:0]	que_mux_bank_adr_d1;
 
-dff_ns #(8)    ff_cas_picked(
+dff_ns_por0 #(8)    ff_cas_picked(
                 .din({b7_cas_picked, b6_cas_picked, b5_cas_picked,
 			b4_cas_picked, b3_cas_picked, b2_cas_picked,
 			b1_cas_picked, b0_cas_picked}),
                 .q(que_cas_picked_d1[7:0]), 
                 .clk(clk));
 
-dffe_ns #(8)    ff_cas_picked_io(
+dffe_ns_por0 #(8)    ff_cas_picked_io(
                 .din({b7_cas_picked, b6_cas_picked, b5_cas_picked,
 			b4_cas_picked, b3_cas_picked, b2_cas_picked,
 			b1_cas_picked, b0_cas_picked}),
@@ -3985,66 +3985,66 @@ dffe_ns #(8)    ff_cas_picked_io(
 		.en(~que_channel_disabled),
                 .clk(clk));
 
-dff_ns #(8)    ff_ras_picked(
+dff_ns_por0 #(8)    ff_ras_picked(
                 .din(que_ras_picked[7:0]),
                 .q(que_ras_picked_d1[7:0]), 
                 .clk(clk));
 
-dffe_ns #(8)    ff_ras_picked_io(
+dffe_ns_por0 #(8)    ff_ras_picked_io(
                 .din(que_ras_picked[7:0]),
                 .q(que_ras_picked_io_d1[7:0]), 
 		.en(~que_channel_disabled),
                 .clk(clk));
 
-dffe_ns #(15)   ff_ras_adr(
+dffe_ns_por0 #(15)   ff_ras_adr(
                 .din(que_ras_adr[14:0]),
                 .q(que_ras_adr_d1[14:0]), 
 		.en(~que_channel_disabled),
                 .clk(clk));
 
-dffe_ns #(15)   ff_cas_adr(
+dffe_ns_por0 #(15)   ff_cas_adr(
                 .din(que_mux_cas_adr[14:0]),
                 .q(que_mux_cas_adr_d1[14:0]), 
 		.en(~que_channel_disabled),
                 .clk(clk));
 
-dffe_ns #(3)    ff_bank_adr(
+dffe_ns_por0 #(3)    ff_bank_adr(
                 .din(que_bank_adr[2:0]),
                 .q(que_bank_adr_d1[2:0]), 
 		.en(~que_channel_disabled),
                 .clk(clk));
 
-dffe_ns #(1)    ff_rank_adr(
+dffe_ns_por0 #(1)    ff_rank_adr(
                 .din(que_rank_adr),
                 .q(que_rank_adr_d1), 
 		.en(~que_channel_disabled),
                 .clk(clk));
 
-dffe_ns #(1)    ff_stack_adr(
+dffe_ns_por0 #(1)    ff_stack_adr(
                 .din(que_stack_adr),
                 .q(que_stack_adr_d1), 
 		.en(~que_channel_disabled),
                 .clk(clk));
 
-dffe_ns #(1)    ff_mux_rank_adr(
+dffe_ns_por0 #(1)    ff_mux_rank_adr(
                 .din(que_mux_rank_adr),
                 .q(que_mux_rank_adr_d1), 
 		.en(~que_channel_disabled),
                 .clk(clk));
 
-dffe_ns #(1)    ff_mux_stack_adr(
+dffe_ns_por0 #(1)    ff_mux_stack_adr(
                 .din(que_mux_stack_adr),
                 .q(que_mux_stack_adr_d1), 
 		.en(~que_channel_disabled),
                 .clk(clk));
 
-dffe_ns #(3)    ff_mux_bank_adr(
+dffe_ns_por0 #(3)    ff_mux_bank_adr(
                 .din(que_mux_bank_adr[2:0]),
                 .q(que_mux_bank_adr_d1[2:0]), 
 		.en(~que_channel_disabled),
                 .clk(clk));
 
-dffe_ns #(1)    ff_mux_wr_en(
+dffe_ns_por0 #(1)    ff_mux_wr_en(
                 .din(que_mux_write_en),
                 .q(que_mux_write_en_d1), 
 		.en(~que_channel_disabled),
@@ -4199,7 +4199,7 @@ wire [3:0] que_index01_picked_p1 = que_wl_index01_picked0_d1;
 wire que_cas_ch01_picked_p1 = que_wl_cas_ch01_picked0_d1; 
 wire que_wr_picked_p1 = que_wl_data_addr0_load_d1;
 
-dff_ns #(6) ff_wr_que_reset_ch01_picked (
+dff_ns_por0 #(6) ff_wr_que_reset_ch01_picked (
         .din    ({que_wr_picked_p1, que_index01_picked_p1, que_cas_ch01_picked_p1}),
         .q      ({que_int_wr_picked, que_int_index01_picked, que_int_cas_ch01_picked}),
         .clk    (clk));
@@ -4237,7 +4237,7 @@ assign {que_wl_data_addr0_load, que_wl_data_addr0, que_wl_scrb_wr_req0, que_wl_a
 					(mode_reg[6:4] == 3'h4) ? que_cl4_stg_info[11:0] : 
 								  que_cl5_stg_info[11:0]; 
 						
-dff_ns #(12)   ff_sel_info(
+dff_ns_por0 #(12)   ff_sel_info(
                 .din({que_wl_data_addr0_load, que_wl_data_addr0, que_wl_scrb_wr_req0, 
 			que_wl_addr_parity0, que_wl_index01_picked0, que_wl_cas_ch01_picked0}), 
                 .q({que_wl_data_addr0_load_d1, que_wl_data_addr0_d1, que_wl_scrb_wr_req0_d1, 
@@ -4284,7 +4284,7 @@ dffrl_ns #(4)  	ff_entry_free(
 // Have to delay freeing entry one more cycle because the second read for memlocation 
 // could be going on while a new entry is allocated and writing to it. 
 
-dff_ns #(4)  	ff_entry_free_d1(
+dff_ns_por0 #(4)  	ff_entry_free_d1(
                 .din(que_wr_entry_free_p1),
                 .q(que_wr_entry_free[3:0]),
                 .clk(clk));
@@ -4373,7 +4373,7 @@ assign {que_bypass_scrb_data, que_wr_picked, que_index01_picked,
 //wire que_wr_channel_mux_in = que_b0_cas_ch01_picked_1p & ~que_wr_channel_mux;
 //wire que_wr_channel_mux_en = que_b0_cas_ch01_picked_1p | que_wr_channel_mux;
 
-dff_ns #(1)   	ff_wr_ch_mux(
+dff_ns_por0 #(1)   	ff_wr_ch_mux(
                 .din(que_b0_data_addr[5]),
                 .q(que_wr_channel_mux),
                 .clk(clk));
@@ -4493,7 +4493,7 @@ assign que_po_cs_l_p1 = (que_channel_disabled | (~dram_io_cke_p1 & ~(que_pos == 
 				~({que_refresh_rank == 2'h3, que_refresh_rank == 2'h2, 
 				que_refresh_rank == 2'h1, que_refresh_rank == 2'h0}) : 4'h0;
 
-dff_ns #(26)       ff_init_cmds(
+dff_ns_por0 #(26)       ff_init_cmds(
                 .din({ dram_io_cke_p1, que_po_addr_p1, que_po_bank_p1, que_po_ras_l_p1, 
 			que_po_cas_l_p1, que_po_write_en_l_p1, que_po_cs_l_p1}),
                 .q({dram_io_cke, que_po_addr, que_po_bank, que_po_ras_l, que_po_cas_l, 
@@ -4524,7 +4524,7 @@ dffrl_ns #(5)   ff_pos(
 
 assign que_pos[4:0] = que_channel_disabled ? other_que_pos[4:0] : que_int_pos[4:0];
 
-dff_ns #(8)     ff_cyc_cnt(
+dff_ns_por0 #(8)     ff_cyc_cnt(
                 .din(que_cyc_cnt_next[7:0]),
                 .q(que_cyc_cnt[7:0]),
                 .clk(clk));
@@ -4533,7 +4533,7 @@ dff_ns #(8)     ff_cyc_cnt(
 
 wire    que_self_ref_go_en = (que_pos == 5'ha) | (que_pos == 5'he) | (que_pos == 5'h0);
 
-dffe_ns #(1)     ff_hw_selfref(
+dffe_ns_por0 #(1)     ff_hw_selfref(
                 .din(l2if_que_selfrsh),
                 .q(que_hw_selfrsh),
                 .en(que_self_ref_go_en),
@@ -4582,12 +4582,12 @@ dffrl_ns #(5)   ff_bank_idle_cnt(
                 .rst_l(rst_l),
                 .clk(clk));
 
-dff_ns #(2)     ff_refresh_rank(
+dff_ns_por0 #(2)     ff_refresh_rank(
                 .din(que_refresh_rank_in),
                 .q(que_refresh_rank),
                 .clk(clk));
 
-dff_ns #(3)     ff_refresh_rank_cnt(
+dff_ns_por0 #(3)     ff_refresh_rank_cnt(
                 .din(que_refresh_rank_cnt_in),
                 .q(que_refresh_rank_cnt),
                 .clk(clk));
@@ -4839,7 +4839,7 @@ end
 
 wire que_mux_special_data_in = ~((que_pos == 5'ha) | (que_pos == 5'hb) | (que_pos == 5'hd));
 
-dff_ns #(1)     ff_mux_special_data(
+dff_ns_por0 #(1)     ff_mux_special_data(
                 .din(que_mux_special_data_in),
                 .q(que_mux_special_data),
                 .clk(clk));
@@ -5289,7 +5289,7 @@ wire [3:0]	wr_reg_in;
 //assign dal_reg_in = 4'h2 + rp_reg_in[3:0] + wr_reg_in[3:0] + ({1'h0, mode_reg_in[6:4]} - 4'h1);
 assign dal_reg_in = 4'h2 + rp_reg[3:0] + wr_reg[3:0] + ({1'h0, mode_reg[6:4]} - 4'h1);
 
-dff_ns #(4)     ff_dal_reg(
+dff_ns_por0 #(4)     ff_dal_reg(
                 .din(dal_reg_in[3:0]),
                 //.en(sch_dal_reg_en),
                 .q(dal_reg[3:0]),
@@ -5309,7 +5309,7 @@ wire [2:0]	rtp_reg;
 // Its CL half rounded to upper one + 2 cycles of data + tRP
 assign ral_reg_in =  {1'b0, rtp_reg[2:0]} + rp_reg[3:0]; 
 
-dff_ns #(4)     ff_ral_reg(
+dff_ns_por0 #(4)     ff_ral_reg(
                 .din(ral_reg_in[3:0]),
                 .q(ral_reg[3:0]),
                 .clk(clk));
@@ -5827,7 +5827,7 @@ dffrl_ns #(2)   ff_ucb_data_vld(
 		.rst_l(rst_l),
                 .clk(clk));
 
-dff_ns #(64)    ff_ucb_data(
+dff_ns_por0 #(64)    ff_ucb_data(
                 .din(que_read_ucb_data[63:0]),
                 .q(que_l2if_data[63:0]),
                 .clk(clk));
@@ -6137,7 +6137,7 @@ dffrle_ns #(8)  ff_perf_cntl_reg(
 // Due to timing issues we have to flop some critical siganls and then do the increment 
 // of the perf counter in the following cycle.
 
-dff_ns #(12)  ff_crit_sig(
+dff_ns_por0 #(12)  ff_crit_sig(
                 .din({que_rd_xaction_picked, que_wr_xaction_picked, que_bank_busy_stall,
 			que_rd_que_latency[3:0], que_wr_que_latency[3:0], que_writeback_buf_hit}),
                 .q({que_rd_xaction_picked_d1, que_wr_xaction_picked_d1, que_bank_busy_stall_d1,

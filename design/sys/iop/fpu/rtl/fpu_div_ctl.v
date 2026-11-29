@@ -510,7 +510,7 @@ assign reset= (!div_ctl_rst_l);
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dffe_s #(1) i_div_frac_in1_51 (
+dffe_s_por0 #(1) i_div_frac_in1_51 (
 	.din	(inq_in1_51),
 	.en     (d1stg_step),
         .clk    (rclk),
@@ -522,7 +522,7 @@ dffe_s #(1) i_div_frac_in1_51 (
         .so     ()
 );
 
-dffe_s #(1) i_div_frac_in1_54 (
+dffe_s_por0 #(1) i_div_frac_in1_54 (
 	.din	(inq_in1_54),
 	.en     (d1stg_step),
         .clk    (rclk),
@@ -534,7 +534,7 @@ dffe_s #(1) i_div_frac_in1_54 (
         .so     ()
 );
 
-dffe_s #(1) i_div_frac_in1_53_0_neq_0 (
+dffe_s_por0 #(1) i_div_frac_in1_53_0_neq_0 (
 	.din	(inq_in1_53_0_neq_0),
 	.en     (d1stg_step),
         .clk    (rclk),
@@ -546,7 +546,7 @@ dffe_s #(1) i_div_frac_in1_53_0_neq_0 (
         .so     ()
 );
 
-dffe_s #(1) i_div_frac_in1_50_0_neq_0 (
+dffe_s_por0 #(1) i_div_frac_in1_50_0_neq_0 (
 	.din	(inq_in1_50_0_neq_0),
 	.en	(d1stg_step),
 	.clk	(rclk),
@@ -558,7 +558,7 @@ dffe_s #(1) i_div_frac_in1_50_0_neq_0 (
 	.so	()
 );
 
-dffe_s #(1) i_div_frac_in1_53_32_neq_0 (
+dffe_s_por0 #(1) i_div_frac_in1_53_32_neq_0 (
 	.din	(inq_in1_53_32_neq_0),
 	.en	(d1stg_step),
 	.clk	(rclk),
@@ -570,7 +570,7 @@ dffe_s #(1) i_div_frac_in1_53_32_neq_0 (
 	.so	()
 );
 
-dffe_s #(1) i_div_exp_in1_exp_eq_0 (
+dffe_s_por0 #(1) i_div_exp_in1_exp_eq_0 (
         .din	(inq_in1_exp_eq_0),
         .en	(d1stg_step),
         .clk	(rclk),
@@ -582,7 +582,7 @@ dffe_s #(1) i_div_exp_in1_exp_eq_0 (
         .so	()
 );
 
-dffe_s #(1) i_div_exp_in1_exp_neq_ffs (
+dffe_s_por0 #(1) i_div_exp_in1_exp_neq_ffs (
 	.din	(inq_in1_exp_neq_ffs),
 	.en	(d1stg_step),
 	.clk	(rclk),
@@ -594,7 +594,7 @@ dffe_s #(1) i_div_exp_in1_exp_neq_ffs (
 	.so	()
 );
 
-dffe_s #(1) i_div_frac_in2_51 (
+dffe_s_por0 #(1) i_div_frac_in2_51 (
 	.din	(inq_in2_51),
 	.en	(d1stg_step),
 	.clk	(rclk),
@@ -606,7 +606,7 @@ dffe_s #(1) i_div_frac_in2_51 (
 	.so	()
 );
 
-dffe_s #(1) i_div_frac_in2_54 (
+dffe_s_por0 #(1) i_div_frac_in2_54 (
 	.din	(inq_in2_54),
 	.en	(d1stg_step),
 	.clk	(rclk),
@@ -618,7 +618,7 @@ dffe_s #(1) i_div_frac_in2_54 (
 	.so	()
 );
 
-dffe_s #(1) i_div_frac_in2_53_0_neq_0 (
+dffe_s_por0 #(1) i_div_frac_in2_53_0_neq_0 (
 	.din	(inq_in2_53_0_neq_0),
 	.en  	(d1stg_step),
 	.clk	(rclk),
@@ -630,7 +630,7 @@ dffe_s #(1) i_div_frac_in2_53_0_neq_0 (
 	.so	()
 );
 
-dffe_s #(1) i_div_frac_in2_50_0_neq_0 (
+dffe_s_por0 #(1) i_div_frac_in2_50_0_neq_0 (
 	.din	(inq_in2_50_0_neq_0),
 	.en	(d1stg_step),
 	.clk	(rclk),
@@ -642,7 +642,7 @@ dffe_s #(1) i_div_frac_in2_50_0_neq_0 (
 	.so	()
 );
 
-dffe_s #(1) i_div_frac_in2_53_32_neq_0 (
+dffe_s_por0 #(1) i_div_frac_in2_53_32_neq_0 (
 	.din	(inq_in2_53_32_neq_0),
 	.en	(d1stg_step),
 	.clk	(rclk),
@@ -654,7 +654,7 @@ dffe_s #(1) i_div_frac_in2_53_32_neq_0 (
 	.so	()
 );
 
-dffe_s #(1) i_div_exp_in2_exp_eq_0 (
+dffe_s_por0 #(1) i_div_exp_in2_exp_eq_0 (
 	.din	(inq_in2_exp_eq_0),
 	 .en	(d1stg_step),
 	.clk	(rclk),
@@ -666,7 +666,7 @@ dffe_s #(1) i_div_exp_in2_exp_eq_0 (
 	.so	()
 );
 
-dffe_s #(1) i_div_exp_in2_exp_neq_ffs (
+dffe_s_por0 #(1) i_div_exp_in2_exp_neq_ffs (
         .din	(inq_in2_exp_neq_ffs),
         .en	(d1stg_step),
         .clk	(rclk),
@@ -693,7 +693,7 @@ assign d1stg_denorm_sng_in2= div_exp_in2_exp_eq_0 && d1stg_sngopa[0];
 
 assign d1stg_denorm_dbl_in2= div_exp_in2_exp_eq_0 && d1stg_dblopa[0];
 
-dff_s #(1) i_d2stg_denorm_sng_in2 (
+dff_s_por0 #(1) i_d2stg_denorm_sng_in2 (
 	.din	(d1stg_denorm_sng_in2),
 	.clk	(rclk),
 
@@ -704,7 +704,7 @@ dff_s #(1) i_d2stg_denorm_sng_in2 (
 	.so	()
 );
 
-dff_s #(1) i_d2stg_denorm_dbl_in2 (
+dff_s_por0 #(1) i_d2stg_denorm_dbl_in2 (
 	.din	(d1stg_denorm_dbl_in2),
 	.clk	(rclk),
 
@@ -730,7 +730,7 @@ assign d1stg_norm_sng_in2= (!div_exp_in2_exp_eq_0) && d1stg_sngopa[0];
 
 assign d1stg_norm_dbl_in2= (!div_exp_in2_exp_eq_0) && d1stg_dblopa[0];
 
-dff_s #(1) i_d2stg_norm_sng_in2 (
+dff_s_por0 #(1) i_d2stg_norm_sng_in2 (
 	.din	(d1stg_norm_sng_in2),
 	.clk	(rclk),
 
@@ -741,7 +741,7 @@ dff_s #(1) i_d2stg_norm_sng_in2 (
 	.so	()
 );
 
-dff_s #(1) i_d2stg_norm_dbl_in2 (
+dff_s_por0 #(1) i_d2stg_norm_dbl_in2 (
 	.din	(d1stg_norm_dbl_in2),
 	.clk	(rclk),
 
@@ -813,7 +813,7 @@ assign d1stg_nan_in2= d1stg_nan_sng_in2 || d1stg_nan_dbl_in2;
 
 assign d1stg_nan_in= d1stg_nan_in1 || d1stg_nan_in2;
 
-dff_s #(1) i_d2stg_snan_in1 (
+dff_s_por0 #(1) i_d2stg_snan_in1 (
 	.din	(d1stg_snan_in1),
 	.clk	(rclk),
 
@@ -824,7 +824,7 @@ dff_s #(1) i_d2stg_snan_in1 (
 	.so	()
 );
 
-dff_s #(1) i_d2stg_snan_in2 (
+dff_s_por0 #(1) i_d2stg_snan_in2 (
 	.din	(d1stg_snan_in2),
 	.clk	(rclk),
 
@@ -835,7 +835,7 @@ dff_s #(1) i_d2stg_snan_in2 (
 	.so	()
 );
 
-dff_s #(1) i_d2stg_qnan_in1 (
+dff_s_por0 #(1) i_d2stg_qnan_in1 (
 	.din	(d1stg_qnan_in1),
 	.clk	(rclk),
 
@@ -846,7 +846,7 @@ dff_s #(1) i_d2stg_qnan_in1 (
 	.so	()
 );
 
-dff_s #(1) i_d2stg_qnan_in2 (
+dff_s_por0 #(1) i_d2stg_qnan_in2 (
 	.din	(d1stg_qnan_in2),
 	.clk	(rclk),
 
@@ -857,7 +857,7 @@ dff_s #(1) i_d2stg_qnan_in2 (
 	.so	()
 );
 
-dff_s #(1) i_d2stg_nan_in2 (
+dff_s_por0 #(1) i_d2stg_nan_in2 (
 	.din	(d1stg_nan_in2),
 	.clk	(rclk),
 
@@ -868,7 +868,7 @@ dff_s #(1) i_d2stg_nan_in2 (
 	.so	()
 );
 
-dff_s #(1) i_d2stg_nan_in (
+dff_s_por0 #(1) i_d2stg_nan_in (
 	.din	(d1stg_nan_in),
 	.clk	(rclk),
 
@@ -910,7 +910,7 @@ assign d1stg_inf_in= d1stg_inf_in1 || d1stg_inf_in2;
 
 assign d1stg_2inf_in= d1stg_inf_in1 && d1stg_inf_in2;
 
-dff_s #(1) i_d2stg_inf_in1 (
+dff_s_por0 #(1) i_d2stg_inf_in1 (
 	.din	(d1stg_inf_in1),
 	.clk	(rclk),
 
@@ -921,7 +921,7 @@ dff_s #(1) i_d2stg_inf_in1 (
 	.so	()
 );
 
-dff_s #(1) i_d2stg_inf_in2 (
+dff_s_por0 #(1) i_d2stg_inf_in2 (
 	.din	(d1stg_inf_in2),
 	.clk	(rclk),
 
@@ -932,7 +932,7 @@ dff_s #(1) i_d2stg_inf_in2 (
 	.so	()
 );
 
-dff_s #(1) i_d2stg_2inf_in (
+dff_s_por0 #(1) i_d2stg_2inf_in (
 	.din	(d1stg_2inf_in),
 	.clk	(rclk),
 
@@ -964,7 +964,7 @@ assign d1stg_infnan_in2= d1stg_infnan_sng_in2 || d1stg_infnan_dbl_in2;
 
 assign d1stg_infnan_in= d1stg_infnan_in1 || d1stg_infnan_in2;
 
-dff_s #(1) i_d2stg_infnan_in1 (
+dff_s_por0 #(1) i_d2stg_infnan_in1 (
 	.din	(d1stg_infnan_in1),
 	.clk	(rclk),
 
@@ -975,7 +975,7 @@ dff_s #(1) i_d2stg_infnan_in1 (
 	.so	()
 );
 
-dff_s #(1) i_d2stg_infnan_in2 (
+dff_s_por0 #(1) i_d2stg_infnan_in2 (
 	.din	(d1stg_infnan_in2),
 	.clk	(rclk),
 
@@ -986,7 +986,7 @@ dff_s #(1) i_d2stg_infnan_in2 (
 	.so	()
 );
 
-dff_s #(1) i_d2stg_infnan_in (
+dff_s_por0 #(1) i_d2stg_infnan_in (
 	.din	(d1stg_infnan_in),
 	.clk	(rclk),
 
@@ -1014,7 +1014,7 @@ assign d1stg_zero_in= d1stg_zero_in1 || d1stg_zero_in2;
  
 assign d1stg_2zero_in= d1stg_zero_in1 && d1stg_zero_in2;
 
-dff_s #(1) i_d2stg_zero_in1 (
+dff_s_por0 #(1) i_d2stg_zero_in1 (
 	.din	(d1stg_zero_in1),
 	.clk	(rclk),
 
@@ -1025,7 +1025,7 @@ dff_s #(1) i_d2stg_zero_in1 (
 	.so	()
 );
 
-dff_s #(1) i_d2stg_zero_in2 (
+dff_s_por0 #(1) i_d2stg_zero_in2 (
 	.din	(d1stg_zero_in2),
 	.clk	(rclk),
 
@@ -1036,7 +1036,7 @@ dff_s #(1) i_d2stg_zero_in2 (
 	.so	()
 );
 
-dff_s #(1) i_d2stg_zero_in (
+dff_s_por0 #(1) i_d2stg_zero_in (
 	.din	(d1stg_zero_in),
 	.clk	(rclk),
 
@@ -1047,7 +1047,7 @@ dff_s #(1) i_d2stg_zero_in (
 	.so	()
 );
 
-dff_s #(1) i_d2stg_2zero_in (
+dff_s_por0 #(1) i_d2stg_2zero_in (
 	.din	(d1stg_2zero_in),
 	.clk	(rclk),
 
@@ -1115,7 +1115,7 @@ dffr_s #(1) i_d1stg_div (
         .so	()
 );
 
-dffe_s #(5) i_d1stg_sngopa (
+dffe_s_por0 #(5) i_d1stg_sngopa (
         .din	({5{inq_op[0]}}),
         .en	(d1stg_stepa),
         .clk	(rclk),
@@ -1127,7 +1127,7 @@ dffe_s #(5) i_d1stg_sngopa (
         .so	()
 );
 
-dffe_s #(1) i_d1stg_dblop (
+dffe_s_por0 #(1) i_d1stg_dblop (
         .din    (inq_op[1]),
         .en     (d1stg_stepa),
         .clk    (rclk),
@@ -1139,7 +1139,7 @@ dffe_s #(1) i_d1stg_dblop (
         .so     ()
 );
 
-dffe_s #(5) i_d1stg_dblopa (
+dffe_s_por0 #(5) i_d1stg_dblopa (
         .din	({5{inq_op[1]}}),
         .en	(d1stg_stepa),
         .clk	(rclk),
@@ -1283,7 +1283,7 @@ assign d5stg_fdivb_in= ((d5stg_step && d4stg_fdiv)
 			|| ((!d5stg_step) && d5stg_fdiv))
 		&& (!reset);
 
-dff_s #(1) i_d5stg_fdivb (
+dff_s_por0 #(1) i_d5stg_fdivb (
 	.din	(d5stg_fdivb_in),
 	.clk	(rclk),
 
@@ -1425,7 +1425,7 @@ dffre_s #(1) i_div_pipe_active (
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dffe_s #(2) i_d1stg_rnd_mode (
+dffe_s_por0 #(2) i_d1stg_rnd_mode (
 	.din	(inq_rnd_mode[1:0]),
 	.en	(d1stg_stepa),
 	.clk	(rclk),
@@ -1437,7 +1437,7 @@ dffe_s #(2) i_d1stg_rnd_mode (
         .so     ()
 );
 
-dffe_s #(5) i_d1stg_id (
+dffe_s_por0 #(5) i_d1stg_id (
         .din    (inq_id[4:0]),
         .en     (d1stg_stepa),
         .clk    (rclk),
@@ -1449,7 +1449,7 @@ dffe_s #(5) i_d1stg_id (
         .so     ()
 );
 
-dffe_s #(1) i_d1stg_sign1 (
+dffe_s_por0 #(1) i_d1stg_sign1 (
 	.din	(inq_in1_63),
 	.en	(d1stg_stepa),
         .clk    (rclk),
@@ -1461,7 +1461,7 @@ dffe_s #(1) i_d1stg_sign1 (
         .so     ()
 );
 
-dffe_s #(1) i_d1stg_sign2 (
+dffe_s_por0 #(1) i_d1stg_sign2 (
         .din    (inq_in2_63),
         .en     (d1stg_stepa),
         .clk    (rclk),
@@ -1494,7 +1494,7 @@ assign d1stg_sign= ((d1stg_sign1
  
 assign div_bkend_step= (d5stg_fdiv && (div_cnt[5:0]==6'b0) && d8stg_step);
 
-dffe_s #(2) i_div_rnd_mode (
+dffe_s_por0 #(2) i_div_rnd_mode (
 	.din	(d1stg_rnd_mode[1:0]),
 	.en	(div_bkend_step),
 	.clk    (rclk),
@@ -1519,7 +1519,7 @@ assign div_id_out_in[9:0]= ({10{div_bkend_step}}
 		| ({10{(!div_bkend_step)}}
 			    & div_id_out[9:0]);
 
-dff_s #(10) i_div_id_out (
+dff_s_por0 #(10) i_div_id_out (
 	.din	(div_id_out_in[9:0]),
 	.clk    (rclk),
  
@@ -1530,7 +1530,7 @@ dff_s #(10) i_div_id_out (
         .so     ()
 );
 
-dffe_s #(1) i_div_sign_out (
+dffe_s_por0 #(1) i_div_sign_out (
 	.din	(d1stg_sign),
 	.en	(div_bkend_step),
 	.clk    (rclk),
@@ -1651,7 +1651,7 @@ assign div_exc_step= d5stg_fdiv && (div_cnt[5:0]==6'b0) && d8stg_step;
 
 assign div_of_mask_in= (!(d1stg_infnan_in || d1stg_zero_in));
 
-dffe_s #(1) i_div_of_mask (
+dffe_s_por0 #(1) i_div_of_mask (
 	.din	(div_of_mask_in),
 	.en	(div_exc_step),
 	.clk    (rclk),
@@ -1673,7 +1673,7 @@ dffe_s #(1) i_div_of_mask (
 assign div_nv_out_in= d1stg_snan_in1 || d1stg_snan_in2 || d1stg_2inf_in
 		|| d1stg_2zero_in;
 
-dffe_s #(1) i_div_nv_out (
+dffe_s_por0 #(1) i_div_nv_out (
 	.din	(div_nv_out_in),
 	.en	(div_exc_step),
 	.clk    (rclk),
@@ -1694,7 +1694,7 @@ dffe_s #(1) i_div_nv_out (
 assign div_dz_out_in= d1stg_zero_in2 && (!d1stg_zero_in1)
 		&& (!d1stg_infnan_in1);
 
-dffe_s #(1) i_div_dz_out (
+dffe_s_por0 #(1) i_div_dz_out (
         .din    (div_dz_out_in),
         .en     (div_exc_step),
         .clk    (rclk),
@@ -1733,7 +1733,7 @@ assign div_of_out_tmp1_in= ((!div_exp_out[12])
 	                && d7stg_rndup
 	                && div_of_mask);
 
-dffe_s #(1) i_div_of_out_tmp1 (
+dffe_s_por0 #(1) i_div_of_out_tmp1 (
 	.din	(div_of_out_tmp1_in),
 	.en	(d7stg_fdiv),
 	.clk    (rclk),
@@ -1745,7 +1745,7 @@ dffe_s #(1) i_div_of_out_tmp1 (
         .so     ()
 );
 
-dffe_s #(1) i_div_of_out_tmp2 (
+dffe_s_por0 #(1) i_div_of_out_tmp2 (
 	.din	(d7stg_in_of),
 	.en	(d7stg_fdiv),
 	.clk	(rclk),
@@ -1757,7 +1757,7 @@ dffe_s #(1) i_div_of_out_tmp2 (
 	.so	()
 );
 
-dffe_s #(1) i_div_out_52_inv (
+dffe_s_por0 #(1) i_div_out_52_inv (
 	.din	(div_frac_add_52_inva),
 	.en	(d7stg_fdiv),
         .clk	(rclk),
@@ -1789,7 +1789,7 @@ assign div_uf_out_in= ((!(|div_exp_out[11:0]))
 		|| (div_exp_out[12]
 			&& div_of_mask);
 
-dffe_s #(1) i_div_uf_out (
+dffe_s_por0 #(1) i_div_uf_out (
         .din    (div_uf_out_in),
         .en     (d7stg_fdiv),
         .clk    (rclk),
@@ -1810,7 +1810,7 @@ dffe_s #(1) i_div_uf_out (
 
 assign div_nx_out_in= d7stg_grd || d7stg_stk;
 
-dffe_s #(1) i_div_nx_out (
+dffe_s_por0 #(1) i_div_nx_out (
         .din    (div_nx_out_in),
         .en     (d7stg_fdiv),
         .clk    (rclk),
@@ -1950,7 +1950,7 @@ assign d7stg_stk_in= (d6stg_fdivd && d6stg_frac_0)
 		|| ((!d6stg_fdivd) && d6stg_frac_29)
 		|| div_frac_add_in1_neq_0;
 
-dffe_s #(1) i_d7stg_lsb (
+dffe_s_por0 #(1) i_d7stg_lsb (
 	.din	(d7stg_lsb_in),
 	.en	(d6stg_fdiv),
 	.clk    (rclk),
@@ -1962,7 +1962,7 @@ dffe_s #(1) i_d7stg_lsb (
         .so     ()
 );
 
-dffe_s #(1) i_d7stg_grd (
+dffe_s_por0 #(1) i_d7stg_grd (
         .din    (d7stg_grd_in),
         .en     (d6stg_fdiv),
         .clk    (rclk),
@@ -1974,7 +1974,7 @@ dffe_s #(1) i_d7stg_grd (
         .so     ()
 );
 
-dffe_s #(1) i_d7stg_stk (
+dffe_s_por0 #(1) i_d7stg_stk (
         .din    (d7stg_stk_in),
         .en     (d6stg_fdiv),
         .clk    (rclk),
@@ -2035,7 +2035,7 @@ assign div_expadd1_in1_dbl_in= ((d1stg_stepa && inq_op[1])
 			|| ((!d1stg_stepa) && d1stg_dblopa[4]))
 		&& (!((d1stg_fdiv || d2stg_fdiv || d3stg_fdiv) && (!reset)));
 
-dff_s #(1) i_div_expadd1_in1_dbl (
+dff_s_por0 #(1) i_div_expadd1_in1_dbl (
 	.din	(div_expadd1_in1_dbl_in),
         .clk    (rclk),
 
@@ -2050,7 +2050,7 @@ assign div_expadd1_in1_sng_in= ((d1stg_stepa && inq_op[0])
 			|| ((!d1stg_stepa) && d1stg_sngopa[4]))
 		&& (!((d1stg_fdiv || d2stg_fdiv || d3stg_fdiv) && (!reset)));
 
-dff_s #(1) i_div_expadd1_in1_sng (
+dff_s_por0 #(1) i_div_expadd1_in1_sng (
 	.din	(div_expadd1_in1_sng_in),
 	.clk	(rclk),
 
@@ -2111,7 +2111,7 @@ assign div_expadd2_no_decr_inv_in= (!(div_frac_out_53
 
 assign div_expadd2_no_decr_load= d5stg_fdiv && d8stg_step;
 
-dffe_s #(1) i_div_expadd2_no_decr_inv (
+dffe_s_por0 #(1) i_div_expadd2_no_decr_inv (
 	.din	(div_expadd2_no_decr_inv_in),
 	.en	(div_expadd2_no_decr_load),
 	.clk	(rclk),

@@ -149,7 +149,7 @@ end
 //*******************************************************************************
 // DFF Instantiations
 //*******************************************************************************
-dff_ns #(`JBI_DBGQ_ADDR_WIDTH+1) u_dff_wptr_d1
+dff_ns_por0 #(`JBI_DBGQ_ADDR_WIDTH+1) u_dff_wptr_d1
    (.din(wptr),
     .clk(clk),
     .q(wptr_d1) 

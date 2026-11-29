@@ -108,7 +108,7 @@ wire	[4:0]	dir_panel_dcd_c4, dir_panel_icd_c4 ;
 wire	[2:0]	lkup_row_addr_dcd_c4, lkup_row_addr_icd_c4;
 
 // ------\/ Addition for directory macrotest \/------------
-dffe_s   #(1) ff_tagdp_lkup_addr11_c5
+dffe_s_por0   #(1) ff_tagdp_lkup_addr11_c5
               (.q   (tagdp_lkup_addr11_c5),
                .din (tagdp_lkup_addr11_c4),
                .clk (rclk),
@@ -120,21 +120,21 @@ dffe_s   #(1) ff_tagdp_lkup_addr11_c5
 
 assign	dir_error_c7 = (|(ic_parity_out)) | (|(dc_parity_out)) ;
 
-dff_s   #(1) ff_dir_error_c8
+dff_s_por0   #(1) ff_dir_error_c8
               (.q   (dir_error_c8),
                .din (dir_error_c7),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(1) ff_wr_par_c4
+dff_s_por0   #(1) ff_wr_par_c4
               (.q   (dirrep_dir_wr_par_c4),
                .din (arbdp_dir_wr_par_c3),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(1) ff_dir_vld_dcd_c4_l
+dff_s_por0   #(1) ff_dir_vld_dcd_c4_l
               (.q   (dir_vld_c4_l),
                .din (arbctl_dir_vld_c3_l),
                .clk (rclk),
@@ -142,28 +142,28 @@ dff_s   #(1) ff_dir_vld_dcd_c4_l
               ) ;
 
 
-dff_s   #(1) ff_dc_rd_en_c4
+dff_s_por0   #(1) ff_dc_rd_en_c4
               (.q   (dc_rd_en_c4),
                .din (arbctl_dc_rd_en_c3),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(1) ff_ic_rd_en_c4
+dff_s_por0   #(1) ff_ic_rd_en_c4
               (.q   (ic_rd_en_c4),
                .din (arbctl_ic_rd_en_c3),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(1) ff_dc_wr_en_c4
+dff_s_por0   #(1) ff_dc_wr_en_c4
               (.q   (dc_wr_en_c4),
                .din (arbctl_dc_wr_en_c3),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(1) ff_ic_wr_en_c4
+dff_s_por0   #(1) ff_ic_wr_en_c4
               (.q   (ic_wr_en_c4),
                .din (arbctl_ic_wr_en_c3),
                .clk (rclk),
@@ -171,14 +171,14 @@ dff_s   #(1) ff_ic_wr_en_c4
               ) ;
 
 
-dff_s   #(8) ff_inval_mask_dcd_c4
+dff_s_por0   #(8) ff_inval_mask_dcd_c4
               (.q   (inval_mask_dcd_c4[7:0]),
                .din (arbctl_inval_mask_dcd_c3[7:0]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(8) ff_inval_mask_icd_c4
+dff_s_por0   #(8) ff_inval_mask_icd_c4
               (.q   (inval_mask_icd_c4[7:0]),
                .din (arbctl_inval_mask_icd_c3[7:0]),
                .clk (rclk),
@@ -195,7 +195,7 @@ dff_s   #(8) ff_inval_mask_icd_c4
 // Panel is determined by address bits 10,9
 ///////////////////////////////////////////////////////////
 
-dff_s   #(4) ff_dir_panel_dcd_c4
+dff_s_por0   #(4) ff_dir_panel_dcd_c4
               (.q   ({dir_panel_dcd_c4[4:3], dir_panel_dcd_c4[1:0]}),
                .din ({arbctl_dir_panel_dcd_c3[4:3],arbctl_dir_panel_dcd_c3[1:0]}),
                .clk (rclk),
@@ -217,7 +217,7 @@ assign	dc_rdwr_row_en_c4[1] = (dir_panel_dcd_c4[1:0] == 2'd1 );
 assign	dc_rdwr_row_en_c4[2] = (dir_panel_dcd_c4[1:0] == 2'd2 );
 assign	dc_rdwr_row_en_c4[3] = (dir_panel_dcd_c4[1:0] == 2'd3 );
 
-dff_s   #(4) ff_dir_panel_icd_c4
+dff_s_por0   #(4) ff_dir_panel_icd_c4
               (.q   ({dir_panel_icd_c4[4:3],dir_panel_icd_c4[1:0]}),
                .din ({arbctl_dir_panel_icd_c3[4:3],arbctl_dir_panel_icd_c3[1:0]}),
                .clk (rclk),
@@ -243,7 +243,7 @@ assign	ic_rdwr_row_en_c4[3] = (dir_panel_icd_c4[1:0] == 2'd3 );
 // the panel id within the directory. 
 ///////////////////////////////////////////////////////////
 
-dff_s   #(3) ff_lkup_row_addr_dcd_c4
+dff_s_por0   #(3) ff_lkup_row_addr_dcd_c4
               (.q   (lkup_row_addr_dcd_c4[2:0]),
                .din (lkup_row_addr_dcd_c3[2:0]),
                .clk (rclk),
@@ -256,7 +256,7 @@ assign	dc_lkup_panel_dec_c4[2] = ( lkup_row_addr_dcd_c4[2:1] == 2'd2 );
 assign	dc_lkup_panel_dec_c4[3] = ( lkup_row_addr_dcd_c4[2:1] == 2'd3 );
 
 
-dff_s   #(4) ff_lkup_bank_ena_dcd_c4
+dff_s_por0   #(4) ff_lkup_bank_ena_dcd_c4
               (.q   (dc_lkup_row_dec_c4[3:0]),
                .din (arbctl_lkup_bank_ena_dcd_c3[3:0]),
                .clk (rclk),
@@ -264,7 +264,7 @@ dff_s   #(4) ff_lkup_bank_ena_dcd_c4
               ) ;
 
 
-dff_s   #(3) ff_lkup_row_addr_icd_c4
+dff_s_por0   #(3) ff_lkup_row_addr_icd_c4
               (.q   (lkup_row_addr_icd_c4[2:0]),
                .din (lkup_row_addr_icd_c3[2:0]),
                .clk (rclk),
@@ -279,7 +279,7 @@ assign	ic_lkup_panel_dec_c4[1] = ( lkup_row_addr_icd_c4[2:1] == 2'd1 );
 assign	ic_lkup_panel_dec_c4[2] = ( lkup_row_addr_icd_c4[2:1] == 2'd2 );
 assign	ic_lkup_panel_dec_c4[3] = ( lkup_row_addr_icd_c4[2:1] == 2'd3 );
 
-dff_s   #(4) ff_lkup_bank_ena_icd_c4
+dff_s_por0   #(4) ff_lkup_bank_ena_icd_c4
               (.q   (ic_lkup_row_dec_c4[3:0]),
                .din (arbctl_lkup_bank_ena_icd_c3[3:0]),
                .clk (rclk),
@@ -294,7 +294,7 @@ dff_s   #(4) ff_lkup_bank_ena_icd_c4
 // This translates to address<8> for both the I$ and D$.
 ///////////////////////////////////////////////////////////
 
-dff_s   #(6) ff_wr_dc_dir_entry_c4
+dff_s_por0   #(6) ff_wr_dc_dir_entry_c4
               (.q   (wr_dc_dir_entry_c4[5:0]),
                .din ({arbctl_wr_dc_dir_entry_c3[4:0],arbctl_dir_panel_dcd_c3[2]}),
                .clk (rclk),
@@ -302,7 +302,7 @@ dff_s   #(6) ff_wr_dc_dir_entry_c4
               ) ;
 
 
-dff_s   #(6) ff_wr_ic_dir_entry_c4
+dff_s_por0   #(6) ff_wr_ic_dir_entry_c4
               (.q   (wr_ic_dir_entry_c4[5:0]),
                .din ({arbctl_wr_ic_dir_entry_c3[4:0],arbctl_dir_panel_icd_c3[2]}),
                .clk (rclk),
@@ -314,7 +314,7 @@ dff_s   #(6) ff_wr_ic_dir_entry_c4
 // Dir clear bits.
 ///////////////////////////////////////////////////////////
 
-dff_s   #(1) ff_ic_dir_clear_c4
+dff_s_por0   #(1) ff_ic_dir_clear_c4
               (.q   (ic_dir_clear_c4),
                .din (oneshot_dir_clear_c3),
                .clk (rclk),
@@ -322,7 +322,7 @@ dff_s   #(1) ff_ic_dir_clear_c4
               ) ;
 
 
-dff_s   #(1) ff_dc_dir_clear_c4
+dff_s_por0   #(1) ff_dc_dir_clear_c4
               (.q   (dc_dir_clear_c4),
                .din (oneshot_dir_clear_c3),
                .clk (rclk),

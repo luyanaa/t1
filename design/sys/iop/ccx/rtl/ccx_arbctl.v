@@ -223,7 +223,7 @@ wire  dbginit_d1;
 
    assign direction_in = ~direction | dbginit_d1;
 
-   dff_s #(1) dff_ccx_com_dir(
+   dff_s_por0 #(1) dff_ccx_com_dir(
             .din           (direction_in),
 	    .q             (direction),
 	    .clk           (rclk),
@@ -241,7 +241,7 @@ wire  dbginit_d1;
    assign input_req_sel   =  req_pkt_empty & ~(fifo_valid & ~input_req_sel_d1) | reset_d1;
    
 //flop and drive data ready signal
-      dff_s #(1) dff_ccx_com_dr(                              //relocate this flop to ctl 
+      dff_s_por0 #(1) dff_ccx_com_dr(                              //relocate this flop to ctl 
             .din           (ccx_dest_data_rdy_a),        //section.
 	    .q             (ccx_dest_data_rdy_x),
 	    .clk           (rclk),
@@ -249,7 +249,7 @@ wire  dbginit_d1;
 	    .si            (1'b0),
 	    .so            ());
 
-      dff_s #(1) dff_ccx_atom_dr(         
+      dff_s_por0 #(1) dff_ccx_atom_dr(         
             .din           (ccx_dest_atom_a),
 	    .q             (ccx_dest_atom_x),
 	    .clk           (rclk),
@@ -260,7 +260,7 @@ wire  dbginit_d1;
 
    // generate stall signal
 
-   dff_s  dff_ccx_arb_stall1(
+   dff_s_por0  dff_ccx_arb_stall1(
 	.din           (stall1_q),
 	.q             (stall1_a),
 	.clk           (rclk),
@@ -268,7 +268,7 @@ wire  dbginit_d1;
 	.si            (1'd0),
 	.so            ());
 
-   dff_s  dff_ccx_arb_stall2(
+   dff_s_por0  dff_ccx_arb_stall2(
 	.din           (stall2_q),
 	.q             (stall2_a),
 	.clk           (rclk),
@@ -278,7 +278,7 @@ wire  dbginit_d1;
 
 assign	stall_a  =  stall1_a | stall2_a;
 
-   dff_s  dff_ccx_arb_inpsel(
+   dff_s_por0  dff_ccx_arb_inpsel(
 	.din           (input_req_sel),
 	.q             (input_req_sel_d1),
 	.clk           (rclk),
@@ -302,7 +302,7 @@ assign	stall_a  =  stall1_a | stall2_a;
 //	    .so            ());
  
 //   dff #(16) dff_ccx_com_fifo_wrptrd1(
-   dff_s #(5) dff_ccx_com_fifo_wrptrd1(
+   dff_s_por0 #(5) dff_ccx_com_fifo_wrptrd1(
             .din           (wrptr[4:0]),
 	    .q             (wrptr_d1[4:0]),
 	    .clk           (rclk),
@@ -312,7 +312,7 @@ assign	stall_a  =  stall1_a | stall2_a;
 
 //   dff #(16) dff_ccx_com_fifo_rdptrd1(
 //            .din           (rdptr[15:0]),
-   dff_s #(5) dff_ccx_com_fifo_rdptrd1(
+   dff_s_por0 #(5) dff_ccx_com_fifo_rdptrd1(
             .din           (rdptr_mux[4:0]),
 	    .q             (rdptr_d1[4:0]),
 	    .clk           (rclk),
@@ -320,7 +320,7 @@ assign	stall_a  =  stall1_a | stall2_a;
 	    .si            (5'd0),
 	    .so            ());
 
-   dff_s #(1) dff_ccx_com_fifo_wrend1(
+   dff_s_por0 #(1) dff_ccx_com_fifo_wrend1(
             .din           (wr_en),
 	    .q             (wr_en_d1),
 	    .clk           (rclk),
@@ -328,7 +328,7 @@ assign	stall_a  =  stall1_a | stall2_a;
 	    .si            (1'b0),
 	    .so            ());
 
-   dff_s #(1) dff_ccx_com_fifo_rdend1(
+   dff_s_por0 #(1) dff_ccx_com_fifo_rdend1(
             .din           (rd_en),
 	    .q             (rd_en_d1),
 	    .clk           (rclk),
@@ -336,7 +336,7 @@ assign	stall_a  =  stall1_a | stall2_a;
 	    .si            (1'b0),
 	    .so            ());
    
-   dff_s #(1) dff_ccx_com_fifo_emptyd1(
+   dff_s_por0 #(1) dff_ccx_com_fifo_emptyd1(
             .din           (fifo_empty_d1),
 	    .q             (fifo_empty_d2),
 	    .clk           (rclk),
@@ -345,7 +345,7 @@ assign	stall_a  =  stall1_a | stall2_a;
 	    .so            ());
    
 
-   dff_s #(1) dff_ccx_com_fifo_bypassd1(
+   dff_s_por0 #(1) dff_ccx_com_fifo_bypassd1(
             .din           (fifo_bypass),
 	    .q             (fifo_bypass_d1),
 	    .clk           (rclk),
@@ -354,7 +354,7 @@ assign	stall_a  =  stall1_a | stall2_a;
 	    .so            ());
 
    
-   dff_s #(1) dff_ccx_com_fifo_fifoseld1(
+   dff_s_por0 #(1) dff_ccx_com_fifo_fifoseld1(
             .din           (fifo_req_sel),
 	    .q             (fifo_req_sel_d1),
 	    .clk           (rclk),
@@ -362,7 +362,7 @@ assign	stall_a  =  stall1_a | stall2_a;
 	    .si            (1'b0),
 	    .so            ());
 
-      dff_s #(1) dff_ccx_com_fifo_currseld1(
+      dff_s_por0 #(1) dff_ccx_com_fifo_currseld1(
             .din           (current_req_sel),
 	    .q             (current_req_sel_d1),
 	    .clk           (rclk),
@@ -370,7 +370,7 @@ assign	stall_a  =  stall1_a | stall2_a;
 	    .si            (1'b0),
 	    .so            ());
 
-      dff_s #(5) dff_ccx_rdptr_incd1(
+      dff_s_por0 #(5) dff_ccx_rdptr_incd1(
             .din           (rdptr_inc[4:0]),
 	    .q             (rdptr_inc_d1[4:0]),
 	    .clk           (rclk),

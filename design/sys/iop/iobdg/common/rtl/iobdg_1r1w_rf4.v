@@ -77,15 +77,15 @@ module iobdg_1r1w_rf4 (/*AUTOARG*/
 // Code starts here
 ////////////////////////////////////////////////////////////////////////
    // Flop write address, write data and write enable
-   dff_ns #(2) wr_a_d1_ff (.din(wr_a),
+   dff_ns_por0 #(2) wr_a_d1_ff (.din(wr_a),
 			   .clk(wr_clk),
 			   .q(wr_a_d1));
 
-   dff_ns #(REG_WIDTH) din_d1_ff (.din(din),
+   dff_ns_por0 #(REG_WIDTH) din_d1_ff (.din(din),
 				  .clk(wr_clk),
 				  .q(din_d1));
 
-   dff_ns #(1) wen_l_d1_ff (.din(wen_l),
+   dff_ns_por0 #(1) wen_l_d1_ff (.din(wen_l),
 			    .clk(wr_clk),
 			    .q(wen_l_d1));
 
@@ -95,13 +95,13 @@ module iobdg_1r1w_rf4 (/*AUTOARG*/
 
    
    // FF's for storage
-   dffe_ns #(REG_WIDTH) line0_ff (.din(din_d1),.en(wen_dec_d1[0]),.clk(wr_clk),.q(line0));
-   dffe_ns #(REG_WIDTH) line1_ff (.din(din_d1),.en(wen_dec_d1[1]),.clk(wr_clk),.q(line1));
-   dffe_ns #(REG_WIDTH) line2_ff (.din(din_d1),.en(wen_dec_d1[2]),.clk(wr_clk),.q(line2));
-   dffe_ns #(REG_WIDTH) line3_ff (.din(din_d1),.en(wen_dec_d1[3]),.clk(wr_clk),.q(line3));
+   dffe_ns_por0 #(REG_WIDTH) line0_ff (.din(din_d1),.en(wen_dec_d1[0]),.clk(wr_clk),.q(line0));
+   dffe_ns_por0 #(REG_WIDTH) line1_ff (.din(din_d1),.en(wen_dec_d1[1]),.clk(wr_clk),.q(line1));
+   dffe_ns_por0 #(REG_WIDTH) line2_ff (.din(din_d1),.en(wen_dec_d1[2]),.clk(wr_clk),.q(line2));
+   dffe_ns_por0 #(REG_WIDTH) line3_ff (.din(din_d1),.en(wen_dec_d1[3]),.clk(wr_clk),.q(line3));
 
    // Flop read address
-   dff_ns #(2) rd_a_d1_ff (.din(rd_a),
+   dff_ns_por0 #(2) rd_a_d1_ff (.din(rd_a),
 			   .clk(rd_clk),
 			   .q(rd_a_d1));
 

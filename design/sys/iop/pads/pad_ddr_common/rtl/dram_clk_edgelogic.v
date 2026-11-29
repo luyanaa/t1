@@ -51,7 +51,7 @@ wire tclk = testmode_l ? ~clk : clk;
 
 // INSTANTIATING PAD LOGIC
 
-dff_s #(1)        flop_io_pad_flip_clk(
+dff_s_por0 #(1)        flop_io_pad_flip_clk(
                 .din(dram_io_clk_enable),
                 .q(dram_io_clk_enable_d1),
                 .clk(tclk),

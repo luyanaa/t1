@@ -133,11 +133,11 @@ module iobdg_dbg_porta (/*AUTOARG*/
    
    assign 	dbg_data = mux_vld ? mux_data : dbg_idleval;
 
-   dff_ns #(40) iob_io_dbg_data_ff (.din(dbg_data),
+   dff_ns_por0 #(40) iob_io_dbg_data_ff (.din(dbg_data),
 				    .clk(clk),
 				    .q(iob_io_dbg_data));
 
-   dff_ns #(1) iob_io_dbg_en_ff (.din(dbg_en),
+   dff_ns_por0 #(1) iob_io_dbg_en_ff (.din(dbg_en),
 				 .clk(clk),
 				 .q(iob_io_dbg_en));
    
@@ -145,7 +145,7 @@ module iobdg_dbg_porta (/*AUTOARG*/
    // Generate clocks for the debug pad
    assign 	iob_io_dbg_ck_p_next = ~iob_io_dbg_ck_p[0] & dbg_en;
    
-   dff_ns #(1) iob_io_dbg_ck_p_ff (.din(iob_io_dbg_ck_p_next),
+   dff_ns_por0 #(1) iob_io_dbg_ck_p_ff (.din(iob_io_dbg_ck_p_next),
 				   .clk(clk),
 				   .q(iob_io_dbg_ck_p[0]));
 

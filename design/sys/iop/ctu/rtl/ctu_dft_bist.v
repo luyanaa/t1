@@ -827,7 +827,7 @@ assign bist_jtag_result = { sctag3_ctu_mbisterr_t, sctag3_ctu_mbistdone_t,
 //------------------
 
 // clsp_bist_dobist
-dff_ns #(1) u_dff_clsp_bist_dobist_ff
+dff_ns_por0 #(1) u_dff_clsp_bist_dobist_ff
    ( .din (clsp_bist_dobist),
      .clk (jbus_clk),
      .q (clsp_bist_dobist_ff)
@@ -842,7 +842,7 @@ dffrle_ns #(1) u_dffrle_clsp_bist_dobist_c
     );
 
 // clsp_bist_type
-dff_ns #(1) u_dff_clsp_bist_type_ff
+dff_ns_por0 #(1) u_dff_clsp_bist_type_ff
    ( .din (clsp_bist_type),
      .clk (jbus_clk),
      .q (clsp_bist_type_ff)
@@ -857,7 +857,7 @@ dffrle_ns #(1) u_dffrle_clsp_bist_type_c
     );
 
 // clsp_bist_ctrl
-dff_ns #(6) u_dff_clsp_bist_ctrl_ff
+dff_ns_por0 #(6) u_dff_clsp_bist_ctrl_ff
    ( .din (clsp_bist_ctrl),
      .clk (jbus_clk),
      .q (clsp_bist_ctrl_ff)
@@ -1196,25 +1196,25 @@ ctu_synchronizer u_sync_abort_done_complete_j
 //*******************************************************************************
 // DFF Instantiations
 //*******************************************************************************
-dff_ns #(1) u_dffrl_clsp_bist_dobist_d1
+dff_ns_por0 #(1) u_dffrl_clsp_bist_dobist_d1
    ( .din (clsp_bist_dobist_c),
      .clk (cmp_clk),
      .q (clsp_bist_dobist_d1)
      );
 
-dff_ns #(1) u_dffrl_jtag_bist_serial_c_d1
+dff_ns_por0 #(1) u_dffrl_jtag_bist_serial_c_d1
    ( .din (jtag_bist_serial_c),
      .clk (cmp_clk),
      .q (jtag_bist_serial_c_d1)
      );
 
-dff_ns #(1) u_dffrl_jtag_bist_parallel_c_d1
+dff_ns_por0 #(1) u_dffrl_jtag_bist_parallel_c_d1
    ( .din (jtag_bist_parallel_c),
      .clk (cmp_clk),
      .q (jtag_bist_parallel_c_d1)
      );
 
-dff_ns #(`CTU_BIST_CNT) u_dff_mbistdone_ff
+dff_ns_por0 #(`CTU_BIST_CNT) u_dff_mbistdone_ff
    (.din         ({ spc0_ctu_mbistdone,
 		    spc1_ctu_mbistdone,
 		    spc2_ctu_mbistdone,
@@ -1242,7 +1242,7 @@ dff_ns #(`CTU_BIST_CNT) u_dff_mbistdone_ff
 		   sctag3_ctu_mbistdone_ff})
     );
 
-dff_ns #(`CTU_BIST_CNT) u_dff_mbistdone_d1
+dff_ns_por0 #(`CTU_BIST_CNT) u_dff_mbistdone_d1
    (.din         ({ spc0_ctu_mbistdone_ff,
 		    spc1_ctu_mbistdone_ff,
 		    spc2_ctu_mbistdone_ff,
@@ -1270,7 +1270,7 @@ dff_ns #(`CTU_BIST_CNT) u_dff_mbistdone_d1
 		   sctag3_ctu_mbistdone_d1})
     );
 
-dff_ns #(`CTU_BIST_CNT) u_dff_mbisterr_ff
+dff_ns_por0 #(`CTU_BIST_CNT) u_dff_mbisterr_ff
    (.din         ({ spc0_ctu_mbisterr,
 		    spc1_ctu_mbisterr,
 		    spc2_ctu_mbisterr,

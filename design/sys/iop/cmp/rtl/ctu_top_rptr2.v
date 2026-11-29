@@ -57,7 +57,7 @@ module ctu_top_rptr2(/*AUTOARG*/
                                  .sel0(dbgbus_b0[40]),
                                  .sel1(~dbgbus_b0[40]));
  
-    dff_s  #(20)   ff_dbgmuxb01_row0   (.q(l2_dbgbus_out[19:0]),
+    dff_s_por0  #(20)   ff_dbgmuxb01_row0   (.q(l2_dbgbus_out[19:0]),
                                   .din(l2_dbgbus_out_prev[19:0]),
                                   .clk(rclk), .se(1'b0), .si(), .so() );
 
@@ -70,7 +70,7 @@ module ctu_top_rptr2(/*AUTOARG*/
                                  .sel0(dbgbus_b0[40]),
                                  .sel1(~dbgbus_b0[40]));
  
-    dff_s  #(20)   ff_dbgmuxb01_row1   (.q(l2_dbgbus_out[39:20]),
+    dff_s_por0  #(20)   ff_dbgmuxb01_row1   (.q(l2_dbgbus_out[39:20]),
                                   .din(l2_dbgbus_out_prev[39:20]),
                                   .clk(rclk), .se(1'b0), .si(), .so() );
 
@@ -78,7 +78,7 @@ module ctu_top_rptr2(/*AUTOARG*/
    assign	enable_01_prev = dbgbus_b0[40] | dbgbus_b1[40] ;
 
 
-   dff_s  #(1)   ff_valid   (.q(enable_01),
+   dff_s_por0  #(1)   ff_valid   (.q(enable_01),
                            .din(enable_01_prev),
                            .clk(rclk), .se(1'b0), .si(), .so() );
 

@@ -95,10 +95,10 @@ module jbi_jbus_arb (/*AUTOARG*/
 
   // Register internal request 2 times to align it against external requests from I/O's.
   assign next_int_req_in_p1 = int_req_in;
-  dff_ns int_req_in_p1_reg (.din(next_int_req_in_p1), .q(int_req_in_p1), .clk(clk));
+  dff_ns_por0 int_req_in_p1_reg (.din(next_int_req_in_p1), .q(int_req_in_p1), .clk(clk));
   //
   assign next_int_req_in_p2 = int_req_in_p1;
-  dff_ns int_req_in_p2_reg (.din(next_int_req_in_p2), .q(int_req_in_p2), .clk(clk));
+  dff_ns_por0 int_req_in_p2_reg (.din(next_int_req_in_p2), .q(int_req_in_p2), .clk(clk));
 
 
   // Arbitration.
@@ -142,7 +142,7 @@ module jbi_jbus_arb (/*AUTOARG*/
   // Arbiter mode CSR controls.
   wire [1:0] arb_mode_p1;
   wire [1:0] next_arb_mode_p1 = csr_jbi_config_arb_mode;
-  dff_ns #(2) arb_mode_p1_reg (.din(next_arb_mode_p1), .q(arb_mode_p1), .clk(clk));
+  dff_ns_por0 #(2) arb_mode_p1_reg (.din(next_arb_mode_p1), .q(arb_mode_p1), .clk(clk));
   // Defined modes.
   assign arb_dead_cycle_sampling =    (arb_mode_p1 == 2'b00);
   assign arb_dead_cycle_no_sampling = (arb_mode_p1 == 2'b01);
@@ -164,7 +164,7 @@ module jbi_jbus_arb (/*AUTOARG*/
   assign grant_switch = (| (grants[2:0] & ~grants_p1[2:0]));
   //
   assign next_grant_switch_p1 = grant_switch;
-  dff_ns grant_switch_p1_reg (.din(next_grant_switch_p1), .q(grant_switch_p1), .clk(clk));
+  dff_ns_por0 grant_switch_p1_reg (.din(next_grant_switch_p1), .q(grant_switch_p1), .clk(clk));
   //
   assign mout_dsbl_sampling = arb_dead_cycle_no_sampling && grant_switch_p1;
 
@@ -196,13 +196,13 @@ module jbi_jbus_arb (/*AUTOARG*/
   //
   assign arb_to = (arb_timeout_cntr == csr_jbi_arb_timeout_timeval);
   wire 	 next_arb_to_p1 = arb_to;
-  dff_ns arb_to_p1_reg (.din(next_arb_to_p1), .q(arb_to_p1), .clk(clk));
+  dff_ns_por0 arb_to_p1_reg (.din(next_arb_to_p1), .q(arb_to_p1), .clk(clk));
   assign mout_csr_err_arb_to = arb_to_p1 && !arb_to;		// Create an "Arbitration Timeout Error" pulse (edge detector).
 
 
   // "Arbitration Timeout Error" data to log.
   wire [6:0] next_jbi_log_arb_jreq = { 1'b0, io_jbi_j_req5_in, io_jbi_j_req4_in, 1'b0, 1'b0, 1'b0, int_req_in_p2 };
-  dff_ns #(7) jbi_log_arb_jreq_reg (.din(next_jbi_log_arb_jreq), .q(jbi_log_arb_jreq), .clk(clk));
+  dff_ns_por0 #(7) jbi_log_arb_jreq_reg (.din(next_jbi_log_arb_jreq), .q(jbi_log_arb_jreq), .clk(clk));
 
 
   // Bus owner information to min block for use in logging to JBI_LOG_CTRL[OWNER] the source of data return.

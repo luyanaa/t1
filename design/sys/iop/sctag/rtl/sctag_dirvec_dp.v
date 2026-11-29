@@ -69,7 +69,7 @@ wire    [  2:0]  dirvecdp_way_info_c7;
 //************************************************************************************
 
 
-dff_s   #(112)  ff_dirdp_inval_pckt_c7    (.din(dirdp_inval_pckt_c6[111:0]),
+dff_s_por0   #(112)  ff_dirdp_inval_pckt_c7    (.din(dirdp_inval_pckt_c6[111:0]),
                               .clk(rclk),
                               .q(dirdp_inval_pckt_c7[111:0]),
                               .se(se),
@@ -81,7 +81,7 @@ dff_s   #(112)  ff_dirdp_inval_pckt_c7    (.din(dirdp_inval_pckt_c6[111:0]),
 // FLOP way INFO PCKT TILL C6
 //************************************************************************************
 
-dff_s   #(3)  ff_dirvecdp_way_info_c7    (.din(dirvecdp_way_info_c6[2:0]),
+dff_s_por0   #(3)  ff_dirvecdp_way_info_c7    (.din(dirvecdp_way_info_c6[2:0]),
                               .clk(rclk),
                               .q(dirvecdp_way_info_c7[2:0]),
                               .se(se),
@@ -98,7 +98,7 @@ assign	dirdp_way_info_c7 = dirvecdp_way_info_c7 ;
 
 assign	dc_cam_hit_c5	= 	dc_cam_hit ;
 
-dff_s   #(128)  ff_dc_cam_hit_c6    ( .din(dc_cam_hit_c5[127:0]),
+dff_s_por0   #(128)  ff_dc_cam_hit_c6    ( .din(dc_cam_hit_c5[127:0]),
                               .clk(rclk),
                               .q(dc_cam_hit_c6[127:0]),
                               .se(se),
@@ -118,14 +118,14 @@ mux2ds #(32) mux2_cam_hit_c5 ( .dout(ic_cam_hit_c5[63:32]),
                               .sel0(~tagdp_lkup_addr11_c5),
                               .sel1(tagdp_lkup_addr11_c5));
 
-dff_s   #(32)  ff_dc1_cam_hit_c6    ( .din(ic_cam_hit_c5[31:0]),
+dff_s_por0   #(32)  ff_dc1_cam_hit_c6    ( .din(ic_cam_hit_c5[31:0]),
                               .clk(rclk),
                               .q(ic_cam_hit_c6[31:0]),
                               .se(se),
                               .si(),
                               .so());
 
-dff_s   #(32)  ff_dc2_cam_hit_c6    ( .din(ic_cam_hit_c5[63:32]),
+dff_s_por0   #(32)  ff_dc2_cam_hit_c6    ( .din(ic_cam_hit_c5[63:32]),
                               .clk(rclk),
                               .q(ic_cam_hit_c6[95:64]),
                               .se(se),

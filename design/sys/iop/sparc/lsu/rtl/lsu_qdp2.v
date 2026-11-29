@@ -307,13 +307,13 @@ clken_buf stb_dfq_byp0_clken(
 `endif
                                                  
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(83) stb_dfq_byp0_ff (                       
+dffe_s_por0  #(83) stb_dfq_byp0_ff (                       
            .din  (stb_dfq_data_in[`STB_DFQ_VLD:0]),
            .q    (stb_dfq_pkt_data0[`STB_DFQ_VLD:0]),
            .en (~(~pcx_rq_for_stb_d1[0])), .clk(clk), 
            .se   (1'b0),       .si (),          .so ());                                
 `else
-dff_s  #(83) stb_dfq_byp0_ff (                       
+dff_s_por0  #(83) stb_dfq_byp0_ff (                       
            .din  (stb_dfq_data_in[`STB_DFQ_VLD:0]),
            .q    (stb_dfq_pkt_data0[`STB_DFQ_VLD:0]),
            .clk  (clk_stb_data[0]), 
@@ -331,13 +331,13 @@ clken_buf stb_dfq_byp1_clken(
 `endif
                                                  
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(83) stb_dfq_byp1_ff (                       
+dffe_s_por0  #(83) stb_dfq_byp1_ff (                       
            .din  (stb_dfq_data_in[`STB_DFQ_VLD:0]),
            .q    (stb_dfq_pkt_data1[`STB_DFQ_VLD:0]),
            .en (~(~pcx_rq_for_stb_d1[1])), .clk(clk), 
            .se   (1'b0),       .si (),          .so ());                                
 `else
-dff_s  #(83) stb_dfq_byp1_ff (                       
+dff_s_por0  #(83) stb_dfq_byp1_ff (                       
            .din  (stb_dfq_data_in[`STB_DFQ_VLD:0]),
            .q    (stb_dfq_pkt_data1[`STB_DFQ_VLD:0]),
            .clk  (clk_stb_data[1]), 
@@ -355,13 +355,13 @@ clken_buf stb_dfq_byp2_clken(
 `endif
                                                  
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(83) stb_dfq_byp2_ff (                       
+dffe_s_por0  #(83) stb_dfq_byp2_ff (                       
            .din  (stb_dfq_data_in[`STB_DFQ_VLD:0]),
            .q    (stb_dfq_pkt_data2[`STB_DFQ_VLD:0]),
            .en (~(~pcx_rq_for_stb_d1[2])), .clk(clk), 
            .se   (1'b0),       .si (),          .so ());                                
 `else
-dff_s  #(83) stb_dfq_byp2_ff (                       
+dff_s_por0  #(83) stb_dfq_byp2_ff (                       
            .din  (stb_dfq_data_in[`STB_DFQ_VLD:0]),
            .q    (stb_dfq_pkt_data2[`STB_DFQ_VLD:0]),
            .clk  (clk_stb_data[2]), 
@@ -379,13 +379,13 @@ clken_buf stb_dfq_byp3_clken(
 `endif
                                                  
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(83) stb_dfq_byp3_ff (                       
+dffe_s_por0  #(83) stb_dfq_byp3_ff (                       
            .din  (stb_dfq_data_in[`STB_DFQ_VLD:0]),
            .q    (stb_dfq_pkt_data3[`STB_DFQ_VLD:0]),
            .en (~(~pcx_rq_for_stb_d1[3])), .clk(clk), 
            .se   (1'b0),       .si (),          .so ());                                
 `else
-dff_s  #(83) stb_dfq_byp3_ff (                       
+dff_s_por0  #(83) stb_dfq_byp3_ff (                       
            .din  (stb_dfq_data_in[`STB_DFQ_VLD:0]),
            .q    (stb_dfq_pkt_data3[`STB_DFQ_VLD:0]),
            .clk  (clk_stb_data[3]), 
@@ -478,13 +478,13 @@ clken_buf fwdpkt_clken(
 `endif
                                                          
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(108) fwdpkt_ff  (                                  
+dffe_s_por0  #(108) fwdpkt_ff  (                                  
             .din  (cpx_fwd_pkt_din[107:0]),                
             .q    (lsu_pcx_fwd_pkt[107:0]),                 
             .en (~(~cpx_fwd_pkt_en_cx)), .clk(clk),                   
             .se     (1'b0),       .si (),          .so ());   
 `else
-dff_s  #(108) fwdpkt_ff  (                                  
+dff_s_por0  #(108) fwdpkt_ff  (                                  
             .din  (cpx_fwd_pkt_din[107:0]),                
             .q    (lsu_pcx_fwd_pkt[107:0]),                 
             .clk  (clk_cpx_fwd_pkt_en_cx),                   
@@ -613,13 +613,13 @@ clken_buf dfq_byp_ff_en_clken(
 `endif
                                                         
 `ifdef FPGA_SYN_CLK_DFF
-dffe_s  #(`DFQ_WIDTH) dfq_data_stg (                        
+dffe_s_por0  #(`DFQ_WIDTH) dfq_data_stg (                        
                   .din  (dfq_byp_mx_data[`DFQ_WIDTH-1:0]),
                   .q    (dfq_byp_ff_data[`DFQ_WIDTH-1:0]),
                   .en (~(~dfq_byp_ff_en)), .clk(clk),
                   .se   (1'b0),     .si (),          .so ());
 `else
-dff_s  #(`DFQ_WIDTH) dfq_data_stg (                        
+dff_s_por0  #(`DFQ_WIDTH) dfq_data_stg (                        
                   .din  (dfq_byp_mx_data[`DFQ_WIDTH-1:0]),
                   .q    (dfq_byp_ff_data[`DFQ_WIDTH-1:0]),
                   .clk  (clk_dfq_byp_ff_en),
@@ -842,7 +842,7 @@ assign  cpx_st_ack_addr_b54[1] = cpx_st_dcfill_wrway_sel[7] | cpx_st_dcfill_wrwa
 
    wire [63:0] diagnstc_wr_data;
    
-dff_s  #(64) diagnstc_wr_data_ff (
+dff_s_por0  #(64) diagnstc_wr_data_ff (
         .din    (lsu_diagnstc_wr_data_e[63:0]), 
         .q      (diagnstc_wr_data[63:0]),
         .clk    (clk),
@@ -985,7 +985,7 @@ wire	[63:0] misc_fill_data_e ;
 
    wire [7:0] mbist_write_data_d1;
 
-dff_s #(8) mbist_write_data_ff (
+dff_s_por0 #(8) mbist_write_data_ff (
    .din (mbist_write_data[7:0]),
    .q   (mbist_write_data_d1[7:0]),
    .clk    (clk),
@@ -1135,7 +1135,7 @@ mux2ds        #(64) half_sel (
       .dout   (l2fill_data_e[63:0])
 );
 
-dff_s #(64) stgm_l2fd (
+dff_s_por0 #(64) stgm_l2fd (
         .din    (l2fill_data_e[63:0]),
         .q      (lsu_l2fill_data[63:0]),
         .clk    (clk),

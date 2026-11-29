@@ -120,7 +120,7 @@ module jbi_ncrd_timeout (/*AUTOARG*/
 
   // Tell jbi_min block of error.
   wire next_mout_nack = error_found && csr_jbi_log_enb_read_to;
-  dff_ns mout_nack_reg (.din(next_mout_nack), .q(mout_nack), .clk(clk));
+  dff_ns_por0 mout_nack_reg (.din(next_mout_nack), .q(mout_nack), .clk(clk));
   assign nack_error_id = scrub_id;
 
   // When jbi_min block acknowledges error, report to CSR logs.

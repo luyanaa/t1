@@ -237,23 +237,23 @@ module sparc_ifu_dcl(/*AUTOARG*/
    
 
    // S Stage Operands
-   dff_s #(2) opreg(.din  (fdp_dcl_op_s),
+   dff_s_por0 #(2) opreg(.din  (fdp_dcl_op_s),
 		              .clk  (clk),
 		              .q    (op_d),
 		              .se   (se), .si(), .so());
 
-   dff_s #(6) op3_reg(.din  (fdp_dcl_op3_s),
+   dff_s_por0 #(6) op3_reg(.din  (fdp_dcl_op3_s),
 		                .clk  (clk),
 		                .q    (op3_d),
 		                .se   (se), .si(), .so());
 
-   dff_s abite_reg(.din  (imd_dcl_abit_d),
+   dff_s_por0 abite_reg(.din  (imd_dcl_abit_d),
 		             .clk  (clk),
 		             .q    (abit_e),
 		             .se   (se), .si(), .so());
 
    // need to protect from scan contention
-   dff_s #(4) thre_reg(.din (swl_dcl_thr_d),
+   dff_s_por0 #(4) thre_reg(.din (swl_dcl_thr_d),
                      .q   (thr_e),
                      .clk (clk), .se(se), .si(), .so());
 
@@ -308,7 +308,7 @@ module sparc_ifu_dcl(/*AUTOARG*/
    //------------------------------------
    // call
    assign call_inst_d = ~op_d[1] & op_d[0];
-   dff_s #(1) call_inste_reg(.din  (call_inst_d),
+   dff_s_por0 #(1) call_inste_reg(.din  (call_inst_d),
 			                     .clk  (clk),
 			                     .q    (call_inst_e),
 			                     .se   (se), .si(), .so());
@@ -322,7 +322,7 @@ module sparc_ifu_dcl(/*AUTOARG*/
    // tell exu to use pc instead of rs1
    assign ifu_exu_dbrinst_d = ~op_d[1];
 
-   dff_s #(1) dbr_inste_reg(.din  (dbr_inst_d),
+   dff_s_por0 #(1) dbr_inste_reg(.din  (dbr_inst_d),
 			                    .clk  (clk),
 			                    .q    (dbr_inst_e),
 			                    .se   (se), .si(), .so());
@@ -331,7 +331,7 @@ module sparc_ifu_dcl(/*AUTOARG*/
    assign ibr_inst_d = op_d[1] & ~op_d[0] &
 		                    op3_d[5] &  op3_d[4] &  op3_d[3] & 
                         ~op3_d[2] & ~op3_d[1];
-   dff_s #(1) ibr_inste_reg(.din  (ibr_inst_d),
+   dff_s_por0 #(1) ibr_inste_reg(.din  (ibr_inst_d),
 			                    .clk  (clk),
 			                    .q    (ibr_inst_e),
 			                    .se   (se), .si(), .so());   
@@ -340,7 +340,7 @@ module sparc_ifu_dcl(/*AUTOARG*/
 			                  op3_d[5] & ~op3_d[4] & op3_d[3] & op3_d[2] & 
 			                  (~op3_d[1] & ~op3_d[0] | op3_d[1] & op3_d[0]));
 
-   dff_s #(1) mov_inste_reg(.din  (mov_inst_d),
+   dff_s_por0 #(1) mov_inste_reg(.din  (mov_inst_d),
 			                    .clk  (clk),
 			                    .q    (mov_inst_e),
 			                    .se   (se), .si(), .so());
@@ -348,7 +348,7 @@ module sparc_ifu_dcl(/*AUTOARG*/
    assign tcc_inst_d = op_d[1] & ~op_d[0] &
 		                   op3_d[5] &  op3_d[4] &  op3_d[3] & 
 		                   ~op3_d[2] &  op3_d[1] & ~op3_d[0];
-   dff_s #(1) tcc_inste_reg(.din  (tcc_inst_d),
+   dff_s_por0 #(1) tcc_inste_reg(.din  (tcc_inst_d),
 			                    .clk  (clk),
 			                    .q    (tcc_inst_e),
 			                    .se   (se), .si(), .so());
@@ -411,7 +411,7 @@ module sparc_ifu_dcl(/*AUTOARG*/
    assign use_xcc_d = dec_dcl_cctype_d[1];   
    assign fpcond_mvbr_d = ~dec_dcl_cctype_d[2] & ~tcc_inst_d;
 
-   dff_s fpbr_reg(.din  (fpcond_mvbr_d),
+   dff_s_por0 fpbr_reg(.din  (fpcond_mvbr_d),
 		            .clk  (clk),
 		            .q    (fpcond_mvbr_e),
 		            .se   (se), .si(), .so());
@@ -462,7 +462,7 @@ module sparc_ifu_dcl(/*AUTOARG*/
 			                     .sel1   (sel_movcc),
 			                     .sel2   (sel_movr));
    
-   dff_s #(4)  brcond_e_reg(.din  (br_cond_d),
+   dff_s_por0 #(4)  brcond_e_reg(.din  (br_cond_d),
 			                    .clk  (clk),
 			                    .q    (br_cond_e),
 			                    .se   (se), .si(), .so());
@@ -473,7 +473,7 @@ module sparc_ifu_dcl(/*AUTOARG*/
    assign ls_brcond_d[2]  =   br_cond_d[1] & ~br_cond_d[0];
    assign ls_brcond_d[3]  =   br_cond_d[1] &  br_cond_d[0];
 
-   dff_s #(4)  lsbrc_e_reg(.din  (ls_brcond_d),
+   dff_s_por0 #(4)  lsbrc_e_reg(.din  (ls_brcond_d),
 			                   .clk  (clk),
 			                   .q    (ls_brcond_e),
 			                   .se   (se), .si(), .so());
@@ -524,7 +524,7 @@ module sparc_ifu_dcl(/*AUTOARG*/
    assign fp_eval_d = br_cond_d[2] ? fp_eval1_d :
                                      fp_eval0_d;
 
-   dff_s #(1) fpev_ff(.din (fp_eval_d),
+   dff_s_por0 #(1) fpev_ff(.din (fp_eval_d),
 		                .q   (fp_eval_e),
 		                .clk (clk),
 		                .se  (se), .si(), .so());
@@ -563,7 +563,7 @@ module sparc_ifu_dcl(/*AUTOARG*/
                                        ~cc_mvbr_e) :
                                        (br_cond_e[2] & ~cc_mvbr_e);
 
-   dff_s #(1) regcc_ff(.din  (cc_mvbr_d),
+   dff_s_por0 #(1) regcc_ff(.din  (cc_mvbr_d),
 		                 .clk  (clk),
 		                 .q    (cc_mvbr_e),
 		                 .se   (se), .si(), .so());
@@ -609,7 +609,7 @@ module sparc_ifu_dcl(/*AUTOARG*/
    assign ifu_exu_dontmv_regz1_e = ~temp1 & mov_inst_e;
 
    // branch condition to FPU
-   dff_s #(1) fpcond_ff(.din  (cond_brtaken_e),
+   dff_s_por0 #(1) fpcond_ff(.din  (cond_brtaken_e),
 		                  .q    (ifu_ffu_mvcnd_m),
 		                  .clk  (clk),
 		                  .se   (se), .si(), .so());		    
@@ -633,7 +633,7 @@ module sparc_ifu_dcl(/*AUTOARG*/
    assign tcc_done_e = ~dtu_inst_anull_e & tcc_inst_e & ~ccbr_taken_e & 
                        fcl_dtu_inst_vld_e;   
 
-   dff_s #(1) tccm_ff(.din (tcc_done_e),
+   dff_s_por0 #(1) tccm_ff(.din (tcc_done_e),
                     .q   (dcl_swl_tcc_done_m),
                     .clk (clk),
                     .se  (se), .si(), .so());
@@ -648,7 +648,7 @@ module sparc_ifu_dcl(/*AUTOARG*/
    assign thr_vld_e = thr_e & {4{fcl_dtu_inst_vld_e}};
 
    assign all_flush_w = tlu_ifu_flush_pipe_w | ifu_tlu_flush_w;
-   dff_s #(1) flshw2_ff(.din (all_flush_w),
+   dff_s_por0 #(1) flshw2_ff(.din (all_flush_w),
                       .q   (all_flush_w2),
                       .clk (clk), .se(se), .si(), .so());
 
@@ -672,7 +672,7 @@ module sparc_ifu_dcl(/*AUTOARG*/
 
    assign thr_anull_d = swl_dcl_thr_d & anull_next_e;
    assign inst_anull_d =  (|thr_anull_d[3:0]);
-   dff_s #(1) ina_ff(.din (inst_anull_d),
+   dff_s_por0 #(1) ina_ff(.din (inst_anull_d),
                    .q   (inst_anull_e),
                    .clk (clk), .se (se), .si(), .so());
                    

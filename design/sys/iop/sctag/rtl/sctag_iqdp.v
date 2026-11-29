@@ -65,7 +65,7 @@ wire   [124:0]  inst;
 
 assign	iqdp_iqarray_data_in = { pcx_sctag_atm_px2_p, pcx_sctag_data_px2[123:0] } ;
 
-dff_s #(125) ff_pcx_sctag_data_c1
+dff_s_por0 #(125) ff_pcx_sctag_data_c1
             (.q   (pcx_sctag_data_c1[124:0]),
              .din ({pcx_sctag_atm_px2_p, pcx_sctag_data_px2[123:0]}),
              .clk (rclk),
@@ -86,7 +86,7 @@ mux2ds #(125)  mux_iq_array_rd_data_c1
                  .in1  (pcx_sctag_data_c1[124:0]),    .sel1 (sel_c1reg_over_iqarray)
                 ) ;
 
-dff_s #(125) ff_iq_array_rd_data_c2
+dff_s_por0 #(125) ff_iq_array_rd_data_c2
             (.q   (iq_array_rd_data_c2[124:0]),
              .din (tmp_iq_array_rd_data_c1[124:0]),
              .clk (en_clk),

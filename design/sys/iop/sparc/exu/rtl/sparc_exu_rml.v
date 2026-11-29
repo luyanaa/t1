@@ -277,16 +277,16 @@ module sparc_exu_rml (/*AUTOARG*/
                         .rst_l (arst_l), .se(se), .si(), .so());
    assign       reset = ~rml_reset_l;
  
-   dff_s #(2) tid_s2d(.din(ifu_exu_tid_s2[1:0]), .clk(clk), .q(tid_d[1:0]), .se(se), .si(), .so());
-   dff_s #(2) tid_d2e(.din(tid_d[1:0]), .clk(clk), .q(tid_e[1:0]), .se(se), .si(), .so());
+   dff_s_por0 #(2) tid_s2d(.din(ifu_exu_tid_s2[1:0]), .clk(clk), .q(tid_d[1:0]), .se(se), .si(), .so());
+   dff_s_por0 #(2) tid_d2e(.din(tid_d[1:0]), .clk(clk), .q(tid_e[1:0]), .se(se), .si(), .so());
    assign       thr_d[3] = tid_d[1] & tid_d[0];
    assign       thr_d[2] = tid_d[1] & ~tid_d[0];
    assign       thr_d[1] = ~tid_d[1] & tid_d[0];
    assign       thr_d[0] = ~tid_d[1] & ~tid_d[0];
    
-   dff_s save_d2e(.din(ifu_exu_save_d), .clk(clk), .q(save_e), .se(se), .si(), .so());
-   dff_s save_e2m(.din(save_e), .clk(clk), .q(save_m), .se(se), .si(), .so());
-   dff_s restore_d2e(.din(ifu_exu_restore_d), .clk(clk), .q(restore_e), .se(se), .si(), .so());
+   dff_s_por0 save_d2e(.din(ifu_exu_save_d), .clk(clk), .q(save_e), .se(se), .si(), .so());
+   dff_s_por0 save_e2m(.din(save_e), .clk(clk), .q(save_m), .se(se), .si(), .so());
+   dff_s_por0 restore_d2e(.din(ifu_exu_restore_d), .clk(clk), .q(restore_e), .se(se), .si(), .so());
 
    // don't check flush_pipe in w if caused by rml trap.  Things with a higher priority
    // than a window trap have been accumulated into ecl_rml_kill_w
@@ -294,8 +294,8 @@ module sparc_exu_rml (/*AUTOARG*/
    assign     rml_kill_w = ecl_rml_kill_w | ~vld_w;
 
    assign     win_trap_e = rml_ecl_fill_e | exu_tlu_spill_e | rml_ecl_clean_window_e;
-   dff_s win_trap_e2m(.din(win_trap_e), .clk(clk), .q(win_trap_m), .se(se), .si(), .so());
-   dff_s win_trap_m2w(.din(win_trap_m), .clk(clk), .q(win_trap_w), .se(se), .si(), .so());
+   dff_s_por0 win_trap_e2m(.din(win_trap_e), .clk(clk), .q(win_trap_m), .se(se), .si(), .so());
+   dff_s_por0 win_trap_m2w(.din(win_trap_m), .clk(clk), .q(win_trap_w), .se(se), .si(), .so());
    
    assign canrestore_is0_e = (~rml_ecl_canrestore_e[0] & ~rml_ecl_canrestore_e[1] 
                               & ~rml_ecl_canrestore_e[2]);
@@ -326,7 +326,7 @@ module sparc_exu_rml (/*AUTOARG*/
                                                  rml_ecl_cansave_e[1] & 
                                                  ~rml_ecl_cansave_e[0]));
    assign exu_tlu_spill_e = (spill_trap_save | spill_trap_flush);
-   dff_s spill_e2m(.din(exu_tlu_spill_e), .clk(clk), .q(spill_m), .se(se), .si(), .so());
+   dff_s_por0 spill_e2m(.din(exu_tlu_spill_e), .clk(clk), .q(spill_m), .se(se), .si(), .so());
 
    // Clean window trap on save w/ cleanwin - canrestore == 0
    // or cleanwin == canrestore
@@ -338,21 +338,21 @@ module sparc_exu_rml (/*AUTOARG*/
 
    // Kill signal for w1 wen bit (all others don't care)
    assign rml_ecl_kill_e = rml_ecl_fill_e | exu_tlu_spill_e;
-   dff_s rml_kill_e2m(.din(rml_ecl_kill_e), .clk(clk), .q(rml_ecl_kill_m),
+   dff_s_por0 rml_kill_e2m(.din(rml_ecl_kill_e), .clk(clk), .q(rml_ecl_kill_m),
                     .se(se), .si(), .so());
    
 
    // WTYPE generation
    assign rml_ecl_other_d = (rml_ecl_otherwin_d[0] | rml_ecl_otherwin_d[1] 
                             | rml_ecl_otherwin_d[2]);
-   dff_s other_d2e(.din(rml_ecl_other_d), .clk(clk), .q(rml_ecl_other_e), .se(se),
+   dff_s_por0 other_d2e(.din(rml_ecl_other_d), .clk(clk), .q(rml_ecl_other_e), .se(se),
                  .si(), .so());
    mux2ds #(3) wtype_mux(.dout(rml_ecl_wtype_d[2:0]),
                           .in0(rml_ecl_wstate_d[2:0]),
                           .in1(rml_ecl_wstate_d[5:3]),
                           .sel0(~rml_ecl_other_d),
                           .sel1(rml_ecl_other_d));
-   dff_s #(3) wtype_d2e(.din(rml_ecl_wtype_d[2:0]), .clk(clk), .q(rml_ecl_wtype_e[2:0]),
+   dff_s_por0 #(3) wtype_d2e(.din(rml_ecl_wtype_d[2:0]), .clk(clk), .q(rml_ecl_wtype_e[2:0]),
                     .se(se), .si(), .so());
 
 
@@ -371,16 +371,16 @@ module sparc_exu_rml (/*AUTOARG*/
                                   ((restore_e | swap_outs) & old_cwp_e[0]);
 
    assign swap_e = save_e | restore_e | ecl_rml_cwp_wen_e | spill_trap_flush;
-   dff_s dff_did_restore_e2m(.din(swap_e), .clk(clk),
+   dff_s_por0 dff_did_restore_e2m(.din(swap_e), .clk(clk),
                        .q(did_restore_m), .se(se),
                        .si(), .so());
-   dff_s dff_did_restore_m2w(.din(did_restore_m), .clk(clk),
+   dff_s_por0 dff_did_restore_m2w(.din(did_restore_m), .clk(clk),
                        .q(did_restore_w), .se(se),
                        .si(), .so());
    // kill restore on all saves (except those that spill) and any swaps that
    // get kill signals
    assign kill_restore_m = (~spill_m & save_m);
-   dff_s dff_kill_restore_m2w(.din(kill_restore_m), .clk(clk), .q(kill_restore_w),
+   dff_s_por0 dff_kill_restore_m2w(.din(kill_restore_m), .clk(clk), .q(kill_restore_w),
                             .se(se), .si(), .so());
    assign rml_irf_kill_restore_w = kill_restore_w | (did_restore_w & rml_kill_w);
 
@@ -413,14 +413,14 @@ module sparc_exu_rml (/*AUTOARG*/
                           .sel1(ecl_rml_cwp_wen_e),
                           .sel2(exu_tlu_spill_e));
 
-   dff_s cwp_wen_e2m(.din(cwp_wen_e), .clk(clk), .q(rml_cwp_wen_m),
+   dff_s_por0 cwp_wen_e2m(.din(cwp_wen_e), .clk(clk), .q(rml_cwp_wen_m),
                        .se(se), .si(), .so());
-   dff_s #(3) next_cwp_e2m(.din(next_cwp_e[2:0]), .clk(clk), .q(next_cwp_m[2:0]),
+   dff_s_por0 #(3) next_cwp_e2m(.din(next_cwp_e[2:0]), .clk(clk), .q(next_cwp_m[2:0]),
                            .se(se), .si(), .so());
    assign     cwp_wen_m = rml_cwp_wen_m;
-   dff_s #(3) next_cwp_m2w(.din(next_cwp_m[2:0]), .clk(clk), .q(next_cwp_noreset_w[2:0]),
+   dff_s_por0 #(3) next_cwp_m2w(.din(next_cwp_m[2:0]), .clk(clk), .q(next_cwp_noreset_w[2:0]),
                          .se(se), .si(), .so());
-   dff_s cwp_wen_m2w(.din(cwp_wen_m), .clk(clk), .q(cwp_wen_nokill_w),
+   dff_s_por0 cwp_wen_m2w(.din(cwp_wen_m), .clk(clk), .q(cwp_wen_nokill_w),
                        .se(se), .si(), .so());
    assign cwp_wen_w = cwp_wen_nokill_w & ~rml_kill_w;
    assign next_cwp_w[2:0] = next_cwp_noreset_w[2:0];
@@ -438,7 +438,7 @@ module sparc_exu_rml (/*AUTOARG*/
    assign     oddwin_m[2] = (cwp_wen_m & ecl_rml_thr_m[2])? next_cwp_m[0]: oddwin_w[2];
    assign     oddwin_m[1] = (cwp_wen_m & ecl_rml_thr_m[1])? next_cwp_m[0]: oddwin_w[1];
    assign     oddwin_m[0] = (cwp_wen_m & ecl_rml_thr_m[0])? next_cwp_m[0]: oddwin_w[0];
-   dff_s #(4) oddwin_dff(.din(oddwin_m[3:0]), .clk(clk), .q(exu_ifu_oddwin_s[3:0]),
+   dff_s_por0 #(4) oddwin_dff(.din(oddwin_m[3:0]), .clk(clk), .q(exu_ifu_oddwin_s[3:0]),
                        .se(se), .si(), .so());
 
    sparc_exu_rml_cwp cwp(
@@ -505,14 +505,14 @@ module sparc_exu_rml (/*AUTOARG*/
                               .in1(rml_next_cansave_e[2:0]),
                               .sel0(~cansave_wen_e),
                               .sel1(cansave_wen_e));
-   dff_s cansave_wen_e2m(.din(cansave_wen_e), .clk(clk), .q(cansave_wen_m),
+   dff_s_por0 cansave_wen_e2m(.din(cansave_wen_e), .clk(clk), .q(cansave_wen_m),
                        .se(se), .si(), .so());
-   dff_s #(3) next_cansave_e2m(.din(next_cansave_e[2:0]), .clk(clk), .q(next_cansave_m[2:0]),
+   dff_s_por0 #(3) next_cansave_e2m(.din(next_cansave_e[2:0]), .clk(clk), .q(next_cansave_m[2:0]),
                            .se(se), .si(), .so());
    assign cansave_wen_valid_m = cansave_wen_m;
-   dff_s cansave_wen_m2w(.din(cansave_wen_valid_m), .clk(clk), .q(rml_cansave_wen_w),
+   dff_s_por0 cansave_wen_m2w(.din(cansave_wen_valid_m), .clk(clk), .q(rml_cansave_wen_w),
                        .se(se), .si(), .so());
-   dff_s #(3) next_cansave_m2w(.din(next_cansave_m[2:0]), .clk(clk), .q(next_cansave_w[2:0]),
+   dff_s_por0 #(3) next_cansave_m2w(.din(next_cansave_m[2:0]), .clk(clk), .q(next_cansave_w[2:0]),
                            .se(se), .si(), .so());
    assign cansave_wen_w = (rml_cansave_wen_w | ecl_rml_cansave_wen_w) & ~rml_kill_w;
 
@@ -533,14 +533,14 @@ module sparc_exu_rml (/*AUTOARG*/
                                     .in1(rml_next_canrestore_e[2:0]),
                                     .sel0(~canrestore_wen_e),
                                     .sel1(canrestore_wen_e));
-   dff_s canrestore_wen_e2m(.din(canrestore_wen_e), .clk(clk), .q(canrestore_wen_m),
+   dff_s_por0 canrestore_wen_e2m(.din(canrestore_wen_e), .clk(clk), .q(canrestore_wen_m),
                        .se(se), .si(), .so());
-   dff_s #(3) next_canrestore_e2m(.din(next_canrestore_e[2:0]), .clk(clk), .q(next_canrestore_m[2:0]),
+   dff_s_por0 #(3) next_canrestore_e2m(.din(next_canrestore_e[2:0]), .clk(clk), .q(next_canrestore_m[2:0]),
                            .se(se), .si(), .so());
    assign canrestore_wen_valid_m = canrestore_wen_m;
-   dff_s canrestore_wen_m2w(.din(canrestore_wen_valid_m), .clk(clk), .q(rml_canrestore_wen_w),
+   dff_s_por0 canrestore_wen_m2w(.din(canrestore_wen_valid_m), .clk(clk), .q(rml_canrestore_wen_w),
                        .se(se), .si(), .so());
-   dff_s #(3) next_canrestore_m2w(.din(next_canrestore_m[2:0]), .clk(clk), .q(next_canrestore_w[2:0]),
+   dff_s_por0 #(3) next_canrestore_m2w(.din(next_canrestore_m[2:0]), .clk(clk), .q(next_canrestore_w[2:0]),
                            .se(se), .si(), .so());
    assign canrestore_wen_w = (rml_canrestore_wen_w | ecl_rml_canrestore_wen_w) & ~rml_kill_w;
 
@@ -560,14 +560,14 @@ module sparc_exu_rml (/*AUTOARG*/
                                .in1(rml_next_otherwin_e[2:0]),
                                .sel0(~otherwin_wen_e),
                                .sel1(otherwin_wen_e));
-   dff_s otherwin_wen_e2m(.din(otherwin_wen_e), .clk(clk), .q(otherwin_wen_m),
+   dff_s_por0 otherwin_wen_e2m(.din(otherwin_wen_e), .clk(clk), .q(otherwin_wen_m),
                        .se(se), .si(), .so());
-   dff_s #(3) next_otherwin_e2m(.din(next_otherwin_e[2:0]), .clk(clk), .q(next_otherwin_m[2:0]),
+   dff_s_por0 #(3) next_otherwin_e2m(.din(next_otherwin_e[2:0]), .clk(clk), .q(next_otherwin_m[2:0]),
                            .se(se), .si(), .so());
    assign otherwin_wen_valid_m = otherwin_wen_m;
-   dff_s otherwin_wen_m2w(.din(otherwin_wen_valid_m), .clk(clk), .q(rml_otherwin_wen_w),
+   dff_s_por0 otherwin_wen_m2w(.din(otherwin_wen_valid_m), .clk(clk), .q(rml_otherwin_wen_w),
                        .se(se), .si(), .so());
-   dff_s #(3) next_otherwin_m2w(.din(next_otherwin_m[2:0]), .clk(clk), .q(next_otherwin_w[2:0]),
+   dff_s_por0 #(3) next_otherwin_m2w(.din(next_otherwin_m[2:0]), .clk(clk), .q(next_otherwin_w[2:0]),
                            .se(se), .si(), .so());
    assign otherwin_wen_w = (rml_otherwin_wen_w | ecl_rml_otherwin_wen_w) & ~rml_kill_w;
 
@@ -588,14 +588,14 @@ module sparc_exu_rml (/*AUTOARG*/
                                   .in1(rml_next_cleanwin_e[2:0]),
                                   .sel0(~cleanwin_wen_e),
                                   .sel1(cleanwin_wen_e));
-   dff_s cleanwin_wen_e2m(.din(cleanwin_wen_e), .clk(clk), .q(cleanwin_wen_m),
+   dff_s_por0 cleanwin_wen_e2m(.din(cleanwin_wen_e), .clk(clk), .q(cleanwin_wen_m),
                        .se(se), .si(), .so());
-   dff_s #(3) next_cleanwin_e2m(.din(next_cleanwin_e[2:0]), .clk(clk), .q(next_cleanwin_m[2:0]),
+   dff_s_por0 #(3) next_cleanwin_e2m(.din(next_cleanwin_e[2:0]), .clk(clk), .q(next_cleanwin_m[2:0]),
                            .se(se), .si(), .so());
    assign cleanwin_wen_valid_m = cleanwin_wen_m;
-   dff_s cleanwin_wen_m2w(.din(cleanwin_wen_valid_m), .clk(clk), .q(rml_cleanwin_wen_w),
+   dff_s_por0 cleanwin_wen_m2w(.din(cleanwin_wen_valid_m), .clk(clk), .q(rml_cleanwin_wen_w),
                        .se(se), .si(), .so());
-   dff_s #(3) next_cleanwin_m2w(.din(next_cleanwin_m[2:0]), .clk(clk), .q(next_cleanwin_w[2:0]),
+   dff_s_por0 #(3) next_cleanwin_m2w(.din(next_cleanwin_m[2:0]), .clk(clk), .q(next_cleanwin_w[2:0]),
                            .se(se), .si(), .so());
    assign cleanwin_wen_w = (rml_cleanwin_wen_w | ecl_rml_cleanwin_wen_w) & ~rml_kill_w;
 
@@ -611,26 +611,26 @@ module sparc_exu_rml (/*AUTOARG*/
                                 .data_out(rml_ecl_cansave_d[2:0]), .thr_out(thr_d[3:0]), 
                                 .thr_w(ecl_rml_thr_w[3:0]),
                               .wen_w(cansave_wen_w), .data_in_w(next_cansave_w[2:0]));
-   dff_s #(3) cansave_d2e(.din(rml_ecl_cansave_d[2:0]), .clk(clk), .q(rml_ecl_cansave_e[2:0]), .se(se),
+   dff_s_por0 #(3) cansave_d2e(.din(rml_ecl_cansave_d[2:0]), .clk(clk), .q(rml_ecl_cansave_e[2:0]), .se(se),
                   .si(), .so());
    sparc_exu_reg  canrestore_reg(.clk(clk), .se(se),
                                    .data_out(rml_ecl_canrestore_d[2:0]), .thr_out(thr_d[3:0]),
                                    .thr_w(ecl_rml_thr_w[3:0]),
                                    .wen_w(canrestore_wen_w),
                                    .data_in_w(next_canrestore_w[2:0]));
-   dff_s #(3) canrestore_d2e(.din(rml_ecl_canrestore_d[2:0]), .clk(clk), .q(rml_ecl_canrestore_e[2:0]),
+   dff_s_por0 #(3) canrestore_d2e(.din(rml_ecl_canrestore_d[2:0]), .clk(clk), .q(rml_ecl_canrestore_e[2:0]),
                          .se(se), .si(), .so());
    sparc_exu_reg  otherwin_reg(.clk(clk), .se(se),
                                  .data_out(rml_ecl_otherwin_d[2:0]), .thr_out(thr_d[3:0]),
                                  .thr_w(ecl_rml_thr_w[3:0]),
                                  .wen_w(otherwin_wen_w), .data_in_w(next_otherwin_w[2:0]));
-   dff_s #(3) otherwin_d2e(.din(rml_ecl_otherwin_d[2:0]), .clk(clk), .q(rml_ecl_otherwin_e[2:0]),
+   dff_s_por0 #(3) otherwin_d2e(.din(rml_ecl_otherwin_d[2:0]), .clk(clk), .q(rml_ecl_otherwin_e[2:0]),
                        .se(se), .si(), .so());
    sparc_exu_reg  cleanwin_reg(.clk(clk), .se(se),
                                  .data_out(rml_ecl_cleanwin_d[2:0]), .thr_out(thr_d[3:0]),
                                  .thr_w(ecl_rml_thr_w[3:0]),
                                  .wen_w(cleanwin_wen_w), .data_in_w(next_cleanwin_w[2:0]));
-   dff_s #(3) cleanwin_d2e(.din(rml_ecl_cleanwin_d[2:0]), .clk(clk), .q(rml_ecl_cleanwin_e[2:0]),
+   dff_s_por0 #(3) cleanwin_d2e(.din(rml_ecl_cleanwin_d[2:0]), .clk(clk), .q(rml_ecl_cleanwin_e[2:0]),
                        .se(se), .si(), .so());
    sparc_exu_reg hi_wstate_reg(.clk(clk), .se(se),
                                .data_out(rml_ecl_wstate_d[5:3]), .thr_out(thr_d[3:0]),
@@ -668,7 +668,7 @@ module sparc_exu_rml (/*AUTOARG*/
             .in1 (new_agp[1:0]),
             .sel0(~agp_wen_thr_w[ai]),
             .sel1(agp_wen_thr_w[ai]));
-         dff_s #(2) dff_agp_thr(
+         dff_s_por0 #(2) dff_agp_thr(
             .din(agp_thr_next[ai][1:0]), .clk(clk), .q(agp_thr[ai][1:0]),
             .se(se), .si(), .so());
       end

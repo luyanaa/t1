@@ -53,7 +53,7 @@ wire		clk_en;
 clken_buf  clk_buf  (.clk(clk_en), .rclk(rclk), .enb_l(sehold), .tmb_l(~se));
 
 // bits {0,1,2 } {3,4,5}.... occupy the same bit pitches 
-dff_s   #(33) ff_lkup_wr_data_c5		// Use an 8X flop. no buffer following the flop.
+dff_s_por0   #(33) ff_lkup_wr_data_c5		// Use an 8X flop. no buffer following the flop.
               (.q   (lkup_wr_data_c5[32:0]),
                .din (lkup_wr_data_c4[32:0]),
                .clk (clk_en),
@@ -67,7 +67,7 @@ mux2ds  #(32) mux_rddata_out_c5(.dout (rddata_out_c5[31:0]) ,
                 .in0(rd_data1_out_c5[31:0]), .in1(rd_data2_out_c5[31:0]),
                 .sel0(rd_enable1_c5), .sel1(~rd_enable1_c5));
 
-dff_s   	#(32) ff_rddata_out_c6		// Use an 16X buffer following a 1X mx flop.
+dff_s_por0   	#(32) ff_rddata_out_c6		// Use an 16X buffer following a 1X mx flop.
               (.q   (rddata_out_c6[31:0]),
                .din (rddata_out_c5[31:0]),
                .clk (rclk),

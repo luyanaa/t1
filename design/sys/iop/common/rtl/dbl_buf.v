@@ -115,12 +115,12 @@ module dbl_buf (/*AUTOARG*/
 			  .clk(clk),
 			  .q(buf1_vld));
 
-   dffe_ns #(BUF_WIDTH) buf0_obj_ff (.din(din),
+   dffe_ns_por0 #(BUF_WIDTH) buf0_obj_ff (.din(din),
 				     .en(wr_buf0),
                                      .clk(clk),
 				     .q(buf0_obj));
    
-   dffe_ns #(BUF_WIDTH) buf1_obj_ff (.din(din),
+   dffe_ns_por0 #(BUF_WIDTH) buf1_obj_ff (.din(din),
 				     .en(wr_buf1),
                                      .clk(clk),
 				     .q(buf1_obj));

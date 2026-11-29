@@ -79,7 +79,7 @@ module ccx_arb_srcq(/*AUTOARG*/
    
 // assign atom_rqqual_q = atom_q & req_q | atom_rqqual_a & qfull;
 
-   dff_s #(1) dff_ccx_com_atom(
+   dff_s_por0 #(1) dff_ccx_com_atom(
             .din           (atom_q),
 	    .q             (atom_a),
 	    .clk           (rclk),
@@ -88,7 +88,7 @@ module ccx_arb_srcq(/*AUTOARG*/
 	    .so            ());
  
 
-   dff_s #(1) dff_ccx_com_req(
+   dff_s_por0 #(1) dff_ccx_com_req(
             .din           (req_q),
 	    .q             (req_a),
 	    .clk           (rclk),
@@ -97,7 +97,7 @@ module ccx_arb_srcq(/*AUTOARG*/
 	    .so            ());
  
 
-   dff_s #(1) dff_ccx_com_qf(
+   dff_s_por0 #(1) dff_ccx_com_qf(
             .din           (qfull),
 	    .q             (qfull_a),
 	    .clk           (rclk),
@@ -107,7 +107,7 @@ module ccx_arb_srcq(/*AUTOARG*/
  
  assign atom_rqqual_a = atom_a & req_a | atom_rqqual_x & qfull_a & ~reset_d1;
 
-   dff_s #(1) dff_ccx_com_atomq(
+   dff_s_por0 #(1) dff_ccx_com_atomq(
             .din           (atom_rqqual_a),
 	    .q             (atom_rqqual_x),
 	    .clk           (rclk),
@@ -126,7 +126,7 @@ module ccx_arb_srcq(/*AUTOARG*/
    assign qfull = qcount_incr[1];
    assign shift_hi = ~(qcount_decr[1] | qcount_decr[0]);
 
-   dff_s #(1) dff_ccx_com_shift_hi(
+   dff_s_por0 #(1) dff_ccx_com_shift_hi(
             .din           (shift_hi),
 	    .q             (shift_hi_d1),
 	    .clk           (rclk),
@@ -156,7 +156,7 @@ module ccx_arb_srcq(/*AUTOARG*/
 
 //Queue state flops
 
-   dff_s #(1) dff_ccx_com_decr0(
+   dff_s_por0 #(1) dff_ccx_com_decr0(
             .din           (qcount_decr[0]),
 	    .q             (qcount_decr_d1[0]),
 	    .clk           (rclk),
@@ -166,7 +166,7 @@ module ccx_arb_srcq(/*AUTOARG*/
 
    assign qcount_decr_r_d1[0] = qcount_decr_d1[0] & ~reset_d1;
    
-   dff_s #(1) dff_ccx_com_decr1(
+   dff_s_por0 #(1) dff_ccx_com_decr1(
             .din           (qcount_decr[1]),
 	    .q             (qcount_decr_d1[1]),
 	    .clk           (rclk),
@@ -201,7 +201,7 @@ module ccx_arb_srcq(/*AUTOARG*/
 
    assign shift_a = qcount_incr[1] & grant_a;
 
-      dff_s #(1) dff_ccx_com_shiftx(
+      dff_s_por0 #(1) dff_ccx_com_shiftx(
             .din           (shift_a),
 	    .q             (shift_x),
 	    .clk           (rclk),

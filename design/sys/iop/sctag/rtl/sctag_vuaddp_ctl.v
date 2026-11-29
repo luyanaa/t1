@@ -165,7 +165,7 @@ assign	lru_way_c3 = lru_way_sel_c3;
 assign	hit_wayvld_c3 = tagctl_hit_way_vld_c3 ;
 
 
- dff_s     #(1)    ff_vuadctl_no_bypass_c1     (.din(vuadctl_no_bypass_px2), 
+ dff_s_por0     #(1)    ff_vuadctl_no_bypass_c1     (.din(vuadctl_no_bypass_px2), 
 		 .clk(rclk),
                  .q(vuadctl_no_bypass_c1), .se(se), .si(), .so());
 
@@ -201,15 +201,15 @@ assign	hit_wayvld_c3 = tagctl_hit_way_vld_c3 ;
 			sehold ; 
 
 
- dff_s     #(1)    ff_vuad_sel_c2_d1     (.din(vuad_sel_c2), .clk(rclk),
+ dff_s_por0     #(1)    ff_vuad_sel_c2_d1     (.din(vuad_sel_c2), .clk(rclk),
                  .q(vuad_sel_c2_d1), .se(se), .si(), .so());
 
 
- dff_s     #(1)    ff_vuad_sel_wr_d1     (.din(vuad_sel_wr), .clk(rclk),
+ dff_s_por0     #(1)    ff_vuad_sel_wr_d1     (.din(vuad_sel_wr), .clk(rclk),
                  .q(vuad_sel_wr_d1), .se(se), .si(), .so());
 
 
- dff_s     #(1)    ff_vuad_tagdp_sel_c2_d1     (.din(vuad_sel_c2), .clk(rclk),
+ dff_s_por0     #(1)    ff_vuad_tagdp_sel_c2_d1     (.din(vuad_sel_c2), .clk(rclk),
                  .q(vuad_tagdp_sel_c2_d1), .se(se), .si(), .so());
 
 
@@ -219,58 +219,58 @@ assign	hit_wayvld_c3 = tagctl_hit_way_vld_c3 ;
 assign	vuad_evict_c3	= evict_c3;
 
 
-dff_s     #(1)    ff_inst_int_c2     	
+dff_s_por0     #(1)    ff_inst_int_c2     	
 		(.din(decdp_inst_int_c1), .clk(rclk),
                .q(inst_int_c2), .se(se), .si(), .so()
 		);
 
-dff_s     #(1)    ff_inst_int_c3     	
+dff_s_por0     #(1)    ff_inst_int_c3     	
 		(.din(inst_int_c2), .clk(rclk),
                .q(inst_int_c3), .se(se), .si(), .so()
 		);
 
-dff_s     #(1)    ff_wr64_inst_c3     	
+dff_s_por0     #(1)    ff_wr64_inst_c3     	
 		(.din(decdp_wr64_inst_c2), .clk(rclk),
                .q(wr64_inst_c3), .se(se), .si(), .so()
 		);
 
 
-dff_s   #(1)    ff_arbctl_acc_vd_c3
+dff_s_por0   #(1)    ff_arbctl_acc_vd_c3
               (.q   (acc_vd_c3), .din (arbctl_acc_vd_c2),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(1)    ff_arbctl_acc_ua_c3
+dff_s_por0   #(1)    ff_arbctl_acc_ua_c3
               (.q   (acc_ua_c3), .din (arbctl_acc_ua_c2),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
 
-dff_s   #(1)    ff_inst_vld_c3
+dff_s_por0   #(1)    ff_inst_vld_c3
               (.q   (inst_vld_c3), .din (arbctl_inst_vld_c2),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(1)    ff_inst_vld_c4
+dff_s_por0   #(1)    ff_inst_vld_c4
               (.q   (inst_vld_c4), .din (inst_vld_c3),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(1)    ff_inst_vld_c5
+dff_s_por0   #(1)    ff_inst_vld_c5
               (.q   (inst_vld_c5), .din (inst_vld_c4),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
 
-dff_s   #(1)    ff_arbctl_inst_diag_c2
+dff_s_por0   #(1)    ff_arbctl_inst_diag_c2
               (.q   (arbctl_inst_diag_c2), .din (arbctl_inst_diag_c1),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
-dff_s   #(1)    ff_arbctl_inst_diag_c3
+dff_s_por0   #(1)    ff_arbctl_inst_diag_c3
               (.q   (arbctl_inst_diag_c3), .din (arbctl_inst_diag_c2),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
-dff_s   #(1)    ff_arbctl_inst_diag_c4
+dff_s_por0   #(1)    ff_arbctl_inst_diag_c4
               (.q   (arbctl_inst_diag_c4), .din (arbctl_inst_diag_c3),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
@@ -286,7 +286,7 @@ mux2ds  #(10) mux_idx_c3      (.dout (vuad_acc_idx_c3[9:0]) ,
                                 .sel0(bist_vuad_wr_en),        
                                 .sel1(~bist_vuad_wr_en)) ;
 
-dff_s   #(10)   ff_mux_idx_c4
+dff_s_por0   #(10)   ff_mux_idx_c4
               (.q   (vuad_idx_c4[9:0]), .din (vuad_acc_idx_c3[9:0]),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
@@ -304,7 +304,7 @@ dff_s   #(10)   ff_mux_idx_c4
 //////////////////////////////////////////////////////////////////////////////////////////
 
 
-dff_s   #(1)    ff_l2_bypass_mode_on_d1
+dff_s_por0   #(1)    ff_l2_bypass_mode_on_d1
               (.q   (l2_bypass_mode_on_d1), .din (l2_bypass_mode_on),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
@@ -322,7 +322,7 @@ assign  sel_diag0_data_wr_c3 = arbctl_inst_l2vuad_vld_c3 &
 assign	bistordiag_wr_vd_c3 =  sel_diag0_data_wr_c3 | // diagorbist over normal data
 				( bist_vuad_wr_en & bist_wr_vd_c3 ); 
 
-dff_s   #(1)    ff_bistordiag_wr_vd_c4
+dff_s_por0   #(1)    ff_bistordiag_wr_vd_c4
               (.q   (bistordiag_wr_vd_c4), .din (bistordiag_wr_vd_c3),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
@@ -340,7 +340,7 @@ assign  sel_diag1_data_wr_c3 = arbctl_inst_l2vuad_vld_c3 &
 assign	bistordiag_wr_ua_c3 =  sel_diag1_data_wr_c3 | // diagorbist over normal data
 				( bist_vuad_wr_en & ~bist_wr_vd_c3 );
 
-dff_s   #(1)    ff_bistordiag_wr_ua_c4
+dff_s_por0   #(1)    ff_bistordiag_wr_ua_c4
               (.q   (bistordiag_wr_ua_c4), .din (bistordiag_wr_ua_c3),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
@@ -349,32 +349,32 @@ assign  vuad_array_wr_en0_c3 = ( inst_vld_c3 & ~wr_disable_c3) | // normal write
 				bistordiag_wr_ua_c3 ; // bist or diag write
 
 
-dff_s     #(1)    ff_vuad_array_wr_en0_c4     
+dff_s_por0     #(1)    ff_vuad_array_wr_en0_c4     
 			(.din(vuad_array_wr_en0_c3), .clk(rclk),
                  	.q(vuad_array_wr_en0_c4), .se(se), .si(), .so()
 			);
 
-dff_s     #(1)    ff_vuad_array_wr_en1_c4     
+dff_s_por0     #(1)    ff_vuad_array_wr_en1_c4     
 			(.din(vuad_array_wr_en1_c3), .clk(rclk),
                  	.q(vuad_array_wr_en1_c4), .se(se), .si(), .so()
 			);
 
-dff_s     #(1)    ff_vuad_array_wr_en0_c5     
+dff_s_por0     #(1)    ff_vuad_array_wr_en0_c5     
 			(.din(vuad_array_wr_en0_c4), .clk(rclk),
                  	.q(vuad_array_wr_en0_c5), .se(se), .si(), .so()
 			);
 
-dff_s     #(1)    ff_vuad_array_wr_en1_c5     
+dff_s_por0     #(1)    ff_vuad_array_wr_en1_c5     
 			(.din(vuad_array_wr_en1_c4), .clk(rclk),
                  	.q(vuad_array_wr_en1_c5), .se(se), .si(), .so()
 			);
 
-dff_s     #(1)    ff_vuad_array_wr_en0_c6     
+dff_s_por0     #(1)    ff_vuad_array_wr_en0_c6     
 			(.din(vuad_array_wr_en0_c5), .clk(rclk),
                  	.q(vuad_array_wr_en0_c6), .se(se), .si(), .so()
 			);
 
-dff_s     #(1)    ff_vuad_array_wr_en1_c6     
+dff_s_por0     #(1)    ff_vuad_array_wr_en1_c6     
 			(.din(vuad_array_wr_en1_c5), .clk(rclk),
                  	.q(vuad_array_wr_en1_c6), .se(se), .si(), .so()
 			);
@@ -389,12 +389,12 @@ assign	sel_vd_wr_data_byp = vuad_sel_wr_d1
 
 //* All errors are qualififed in the block that generates them
 
-dff_s   #(1)    ff_inst_int_c4
+dff_s_por0   #(1)    ff_inst_int_c4
               (.q   (inst_int_c4), .din (inst_int_c3),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(1)    ff_inst_int_c5
+dff_s_por0   #(1)    ff_inst_int_c5
               (.q   (inst_int_c5), .din (inst_int_c4),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
@@ -408,22 +408,22 @@ assign	vuad_error_c4 = ~(arbctl_inst_diag_c4 | inst_int_c4) &
 			((|(parity_c4[3:2])) | (|(parity_c4[1:0])) ) &
                           inst_vld_c4;
 
-dff_s   #(1)    ff_vuad_error_c5
+dff_s_por0   #(1)    ff_vuad_error_c5
               (.q   (vuad_error_c5), .din (vuad_error_c4),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(1)    ff_vuad_error_c6
+dff_s_por0   #(1)    ff_vuad_error_c6
               (.q   (vuad_error_c6), .din (vuad_error_c5),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(1)    ff_vuad_error_c7
+dff_s_por0   #(1)    ff_vuad_error_c7
               (.q   (vuad_error_c7), .din (vuad_error_c6),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(1)    ff_vuad_error_c8
+dff_s_por0   #(1)    ff_vuad_error_c8
               (.q   (vuad_error_c8), .din (vuad_error_c7),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
@@ -497,7 +497,7 @@ assign	fill_way_c2[11] = dec_hi_fill_way_c2[2] &
 				dec_lo_fill_way_c2[3] ; // 1011
 
 
-dff_s   #(12)   ff_fill_way_c3
+dff_s_por0   #(12)   ff_fill_way_c3
               (.q   (fill_way_c3[11:0]), .din (fill_way_c2[11:0]),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
@@ -517,12 +517,12 @@ assign  alloc_rst_cond_c2 = arbdp_pst_with_ctrue_c2 |
 
 
 
-dff_s   #(1)   ff_alloc_set_cond_c3
+dff_s_por0   #(1)   ff_alloc_set_cond_c3
               (.q   (alloc_set_cond_c3), .din (alloc_set_cond_c2),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(1)   ff_alloc_rst_cond_c3
+dff_s_por0   #(1)   ff_alloc_rst_cond_c3
               (.q   (alloc_rst_cond_c3), .din (alloc_rst_cond_c2),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;

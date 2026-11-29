@@ -326,19 +326,19 @@ module sparc_tlu_intctl(/*AUTOARG*/
    /*
    assign  int_activate_i2 = ~int_pending_i2_l | tlu_int_sftint_pend;
    // send message to SWL to wake up thread if it is halted
-   dff_s #(4) act_signal_reg(.din (int_activate_i2[3:0]),
+   dff_s_por0 #(4) act_signal_reg(.din (int_activate_i2[3:0]),
 			 .q   (tlu_ifu_int_activate_i3[3:0]),
 			 .clk (clk),
 			 .se  (se), .si(), .so());
    */
    
    // ask IFU to schedule interrupt
-   dff_s #(4) int_signal_reg(.din (int_pending_i2[3:0]),
+   dff_s_por0 #(4) int_signal_reg(.din (int_pending_i2[3:0]),
 			 .q   (tlu_ifu_hwint_i3[3:0]),
 			 .clk (clk),
 			 .se  (se), .si(), .so());
 
-   dff_s #(4) rst_signal_reg(.din (rstthr_i1[3:0]),
+   dff_s_por0 #(4) rst_signal_reg(.din (rstthr_i1[3:0]),
 			 .q   (tlu_ifu_rstthr_i2[3:0]),
 			 .clk (clk),
 			 .se  (se), .si(), .so());
@@ -516,7 +516,7 @@ assign tlu_lsu_int_ld_ill_va_w2 = int_ld_ill_va_w2;
               (asi_indr & asi_write & asi_thr[0]) |
               (indr_vld[0] & ~indr_rst[0]); 
 
-   dff_s #(4) indr_vld_reg(.din (indr_vld_next[3:0]),
+   dff_s_por0 #(4) indr_vld_reg(.din (indr_vld_next[3:0]),
 		       .q   (indr_vld[3:0]),
 		       .clk (clk),
 		       .se  (se), .si(), .so());
@@ -531,7 +531,7 @@ assign tlu_lsu_int_ld_ill_va_w2 = int_ld_ill_va_w2;
        .si(), 
        .so());
 
-   dffe_s #(4) dffe_indr_req_vec(
+   dffe_s_por0 #(4) dffe_indr_req_vec(
        .din (indr_vld_next[3:0]),
 	   .q   (indr_req_vec[3:0]),
        .en  (~indr_req_valid_disable),

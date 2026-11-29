@@ -164,7 +164,7 @@ wire		tm_l;
   // 	Enable flops for op1
   /////////////////////////////////////////////////////////////////////
   clken_buf	ckbuf_1(.clk(clk_enb1), .rclk(clk), .enb_l(~(valid & mul_step)), .tmb_l(tm_l));
-  dff_s #(64)  	ffrs1  (.din(rs1_l[63:0]), .clk(clk_enb1), .q(op1_l[63:0]),
+  dff_s_por0 #(64)  	ffrs1  (.din(rs1_l[63:0]), .clk(clk_enb1), .q(op1_l[63:0]),
 			.se(se), .si(), .so());
 
 
@@ -211,9 +211,9 @@ wire		tm_l;
 			.head (cyc1),
 			.bot  (1'b0)); //array a is never at the bottom of 33-pp rows
  
-  dff_s #(78)  a0cot_dff (.din(a0cout[81:4]), .clk(clk_enb0), .q(a0c[81:4]),
+  dff_s_por0 #(78)  a0cot_dff (.din(a0cout[81:4]), .clk(clk_enb0), .q(a0c[81:4]),
 			.se(se), .si(), .so());
-  dff_s #(82)  a0sum_dff (.din(a0sum[81:0]), .clk(clk_enb0), .q(a0s[81:0]),
+  dff_s_por0 #(82)  a0sum_dff (.din(a0sum[81:0]), .clk(clk_enb0), .q(a0s[81:0]),
 			.se(se), .si(), .so());
 
   mul_array1	ary1_a1(.cout (a1cout[81:4]),
@@ -231,9 +231,9 @@ wire		tm_l;
 			.head (1'b0),	//array b is never at the head of 33-pp rows
 			.bot  (cyc2)); 
 
-  dff_s #(78)  a1cot_dff (.din(a1cout[81:4]), .clk(clk_enb0), .q(a1c[81:4]),
+  dff_s_por0 #(78)  a1cot_dff (.din(a1cout[81:4]), .clk(clk_enb0), .q(a1c[81:4]),
 			.se(se), .si(), .so());
-  dff_s #(82)  a1sum_dff (.din(a1sum[81:0]), .clk(clk_enb0), .q(a1s[81:0]),
+  dff_s_por0 #(82)  a1sum_dff (.din(a1sum[81:0]), .clk(clk_enb0), .q(a1s[81:0]),
 			.se(se), .si(), .so());
 
   /////////////////////////////////////////////////////////////////////
@@ -258,14 +258,14 @@ wire		tm_l;
                               .in0(pcout[96:0]),
                               .in1({pcout[95:0],pcoutx2}),
                               .sel(x2_c2c3));
-  dff_s #(97)  a2cot_dff (.din(ary2_cout[96:0]), .clk(clk_enb0), .q(addin_cout[96:0]), 
+  dff_s_por0 #(97)  a2cot_dff (.din(ary2_cout[96:0]), .clk(clk_enb0), .q(addin_cout[96:0]), 
               		.se(se), .si(), .so());
 
   dp_mux2es #(98) ary2_smux (.dout(ary2_sum[97:0]),
                              .in0(psum[97:0]),
                              .in1({psum[96:0],psumx2}),
                              .sel(x2_c2c3));
-  dff_s #(98)  a2sum_dff (.din(ary2_sum[97:0]), .clk(clk_enb0), .q(addin_sum[97:0]), 
+  dff_s_por0 #(98)  a2sum_dff (.din(ary2_sum[97:0]), .clk(clk_enb0), .q(addin_sum[97:0]), 
 			.se(se), .si(), .so());
 
   //// Pseudo sum & cout logic and flops ////
@@ -275,9 +275,9 @@ wire		tm_l;
   assign pcout_in[98:31] = pcout[98:31] & {68{cyc2}} ;
   assign pcout_in[30]    = pcout[30] & x2_c2 ;
   
-  dff_s #(68)  psum_dff  (.din(psum_in[98:31]), .clk(clk_enb0), .q(ps[98:31]),
+  dff_s_por0 #(68)  psum_dff  (.din(psum_in[98:31]), .clk(clk_enb0), .q(ps[98:31]),
                 	.se(se), .si(), .so());
-  dff_s #(69)  pcout_dff (.din(pcout_in[98:30]), .clk(clk_enb0), .q(pc[98:30]),
+  dff_s_por0 #(69)  pcout_dff (.din(pcout_in[98:30]), .clk(clk_enb0), .q(pc[98:30]),
             		.se(se), .si(), .so());
 
   /////////////////////////////////////////////////////////////////////
@@ -300,13 +300,13 @@ wire		tm_l;
   // 	Pipe adder outputs  
   /////////////////////////////////////////////////////////////////////
 
-  dff_s  	      co31_dff (.din(add_cin), .clk(clk_enb0), .q(addin_cin),
+  dff_s_por0  	      co31_dff (.din(add_cin), .clk(clk_enb0), .q(addin_cin),
        			.se(se), .si(), .so());
 
-  dff_s #(104)   out_dff (.din(addout[103:0]), .clk(clk_enb0), .q(out[135:32]),
+  dff_s_por0 #(104)   out_dff (.din(addout[103:0]), .clk(clk_enb0), .q(out[135:32]),
               		.se(se), .si(), .so());
 
-  dff_s #(32)    pip_dff (.din(out[63:32]), .clk(clk_enb0), .q(out[31:0]),
+  dff_s_por0 #(32)    pip_dff (.din(out[63:32]), .clk(clk_enb0), .q(out[31:0]),
                		.se(se), .si(), .so());
 
 endmodule // mul64
@@ -2260,9 +2260,9 @@ wire		clk_enb0, clk_enb1;
   clken_buf     ckbuf_0(.clk(clk_enb0), .rclk(clk), .enb_l(~mul_step), .tmb_l(tm_l));
   clken_buf     ckbuf_1(.clk(clk_enb1), .rclk(clk), .enb_l(~(head & mul_step)), .tmb_l(tm_l));
 
-  dff_s 			hld_dff0(.din(b_in[31]), .clk(clk_enb1), .q(b[31]),
+  dff_s_por0 			hld_dff0(.din(b_in[31]), .clk(clk_enb1), .q(b[31]),
                         	.se(se), .si(), .so());
-  dff_s #(32) 		hld_dff(.din(b_in[63:32]), .clk(clk_enb1), .q(b[63:32]),
+  dff_s_por0 #(32) 		hld_dff(.din(b_in[63:32]), .clk(clk_enb1), .q(b[63:32]),
 				.se(se), .si(), .so());
 
   mul_bodec     	encode1_a(
@@ -2364,39 +2364,39 @@ wire		clk_enb0, clk_enb1;
                         .in1(b16_in1),
                         .sel(~head));
 
-  dff_s #(3)    out_dff0 (.din(b0_outmx[2:0]), .clk(clk_enb0), .q(b0[2:0]),
+  dff_s_por0 #(3)    out_dff0 (.din(b0_outmx[2:0]), .clk(clk_enb0), .q(b0[2:0]),
 			.se(se), .si(), .so());
-  dff_s #(3)    out_dff1 (.din(b1_outmx[2:0]), .clk(clk_enb0), .q(b1[2:0]),
+  dff_s_por0 #(3)    out_dff1 (.din(b1_outmx[2:0]), .clk(clk_enb0), .q(b1[2:0]),
 			.se(se), .si(), .so());
-  dff_s #(3)    out_dff2 (.din(b2_outmx[2:0]), .clk(clk_enb0), .q(b2[2:0]),
+  dff_s_por0 #(3)    out_dff2 (.din(b2_outmx[2:0]), .clk(clk_enb0), .q(b2[2:0]),
 			.se(se), .si(), .so());
-  dff_s #(3)    out_dff3 (.din(b3_outmx[2:0]), .clk(clk_enb0), .q(b3[2:0]),
+  dff_s_por0 #(3)    out_dff3 (.din(b3_outmx[2:0]), .clk(clk_enb0), .q(b3[2:0]),
 			.se(se), .si(), .so());
-  dff_s #(3)    out_dff4 (.din(b4_outmx[2:0]), .clk(clk_enb0), .q(b4[2:0]),
+  dff_s_por0 #(3)    out_dff4 (.din(b4_outmx[2:0]), .clk(clk_enb0), .q(b4[2:0]),
 			.se(se), .si(), .so());
-  dff_s #(3)    out_dff5 (.din(b5_outmx[2:0]), .clk(clk_enb0), .q(b5[2:0]),
+  dff_s_por0 #(3)    out_dff5 (.din(b5_outmx[2:0]), .clk(clk_enb0), .q(b5[2:0]),
 			.se(se), .si(), .so());
-  dff_s #(3)    out_dff6 (.din(b6_outmx[2:0]), .clk(clk_enb0), .q(b6[2:0]),
+  dff_s_por0 #(3)    out_dff6 (.din(b6_outmx[2:0]), .clk(clk_enb0), .q(b6[2:0]),
 			.se(se), .si(), .so());
-  dff_s #(3)    out_dff7 (.din(b7_outmx[2:0]), .clk(clk_enb0), .q(b7[2:0]),
+  dff_s_por0 #(3)    out_dff7 (.din(b7_outmx[2:0]), .clk(clk_enb0), .q(b7[2:0]),
 			.se(se), .si(), .so());
-  dff_s #(3)    out_dff8 (.din(b8_outmx[2:0]), .clk(clk_enb0), .q(b8[2:0]),
+  dff_s_por0 #(3)    out_dff8 (.din(b8_outmx[2:0]), .clk(clk_enb0), .q(b8[2:0]),
 			.se(se), .si(), .so());
-  dff_s #(3)    out_dff9 (.din(b9_outmx[2:0]), .clk(clk_enb0), .q(b9[2:0]),
+  dff_s_por0 #(3)    out_dff9 (.din(b9_outmx[2:0]), .clk(clk_enb0), .q(b9[2:0]),
 			.se(se), .si(), .so());
-  dff_s #(3)    out_dff10 (.din(b10_outmx[2:0]), .clk(clk_enb0), .q(b10[2:0]),
+  dff_s_por0 #(3)    out_dff10 (.din(b10_outmx[2:0]), .clk(clk_enb0), .q(b10[2:0]),
 			.se(se), .si(), .so());
-  dff_s #(3)    out_dff11 (.din(b11_outmx[2:0]), .clk(clk_enb0), .q(b11[2:0]),
+  dff_s_por0 #(3)    out_dff11 (.din(b11_outmx[2:0]), .clk(clk_enb0), .q(b11[2:0]),
 			.se(se), .si(), .so());
-  dff_s #(3)    out_dff12 (.din(b12_outmx[2:0]), .clk(clk_enb0), .q(b12[2:0]),
+  dff_s_por0 #(3)    out_dff12 (.din(b12_outmx[2:0]), .clk(clk_enb0), .q(b12[2:0]),
 			.se(se), .si(), .so());
-  dff_s #(3)    out_dff13 (.din(b13_outmx[2:0]), .clk(clk_enb0), .q(b13[2:0]),
+  dff_s_por0 #(3)    out_dff13 (.din(b13_outmx[2:0]), .clk(clk_enb0), .q(b13[2:0]),
 			.se(se), .si(), .so());
-  dff_s #(3)    out_dff14 (.din(b14_outmx[2:0]), .clk(clk_enb0), .q(b14[2:0]),
+  dff_s_por0 #(3)    out_dff14 (.din(b14_outmx[2:0]), .clk(clk_enb0), .q(b14[2:0]),
 			.se(se), .si(), .so());
-  dff_s #(3)    out_dff15 (.din(b15_outmx[2:0]), .clk(clk_enb0), .q(b15[2:0]),
+  dff_s_por0 #(3)    out_dff15 (.din(b15_outmx[2:0]), .clk(clk_enb0), .q(b15[2:0]),
 			.se(se), .si(), .so());
-  dff_s 	      out_dff16 (.din(b16_outmx), .clk(clk_enb0), .q(b16),
+  dff_s_por0 	      out_dff16 (.din(b16_outmx), .clk(clk_enb0), .q(b16),
 			.se(se), .si(), .so());
 endmodule //mul_booth
 

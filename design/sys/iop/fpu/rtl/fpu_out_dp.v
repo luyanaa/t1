@@ -182,7 +182,7 @@ assign fp_cpx_data_ca_76_0_in[76:0]= ({77{dest_rdy[2]}}
 				add_cc_out[1:0], add_fcc_out[1:0], 1'b0,
 				add_out[63:0]});
 
-dff_s #(8) i_fp_cpx_data_ca_84_77 (
+dff_s_por0 #(8) i_fp_cpx_data_ca_84_77 (
 	.din	(fp_cpx_data_ca_84_77_in[7:0]),
 	.clk    (clk),
 
@@ -193,7 +193,7 @@ dff_s #(8) i_fp_cpx_data_ca_84_77 (
         .so     ()
 );
 
-dff_s #(77) i_fp_cpx_data_ca_76_0 (
+dff_s_por0 #(77) i_fp_cpx_data_ca_76_0 (
 	.din	(fp_cpx_data_ca_76_0_in[76:0]),
 	.clk    (clk),
 

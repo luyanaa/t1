@@ -139,36 +139,36 @@ wrm_rst_fc_ref, tst_rst_ref, bypclksel
 //
 //------------------------------
 
-   dff_ns u_wrm_rst_dly1_l(
+   dff_ns_por0 u_wrm_rst_dly1_l(
 		      .din (wrm_rst_ref),
 		      .clk (pll_raw_clk_out),
 		      .q (wrm_rst_ref_dly1));
 
-   dff_ns u_wrm_rst_dly2_l(
+   dff_ns_por0 u_wrm_rst_dly2_l(
 		      .din (~wrm_rst_ref_dly1),
 		      .clk (pll_raw_clk_out),
 		      .q (wrm_rst_ref_dly2_l));
 
    assign wrm_rst_ld = wrm_rst_ref_dly1 & wrm_rst_ref_dly2_l; 
 
-   dff_ns u_wrm_rst_fc_dly(
+   dff_ns_por0 u_wrm_rst_fc_dly(
                       .din (wrm_rst_fc_ref),
                       .clk (pll_raw_clk_out),
                       .q (wrm_rst_ref_fc_dly1));
 
-   dff_ns u_wrm_rst_fc_dly2_l(
+   dff_ns_por0 u_wrm_rst_fc_dly2_l(
                       .din (~wrm_rst_ref_fc_dly1),
                       .clk (pll_raw_clk_out),
                       .q (wrm_rst_ref_fc_dly2_l));
 
    assign wrm_rst_fc_ld = wrm_rst_ref_fc_dly1  & wrm_rst_ref_fc_dly2_l;
 
-   dff_ns u_tst_rst_dly1(
+   dff_ns_por0 u_tst_rst_dly1(
 		      .din (tst_rst_ref),
 		      .clk (pll_raw_clk_out),
 		      .q (tst_rst_ref_dly1));
 
-   dff_ns u_tst_rst_dly2_l(
+   dff_ns_por0 u_tst_rst_dly2_l(
 		      .din (~tst_rst_ref_dly1),
 		      .clk (pll_raw_clk_out),
 		      .q (tst_rst_ref_dly2_l));
@@ -200,7 +200,7 @@ wrm_rst_fc_ref, tst_rst_ref, bypclksel
  
    assign pll_lck_cnt_ld_nxt = tst_rst_ld | wrm_rst_ld | por_rst_ld | wrm_rst_ld;
 
-   dff_ns u_pll_lck_cnt_ld (
+   dff_ns_por0 u_pll_lck_cnt_ld (
 		      .din (pll_lck_cnt_ld_nxt),
 		      .clk (pll_raw_clk_out),
 		      .q (pll_lck_cnt_ld_1sht));
@@ -216,7 +216,7 @@ wrm_rst_fc_ref, tst_rst_ref, bypclksel
 
   
 
-   dff_ns u_por_rst_ff_d (
+   dff_ns_por0 u_por_rst_ff_d (
 		      .din (pwron_rst_l_d1),
 		      .clk (pll_raw_clk_out),
 		      .q (pwron_rst_l_d2));

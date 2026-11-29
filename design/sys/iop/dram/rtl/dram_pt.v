@@ -183,7 +183,7 @@ dffrl_ns #(16) ff_time_cntr(
 
 wire pt_blk_new_openbank = (pt_banks_open_in[16:0] >= pt_max_banks_open[16:0]);
 
-dff_ns #(1)       ff_blk_openbank(
+dff_ns_por0 #(1)       ff_blk_openbank(
                 .din(pt_blk_new_openbank),
                 .q(pt_blk_new_openbank_d1),
                 .clk(clk));

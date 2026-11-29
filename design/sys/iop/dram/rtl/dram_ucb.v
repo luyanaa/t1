@@ -117,14 +117,14 @@ wire		wr_req_vld;
 
 // Flop the freq 200 sel signal
 
-dff_ns #(1) 	ff_test_signals(
+dff_ns_por0 #(1) 	ff_test_signals(
 		.din({clspine_dram_selfrsh}), 
 		.q({ucb_l2if_selfrsh}),
         	.clk(clk));
 
 // Flop the l2if interface trigger signals
 
-dff_ns #(2) 	ff_trig_signals(
+dff_ns_por0 #(2) 	ff_trig_signals(
 		.din({l2if_ucb_trig0, l2if_ucb_trig1}), 
 		.q({ucb_trig0, ucb_trig1}),
         	.clk(clk));
@@ -138,7 +138,7 @@ dffrl_ns #(4) ff_inputs_vlds(
 		.rst_l(rst_l),
         	.clk(clk));
 
-dff_ns #(128) ff_input_data(
+dff_ns_por0 #(128) ff_input_data(
 		.din({dram_ucb_data0[63:0], dram_ucb_data1[63:0]}),
 		.q({ucb_data0[63:0], ucb_data1[63:0]}),
         	.clk(clk));
@@ -153,13 +153,13 @@ dffrl_ns #(4) 	ff_outputs_vals(
 
 wire [31:0] ucb_rd_wr_addr = {addr_in[31:14], 2'h0, addr_in[11:0]};
  
-dff_ns #(96) 	ff_outputs_data(
+dff_ns_por0 #(96) 	ff_outputs_data(
 		.din({ucb_rd_wr_addr[31:0], ucb_data_in[63:0]}),
 		.q({ucb_dram_addr[31:0], ucb_dram_data[63:0]}),
         	.clk(clk));
 
 // Interrupt for crossing max cnt of errors
-dff_ns #(2) 	ff_err_intr(
+dff_ns_por0 #(2) 	ff_err_intr(
 		.din({l2if_err_intr0, l2if_err_intr1}), 
 		.q({ucb_err_intr0, ucb_err_intr1}),
         	.clk(clk));
@@ -234,7 +234,7 @@ dffrl_ns #(1) 	ff_wr_ack_d1(
 
 // Save the params so return back to UCB
 
-dffe_ns #(`UCB_THR_HI-`UCB_THR_LO+1+`UCB_BUF_HI-`UCB_BUF_LO+1) ff_thr_id(
+dffe_ns_por0 #(`UCB_THR_HI-`UCB_THR_LO+1+`UCB_BUF_HI-`UCB_BUF_LO+1) ff_thr_id(
         .din({thr_id_in[`UCB_THR_HI-`UCB_THR_LO:0], buf_id_in[`UCB_BUF_HI-`UCB_BUF_LO:0]}),
         .q({thr_id_out[`UCB_THR_HI-`UCB_THR_LO:0], buf_id_out[`UCB_BUF_HI-`UCB_BUF_LO:0]}),
 	.en(rd_req_vld),

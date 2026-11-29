@@ -99,7 +99,7 @@ mux4ds  #(31) dtag_rdata_sel (
         .dout   ({dtag_rdata_sel_m[29:0],dtag_vld_sel_m})
 );
 
-dff_s  #(31) dtag_rdata_sel_g_ff (
+dff_s_por0  #(31) dtag_rdata_sel_g_ff (
            .din  ({dtag_rdata_sel_m[29:0],dtag_vld_sel_m}),
            .q    ({dtag_rdata_sel_g[29:0],dtag_vld_sel_g}),
            .clk  (clk),
@@ -117,7 +117,7 @@ mux4ds  #(64) lsu_misc_rdata_sel (
         .dout   (lsu_misc_rdata_g[63:0])
 );
 
-dff_s  #(64) lsu_misc_rdata_w2_ff (
+dff_s_por0  #(64) lsu_misc_rdata_w2_ff (
            .din  (lsu_misc_rdata_g[63:0]),
            .q    (lsu_misc_rdata_w2[63:0]),
            .clk  (clk),
@@ -129,7 +129,7 @@ dff_s  #(64) lsu_misc_rdata_w2_ff (
 //=================================================================================================
 
 // flop tag parity bits 
-dff_s  #(4) dtag_rdata_parity_g_ff (
+dff_s_por0  #(4) dtag_rdata_parity_g_ff (
            .din  ({dtag_rdata_w0_m[29],
                    dtag_rdata_w1_m[29],
                    dtag_rdata_w2_m[29],
@@ -166,25 +166,25 @@ assign  dtag_rdata_w3_8b_parity_m[3] = ^dtag_rdata_w3_m[28:24] ;
 
 // g-flop for 8-bit parity for all 4 ways
 
-dff_s  #(4) dtag_rdata_w0_8b_parity_g_ff (
+dff_s_por0  #(4) dtag_rdata_w0_8b_parity_g_ff (
            .din  (dtag_rdata_w0_8b_parity_m[3:0]),
            .q    (dtag_rdata_w0_8b_parity_g[3:0]),
            .clk  (clk),
            .se   (se),       .si (),          .so ());
 
-dff_s  #(4) dtag_rdata_w1_8b_parity_g_ff (
+dff_s_por0  #(4) dtag_rdata_w1_8b_parity_g_ff (
            .din  (dtag_rdata_w1_8b_parity_m[3:0]),
            .q    (dtag_rdata_w1_8b_parity_g[3:0]),
            .clk  (clk),
            .se   (se),       .si (),          .so ());
 
-dff_s  #(4) dtag_rdata_w2_8b_parity_g_ff (
+dff_s_por0  #(4) dtag_rdata_w2_8b_parity_g_ff (
            .din  (dtag_rdata_w2_8b_parity_m[3:0]),
            .q    (dtag_rdata_w2_8b_parity_g[3:0]),
            .clk  (clk),
            .se   (se),       .si (),          .so ());
 
-dff_s  #(4) dtag_rdata_w3_8b_parity_g_ff (
+dff_s_por0  #(4) dtag_rdata_w3_8b_parity_g_ff (
            .din  (dtag_rdata_w3_8b_parity_m[3:0]),
            .q    (dtag_rdata_w3_8b_parity_g[3:0]),
            .clk  (clk),

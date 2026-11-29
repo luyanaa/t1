@@ -278,7 +278,7 @@ assign pib_priv_act_trap_m[3] = pic_npriv_rw_m & pcr3[`PIB_PCR_PRIV];
 //
 // staging the exu_tlu_wsr_data_w signal for timing
 //
-dff_s #(`TLU_ASR_DATA_WIDTH) dff_tlu_wsr_data_w (
+dff_s_por0 #(`TLU_ASR_DATA_WIDTH) dff_tlu_wsr_data_w (
     .din (exu_tlu_wsr_data_m[`TLU_ASR_DATA_WIDTH-1:0]), 
     .q   (tlu_wsr_data_w[`TLU_ASR_DATA_WIDTH-1:0]),
     .clk (clk),
@@ -294,7 +294,7 @@ dff_s #(`TLU_ASR_DATA_WIDTH) dff_tlu_wsr_data_w (
 // assign pib_sraddr_d[`TLU_ASR_ADDR_WIDTH-1:0] =
 //            ifu_tlu_sraddr_d[`TLU_ASR_ADDR_WIDTH-1:0]; 
 
-dff_s #(`TLU_ASR_ADDR_WIDTH) dff_pib_sraddr_e (
+dff_s_por0 #(`TLU_ASR_ADDR_WIDTH) dff_pib_sraddr_e (
     .din (ifu_tlu_sraddr_d[`TLU_ASR_ADDR_WIDTH-1:0]),
     .q   (pib_sraddr_e[`TLU_ASR_ADDR_WIDTH-1:0]),
     .clk (clk),
@@ -340,7 +340,7 @@ assign pic_npriv_rw_e =
 // staging from d to e stage
 // deleted for timing
 /*
-dff_s dff_pcr_rw_d_e (
+dff_s_por0 dff_pcr_rw_d_e (
     .din (pcr_rw_d),
     .q   (pcr_rw_e),
     .clk (clk),
@@ -349,7 +349,7 @@ dff_s dff_pcr_rw_d_e (
     .so  ()
 );
 
-dff_s dff_pic_priv_rw_d_e (
+dff_s_por0 dff_pic_priv_rw_d_e (
     .din (pic_priv_rw_d),
     .q   (pic_priv_rw_e),
     .clk (clk),
@@ -358,7 +358,7 @@ dff_s dff_pic_priv_rw_d_e (
     .so  ()
 );
 
-dff_s dff_pic_npriv_rw_d_e (
+dff_s_por0 dff_pic_npriv_rw_d_e (
     .din (pic_npriv_rw_d),
     .q   (pic_npriv_rw_e),
     .clk (clk),
@@ -369,7 +369,7 @@ dff_s dff_pic_npriv_rw_d_e (
 */
 //
 // staging from e to m stage
-dff_s dff_pcr_rw_e_m (
+dff_s_por0 dff_pcr_rw_e_m (
     .din (pcr_rw_e),
     .q   (pcr_rw_m),
     .clk (clk),
@@ -378,7 +378,7 @@ dff_s dff_pcr_rw_e_m (
     .so  ()
 );
 
-dff_s dff_pic_priv_rw_e_m (
+dff_s_por0 dff_pic_priv_rw_e_m (
     .din (pic_priv_rw_e),
     .q   (pic_priv_rw_m),
     .clk (clk),
@@ -387,7 +387,7 @@ dff_s dff_pic_priv_rw_e_m (
     .so  ()
 );
 
-dff_s dff_pic_npriv_rw_e_m (
+dff_s_por0 dff_pic_npriv_rw_e_m (
     .din (pic_npriv_rw_e),
     .q   (pic_npriv_rw_m),
     .clk (clk),
@@ -396,7 +396,7 @@ dff_s dff_pic_npriv_rw_e_m (
     .so  ()
 );
 
-dff_s dff_imiss_e_m (
+dff_s_por0 dff_imiss_e_m (
     .din (ifu_tlu_imiss_e),
     .q   (imiss_m),
     .clk (clk),
@@ -406,7 +406,7 @@ dff_s dff_imiss_e_m (
 );
 //
 // staging from m to g stage
-dff_s dff_pcr_rw_m_g (
+dff_s_por0 dff_pcr_rw_m_g (
     .din (pcr_rw_m),
     .q   (pcr_rw_g),
     .clk (clk),
@@ -415,7 +415,7 @@ dff_s dff_pcr_rw_m_g (
     .so  ()
 );
 
-dff_s dff_pic_priv_rw_m_g (
+dff_s_por0 dff_pic_priv_rw_m_g (
     .din (pic_priv_rw_m),
     .q   (pic_priv_rw_g),
     .clk (clk),
@@ -424,7 +424,7 @@ dff_s dff_pic_priv_rw_m_g (
     .so  ()
 );
 
-dff_s dff_pic_npriv_rw_m_g (
+dff_s_por0 dff_pic_npriv_rw_m_g (
     .din (pic_npriv_rw_m),
     .q   (pic_npriv_rw_g),
     .clk (clk),
@@ -433,7 +433,7 @@ dff_s dff_pic_npriv_rw_m_g (
     .so  ()
 );
 
-dff_s dff_imiss_m_g (
+dff_s_por0 dff_imiss_m_g (
     .din (imiss_m),
     .q   (imiss_g),
     .clk (clk),
@@ -442,7 +442,7 @@ dff_s dff_imiss_m_g (
     .so  ()
 );
 
-dff_s dff_immu_miss_m_g (
+dff_s_por0 dff_immu_miss_m_g (
     .din (ifu_tlu_immu_miss_m),
     .q   (immu_miss_g),
     .clk (clk),
@@ -914,7 +914,7 @@ assign pic_cnt_en[3] =
              pcr3[`PIB_PCR_ST]); 
 //
 // added for timing
-dff_s #(`TLU_THRD_NUM) dff_pic_cnt_en_w2 (
+dff_s_por0 #(`TLU_THRD_NUM) dff_pic_cnt_en_w2 (
     .din (pic_cnt_en[`TLU_THRD_NUM-1:0]),
     .q   (pic_cnt_en_w2[`TLU_THRD_NUM-1:0]),
     .clk (clk),
@@ -994,7 +994,7 @@ assign incr_evq_din[3] =
              picl_event3[`PICL_MASK_WIDTH-1:0])); 
 //
 // added due to timing 
-dff_s #(`TLU_THRD_NUM) dff_incr_evq (
+dff_s_por0 #(`TLU_THRD_NUM) dff_incr_evq (
     .din (incr_evq_din[`TLU_THRD_NUM-1:0]),
     .q   (incr_evq[`TLU_THRD_NUM-1:0]),
     .clk (clk),
@@ -1025,7 +1025,7 @@ mux2ds #(`PIB_EVQ_CNT_WIDTH) mux_update_evq0_data (
        .dout (update_evq0_data[`PIB_EVQ_CNT_WIDTH-1:0])
 );
 
-dffe_s #(`PIB_EVQ_CNT_WIDTH) dff_picl_evq0 (
+dffe_s_por0 #(`PIB_EVQ_CNT_WIDTH) dff_picl_evq0 (
     .din (update_evq0_data[`PIB_EVQ_CNT_WIDTH-1:0]),
     .q   (picl_evq0[`PIB_EVQ_CNT_WIDTH-1:0]),
     .clk (clk),
@@ -1050,7 +1050,7 @@ mux2ds #(`PIB_EVQ_CNT_WIDTH) mux_update_evq1_data (
        .dout (update_evq1_data[`PIB_EVQ_CNT_WIDTH-1:0])
 );
 
-dffe_s #(`PIB_EVQ_CNT_WIDTH) dff_picl_evq1 (
+dffe_s_por0 #(`PIB_EVQ_CNT_WIDTH) dff_picl_evq1 (
     .din (update_evq1_data[`PIB_EVQ_CNT_WIDTH-1:0]),
     .q   (picl_evq1[`PIB_EVQ_CNT_WIDTH-1:0]),
     .clk (clk),
@@ -1075,7 +1075,7 @@ mux2ds #(`PIB_EVQ_CNT_WIDTH) mux_update_evq2_data (
        .dout (update_evq2_data[`PIB_EVQ_CNT_WIDTH-1:0])
 );
 
-dffe_s #(`PIB_EVQ_CNT_WIDTH) dff_picl_evq2 (
+dffe_s_por0 #(`PIB_EVQ_CNT_WIDTH) dff_picl_evq2 (
     .din (update_evq2_data[`PIB_EVQ_CNT_WIDTH-1:0]),
     .q   (picl_evq2[`PIB_EVQ_CNT_WIDTH-1:0]),
     .clk (clk),
@@ -1100,7 +1100,7 @@ mux2ds #(`PIB_EVQ_CNT_WIDTH) mux_update_evq3_data (
        .dout (update_evq3_data[`PIB_EVQ_CNT_WIDTH-1:0])
 );
 
-dffe_s #(`PIB_EVQ_CNT_WIDTH) dff_picl_evq3 (
+dffe_s_por0 #(`PIB_EVQ_CNT_WIDTH) dff_picl_evq3 (
     .din (update_evq3_data[`PIB_EVQ_CNT_WIDTH-1:0]),
     .q   (picl_evq3[`PIB_EVQ_CNT_WIDTH-1:0]),
     .clk (clk),
@@ -1220,7 +1220,7 @@ mux3ds #(`PIB_PIC_CNT_WIDTH) mux_update_picl0_data (
        .dout (update_picl0_data[`PIB_PIC_CNT_WIDTH-1:0])
 );
 
-dffe_s #(`PIB_PIC_CNT_WIDTH) dff_picl_cnt0 (
+dffe_s_por0 #(`PIB_PIC_CNT_WIDTH) dff_picl_cnt0 (
     .din (update_picl0_data[`PIB_PIC_CNT_WIDTH-1:0]),
     .q   (picl_cnt0[`PIB_PIC_CNT_WIDTH-1:0]),
     .clk (clk),
@@ -1241,7 +1241,7 @@ mux3ds #(`PIB_PIC_CNT_WIDTH) mux_update_picl1_data (
        .dout (update_picl1_data[`PIB_PIC_CNT_WIDTH-1:0])
 );
 
-dffe_s #(`PIB_PIC_CNT_WIDTH) dff_picl_cnt1 (
+dffe_s_por0 #(`PIB_PIC_CNT_WIDTH) dff_picl_cnt1 (
     .din (update_picl1_data[`PIB_PIC_CNT_WIDTH-1:0]),
     .q   (picl_cnt1[`PIB_PIC_CNT_WIDTH-1:0]),
     .clk (clk),
@@ -1262,7 +1262,7 @@ mux3ds #(`PIB_PIC_CNT_WIDTH) mux_update_picl2_data (
        .dout (update_picl2_data[`PIB_PIC_CNT_WIDTH-1:0])
 );
 
-dffe_s #(`PIB_PIC_CNT_WIDTH) dff_picl_cnt2 (
+dffe_s_por0 #(`PIB_PIC_CNT_WIDTH) dff_picl_cnt2 (
     .din (update_picl2_data[`PIB_PIC_CNT_WIDTH-1:0]),
     .q   (picl_cnt2[`PIB_PIC_CNT_WIDTH-1:0]),
     .clk (clk),
@@ -1283,7 +1283,7 @@ mux3ds #(`PIB_PIC_CNT_WIDTH) mux_update_picl3_data (
        .dout (update_picl3_data[`PIB_PIC_CNT_WIDTH-1:0])
 );
 
-dffe_s #(`PIB_PIC_CNT_WIDTH) dff_picl_cnt3 (
+dffe_s_por0 #(`PIB_PIC_CNT_WIDTH) dff_picl_cnt3 (
     .din (update_picl3_data[`PIB_PIC_CNT_WIDTH-1:0]),
     .q   (picl_cnt3[`PIB_PIC_CNT_WIDTH-1:0]),
     .clk (clk),
@@ -1355,7 +1355,7 @@ assign pich_fourbelow_din[2] =
 assign pich_fourbelow_din[3] = 
            (&pich_cnt3[`PIB_PIC_CNT_WIDTH-2:2]) & pic_cnt_en_w2[3];
 //
-dff_s #(`TLU_THRD_NUM) dff_pich_fourbelow_flg (
+dff_s_por0 #(`TLU_THRD_NUM) dff_pich_fourbelow_flg (
     .din (pich_fourbelow_din[`TLU_THRD_NUM-1:0]),
     .q   (pich_fourbelow_flg[`TLU_THRD_NUM-1:0]),
     .clk (clk),
@@ -1544,7 +1544,7 @@ mux3ds #(`PIB_PIC_CNT_WIDTH) mux_update_pich0_data (
        .dout (update_pich0_data[`PIB_PIC_CNT_WIDTH-1:0])
 );
 
-dffe_s #(`PIB_PIC_CNT_WIDTH) dff_pich_cnt0 (
+dffe_s_por0 #(`PIB_PIC_CNT_WIDTH) dff_pich_cnt0 (
     .din (update_pich0_data[`PIB_PIC_CNT_WIDTH-1:0]),
     .q   (pich_cnt0[`PIB_PIC_CNT_WIDTH-1:0]),
     .clk (clk),
@@ -1565,7 +1565,7 @@ mux3ds #(`PIB_PIC_CNT_WIDTH) mux_update_pich1_data (
        .dout (update_pich1_data[`PIB_PIC_CNT_WIDTH-1:0])
 );
 
-dffe_s #(`PIB_PIC_CNT_WIDTH) dff_pich_cnt1 (
+dffe_s_por0 #(`PIB_PIC_CNT_WIDTH) dff_pich_cnt1 (
     .din (update_pich1_data[`PIB_PIC_CNT_WIDTH-1:0]),
     .q   (pich_cnt1[`PIB_PIC_CNT_WIDTH-1:0]),
     .clk (clk),
@@ -1586,7 +1586,7 @@ mux3ds #(`PIB_PIC_CNT_WIDTH) mux_update_pich2_data (
        .dout (update_pich2_data[`PIB_PIC_CNT_WIDTH-1:0])
 );
 
-dffe_s #(`PIB_PIC_CNT_WIDTH) dff_pich_cnt2 (
+dffe_s_por0 #(`PIB_PIC_CNT_WIDTH) dff_pich_cnt2 (
     .din (update_pich2_data[`PIB_PIC_CNT_WIDTH-1:0]),
     .q   (pich_cnt2[`PIB_PIC_CNT_WIDTH-1:0]),
     .clk (clk),
@@ -1607,7 +1607,7 @@ mux3ds #(`PIB_PIC_CNT_WIDTH) mux_update_pich3_data (
        .dout (update_pich3_data[`PIB_PIC_CNT_WIDTH-1:0])
 );
 
-dffe_s #(`PIB_PIC_CNT_WIDTH) dff_pich_cnt3 (
+dffe_s_por0 #(`PIB_PIC_CNT_WIDTH) dff_pich_cnt3 (
     .din (update_pich3_data[`PIB_PIC_CNT_WIDTH-1:0]),
     .q   (pich_cnt3[`PIB_PIC_CNT_WIDTH-1:0]),
     .clk (clk),
@@ -1633,7 +1633,7 @@ assign thread_rsel_d[1] = ~ifu_tlu_thrid_d[1] &  ifu_tlu_thrid_d[0];
 assign thread_rsel_d[2] =  ifu_tlu_thrid_d[1] & ~ifu_tlu_thrid_d[0];
 // assign thread_rsel_d[3] =  (&ifu_tlu_thrid_d[1:0]);
 //
-dff_s #(`TLU_THRD_NUM-1) dff_thread_rsel_e (
+dff_s_por0 #(`TLU_THRD_NUM-1) dff_thread_rsel_e (
     .din (thread_rsel_d[`TLU_THRD_NUM-2:0]),
     .q   (thread_rsel_e[`TLU_THRD_NUM-2:0]),
     .clk (clk),

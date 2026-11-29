@@ -124,13 +124,13 @@ mux2ds #(12)  mux_used_c1 // 2-1 mux flop
                .in1  (used_byp_c1[11:0]),  .sel1 (~vuad_sel_rd)
               ) ;
 
-dff_s    #(12)   ff_used_c2
+dff_s_por0    #(12)   ff_used_c2
               (.q   (used_c2[11:0]), .din (used_c1[11:0]),
                .clk (rclk), .se(se), .si  (), .so  ()
 		) ;
 
 // Row16
-dff_s    #(13)   ff_used_rd_c2	// vuad rd data c2 flop
+dff_s_por0    #(13)   ff_used_rd_c2	// vuad rd data c2 flop
               (.q   ({parity_rd_byp_c2[1],used_rd_byp_c2[11:0]}), 
 	       .din ({vuad_array_rd_data_c1[51],vuad_array_rd_data_c1[50:39]}),
                .clk (rclk), .se(se), .si  (), .so  ()
@@ -177,7 +177,7 @@ zzpar16  parity_used_rd   ( .z(used_rd_parity_c2),
 		);
 
 // Row9
-dff_s    #(12)   ff_used_c3
+dff_s_por0    #(12)   ff_used_c3
               (.q   (used_c3[11:0]), .din (used_c2[11:0]),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
@@ -198,7 +198,7 @@ zzpar16  parity_used_wr   ( .z(parity_wr_c3[1]),
 		);
 
 //Row5
-dff_s    #(13)   ff_used_c4	// vuad C4 flop
+dff_s_por0    #(13)   ff_used_c4	// vuad C4 flop
               (.q   ({parity_wr_data_c4[1],used_c4[11:0]}), 
 	       .din ({parity_wr_c3[1],used_byp_c3_in[11:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
@@ -221,14 +221,14 @@ mux2ds #(12)  mux_used_byp_c4c5        // Bypass mux c4/c5 to c1
               ) ;
 
 // Row 2
-dff_s    #(13)   ff_used_wr_c5	// Vuad C5 flop
+dff_s_por0    #(13)   ff_used_wr_c5	// Vuad C5 flop
               (.q   ({parity_wr_data_c5[1],used_wr_data_c5[11:0]}), 
 	       .din ({parity_wr_data_c4[1],used_c4[11:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
 // Row 1
-dff_s    #(13)   ff_used_wr_c6    // Vuad C6 flop
+dff_s_por0    #(13)   ff_used_wr_c6    // Vuad C6 flop
               (.q   ({parity_wr_data_c6[1],used_wr_data_c6[11:0]}),
                .din ({parity_wr_data_c5[1],used_wr_data_c5[11:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
@@ -250,13 +250,13 @@ mux2ds #(12)  mux_alloc_c1
                .in0  (vuad_array_rd_data_c1[37:26]),   .sel0 (vuad_sel_rd),
                .in1  (alloc_byp_c1[11:0]),  .sel1 (~vuad_sel_rd)
               ) ;
-dff_s    #(12)   ff_alloc_c2
+dff_s_por0    #(12)   ff_alloc_c2
               (.q   (alloc_c2[11:0]), .din (alloc_c1[11:0]),
                .clk (rclk), .se(se), .si  (), .so  ()
                 ) ;
 
 // Row16
-dff_s    #(13)   ff_alloc_rd_c2   // vuad rd data c2 flop
+dff_s_por0    #(13)   ff_alloc_rd_c2   // vuad rd data c2 flop
               (.q   ({parity_rd_byp_c2[0],alloc_rd_byp_c2[11:0]}),
                .din ({vuad_array_rd_data_c1[38],vuad_array_rd_data_c1[37:26]}),
                .clk (rclk), .se(se), .si  (), .so  ()
@@ -314,7 +314,7 @@ mux2ds #(12)  mux_alloc_byp_c2_in
                .in0  (alloc_c2[11:0]),         .sel0 (~vuad_sel_c2_d1),
                .in1  (alloc_byp_c3_in[11:0]),  .sel1 (vuad_sel_c2_d1)
               ) ;
-dff_s   #(12)   ff_alloc_c3
+dff_s_por0   #(12)   ff_alloc_c3
               (.q   (alloc_c3[11:0]), .din (alloc_byp_c2_in[11:0]),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
@@ -335,7 +335,7 @@ zzpar16  parity_dir_wr   ( .z(parity_wr_c3[0]),
 		);
 
 // Row5
-dff_s    #(13)   ff_alloc_c4      // vuad C4 flop
+dff_s_por0    #(13)   ff_alloc_c4      // vuad C4 flop
               (.q   ({parity_wr_data_c4[0],alloc_c4[11:0]}),
                .din ({parity_wr_c3[0],alloc_byp_c3_in[11:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
@@ -359,7 +359,7 @@ mux2ds #(12)  mux_alloc_byp_c4c5        // Bypass mux c4/c5 to c1
               ) ;
 
 // Row 2
-dff_s    #(13)   ff_alloc_wr_c5   // Vuad C5 flop
+dff_s_por0    #(13)   ff_alloc_wr_c5   // Vuad C5 flop
               (.q   ({parity_wr_data_c5[0],alloc_wr_data_c5[11:0]}),
                .din ({parity_wr_data_c4[0],alloc_c4[11:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
@@ -367,7 +367,7 @@ dff_s    #(13)   ff_alloc_wr_c5   // Vuad C5 flop
 
 
 // Row1
-dff_s    #(13)   ff_alloc_wr_c6   // Vuad C6 flop
+dff_s_por0    #(13)   ff_alloc_wr_c6   // Vuad C6 flop
               (.q   ({parity_wr_data_c6[0],alloc_wr_data_c6[11:0]}),
                .din ({parity_wr_data_c5[0],alloc_wr_data_c5[11:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()

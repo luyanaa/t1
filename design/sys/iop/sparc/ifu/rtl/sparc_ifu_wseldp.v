@@ -72,7 +72,7 @@ module sparc_ifu_wseldp (/*AUTOARG*/
    assign   clk = rclk;
    
    // flop and decode waysel
-   dff_s #(2) asiway_reg(.din (ifq_erb_asiway_f),
+   dff_s_por0 #(2) asiway_reg(.din (ifq_erb_asiway_f),
                        .q   (asiway_s),
                        .clk (clk), .se(se), .si(), .so());
    assign   dec_asiway_s_l[0] = ~(~asiway_s[1] & ~asiway_s[0]);

@@ -391,7 +391,7 @@ wire	wr_wl_disable;
 
 assign	int_bcast_c5 = tagctl_int_ack_c5 & arbdp_int_bcast_c5 ;
 
-dff_s   #(1)  ff_int_bcast_c6    ( .din(int_bcast_c5), .clk(rclk),
+dff_s_por0   #(1)  ff_int_bcast_c6    ( .din(int_bcast_c5), .clk(rclk),
                     .q(int_bcast_c6), .se(se), .si(), .so());
 
 
@@ -416,9 +416,9 @@ assign  dec_cpu_c5[5] = ( arbdp_cpuid_c5[2:0] == 3'd5 ) | int_bcast_c5 ;
 assign  dec_cpu_c5[6] = ( arbdp_cpuid_c5[2:0] == 3'd6 ) | int_bcast_c5 ;
 assign  dec_cpu_c5[7] = ( arbdp_cpuid_c5[2:0] == 3'd7 ) | int_bcast_c5 ;
 
-dff_s   #(8)  ff_dec_cpu_c6    ( .din(dec_cpu_c5[7:0]), .clk(rclk),
+dff_s_por0   #(8)  ff_dec_cpu_c6    ( .din(dec_cpu_c5[7:0]), .clk(rclk),
                     .q(dec_cpu_c6[7:0]), .se(se), .si(), .so());
-dff_s   #(8)  ff_dec_cpu_c7    ( .din(dec_cpu_c6[7:0]), .clk(rclk),
+dff_s_por0   #(8)  ff_dec_cpu_c7    ( .din(dec_cpu_c6[7:0]), .clk(rclk),
                     .q(dec_cpu_c7[7:0]), .se(se), .si(), .so());
 
 
@@ -427,10 +427,10 @@ dff_s   #(8)  ff_dec_cpu_c7    ( .din(dec_cpu_c6[7:0]), .clk(rclk),
 
 assign	sel_dec_vec_c6 = tagctl_nonmem_comp_c6;
 
-dff_s   #(1)  ff_sel_dec_vec_c7    ( .din(sel_dec_vec_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_sel_dec_vec_c7    ( .din(sel_dec_vec_c6), .clk(rclk),
                     	.q(sel_dec_vec_c6_d1), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_diag_acc_c8    ( .din(sel_dec_vec_c6_d1), .clk(rclk),
+dff_s_por0   #(1)  ff_diag_acc_c8    ( .din(sel_dec_vec_c6_d1), .clk(rclk),
          		.q(oqctl_diag_acc_c8), .se(se), .si(), .so());
 
 
@@ -438,12 +438,12 @@ dff_s   #(1)  ff_diag_acc_c8    ( .din(sel_dec_vec_c6_d1), .clk(rclk),
 assign	sel_stinv_req_c5 = ( tagctl_st_ack_c5 
 			| tagctl_strst_ack_c5 )   ;
 
-dff_s   #(1)  ff_sel_stinv_req_c6    ( .din(sel_stinv_req_c5), .clk(rclk),
+dff_s_por0   #(1)  ff_sel_stinv_req_c6    ( .din(sel_stinv_req_c5), .clk(rclk),
                     .q(sel_stinv_req_c6), .se(se), .si(), .so());
 
 assign	sel_inv_vec_c5 =  ( arbctl_evict_c5 | sel_rdma_inval_vec_c5 ) ;
 
-dff_s   #(1)  ff_sel_inv_vec_c6    ( .din(sel_inv_vec_c5), .clk(rclk),
+dff_s_por0   #(1)  ff_sel_inv_vec_c6    ( .din(sel_inv_vec_c5), .clk(rclk),
                     .q(sel_inv_vec_c6), .se(se), .si(), .so());
 
 assign	sel_dec_vec_c5 = ( tagctl_imiss_hit_c5 | 
@@ -452,7 +452,7 @@ assign	sel_dec_vec_c5 = ( tagctl_imiss_hit_c5 |
 			tagctl_cerr_ack_c5 |
 			tagctl_int_ack_c5 )  ;
 
-dff_s   #(1)  ff_sel_dec_vec_c5_d1    ( .din(sel_dec_vec_c5), .clk(rclk),
+dff_s_por0   #(1)  ff_sel_dec_vec_c5_d1    ( .din(sel_dec_vec_c5), .clk(rclk),
                     .q(sel_dec_vec_c5_d1), .se(se), .si(), .so());
 
 
@@ -483,19 +483,19 @@ mux4ds #(8) mux_req_out_c6 ( .dout (req_out_c6[7:0]),
                   	.sel2(sel_req_out_c6[2]), 
 			.sel3(sel_req_out_c6[3]));
 
-dff_s   #(8)  ff_req_out_c7 ( .din(req_out_c6[7:0]), .clk(rclk),
+dff_s_por0   #(8)  ff_req_out_c7 ( .din(req_out_c6[7:0]), .clk(rclk),
            	.q(req_out_c7[7:0]), .se(se), .si(), .so());
 
 
 // imiss 1 request C6.
 
-dff_s   #(1)  ff_imiss1_out_c6    ( .din(tagctl_imiss_hit_c5), .clk(rclk),
+dff_s_por0   #(1)  ff_imiss1_out_c6    ( .din(tagctl_imiss_hit_c5), .clk(rclk),
                     .q(imiss1_out_c6), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_imiss1_out_c7    ( .din(imiss1_out_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_imiss1_out_c7    ( .din(imiss1_out_c6), .clk(rclk),
                  .q(imiss1_out_c7), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_imiss1_out_c8    ( .din(imiss1_out_c7), .clk(rclk),
+dff_s_por0   #(1)  ff_imiss1_out_c8    ( .din(imiss1_out_c7), .clk(rclk),
                  .q(imiss1_out_c8), .se(se), .si(), .so());
 
 assign	oqctl_imiss_hit_c8 = imiss1_out_c8 ;
@@ -505,7 +505,7 @@ assign	imiss2_out_c7 = imiss1_out_c8;
 
 assign  imiss2_req_vec_c6 = {8{imiss2_out_c6}} & req_out_c7 ;
 
-dff_s   #(8)  ff_imiss2_req_vec_c7( .din(imiss2_req_vec_c6[7:0]), .clk(rclk),
+dff_s_por0   #(8)  ff_imiss2_req_vec_c7( .din(imiss2_req_vec_c6[7:0]), .clk(rclk),
                .q(imiss2_req_vec_c7[7:0]), .se(se), .si(), .so());
 
 
@@ -529,14 +529,14 @@ assign	c6_req_vld  = |( evict_inv_vec | imiss2_req_vec_c6 ) |
 			sel_stinv_req_c6 | 
 			sel_dec_vec_c6_d1 ;
 				
-dff_s   #(1)  ff_c6_req_vld    ( .din(c6_req_vld), .clk(rclk),
+dff_s_por0   #(1)  ff_c6_req_vld    ( .din(c6_req_vld), .clk(rclk),
                  .q(c7_req_vld), .se(se), .si(), .so());
 
 assign  sel_c7_req = c7_req_vld & ( sel_c7_req_d1 |// selected delayed pipe req
                 old_req_vld_d1 | 	// selected existing req to xbar
 		oq_count_nonzero_d1) ; // selected from OQ.
 
-dff_s   #(1)  ff_sel_c7_req_d1   (.din(sel_c7_req), .clk(rclk),
+dff_s_por0   #(1)  ff_sel_c7_req_d1   (.din(sel_c7_req), .clk(rclk),
                 .q(sel_c7_req_d1), .se(se), .si(), .so());
 
 
@@ -591,7 +591,7 @@ mux2ds  #(8) mux_mux1_imiss2_c6 (.dout(imiss2_to_xbar_tmp_c6[7:0]),
 
 assign	rdma_inv_c6 = rdma_state[`ACK_WAIT] &  |( dirdp_req_vec_c6 );
 
-dff_s   #(1)  ff_rdma_inv_c7 ( .din(rdma_inv_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_rdma_inv_c7 ( .din(rdma_inv_c6), .clk(rclk),
                    .q(rdma_inv_c7), .se(se), .si(),.so());
 
 mux2ds  #(1) mux_mux1_rdma_c6 (.dout(rdma_to_xbar_tmp_c6),
@@ -672,7 +672,7 @@ mux2ds #(8) mux_req_to_xbar_c6 ( .dout (req_to_xbarq_c6[7:0]),
                         .sel0(sel_old_req), 
 			.sel1(~sel_old_req));
 
-dff_s   #(8)  ff_xbar_req_c7    (.din(req_to_xbarq_c6[7:0]), .clk(rclk),
+dff_s_por0   #(8)  ff_xbar_req_c7    (.din(req_to_xbarq_c6[7:0]), .clk(rclk),
                         .q(req_to_xbarq_c7[7:0]), .se(se), .si(), .so());
 
 // use a mux flop here
@@ -682,7 +682,7 @@ mux2ds #(1) mux_imiss1_to_xbar_c6 ( .dout (imiss1_to_xbarq_c6),
                         .sel0(sel_old_req), 
 			.sel1(~sel_old_req));
 
-dff_s   #(1)  ff_imiss1_to_xbarq_c7 ( .din(imiss1_to_xbarq_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_imiss1_to_xbarq_c7 ( .din(imiss1_to_xbarq_c6), .clk(rclk),
                         .q(imiss1_to_xbarq_c7), .se(se), .si(),.so());
 
 
@@ -693,7 +693,7 @@ mux2ds #(1) mux_rdma_to_xbar_c6 ( .dout (rdma_to_xbarq_c6),
                         .sel0(sel_old_req), 
 			.sel1(~sel_old_req));
 
-dff_s   #(1)  ff_rdma_to_xbarq_c7 ( .din(rdma_to_xbarq_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_rdma_to_xbarq_c7 ( .din(rdma_to_xbarq_c6), .clk(rclk),
                         .q(rdma_to_xbarq_c7), .se(se), .si(),.so());
 
 // use a mux flop here
@@ -703,7 +703,7 @@ mux2ds #(8) mux_imiss2_to_xbar_c6 ( .dout (imiss2_to_xbarq_c6[7:0]),
                         .sel0(sel_old_req), 
 			.sel1(~sel_old_req));
 
-dff_s   #(8)  ff_imiss2_to_xbarq_c7    ( .din(imiss2_to_xbarq_c6[7:0]), .clk(rclk),
+dff_s_por0   #(8)  ff_imiss2_to_xbarq_c7    ( .din(imiss2_to_xbarq_c6[7:0]), .clk(rclk),
                         .q(imiss2_to_xbarq_c7[7:0]), .se(se), .si(), .so());
 
 
@@ -727,7 +727,7 @@ assign  bcast_req_c6 =  int_bcast_c6 |
         	(|( ( bcast_st_req_c6 | bcast_inval_req_c6) 
 		& dirdp_req_vec_c6 ) )  ;
 
-dff_s   #(1)  ff_bcast_req_c6    ( .din(bcast_req_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_bcast_req_c6    ( .din(bcast_req_c6), .clk(rclk),
                .q(bcast_req_c7), .se(se), .si(), .so());
 
 
@@ -744,7 +744,7 @@ mux2ds #(1) mux_bcast_to_xbar_c6 ( .dout (bcast_to_xbar_c6),
                          .in0(bcast_to_xbar_c7), .in1(bcast_req_oq_or_pipe),
                          .sel0(sel_old_req), .sel1(~sel_old_req));
 
-dff_s   #(1)  ff_bcast_to_xbar_c7    ( .din(bcast_to_xbar_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_bcast_to_xbar_c7    ( .din(bcast_to_xbar_c6), .clk(rclk),
                         .q(bcast_to_xbar_c7), .se(se), .si(),.so());
 
 
@@ -782,7 +782,7 @@ mux2ds #(1) mux_allow_req_c6 ( .dout (allow_req_c6),
                          .in0(allow_old_req_bcast), .in1(allow_new_req_bcast),
                          .sel0(sel_old_req), .sel1(~sel_old_req));
 
-dff_s   #(1)  ff_allow_req_c7    ( .din(allow_req_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_allow_req_c7    ( .din(allow_req_c6), .clk(rclk),
                         .q(allow_req_c7), .se(se), .si(),.so());
 
 assign  req_to_que_in_xbarq_c7 = ( req_to_xbarq_c7  | imiss2_to_xbarq_c7)  ;
@@ -814,82 +814,82 @@ assign	sctag_cpx_atom_cq = imiss1_to_xbarq_c7 ;
 // The request type logic is performed in C7.
 ///////////////////////////////////////////////////////////
 
-dff_s   #(1)  ff_fwd_req_ret_c6    ( .din(tagctl_fwd_req_ret_c5), .clk(rclk),
+dff_s_por0   #(1)  ff_fwd_req_ret_c6    ( .din(tagctl_fwd_req_ret_c5), .clk(rclk),
                     .q(fwd_req_ret_c6), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_fwd_req_ret_c7    ( .din(fwd_req_ret_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_fwd_req_ret_c7    ( .din(fwd_req_ret_c6), .clk(rclk),
                     .q(fwd_req_ret_c7), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_int_ack_c6    ( .din(tagctl_int_ack_c5), .clk(rclk),
+dff_s_por0   #(1)  ff_int_ack_c6    ( .din(tagctl_int_ack_c5), .clk(rclk),
                     .q(int_ack_c6), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_int_ack_c7    ( .din(int_ack_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_int_ack_c7    ( .din(int_ack_c6), .clk(rclk),
                     .q(int_ack_c7), .se(se), .si(), .so());
 
 assign	oqctl_int_ack_c7 = int_ack_c7;
 
-dff_s   #(1)  ff_ld_hit_c6    ( .din(tagctl_ld_hit_c5), .clk(rclk),
+dff_s_por0   #(1)  ff_ld_hit_c6    ( .din(tagctl_ld_hit_c5), .clk(rclk),
                     .q(ld_hit_c6), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_ld_hit_c7    ( .din(ld_hit_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_ld_hit_c7    ( .din(ld_hit_c6), .clk(rclk),
                     .q(ld_hit_c7), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_st_req_c6    ( .din(tagctl_st_req_c5), .clk(rclk),
+dff_s_por0   #(1)  ff_st_req_c6    ( .din(tagctl_st_req_c5), .clk(rclk),
                     .q(st_req_c6), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_st_req_c7    ( .din(st_req_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_st_req_c7    ( .din(st_req_c6), .clk(rclk),
                     .q(st_req_c7), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_strst_ack_c6    ( .din(tagctl_strst_ack_c5), .clk(rclk),
+dff_s_por0   #(1)  ff_strst_ack_c6    ( .din(tagctl_strst_ack_c5), .clk(rclk),
                     .q(strst_ack_c6), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_strst_ack_c7    ( .din(strst_ack_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_strst_ack_c7    ( .din(strst_ack_c6), .clk(rclk),
                     .q(strst_ack_c7), .se(se), .si(), .so());
 
 
 // RMO store ACK.
 
-dff_s   #(1)  ff_rmo_st_c6    ( .din(tagctl_rmo_st_ack_c5), .clk(rclk),
+dff_s_por0   #(1)  ff_rmo_st_c6    ( .din(tagctl_rmo_st_ack_c5), .clk(rclk),
                     .q(rmo_st_c6), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_rmo_st_c7    ( .din(rmo_st_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_rmo_st_c7    ( .din(rmo_st_c6), .clk(rclk),
                     .q(rmo_st_c7), .se(se), .si(), .so());
 
 assign	oqctl_rmo_st_c7 = rmo_st_c7 ;
 
 
 
-dff_s   #(1)  ff_sel_inv_vec_c7    ( .din(sel_inv_vec_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_sel_inv_vec_c7    ( .din(sel_inv_vec_c6), .clk(rclk),
                     .q(sel_evict_vec_c7), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_uerr_ack_c6    ( .din(tagctl_uerr_ack_c5), .clk(rclk),
+dff_s_por0   #(1)  ff_uerr_ack_c6    ( .din(tagctl_uerr_ack_c5), .clk(rclk),
                     .q(uerr_ack_c6), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_uerr_ack_c7    ( .din(uerr_ack_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_uerr_ack_c7    ( .din(uerr_ack_c6), .clk(rclk),
                     .q(uerr_ack_c7), .se(se), .si(), .so());
 
 
 assign	oqctl_uerr_ack_c7 = uerr_ack_c7 ;
 
-dff_s   #(1)  ff_st_ack_c6    ( .din(tagctl_st_ack_c5), .clk(rclk),
+dff_s_por0   #(1)  ff_st_ack_c6    ( .din(tagctl_st_ack_c5), .clk(rclk),
                     .q(st_ack_c6), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_st_ack_c7    ( .din(st_ack_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_st_ack_c7    ( .din(st_ack_c6), .clk(rclk),
                     .q(st_ack_c7), .se(se), .si(), .so());
 
 
-dff_s   #(1)  ff_cerr_ack_c6    ( .din(tagctl_cerr_ack_c5), .clk(rclk),
+dff_s_por0   #(1)  ff_cerr_ack_c6    ( .din(tagctl_cerr_ack_c5), .clk(rclk),
                     .q(cerr_ack_c6), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_cerr_ack_c7    ( .din(cerr_ack_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_cerr_ack_c7    ( .din(cerr_ack_c6), .clk(rclk),
                     .q(cerr_ack_c7), .se(se), .si(), .so());
 
 assign	oqctl_cerr_ack_c7 = cerr_ack_c7 ;
 
-dff_s   #(1)  ff_strld_inst_c7    ( .din(decdp_strld_inst_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_strld_inst_c7    ( .din(decdp_strld_inst_c6), .clk(rclk),
                     .q(strld_inst_c7), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_atm_inst_c7    ( .din(decdp_atm_inst_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_atm_inst_c7    ( .din(decdp_atm_inst_c6), .clk(rclk),
                     .q(atm_inst_c7), .se(se), .si(), .so());
 
 
@@ -910,10 +910,10 @@ assign	l2_miss_c5 =  (tagctl_inst_mb_c5 &
 			  tagctl_st_ack_c5 );
 			
 
-dff_s   #(1)  ff_l2_miss_c6    ( .din(l2_miss_c5), .clk(rclk),
+dff_s_por0   #(1)  ff_l2_miss_c6    ( .din(l2_miss_c5), .clk(rclk),
                     .q(l2_miss_c6), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_l2_miss_c7    ( .din(l2_miss_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_l2_miss_c7    ( .din(l2_miss_c6), .clk(rclk),
                     .q(l2_miss_c7), .se(se), .si(), .so());
 
 assign	oqctl_l2_miss_c7 = l2_miss_c7 ;
@@ -924,10 +924,10 @@ assign	oqctl_l2_miss_c7 = l2_miss_c7 ;
 // packet 
 /////////////////////////////////////////
 
-dff_s   #(1)  ff_pf_inst_c6    ( .din(decdp_pf_inst_c5), .clk(rclk),
+dff_s_por0   #(1)  ff_pf_inst_c6    ( .din(decdp_pf_inst_c5), .clk(rclk),
                     .q(pf_inst_c6), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_pf_inst_c7    ( .din(pf_inst_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_pf_inst_c7    ( .din(pf_inst_c6), .clk(rclk),
                     .q(pf_inst_c7), .se(se), .si(), .so());
 
 assign	 oqctl_pf_ack_c7 = pf_inst_c7 & ld_hit_c7 ;
@@ -1082,7 +1082,7 @@ assign  enc_wr_ptr[3] = ( wr_ptr[8] | wr_ptr[9] | wr_ptr[10] |
                           wr_ptr[11] | wr_ptr[12] | wr_ptr[13] |
                           wr_ptr[14] | wr_ptr[15] ) ;
 
-dff_s   #(4)  ff_enc_wr_ptr_d1    ( .din(enc_wr_ptr[3:0]), .clk(rclk),
+dff_s_por0   #(4)  ff_enc_wr_ptr_d1    ( .din(enc_wr_ptr[3:0]), .clk(rclk),
                   .q(enc_wr_ptr_d1[3:0]), .se(se), .si(), .so());
 
 
@@ -1183,13 +1183,13 @@ assign	rd_ptr_d1[0] = ~rd_ptr0_n_d1;
 // write data needs to be forwarded to
 // the rd data.
 //////////////////
-dff_s   #(4)  ff_enc_wr_ptr_d2    ( .din(enc_wr_ptr_d1[3:0]), .clk(rclk),
+dff_s_por0   #(4)  ff_enc_wr_ptr_d2    ( .din(enc_wr_ptr_d1[3:0]), .clk(rclk),
                   .q(enc_wr_ptr_d2[3:0]), .se(se), .si(), .so());
 
-dff_s   #(4)  ff_enc_rd_ptr_d1    ( .din(enc_rd_ptr[3:0]), .clk(rclk),
+dff_s_por0   #(4)  ff_enc_rd_ptr_d1    ( .din(enc_rd_ptr[3:0]), .clk(rclk),
                   .q(enc_rd_ptr_d1[3:0]), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_inc_wr_ptr_d2    ( .din(inc_wr_ptr_d1), .clk(rclk),
+dff_s_por0   #(1)  ff_inc_wr_ptr_d2    ( .din(inc_wr_ptr_d1), .clk(rclk),
                   .q(inc_wr_ptr_d2), .se(se), .si(), .so());
 
 //////---\/ FIx for macrotest \/---------
@@ -1248,10 +1248,10 @@ assign  oq_count_reset_p = ( oq_count_p );
 dffrl_s   #(5)  ff_oq_cnt_d1    ( .din(oq_count_reset_p[4:0]), .clk(rclk),
                   .rst_l(dbb_rst_l),.q(oq_count_d1[4:0]), .se(se), .si(), .so());
 
-dff_s   #(5)  ff_oq_cnt_plus1_d1    ( .din(oq_count_plus_1[4:0]), .clk(rclk),
+dff_s_por0   #(5)  ff_oq_cnt_plus1_d1    ( .din(oq_count_plus_1[4:0]), .clk(rclk),
                   .q(oq_count_plus_1_d1[4:0]), .se(se), .si(), .so());
 
-dff_s   #(5)  ff_oq_cnt_minus1_d1    ( .din(oq_count_minus_1[4:0]), .clk(rclk),
+dff_s_por0   #(5)  ff_oq_cnt_minus1_d1    ( .din(oq_count_minus_1[4:0]), .clk(rclk),
                   .q(oq_count_minus_1_d1[4:0]), .se(se), .si(), .so());
 
 mux3ds #(5) mux_oq_count ( .dout (oq_count_p[4:0]),
@@ -1288,12 +1288,12 @@ assign  oq_count_nonzero = |( oq_count_p) ;
 
 assign	oq_count_15_p = ( oq_count_p == 5'hf ) ;
 
-dff_s   #(1)  ff_oq_count_15_d1    ( .din(oq_count_15_p), .clk(rclk),
+dff_s_por0   #(1)  ff_oq_count_15_d1    ( .din(oq_count_15_p), .clk(rclk),
                   .q(oq_count_15_d1), .se(se), .si(), .so());
 
 assign	oq_count_16_p = ( oq_count_p == 5'h10 ) ;
 
-dff_s   #(1)  ff_oq_count_16_d1    ( .din(oq_count_16_p), .clk(rclk),
+dff_s_por0   #(1)  ff_oq_count_16_d1    ( .din(oq_count_16_p), .clk(rclk),
                   .q(oq_count_16_d1), .se(se), .si(), .so());
 
 
@@ -1304,17 +1304,17 @@ assign	oqctl_full_px1 = ( oq_count_p[2] & oq_count_p[1])  |
 			 ( oq_count_p[3] ) |
 			 ( oq_count_p[4] ) ;
 
-dff_s   #(1)  ff_oqctl_arbctl_full_px2    ( .din(oqctl_full_px1), .clk(rclk),
+dff_s_por0   #(1)  ff_oqctl_arbctl_full_px2    ( .din(oqctl_full_px1), .clk(rclk),
                   .q(oqctl_arbctl_full_px2), .se(se), .si(), .so());
 
 ////////////////////////////////////////////////////////////////////
 // Oqdp mux select generation:
 ////////////////////////////////////////////////////////////////////
 
-dff_s   #(1)  ff_oq_count_nonzero_d1    (.din(oq_count_nonzero), .clk(rclk),
+dff_s_por0   #(1)  ff_oq_count_nonzero_d1    (.din(oq_count_nonzero), .clk(rclk),
                               .q(oq_count_nonzero_d1), .se(se), .si(), .so());
 
-dff_s   #(1)  ff_old_req_vld_d1   (.din(old_req_vld), .clk(rclk),
+dff_s_por0   #(1)  ff_old_req_vld_d1   (.din(old_req_vld), .clk(rclk),
                               .q(old_req_vld_d1), .se(se), .si(), .so());
 
 
@@ -1334,67 +1334,67 @@ assign  oqctl_prev_data_c7 = sel_c7_req_d1 & ~old_req_vld_d1 &
 // OQ request Q
 ///////////////////////////////////////////////////////////////////////////////////
 
-dffe_s   #(12)  ff_oq0_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
+dffe_s_por0   #(12)  ff_oq0_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
 			     .en(wr_word_line[0]),
 			     .clk(rclk), .q(oq0_out[11:0]), .se(se), .si(), .so());
 
-dffe_s   #(12)  ff_oq1_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
+dffe_s_por0   #(12)  ff_oq1_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
 			     .en(wr_word_line[1]),
 			     .clk(rclk), .q(oq1_out[11:0]), .se(se), .si(), .so());
 
-dffe_s   #(12)  ff_oq2_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
+dffe_s_por0   #(12)  ff_oq2_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
 			     .en(wr_word_line[2]),
 			     .clk(rclk), .q(oq2_out[11:0]), .se(se), .si(), .so());
 
-dffe_s   #(12)  ff_oq3_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
+dffe_s_por0   #(12)  ff_oq3_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
 			     .en(wr_word_line[3]),
 			     .clk(rclk), .q(oq3_out[11:0]), .se(se), .si(), .so());
 
-dffe_s   #(12)  ff_oq4_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
+dffe_s_por0   #(12)  ff_oq4_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
 			     .en(wr_word_line[4]),
 			     .clk(rclk), .q(oq4_out[11:0]), .se(se), .si(), .so());
 
-dffe_s   #(12)  ff_oq5_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
+dffe_s_por0   #(12)  ff_oq5_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
 			     .en(wr_word_line[5]),
 			     .clk(rclk), .q(oq5_out[11:0]), .se(se), .si(), .so());
 
-dffe_s   #(12)  ff_oq6_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
+dffe_s_por0   #(12)  ff_oq6_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
 			     .en(wr_word_line[6]),
 			     .clk(rclk), .q(oq6_out[11:0]), .se(se), .si(), .so());
 
-dffe_s   #(12)  ff_oq7_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
+dffe_s_por0   #(12)  ff_oq7_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
 			     .en(wr_word_line[7]),
 			     .clk(rclk), .q(oq7_out[11:0]), .se(se), .si(), .so());
 
-dffe_s   #(12)  ff_oq8_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
+dffe_s_por0   #(12)  ff_oq8_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
 			     .en(wr_word_line[8]),
 			     .clk(rclk), .q(oq8_out[11:0]), .se(se), .si(), .so());
 
-dffe_s   #(12)  ff_oq9_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
+dffe_s_por0   #(12)  ff_oq9_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
 			     .en(wr_word_line[9]),
 			     .clk(rclk), .q(oq9_out[11:0]), .se(se), .si(), .so());
 
-dffe_s   #(12)  ff_oq10_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
+dffe_s_por0   #(12)  ff_oq10_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
 			     .en(wr_word_line[10]),
 			     .clk(rclk), .q(oq10_out[11:0]), .se(se), .si(), .so());
 
-dffe_s   #(12)  ff_oq11_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
+dffe_s_por0   #(12)  ff_oq11_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
 			     .en(wr_word_line[11]),
 			     .clk(rclk), .q(oq11_out[11:0]), .se(se), .si(), .so());
 
-dffe_s   #(12)  ff_oq12_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
+dffe_s_por0   #(12)  ff_oq12_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
 			     .en(wr_word_line[12]),
 			     .clk(rclk), .q(oq12_out[11:0]), .se(se), .si(), .so());
 
-dffe_s   #(12)  ff_oq13_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
+dffe_s_por0   #(12)  ff_oq13_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
 			     .en(wr_word_line[13]),
 			     .clk(rclk), .q(oq13_out[11:0]), .se(se), .si(), .so());
 
-dffe_s   #(12)  ff_oq14_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
+dffe_s_por0   #(12)  ff_oq14_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
 			     .en(wr_word_line[14]),
 			     .clk(rclk), .q(oq14_out[11:0]), .se(se), .si(), .so());
 
-dffe_s   #(12)  ff_oq15_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
+dffe_s_por0   #(12)  ff_oq15_out    ( .din({rdma_inv_c7,bcast_req_c7,req_out_c7[7:0],imiss1_out_c7,imiss2_out_c7}), 
 			     .en(wr_word_line[15]),
 			     .clk(rclk), .q(oq15_out[11:0]), .se(se), .si(), .so());
 
@@ -1682,7 +1682,7 @@ dffrle_s   #(2)  ff_xbar7    ( .din(xbar7_cnt_p[1:0]), .clk(rclk),
 ///////////////////////////////////////////////////////////////
 
 
-dff_s   #(1)  ff_rdma_wr_comp_c5   (.din(tagctl_rdma_wr_comp_c4), .clk(rclk),
+dff_s_por0   #(1)  ff_rdma_wr_comp_c5   (.din(tagctl_rdma_wr_comp_c4), .clk(rclk),
                               .q(rdma_wr_comp_c5), .se(se), .si(), .so());
 
 
@@ -1727,7 +1727,7 @@ dffrl_s   #(2)  ff_rdma_state
 assign	oqctl_st_complete_c6 = rdma_state_in[`ACK_IDLE] &
 				~rdma_state[`ACK_IDLE] ;
 
-dff_s   #(1)  ff_oqctl_st_complete_c6   (.din(oqctl_st_complete_c6), .clk(rclk),
+dff_s_por0   #(1)  ff_oqctl_st_complete_c6   (.din(oqctl_st_complete_c6), .clk(rclk),
                    .q(oqctl_st_complete_c7), .se(se), .si(), .so());
 
 
@@ -1748,13 +1748,13 @@ dff_s   #(1)  ff_oqctl_st_complete_c6   (.din(oqctl_st_complete_c6), .clk(rclk),
 ////////////////////////////////////////////////////////////////////////////////
 // staging flops.
 
-dff_s   #(1)   ff_store_inst_c6
+dff_s_por0   #(1)   ff_store_inst_c6
               (.q   (store_inst_c6),
                .din (tagctl_store_inst_c5),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
-dff_s   #(1)   ff_store_inst_c7
+dff_s_por0   #(1)   ff_store_inst_c7
               (.q   (store_inst_c7),
                .din (store_inst_c6),
                .clk (rclk),
@@ -1762,7 +1762,7 @@ dff_s   #(1)   ff_store_inst_c7
               ) ;
 
 
-dff_s   #(1)   ff_csr_reg_rd_en_c8
+dff_s_por0   #(1)   ff_csr_reg_rd_en_c8
               (.q   (csr_reg_rd_en_c8),
                .din (arbctl_csr_rd_en_c7),
                .clk (rclk),
@@ -1770,7 +1770,7 @@ dff_s   #(1)   ff_csr_reg_rd_en_c8
               ) ;
 
 
-dff_s   #(1)   ff_sel_inval_c7
+dff_s_por0   #(1)   ff_sel_inval_c7
               (.q   (oqctl_sel_inval_c7),
                .din (oqctl_sel_inval_c6),
                .clk (rclk),
@@ -1778,7 +1778,7 @@ dff_s   #(1)   ff_sel_inval_c7
               ) ;
 
 
-dff_s   #(1)   ff_fwd_req_vld_ld_c7
+dff_s_por0   #(1)   ff_fwd_req_vld_ld_c7
               (.q   (fwd_req_vld_ld_c7),
                .din (tagctl_fwd_req_ld_c6),
                .clk (rclk),
@@ -1793,7 +1793,7 @@ dff_s   #(1)   ff_fwd_req_vld_ld_c7
 // OQDP that selects among Diag data, Tag Diag data, VUAD Diag data & Interrupt
 // return data.
 ////////////////////////////////////////////////////////////////////////////////
-dff_s   #(1)   ff_diag_data_sel_c7
+dff_s_por0   #(1)   ff_diag_data_sel_c7
               (.q   (diag_data_sel_c7),
                .din (arbctl_inst_l2data_vld_c6),
                .clk (rclk),
@@ -1805,7 +1805,7 @@ assign  diag_lddata_sel_c7 = (diag_data_sel_c7 & ~store_inst_c7) |
                               tagctl_fwd_req_ld_c6 ;
 
 
-dff_s   #(1)   ff_diag_lddata_sel_c8
+dff_s_por0   #(1)   ff_diag_lddata_sel_c8
               (.q   (diag_lddata_sel_c8),
                .din (diag_lddata_sel_c7),
                .clk (rclk),
@@ -1819,7 +1819,7 @@ assign  mux1_sel_data_c7[0] = diag_lddata_sel_c8 & ~rst_tri_en ;
 ////////////////////////////////////////
 // Tag Diagnostic access.
 ////////////////////////////////////////
-dff_s   #(1)   ff_diag_tag_sel_c7
+dff_s_por0   #(1)   ff_diag_tag_sel_c7
               (.q   (diag_tag_sel_c7),
                .din (arbctl_inst_l2tag_vld_c6),
                .clk (rclk),
@@ -1830,7 +1830,7 @@ dff_s   #(1)   ff_diag_tag_sel_c7
 assign  diag_ldtag_sel_c7 = diag_tag_sel_c7 & ~store_inst_c7 ;
 
 
-dff_s   #(1)   ff_diag_ldtag_sel_c8
+dff_s_por0   #(1)   ff_diag_ldtag_sel_c8
               (.q   (diag_ldtag_sel_c8),
                .din (diag_ldtag_sel_c7),
                .clk (rclk),
@@ -1843,7 +1843,7 @@ assign  mux1_sel_data_c7[1] = diag_ldtag_sel_c8 & ~rst_tri_en ;
 ////////////////////////////////////////
 // VUAD Diagnostic access.
 ////////////////////////////////////////
-dff_s   #(1)   ff_diag_vuad_sel_c7
+dff_s_por0   #(1)   ff_diag_vuad_sel_c7
               (.q   (diag_vuad_sel_c7),
                .din (arbctl_inst_l2vuad_vld_c6),
                .clk (rclk),
@@ -1853,7 +1853,7 @@ dff_s   #(1)   ff_diag_vuad_sel_c7
 assign  diag_ldvuad_sel_c7 = diag_vuad_sel_c7 & ~store_inst_c7 ;
 
 
-dff_s   #(1)   ff_diag_ldvuad_sel_c8
+dff_s_por0   #(1)   ff_diag_ldvuad_sel_c8
               (.q   (diag_ldvuad_sel_c8),
                .din (diag_ldvuad_sel_c7),
                .clk (rclk),
@@ -1868,7 +1868,7 @@ assign  mux1_sel_data_c7[2] = diag_ldvuad_sel_c8 & ~rst_tri_en ;
 assign  diag_def_sel_c7 = ~(diag_lddata_sel_c7 | diag_ldtag_sel_c7 |
                             diag_ldvuad_sel_c7) ;
 
-dff_s   #(1)   ff_diag_def_sel_c8
+dff_s_por0   #(1)   ff_diag_def_sel_c8
               (.q   (diag_def_sel_c8),
                .din (diag_def_sel_c7),
                .clk (rclk),
@@ -1952,7 +1952,7 @@ assign  out_mux2_sel_c7[2] = ~(sel_old_data_c7 | sel_inval_c7) ;
 ////////////////////////////////////////////////////////////////////////////////
 // the arbdp_cpuid_c5 requires ~10 gates of setup.
 
-dff_s   #(3)   ff_dirvec_cpuid_c6
+dff_s_por0   #(3)   ff_dirvec_cpuid_c6
               (.q   (inst_cpuid_c6[2:0]),
                .din (arbdp_cpuid_c5[2:0]),
                .clk (rclk),
@@ -1974,7 +1974,7 @@ assign  dec_cpuid_c5[4] = (cpuid_c5 == 3'd4) ;
 assign  dec_cpuid_c5[5] = (cpuid_c5 == 3'd5) ;
 assign  dec_cpuid_c5[6] = (cpuid_c5 == 3'd6) ;
 
-dff_s   #(7)   ff_dec_cpuid_c6
+dff_s_por0   #(7)   ff_dec_cpuid_c6
               (.q   (dec_cpuid_c6[6:0]),
                .din (dec_cpuid_c5[6:0]),
                .clk (rclk),
@@ -2002,14 +2002,14 @@ assign  sel_mux3_c6    =   |(dec_cpuid_c6[3:0]) ;
 // mux selects for the mux that selects the data
 // for way-wayvld bits of the cpx packet.
 
-dff_s   #(4)   ff_lkup_bank_ena_icd_c5
+dff_s_por0   #(4)   ff_lkup_bank_ena_icd_c5
               (.q   (lkup_bank_ena_icd_c5[3:0]),
                .din (lkup_bank_ena_icd_c4[3:0]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(4)   ff_lkup_bank_ena_dcd_c5
+dff_s_por0   #(4)   ff_lkup_bank_ena_dcd_c5
               (.q   (lkup_bank_ena_dcd_c5[3:0]),
                .din (lkup_bank_ena_dcd_c4[3:0]),
                .clk (rclk),
@@ -2026,7 +2026,7 @@ assign  mux_vec_sel_c5[2] =  (lkup_bank_ena_icd_c5[2] | lkup_bank_ena_dcd_c5[2] 
 assign  mux_vec_sel_c5[3] = ~(mux_vec_sel_c5[0] | mux_vec_sel_c5[1] |
                               mux_vec_sel_c5[2]) ;
 
-dff_s   #(4)   ff_mux_vec_sel_c6
+dff_s_por0   #(4)   ff_mux_vec_sel_c6
               (.q   (mux_vec_sel_c6_unqual[3:0]),
                .din (mux_vec_sel_c5[3:0]),
                .clk (rclk),

@@ -70,104 +70,104 @@ wire [2:0] pulse_cnt;
 wire pulse_filter;
 
 
- /* dff_ns AUTO_TEMPLATE (
+ /* dff_ns_por0 AUTO_TEMPLATE (
           .q(ctu_dram_tx_sync_dly1),
           .din(ctu_dram_tx_sync),
           .clk(cmp_gclk),
       );
 */
-     dff_ns u_ctu_dram_tx_sync_dly1 (/*AUTOINST*/
+     dff_ns_por0 u_ctu_dram_tx_sync_dly1 (/*AUTOINST*/
 				     // Outputs
 				     .q	(ctu_dram_tx_sync_dly1), // Templated
 				     // Inputs
 				     .din(ctu_dram_tx_sync),	 // Templated
 				     .clk(cmp_gclk));		 // Templated
 
- /* dff_ns AUTO_TEMPLATE (
+ /* dff_ns_por0 AUTO_TEMPLATE (
           .q(ctu_jbus_tx_sync_dly1),
           .din(ctu_jbus_tx_sync),
           .clk(cmp_gclk),
       );
 */
-     dff_ns u_ctu_jbus_tx_sync_dly1 (/*AUTOINST*/
+     dff_ns_por0 u_ctu_jbus_tx_sync_dly1 (/*AUTOINST*/
 				     // Outputs
 				     .q	(ctu_jbus_tx_sync_dly1), // Templated
 				     // Inputs
 				     .din(ctu_jbus_tx_sync),	 // Templated
 				     .clk(cmp_gclk));		 // Templated
 
- /* dff_ns AUTO_TEMPLATE (
+ /* dff_ns_por0 AUTO_TEMPLATE (
           .q(ctu_jbus_rx_sync_dly1),
           .din(ctu_jbus_rx_sync),
           .clk(cmp_gclk),
       );
 */
-     dff_ns u_ctu_jbus_rx_sync_dly1 (/*AUTOINST*/
+     dff_ns_por0 u_ctu_jbus_rx_sync_dly1 (/*AUTOINST*/
 				     // Outputs
 				     .q	(ctu_jbus_rx_sync_dly1), // Templated
 				     // Inputs
 				     .din(ctu_jbus_rx_sync),	 // Templated
 				     .clk(cmp_gclk));		 // Templated
 
- /* dff_ns AUTO_TEMPLATE (
+ /* dff_ns_por0 AUTO_TEMPLATE (
           .q(ctu_dram_tx_sync_dly2),
           .din(ctu_dram_tx_sync_dly1),
           .clk(cmp_gclk),
       );
 */
-     dff_ns u_ctu_dram_tx_sync_dly2 (/*AUTOINST*/
+     dff_ns_por0 u_ctu_dram_tx_sync_dly2 (/*AUTOINST*/
 				     // Outputs
 				     .q	(ctu_dram_tx_sync_dly2), // Templated
 				     // Inputs
 				     .din(ctu_dram_tx_sync_dly1), // Templated
 				     .clk(cmp_gclk));		 // Templated
 
- /* dff_ns AUTO_TEMPLATE (
+ /* dff_ns_por0 AUTO_TEMPLATE (
           .q(ctu_jbus_tx_sync_dly2),
           .din(ctu_jbus_tx_sync_dly1),
           .clk(cmp_gclk),
       );
 */
-     dff_ns u_ctu_jbus_tx_sync_dly2 (/*AUTOINST*/
+     dff_ns_por0 u_ctu_jbus_tx_sync_dly2 (/*AUTOINST*/
 				     // Outputs
 				     .q	(ctu_jbus_tx_sync_dly2), // Templated
 				     // Inputs
 				     .din(ctu_jbus_tx_sync_dly1), // Templated
 				     .clk(cmp_gclk));		 // Templated
 
- /* dff_ns AUTO_TEMPLATE (
+ /* dff_ns_por0 AUTO_TEMPLATE (
           .q(ctu_jbus_rx_sync_dly2),
           .din(ctu_jbus_rx_sync_dly1),
           .clk(cmp_gclk),
       );
 */
-     dff_ns u_ctu_jbus_rx_sync_dly2 (/*AUTOINST*/
+     dff_ns_por0 u_ctu_jbus_rx_sync_dly2 (/*AUTOINST*/
 				     // Outputs
 				     .q	(ctu_jbus_rx_sync_dly2), // Templated
 				     // Inputs
 				     .din(ctu_jbus_rx_sync_dly1), // Templated
 				     .clk(cmp_gclk));		 // Templated
 
- /* dff_ns AUTO_TEMPLATE (
+ /* dff_ns_por0 AUTO_TEMPLATE (
           .q(ctu_jbus_tx_sync_dly3),
           .din(ctu_jbus_tx_sync_dly2),
           .clk(cmp_gclk),
       );
 */
-     dff_ns u_ctu_jbus_tx_sync_dly3 (/*AUTOINST*/
+     dff_ns_por0 u_ctu_jbus_tx_sync_dly3 (/*AUTOINST*/
 				     // Outputs
 				     .q	(ctu_jbus_tx_sync_dly3), // Templated
 				     // Inputs
 				     .din(ctu_jbus_tx_sync_dly2), // Templated
 				     .clk(cmp_gclk));		 // Templated
 
- /* dff_ns AUTO_TEMPLATE (
+ /* dff_ns_por0 AUTO_TEMPLATE (
           .q(ctu_jbus_rx_sync_dly3),
           .din(ctu_jbus_rx_sync_dly2),
           .clk(cmp_gclk),
       );
 */
-     dff_ns u_ctu_jbus_rx_sync_dly3 (/*AUTOINST*/
+     dff_ns_por0 u_ctu_jbus_rx_sync_dly3 (/*AUTOINST*/
 				     // Outputs
 				     .q	(ctu_jbus_rx_sync_dly3), // Templated
 				     // Inputs
@@ -238,13 +238,13 @@ cluster_header_sync u_ctu_cluster_header_sync (
 
 
     assign    jbus_rx_sync_nxt = jbus_rx_sync_local & pulse_filter;
- /* dff_ns AUTO_TEMPLATE (
+ /* dff_ns_por0 AUTO_TEMPLATE (
           .q(jbus_rx_sync),
           .din(jbus_rx_sync_nxt),
           .clk(cmp_clk),
       );
    */
-      dff_ns u_jbus_rx_sync (/*AUTOINST*/
+      dff_ns_por0 u_jbus_rx_sync (/*AUTOINST*/
 			     // Outputs
 			     .q		(jbus_rx_sync),		 // Templated
 			     // Inputs
@@ -253,13 +253,13 @@ cluster_header_sync u_ctu_cluster_header_sync (
 
     assign    jbus_tx_sync_nxt = jbus_tx_sync_local & pulse_filter;
 
-   /* dff_ns AUTO_TEMPLATE (
+   /* dff_ns_por0 AUTO_TEMPLATE (
           .q(jbus_tx_sync),
           .din(jbus_tx_sync_nxt),
           .clk(cmp_clk),
       );
    */
-      dff_ns u_jbus_tx_sync (/*AUTOINST*/
+      dff_ns_por0 u_jbus_tx_sync (/*AUTOINST*/
 			     // Outputs
 			     .q		(jbus_tx_sync),		 // Templated
 			     // Inputs
@@ -268,13 +268,13 @@ cluster_header_sync u_ctu_cluster_header_sync (
 
     assign    ctu_dram_tx_sync_early_nxt = dram_tx_sync_local & pulse_filter;
 
-   /* dff_ns AUTO_TEMPLATE (
+   /* dff_ns_por0 AUTO_TEMPLATE (
           .q(ctu_dram_tx_sync_early),
           .din(ctu_dram_tx_sync_early_nxt ),
           .clk(cmp_clk),
       );
    */
-      dff_ns u_dram_tx_sync_early (/*AUTOINST*/
+      dff_ns_por0 u_dram_tx_sync_early (/*AUTOINST*/
 				   // Outputs
 				   .q	(ctu_dram_tx_sync_early), // Templated
 				   // Inputs

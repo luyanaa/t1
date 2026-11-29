@@ -55,14 +55,14 @@ assign  {retdp_data_c6[127:96], retdp_ecc_c6[27:21]} = scdata_sctag_decc_c6[155:
 // and so 0n. Buffer the outputs of each 
 // bit with a 40x buffer/inverter.
 
-dff_s   #(128) ff_data_rtn_c7
+dff_s_por0   #(128) ff_data_rtn_c7
               (.q   (retdp_data_c7_buf[127:0]),
                .din (retdp_data_c6[127:0]),
                .clk (rclk),
                .se(se), .si  (), .so  ()
               ) ;
 
-dff_s   #(28)  ff_ecc_rtn_c7
+dff_s_por0   #(28)  ff_ecc_rtn_c7
               (.q   (retdp_ecc_c7_buf[27:0]),
                .din (retdp_ecc_c6[27:0]),
                .clk (rclk),

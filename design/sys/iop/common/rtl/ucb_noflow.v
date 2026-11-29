@@ -223,12 +223,12 @@ module ucb_noflow (/*AUTOARG*/
 				 .rst_l(rst_l),
 				 .q(ack_buf_vld));
    
-   dffe_ns #(1) ack_buf_is_nack_ff (.din(rd_nack_vld),
+   dffe_ns_por0 #(1) ack_buf_is_nack_ff (.din(rd_nack_vld),
 				    .en(ack_buf_wr),
 				    .clk(clk),
 				    .q(ack_buf_is_nack));
 
-   dffe_ns #(1) ack_buf_is_data128_ff (.din(data128),
+   dffe_ns_por0 #(1) ack_buf_is_data128_ff (.din(data128),
 				       .en(ack_buf_wr),
 				       .clk(clk),
 				       .q(ack_buf_is_data128));
@@ -241,7 +241,7 @@ module ucb_noflow (/*AUTOARG*/
 			       thr_id_out,
 			       ack_typ_out};
    
-   dffe_ns #(REG_WIDTH+`UCB_BUF_HI-`UCB_PKT_LO+1) ack_buf_ff (.din(ack_buf_in),
+   dffe_ns_por0 #(REG_WIDTH+`UCB_BUF_HI-`UCB_PKT_LO+1) ack_buf_ff (.din(ack_buf_in),
 							      .en(ack_buf_wr),
 							      .clk(clk),
 							      .q(ack_buf));
@@ -273,7 +273,7 @@ module ucb_noflow (/*AUTOARG*/
 			       int_thr_id,
 			       int_typ};
    
-   dffe_ns #(`UCB_INT_VEC_HI-`UCB_PKT_LO+1) int_buf_ff (.din(int_buf_in),
+   dffe_ns_por0 #(`UCB_INT_VEC_HI-`UCB_PKT_LO+1) int_buf_ff (.din(int_buf_in),
 							.en(int_buf_wr),
 							.clk(clk),
 							.q(int_buf));

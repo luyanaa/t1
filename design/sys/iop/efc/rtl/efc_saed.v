@@ -64,9 +64,9 @@ bw_u1_syncff_4x snc1_reg(
 					.d (async_in),
 					.sd(),
 					.se(1'b0));
-dff_ns #(1) snc2_reg (.din(snc1_ff), .q(snc2_ff), .clk(clk));
+dff_ns_por0 #(1) snc2_reg (.din(snc1_ff), .q(snc2_ff), .clk(clk));
 
-dff_ns #(1) hist_reg (.din(snc2_ff), .q(hist_ff), .clk(clk));
+dff_ns_por0 #(1) hist_reg (.din(snc2_ff), .q(hist_ff), .clk(clk));
 
 assign rise_det = !hist_ff && snc2_ff;
 assign fall_det = hist_ff && !snc2_ff;

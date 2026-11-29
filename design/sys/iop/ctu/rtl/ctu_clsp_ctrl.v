@@ -274,13 +274,13 @@ jtag_clsp_ignore_wrm_rst
                       .rst_l(io_pwron_rst_l),
 		      .q (j_rst_l));
 
-   dff_ns u_clkctrl_dn_jl(
+   dff_ns_por0 u_clkctrl_dn_jl(
 	     .din (clkctrl_dn_jl),
              .clk(jbus_clk),
              .q (clkctrl_dn)
               );
 
-   dff_ns u_ctu_io_j_err_jl(
+   dff_ns_por0 u_ctu_io_j_err_jl(
 	     .din (ctu_io_j_err_jl),
              .clk(jbus_clk),
              .q (ctu_io_j_err)
@@ -651,7 +651,7 @@ jtag_clsp_ignore_wrm_rst
                       .clk (jbus_clk));
 
   assign ctu_efc_read_start_nxt =  nxt_ctrlsm[`CTRLSM_EFC_RD] & ctrlsm[`CTRLSM_DE_GRST];
-  dff_ns u_ctu_efc_read_start_nxt ( .din (ctu_efc_read_start_nxt & pll_locked_jl), 
+  dff_ns_por0 u_ctu_efc_read_start_nxt ( .din (ctu_efc_read_start_nxt & pll_locked_jl), 
                                     .clk (jbus_clk), 
                                     .q(ctu_efc_read_start));
 
@@ -660,15 +660,15 @@ jtag_clsp_ignore_wrm_rst
                                 (ctrlsm[`CTRLSM_DE_GRST] & nxt_ctrlsm[`CTRLSM_IDLE]);
 
   // delay wake thr by 3 cycle in case of bist is not required. 
-  dff_ns u_ctu_iob_wake_thr( .din ( ctu_iob_wake_thr_nxt & pll_locked_jl),
+  dff_ns_por0 u_ctu_iob_wake_thr( .din ( ctu_iob_wake_thr_nxt & pll_locked_jl),
                                     .clk (jbus_clk),
                                     .q( ctu_iob_wake_thr));
 
-  dff_ns u_jbus_grst_jl_l_dly1( .din ( jbus_grst_jl_l),
+  dff_ns_por0 u_jbus_grst_jl_l_dly1( .din ( jbus_grst_jl_l),
                                     .clk (jbus_clk),
                                     .q( jbus_grst_jl_l_dly1));
 
-  dff_ns u_jbus_grst_jl_l_dly2( .din ( jbus_grst_jl_l_dly1),
+  dff_ns_por0 u_jbus_grst_jl_l_dly2( .din ( jbus_grst_jl_l_dly1),
                                     .clk (jbus_clk),
                                     .q( jbus_grst_jl_l_dly2));
 

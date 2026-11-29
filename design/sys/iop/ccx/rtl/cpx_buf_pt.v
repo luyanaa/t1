@@ -58,7 +58,7 @@ module cpx_buf_pt(/*AUTOARG*/
    assign out0_l[7:0] = ~in0[7:0];
    assign out1_l = ~in1;
 
-   dff_s #(8) dff_ccx_com_src(
+   dff_s_por0 #(8) dff_ccx_com_src(
             .din           (cpx_src_grant_ca[7:0]),
 	    .q             (cpx_src_grant_cx[7:0]),
 	    .clk           (rclk),

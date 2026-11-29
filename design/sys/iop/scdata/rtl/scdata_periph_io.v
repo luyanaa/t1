@@ -37,11 +37,11 @@ module scdata_periph_io(/*AUTOARG*/
    wire [623:0]   scdata_decc_out_c6;
    
 
-   dff_s #(624)  ff_scbuf_scdata_fbdecc_c5 (.q(scbuf_scdata_fbdecc_c5[623:0]),
+   dff_s_por0 #(624)  ff_scbuf_scdata_fbdecc_c5 (.q(scbuf_scdata_fbdecc_c5[623:0]),
 					  .din(scbuf_scdata_fbdecc_c4[623:0]),
 					  .clk(rclk), .se(se), .si(), .so());
 
-   dff_s #(624)  ff_scdata_scbuf_decc_out_c7 (.q(scdata_scbuf_decc_out_c7[623:0]),
+   dff_s_por0 #(624)  ff_scdata_scbuf_decc_out_c7 (.q(scdata_scbuf_decc_out_c7[623:0]),
 					    .din(scdata_decc_out_c6[623:0]),
 					    .clk(rclk), .se(se), .si(), .so());
 

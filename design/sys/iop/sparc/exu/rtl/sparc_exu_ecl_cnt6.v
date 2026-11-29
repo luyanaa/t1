@@ -56,5 +56,5 @@ module sparc_exu_ecl_cnt6 (/*AUTOARG*/
    
 
    // counter flop
-   dff_s #(6) cntr_dff(.din(next_cntr[5:0]), .clk(clk), .q(cntr[5:0]), .se(se), .si(), .so());
+   dff_s_por0 #(6) cntr_dff(.din(next_cntr[5:0]), .clk(clk), .q(cntr[5:0]), .se(se), .si(), .so());
 endmodule // sparc_exu_ecl_cnt6

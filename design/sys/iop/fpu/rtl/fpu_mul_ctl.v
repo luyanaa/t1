@@ -479,7 +479,7 @@ assign mula_rst_l = mul_ctl_rst_l;
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dffe_s #(1) i_mul_frac_in1_51 (
+dffe_s_por0 #(1) i_mul_frac_in1_51 (
 	.din	(inq_in1_51),
 	.en     (m6stg_step),
         .clk    (rclk),
@@ -491,7 +491,7 @@ dffe_s #(1) i_mul_frac_in1_51 (
         .so     ()
 );
 
-dffe_s #(1) i_mul_frac_in1_54 (
+dffe_s_por0 #(1) i_mul_frac_in1_54 (
 	.din	(inq_in1_54),
 	.en     (m6stg_step),
         .clk    (rclk),
@@ -503,7 +503,7 @@ dffe_s #(1) i_mul_frac_in1_54 (
         .so     ()
 );
 
-dffe_s #(1) i_mul_frac_in1_53_0_neq_0 (
+dffe_s_por0 #(1) i_mul_frac_in1_53_0_neq_0 (
 	.din	(inq_in1_53_0_neq_0),
 	.en     (m6stg_step),
         .clk    (rclk),
@@ -515,7 +515,7 @@ dffe_s #(1) i_mul_frac_in1_53_0_neq_0 (
         .so     ()
 );
 
-dffe_s #(1) i_mul_frac_in1_50_0_neq_0 (
+dffe_s_por0 #(1) i_mul_frac_in1_50_0_neq_0 (
 	.din	(inq_in1_50_0_neq_0),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -527,7 +527,7 @@ dffe_s #(1) i_mul_frac_in1_50_0_neq_0 (
 	.so	()
 );
 
-dffe_s #(1) i_mul_frac_in1_53_32_neq_0 (
+dffe_s_por0 #(1) i_mul_frac_in1_53_32_neq_0 (
 	.din	(inq_in1_53_32_neq_0),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -539,7 +539,7 @@ dffe_s #(1) i_mul_frac_in1_53_32_neq_0 (
 	.so	()
 );
 
-dffe_s #(1) i_mul_exp_in1_exp_eq_0 (
+dffe_s_por0 #(1) i_mul_exp_in1_exp_eq_0 (
         .din	(inq_in1_exp_eq_0),
         .en	(m6stg_step),
         .clk	(rclk),
@@ -551,7 +551,7 @@ dffe_s #(1) i_mul_exp_in1_exp_eq_0 (
         .so	()
 );
 
-dffe_s #(1) i_mul_exp_in1_exp_neq_ffs (
+dffe_s_por0 #(1) i_mul_exp_in1_exp_neq_ffs (
 	.din	(inq_in1_exp_neq_ffs),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -563,7 +563,7 @@ dffe_s #(1) i_mul_exp_in1_exp_neq_ffs (
 	.so	()
 );
 
-dffe_s #(1) i_mul_frac_in2_51 (
+dffe_s_por0 #(1) i_mul_frac_in2_51 (
 	.din	(inq_in2_51),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -575,7 +575,7 @@ dffe_s #(1) i_mul_frac_in2_51 (
 	.so	()
 );
 
-dffe_s #(1) i_mul_frac_in2_54 (
+dffe_s_por0 #(1) i_mul_frac_in2_54 (
 	.din	(inq_in2_54),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -587,7 +587,7 @@ dffe_s #(1) i_mul_frac_in2_54 (
 	.so	()
 );
 
-dffe_s #(1) i_mul_frac_in2_53_0_neq_0 (
+dffe_s_por0 #(1) i_mul_frac_in2_53_0_neq_0 (
 	.din	(inq_in2_53_0_neq_0),
 	.en  	(m6stg_step),
 	.clk	(rclk),
@@ -599,7 +599,7 @@ dffe_s #(1) i_mul_frac_in2_53_0_neq_0 (
 	.so	()
 );
 
-dffe_s #(1) i_mul_frac_in2_50_0_neq_0 (
+dffe_s_por0 #(1) i_mul_frac_in2_50_0_neq_0 (
 	.din	(inq_in2_50_0_neq_0),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -611,7 +611,7 @@ dffe_s #(1) i_mul_frac_in2_50_0_neq_0 (
 	.so	()
 );
 
-dffe_s #(1) i_mul_frac_in2_53_32_neq_0 (
+dffe_s_por0 #(1) i_mul_frac_in2_53_32_neq_0 (
 	.din	(inq_in2_53_32_neq_0),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -623,7 +623,7 @@ dffe_s #(1) i_mul_frac_in2_53_32_neq_0 (
 	.so	()
 );
 
-dffe_s #(1) i_mul_exp_in2_exp_eq_0 (
+dffe_s_por0 #(1) i_mul_exp_in2_exp_eq_0 (
 	.din	(inq_in2_exp_eq_0),
 	 .en	(m6stg_step),
 	.clk	(rclk),
@@ -635,7 +635,7 @@ dffe_s #(1) i_mul_exp_in2_exp_eq_0 (
 	.so	()
 );
 
-dffe_s #(1) i_mul_exp_in2_exp_neq_ffs (
+dffe_s_por0 #(1) i_mul_exp_in2_exp_neq_ffs (
         .din	(inq_in2_exp_neq_ffs),
         .en	(m6stg_step),
         .clk	(rclk),
@@ -722,7 +722,7 @@ assign m1stg_qnan_in1= m1stg_qnan_sng_in1 || m1stg_qnan_dbl_in1;
  
 assign m1stg_qnan_in2= m1stg_qnan_sng_in2 || m1stg_qnan_dbl_in2;
 
-dffe_s #(1) i_m2stg_snan_in1 (
+dffe_s_por0 #(1) i_m2stg_snan_in1 (
 	.din	(m1stg_snan_in1),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -734,7 +734,7 @@ dffe_s #(1) i_m2stg_snan_in1 (
         .so     ()
 );
 
-dffe_s #(1) i_m2stg_snan_in2 (
+dffe_s_por0 #(1) i_m2stg_snan_in2 (
 	.din	(m1stg_snan_in2),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -746,7 +746,7 @@ dffe_s #(1) i_m2stg_snan_in2 (
 	.so	()
 );
 
-dffe_s #(1) i_m2stg_qnan_in1 (
+dffe_s_por0 #(1) i_m2stg_qnan_in1 (
 	.din	(m1stg_qnan_in1),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -758,7 +758,7 @@ dffe_s #(1) i_m2stg_qnan_in1 (
 	.so	()
 );
 
-dffe_s #(1) i_m2stg_qnan_in2 (
+dffe_s_por0 #(1) i_m2stg_qnan_in2 (
 	.din	(m1stg_qnan_in2),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -790,7 +790,7 @@ assign m1stg_nan_in1= m1stg_nan_sng_in1 || m1stg_nan_dbl_in1;
 
 assign m1stg_nan_in2= m1stg_nan_sng_in2 || m1stg_nan_dbl_in2;
 
-dffe_s #(1) i_m2stg_nan_in2 (
+dffe_s_por0 #(1) i_m2stg_nan_in2 (
 	.din	(m1stg_nan_in2),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -831,7 +831,7 @@ assign m1stg_inf_in2= m1stg_inf_sng_in2 || m1stg_inf_dbl_in2;
 
 assign m1stg_inf_in= m1stg_inf_in1 || m1stg_inf_in2;
 
-dffe_s #(1) i_m2stg_inf_in1 (
+dffe_s_por0 #(1) i_m2stg_inf_in1 (
 	.din	(m1stg_inf_in1),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -843,7 +843,7 @@ dffe_s #(1) i_m2stg_inf_in1 (
 	.so	()
 );
 
-dffe_s #(1) i_m2stg_inf_in2 (
+dffe_s_por0 #(1) i_m2stg_inf_in2 (
 	.din	(m1stg_inf_in2),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -855,7 +855,7 @@ dffe_s #(1) i_m2stg_inf_in2 (
         .so	()
 );
 
-dffe_s #(1) i_m2stg_inf_in (
+dffe_s_por0 #(1) i_m2stg_inf_in (
 	.din	(m1stg_inf_in),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -903,7 +903,7 @@ assign m1stg_zero_in2= mul_exp_in2_exp_eq_0
 
 assign m1stg_zero_in= m1stg_zero_in1 || m1stg_zero_in2;
 
-dffe_s #(1) i_m2stg_zero_in1 (
+dffe_s_por0 #(1) i_m2stg_zero_in1 (
 	.din	(m1stg_zero_in1),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -915,7 +915,7 @@ dffe_s #(1) i_m2stg_zero_in1 (
 	.so	()
 );
 
-dffe_s #(1) i_m2stg_zero_in2 (
+dffe_s_por0 #(1) i_m2stg_zero_in2 (
 	.din	(m1stg_zero_in2),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -927,7 +927,7 @@ dffe_s #(1) i_m2stg_zero_in2 (
 	.so	()
 );
 
-dffe_s #(1) i_m2stg_zero_in (
+dffe_s_por0 #(1) i_m2stg_zero_in (
 	.din	(m1stg_zero_in),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -959,7 +959,7 @@ assign m1stg_op_in[7:0]= ({8{(m1stg_step && (!reset))}}
 		| ({8{((!m6stg_step) && (!reset))}}
 			    & m1stg_op[7:0]);
 
-dff_s #(8) i_m1stg_op (
+dff_s_por0 #(8) i_m1stg_op (
 	.din	(m1stg_op_in[7:0]),
 	.clk	(rclk),
 
@@ -973,7 +973,7 @@ dff_s #(8) i_m1stg_op (
 assign m1stg_mul_in= (m1stg_step && (!reset) && inq_mul)
 		|| ((!m6stg_step) && (!reset) && m1stg_mul);
 
-dff_s #(1) i_m1stg_mul (
+dff_s_por0 #(1) i_m1stg_mul (
         .din    (m1stg_mul_in),
 	.clk    (rclk),
  
@@ -984,7 +984,7 @@ dff_s #(1) i_m1stg_mul (
         .so     ()
 );
 
-dffe_s #(1) i_m1stg_sngop (
+dffe_s_por0 #(1) i_m1stg_sngop (
 	.din	(inq_op[0]),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -996,7 +996,7 @@ dffe_s #(1) i_m1stg_sngop (
         .so     ()
 );
 
-dffe_s #(4) i_m1stg_sngopa (
+dffe_s_por0 #(4) i_m1stg_sngopa (
 	.din	({4{inq_op[0]}}),
 	.en	(m6stg_step),
         .clk	(rclk),
@@ -1008,7 +1008,7 @@ dffe_s #(4) i_m1stg_sngopa (
         .so	()
 );
 
-dffe_s #(1) i_m1stg_dblop (
+dffe_s_por0 #(1) i_m1stg_dblop (
         .din    (inq_op[1]),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1020,7 +1020,7 @@ dffe_s #(1) i_m1stg_dblop (
         .so     ()
 );
 
-dffe_s #(4) i_m1stg_dblopa (
+dffe_s_por0 #(4) i_m1stg_dblopa (
 	.din	({4{inq_op[1]}}),
 	.en	(m6stg_step),
 	.clk	(rclk),
@@ -1034,7 +1034,7 @@ dffe_s #(4) i_m1stg_dblopa (
 
 assign m1stg_dblop_inv_in= (!inq_op[1]);
 
-dffe_s #(1) i_m1stg_dblop_inv (
+dffe_s_por0 #(1) i_m1stg_dblop_inv (
         .din	(m1stg_dblop_inv_in),
         .en	(m6stg_step),
         .clk	(rclk),
@@ -1046,7 +1046,7 @@ dffe_s #(1) i_m1stg_dblop_inv (
         .so	()
 );
 
-dffe_s #(2) i_m1stg_rnd_mode (
+dffe_s_por0 #(2) i_m1stg_rnd_mode (
 	.din	(inq_rnd_mode[1:0]),
 	.en	(m6stg_step),
 	.clk    (rclk),
@@ -1058,7 +1058,7 @@ dffe_s #(2) i_m1stg_rnd_mode (
         .so     ()
 );
 
-dffe_s #(5) i_m1stg_id (
+dffe_s_por0 #(5) i_m1stg_id (
 	.din	(inq_id[4:0]),
 	.en     (m6stg_step),
         .clk    (rclk),
@@ -1107,7 +1107,7 @@ dffre_s #(5) i_m2stg_opdec (
         .so     ()
 );
 
-dffe_s #(2) i_m2stg_rnd_mode (
+dffe_s_por0 #(2) i_m2stg_rnd_mode (
         .din    (m1stg_rnd_mode[1:0]),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1119,7 +1119,7 @@ dffe_s #(2) i_m2stg_rnd_mode (
         .so     ()
 );
  
-dffe_s #(5) i_m2stg_id (
+dffe_s_por0 #(5) i_m2stg_id (
         .din    (m1stg_id[4:0]),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1156,7 +1156,7 @@ dffre_s #(4) i_m3astg_opdec (
         .so     ()
 );
 
-dffe_s #(2) i_m3astg_rnd_mode (
+dffe_s_por0 #(2) i_m3astg_rnd_mode (
         .din    (m2stg_rnd_mode[1:0]),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1168,7 +1168,7 @@ dffe_s #(2) i_m3astg_rnd_mode (
         .so     ()
 );
 
-dffe_s #(5) i_m3astg_id (
+dffe_s_por0 #(5) i_m3astg_id (
         .din    (m2stg_id[4:0]),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1200,7 +1200,7 @@ dffre_s #(4) i_m3bstg_opdec (
         .so     ()
 );
 
-dffe_s #(2) i_m3bstg_rnd_mode (
+dffe_s_por0 #(2) i_m3bstg_rnd_mode (
         .din    (m3astg_rnd_mode[1:0]),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1212,7 +1212,7 @@ dffe_s #(2) i_m3bstg_rnd_mode (
         .so     ()
 );
 
-dffe_s #(5) i_m3bstg_id (
+dffe_s_por0 #(5) i_m3bstg_id (
         .din    (m3astg_id[4:0]),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1244,7 +1244,7 @@ dffre_s #(4) i_m3stg_opdec (
         .so     ()
 );
 
-dffe_s #(2) i_m3stg_rnd_mode (
+dffe_s_por0 #(2) i_m3stg_rnd_mode (
         .din    (m3bstg_rnd_mode[1:0]),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1256,7 +1256,7 @@ dffe_s #(2) i_m3stg_rnd_mode (
         .so     ()
 );
 
-dffe_s #(5) i_m3stg_id (
+dffe_s_por0 #(5) i_m3stg_id (
         .din    (m3bstg_id[4:0]),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1290,7 +1290,7 @@ dffre_s #(4) i_m4stg_opdec (
         .so     ()
 );
 
-dffe_s #(2) i_m4stg_rnd_mode (
+dffe_s_por0 #(2) i_m4stg_rnd_mode (
         .din    (m3stg_rnd_mode[1:0]),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1302,7 +1302,7 @@ dffe_s #(2) i_m4stg_rnd_mode (
         .so     ()
 );
 
-dffe_s #(5) i_m4stg_id (
+dffe_s_por0 #(5) i_m4stg_id (
         .din    (m3stg_id[4:0]),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1337,7 +1337,7 @@ dffre_s #(4) i_m5stg_opdec (
         .so     ()
 );
 
-dffe_s #(2) i_m5stg_rnd_mode (
+dffe_s_por0 #(2) i_m5stg_rnd_mode (
         .din    (m4stg_rnd_mode[1:0]),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1349,7 +1349,7 @@ dffe_s #(2) i_m5stg_rnd_mode (
         .so     ()
 );
 
-dffe_s #(5) i_m5stg_id (
+dffe_s_por0 #(5) i_m5stg_id (
         .din    (m4stg_id[4:0]),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1416,7 +1416,7 @@ assign m6stg_id_in[9:0]= ({10{m6stg_stepa}}
 		| ({10{(!m6stg_stepa)}}
 			    & m6stg_id[9:0]);
 
-dffe_s #(10) i_m6stg_id (
+dffe_s_por0 #(10) i_m6stg_id (
         .din    (m6stg_id_in[9:0]),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1478,7 +1478,7 @@ dffre_s #(1) i_mul_pipe_active (
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dffe_s #(1) i_m1stg_sign1 (
+dffe_s_por0 #(1) i_m1stg_sign1 (
         .din    (inq_in1_63),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1490,7 +1490,7 @@ dffe_s #(1) i_m1stg_sign1 (
         .so     ()
 );
 
-dffe_s #(1) i_m1stg_sign2 (
+dffe_s_por0 #(1) i_m1stg_sign2 (
         .din    (inq_in2_63),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1511,7 +1511,7 @@ dffe_s #(1) i_m1stg_sign2 (
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dffe_s #(1) i_m2stg_sign1 (
+dffe_s_por0 #(1) i_m2stg_sign1 (
         .din	(m1stg_sign1),
         .en	(m6stg_step),
         .clk	(rclk),
@@ -1523,7 +1523,7 @@ dffe_s #(1) i_m2stg_sign1 (
         .so	()
 );
  
-dffe_s #(1) i_m2stg_sign2 (
+dffe_s_por0 #(1) i_m2stg_sign2 (
         .din	(m1stg_sign2),
         .en	(m6stg_step),
         .clk	(rclk),
@@ -1537,7 +1537,7 @@ dffe_s #(1) i_m2stg_sign2 (
 
 assign m1stg_of_mask= (!m1stg_infnan_in);
 
-dffe_s #(1) i_m2stg_of_mask (
+dffe_s_por0 #(1) i_m2stg_of_mask (
         .din    (m1stg_of_mask),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1566,7 +1566,7 @@ assign m2stg_sign= ((m2stg_sign1
 				&& (!(m2stg_qnan_in1 && (!m2stg_nan_in2)))))
 		&& (!(m2stg_inf_in && m2stg_zero_in));
 
-dffe_s #(1) i_m3astg_sign (
+dffe_s_por0 #(1) i_m3astg_sign (
         .din    (m2stg_sign),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1583,7 +1583,7 @@ assign m2stg_nv= m2stg_snan_in1
 		|| (m2stg_zero_in1 && m2stg_inf_in2)
 		|| (m2stg_inf_in1 && m2stg_zero_in2);
 
-dffe_s #(1) i_m3astg_nv (
+dffe_s_por0 #(1) i_m3astg_nv (
         .din    (m2stg_nv),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1595,7 +1595,7 @@ dffe_s #(1) i_m3astg_nv (
         .so     ()
 );
 
-dffe_s #(1) i_m3astg_of_mask (
+dffe_s_por0 #(1) i_m3astg_of_mask (
         .din    (m2stg_of_mask),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1616,7 +1616,7 @@ dffe_s #(1) i_m3astg_of_mask (
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dffe_s #(1) i_m3bstg_sign (
+dffe_s_por0 #(1) i_m3bstg_sign (
         .din    (m3astg_sign),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1628,7 +1628,7 @@ dffe_s #(1) i_m3bstg_sign (
         .so     ()
 );
 
-dffe_s #(1) i_m3bstg_nv (
+dffe_s_por0 #(1) i_m3bstg_nv (
         .din    (m3astg_nv),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1640,7 +1640,7 @@ dffe_s #(1) i_m3bstg_nv (
         .so     ()
 );
 
-dffe_s #(1) i_m3bstg_of_mask (
+dffe_s_por0 #(1) i_m3bstg_of_mask (
         .din    (m3astg_of_mask),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1661,7 +1661,7 @@ dffe_s #(1) i_m3bstg_of_mask (
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dffe_s #(1) i_m3stg_sign (
+dffe_s_por0 #(1) i_m3stg_sign (
         .din    (m3bstg_sign),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1673,7 +1673,7 @@ dffe_s #(1) i_m3stg_sign (
         .so     ()
 );
 
-dffe_s #(1) i_m3stg_nv (
+dffe_s_por0 #(1) i_m3stg_nv (
         .din    (m3bstg_nv),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1685,7 +1685,7 @@ dffe_s #(1) i_m3stg_nv (
         .so     ()
 );
 
-dffe_s #(1) i_m3stg_of_mask (
+dffe_s_por0 #(1) i_m3stg_of_mask (
         .din    (m3bstg_of_mask),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1706,7 +1706,7 @@ dffe_s #(1) i_m3stg_of_mask (
 //
 ///////////////////////////////////////////////////////////////////////////////
  
-dffe_s #(1) i_m4stg_sign (
+dffe_s_por0 #(1) i_m4stg_sign (
         .din    (m3stg_sign),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1718,7 +1718,7 @@ dffe_s #(1) i_m4stg_sign (
         .so     ()
 );
  
-dffe_s #(1) i_m4stg_nv (
+dffe_s_por0 #(1) i_m4stg_nv (
         .din    (m3stg_nv),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1730,7 +1730,7 @@ dffe_s #(1) i_m4stg_nv (
         .so     ()
 );
  
-dffe_s #(1) i_m4stg_of_mask (
+dffe_s_por0 #(1) i_m4stg_of_mask (
         .din    (m3stg_of_mask),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1751,7 +1751,7 @@ dffe_s #(1) i_m4stg_of_mask (
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dffe_s #(1) i_m5stg_sign (
+dffe_s_por0 #(1) i_m5stg_sign (
         .din    (m4stg_sign),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1763,7 +1763,7 @@ dffe_s #(1) i_m5stg_sign (
         .so     ()
 );
 
-dffe_s #(1) i_m5stg_nv (
+dffe_s_por0 #(1) i_m5stg_nv (
         .din    (m4stg_nv),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1775,7 +1775,7 @@ dffe_s #(1) i_m5stg_nv (
         .so     ()
 );
 
-dffe_s #(1) i_m5stg_of_mask (
+dffe_s_por0 #(1) i_m5stg_of_mask (
         .din    (m4stg_of_mask),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1796,7 +1796,7 @@ dffe_s #(1) i_m5stg_of_mask (
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dffe_s #(1) i_mul_sign_out (
+dffe_s_por0 #(1) i_mul_sign_out (
 	.din	(m5stg_sign),
 	.en     (m6stg_step),
         .clk    (rclk),
@@ -1808,7 +1808,7 @@ dffe_s #(1) i_mul_sign_out (
         .so     ()
 );
 
-dffe_s #(1) i_mul_nv_out (
+dffe_s_por0 #(1) i_mul_nv_out (
 	.din	(m5stg_nv),
 	.en     (m6stg_step),
         .clk    (rclk),
@@ -1840,7 +1840,7 @@ assign mul_of_out_tmp1_in= ((!m5stg_exp[12])
                         && m5stg_rndup
                         && m5stg_of_mask);
 
-dffe_s #(1) i_mul_of_out_tmp1 (
+dffe_s_por0 #(1) i_mul_of_out_tmp1 (
         .din    (mul_of_out_tmp1_in),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1852,7 +1852,7 @@ dffe_s #(1) i_mul_of_out_tmp1 (
         .so     ()
 );
 
-dffe_s #(1) i_mul_of_out_tmp2 (
+dffe_s_por0 #(1) i_mul_of_out_tmp2 (
 	.din	(m5stg_in_of),
 	.en	(m6stg_step),
     	.clk	(rclk),
@@ -1864,7 +1864,7 @@ dffe_s #(1) i_mul_of_out_tmp2 (
 	.so	()
 );
 
-dffe_s #(1) i_mul_of_out_cout (
+dffe_s_por0 #(1) i_mul_of_out_cout (
 	.din	(m5stg_fracadd_cout),
 	.en	(m6stg_step),
     	.clk	(rclk),
@@ -1882,7 +1882,7 @@ assign mul_of_out= mul_of_out_tmp2
 assign mul_uf_out_in= (m5stg_exp[12] || (!(|m5stg_exp[11:0])))
 		&& m5stg_frac_neq_0;
 
-dffe_s #(1) i_mul_uf_out (
+dffe_s_por0 #(1) i_mul_uf_out (
         .din    (mul_uf_out_in),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -1897,7 +1897,7 @@ dffe_s #(1) i_mul_uf_out (
 assign mul_nx_out_in= (m5stg_fmuld && m5stg_frac_dbl_nx)
 		|| (m5stg_fmuls && m5stg_frac_sng_nx);
 
-dffe_s #(1) i_mul_nx_out (
+dffe_s_por0 #(1) i_mul_nx_out (
         .din    (mul_nx_out_in),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -2003,7 +2003,7 @@ assign m1stg_inf_zero_in_dbl= ((m1stg_inf_in1 && m1stg_zero_in2)
 assign m2stg_ld0_1_in[5:0]= ({6{(m1stg_denorm_in1 && (!m1stg_infnan_in))}}
 		& m1stg_ld0_1[5:0]);
 
-dffe_s #(6) i_m2stg_ld0_1 (
+dffe_s_por0 #(6) i_m2stg_ld0_1 (
 	.din	(m2stg_ld0_1_in[5:0]),
 	.en	(m6stg_step),
 	.clk    (rclk),
@@ -2018,7 +2018,7 @@ dffe_s #(6) i_m2stg_ld0_1 (
 assign m2stg_ld0_2_in[5:0]= ({6{(m1stg_denorm_in2 && (!m1stg_infnan_in))}}
 		& m1stg_ld0_2[5:0]);
 
-dffe_s #(6) i_m2stg_ld0_2 (
+dffe_s_por0 #(6) i_m2stg_ld0_2 (
         .din    (m2stg_ld0_2_in[5:0]),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -2063,7 +2063,7 @@ assign m2stg_ld0[6:0]= {1'b0, m2stg_ld0_1[5:0]}
 
 assign m2stg_ld0_inv[6:0]= (~m2stg_ld0[6:0]);
 
-dffe_s #(7) i_m3astg_ld0_inv (
+dffe_s_por0 #(7) i_m3astg_ld0_inv (
 	.din	(m2stg_ld0_inv[6:0]),
 	.en     (m6stg_step),
         .clk    (rclk),
@@ -2084,7 +2084,7 @@ dffe_s #(7) i_m3astg_ld0_inv (
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dffe_s #(7) i_m3bstg_ld0_inv (
+dffe_s_por0 #(7) i_m3bstg_ld0_inv (
         .din    (m3astg_ld0_inv[6:0]),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -2105,7 +2105,7 @@ dffe_s #(7) i_m3bstg_ld0_inv (
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-dffe_s #(1) i_m4stg_expadd_eq_0 (
+dffe_s_por0 #(1) i_m4stg_expadd_eq_0 (
         .din    (m3stg_expadd_eq_0),
         .en     (m6stg_step),
         .clk    (rclk),
@@ -2121,7 +2121,7 @@ assign m3stg_exp_lte_0= (!(|m3stg_exp[11:0])) || m3stg_exp[12];
 
 assign m4stg_right_shift_in= (!m3stg_expadd_lte_0_inv) && m3stg_exp_lte_0;
 
-dffe_s #(1) i_m4stg_right_shift (
+dffe_s_por0 #(1) i_m4stg_right_shift (
 	.din	(m4stg_right_shift_in),
 	.en     (m6stg_step),
         .clk    (rclk),

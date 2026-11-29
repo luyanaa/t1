@@ -35,7 +35,7 @@ input		si, se;
 
 
 
-dff_s   #(78) ff_stdata_c3
+dff_s_por0   #(78) ff_stdata_c3
               (.q   (sctag_scbuf_stdecc_c3[77:0]),
                .din (rep_store_data_c2[77:0]),
                .clk (rclk),

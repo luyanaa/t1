@@ -366,17 +366,17 @@ wire		l2if_rd_dummy_req_p1;
 //dram_jbus_rx_sync (enable for signals comming from jbus clk to fast clk)
 //dram_jbus_tx_sync (enable for signals going from fast clk to jbus clk)
 
-dff_ns #(2) ff_dram_sync_pulses (
+dff_ns_por0 #(2) ff_dram_sync_pulses (
         .din ({dram_dram_rx_sync, dram_dram_tx_sync}),
         .q   ({l2if_dram_rx_sync, l2if_dram_tx_sync}),
         .clk (clk));
 
-dff_ns #(2) ff_jbus_sync_pulses (
+dff_ns_por0 #(2) ff_jbus_sync_pulses (
         .din ({dram_jbus_rx_sync, dram_jbus_tx_sync}),
         .q   ({l2if_jbus_rx_sync, l2if_jbus_tx_sync}),
         .clk (clk));
 
-dff_ns #(2) ff_dram_sync_pulses_d1 (
+dff_ns_por0 #(2) ff_dram_sync_pulses_d1 (
         .din ({l2if_dram_rx_sync, l2if_jbus_rx_sync}),
         .q   ({l2if_dram_rx_sync_d1, l2if_jbus_rx_sync_d1}),
         .clk (clk));
@@ -389,7 +389,7 @@ dffrl_ns #(52)   ff_ch0_syn_loc(
                 .clk(clk));
 
 // This staged signal is needed in 2 channel mode for muxing the data
-dff_ns #(2) ff_ch0_dp_data_valid (
+dff_ns_por0 #(2) ff_ch0_dp_data_valid (
         .din ({ch0_dp_data_valid_d1, other_ch_dp_data_valid_d1}),
         .q   ({other_ch_dp_data_valid_d1, other_ch_dp_data_valid_d2}),
         .clk (clk));
@@ -425,7 +425,7 @@ dffrle_ns #(1) l2id_rd_dummy_req (
 wire l2if_rd_req_cpu = l2if_dram_rd_req & ~l2if_rd_dummy_req_p1;
 
 // Flop rd address input
-dffe_ns #(36) l2addr_rdflop0 (
+dffe_ns_por0 #(36) l2addr_rdflop0 (
         .din    ({sctag_dram_addr[39:5], 1'b0}),
         .q      (l2if_rd_addr_p1[39:4]),
         .en     (sctag_dram_rd_req),
@@ -433,14 +433,14 @@ dffe_ns #(36) l2addr_rdflop0 (
 
 // generating two channel mode bit
 
-dff_ns #(1) flop_other_channel_disabled (
+dff_ns_por0 #(1) flop_other_channel_disabled (
         .din (other_channel_disabled),
         .q   (l2if_other_channel_disabled),
         .clk (clk));
 
 wire l2if_two_channel_mode = l2if_channel_disabled | l2if_other_channel_disabled;
 
-dff_ns #(1) flop_two_channel_mode (
+dff_ns_por0 #(1) flop_two_channel_mode (
         .din (l2if_two_channel_mode),
         .q   (two_channel_mode),
         .clk (clk));
@@ -507,14 +507,14 @@ dram_addr_gen_lo  dram_rd_addr_gen_lo(/*AUTOINST*/
 assign l2if_split_rd_addr[35:0] = l2if_addr_bank_low_sel ? l2if_split_rd_addr_lo[35:0] : 
 					l2if_split_rd_addr_hi[35:0];
 
-dffe_ns #(3) l2id_rdflop0 (
+dffe_ns_por0 #(3) l2id_rdflop0 (
         .din    (sctag_dram_rd_req_id[2:0]),
         .q      (l2if_rd_id_p1[2:0]),
         .en     (sctag_dram_rd_req),
         .clk    (clk));
 
 // Flop wr address input
-dffe_ns #(34) l2addr_wrflop0 (
+dffe_ns_por0 #(34) l2addr_wrflop0 (
         .din    (sctag_dram_addr[39:6]),
         .q      (l2if_wr_addr_p1[39:6]),
         .en     (sctag_dram_wr_req),
@@ -603,34 +603,34 @@ dffrle_ns #(1) l2addr_wr_pa_err (
 /////////////////////////////////////////////////
 
 // write and read req valids
-dffe_ns #(2) l2wrreqflop_dram (
+dffe_ns_por0 #(2) l2wrreqflop_dram (
         .din    ({l2if_wr_ack, l2if_rd_req_cpu}),
         .q      ({l2if_wr_req,l2if_rd_req}),
 	.en	(l2if_dram_tx_sync),
         .clk    (clk));
 
 // Error status register 
-dffe_ns #(23)   ff_err_sts_reg(
+dffe_ns_por0 #(23)   ff_err_sts_reg(
         .din	(err_sts_reg[22:0]),
         .q	(l2if_err_sts_reg[22:0]),
 	.en	(l2if_dram_tx_sync),
         .clk	(clk));
 
 // Error address register
-dffe_ns #(36)   err_addr(
+dffe_ns_por0 #(36)   err_addr(
         .din	(err_addr_reg[35:0]),
         .q	(l2if_err_addr_reg[35:0]),
 	.en	(l2if_dram_tx_sync),
         .clk	(clk));
 
 // scrb data for dram clk domain
-dffe_ns #(256) scrb_data(
+dffe_ns_por0 #(256) scrb_data(
         .din	({ecc_cor_hi_data_d1[127:0], ecc_cor_lo_data_d1[127:0]}),
         .q	(l2if_scrb_data[255:0]),
 	.en	(l2if_dram_tx_sync),
         .clk	(clk));
 
-dffe_ns #(34) scrb_ecc(
+dffe_ns_por0 #(34) scrb_ecc(
         .din	({ecc_multi_hi_err_d1, ecc_multi_lo_err_d1, l2if_rd_ecc_d3[31:16], 
 			l2if_rd_ecc_d3[15:0]}),
         .q	(l2if_scrb_ecc[33:0]),
@@ -638,49 +638,49 @@ dffe_ns #(34) scrb_ecc(
         .clk	(clk));
 
 // scrub valid signal for dram side
-dffe_ns #(2) scrb_val(
+dffe_ns_por0 #(2) scrb_val(
         .din	({l2if_dbg_trig, l2if_scrb_val_d3}),
         .q	({l2if_dbg_trig_en, l2if_scrb_data_en}),
 	.en	(l2if_dram_tx_sync),
         .clk	(clk));
 
 // rd address input
-dffe_ns #(36) rd_addr (
+dffe_ns_por0 #(36) rd_addr (
         .din    (l2if_split_rd_addr[35:0]),
         .q      (l2if_rd_addr[35:0]),
 	.en	(l2if_dram_tx_sync),
         .clk    (clk));
 
 // rd req id
-dffe_ns #(3) rd_id (
+dffe_ns_por0 #(3) rd_id (
         .din    (l2if_rd_id_p1[2:0]),
         .q      (l2if_rd_id[2:0]),
         .en     (l2if_dram_tx_sync),
         .clk    (clk));
 
 // wr address input
-dffe_ns #(36) wr_addr (
+dffe_ns_por0 #(36) wr_addr (
         .din    (l2if_split_wr_addr[35:0]),
         .q      (l2if_wr_addr[35:0]),
         .en     (l2if_dram_tx_sync),
         .clk    (clk));
 
 // data write address into mem
-dffe_ns #(3) ff_wr_addr(
+dffe_ns_por0 #(3) ff_wr_addr(
         .din    (l2if_wr_b0_data_addr[5:3]),
         .q    	(l2if_data_wr_addr[2:0]),
         .en     (l2if_dram_tx_sync),
         .clk    (clk));
 
 // l2 poison on mecc err bits
-dffe_ns #(16) ff_l2_poison0_3(
+dffe_ns_por0 #(16) ff_l2_poison0_3(
         .din    ({data_mecc0[3:0], data_mecc1[3:0], data_mecc2[3:0], data_mecc3[3:0]}),
         .q    	({l2if_data_mecc0[3:0], l2if_data_mecc1[3:0], l2if_data_mecc2[3:0], 
 				l2if_data_mecc3[3:0]}),
         .en     (l2if_dram_tx_sync),
         .clk    (clk));
 
-dffe_ns #(16) ff_l2_poison4_7(
+dffe_ns_por0 #(16) ff_l2_poison4_7(
         .din    ({data_mecc4[3:0], data_mecc5[3:0], data_mecc6[3:0], data_mecc7[3:0]}),
         .q    	({l2if_data_mecc4[3:0], l2if_data_mecc5[3:0], l2if_data_mecc6[3:0], 
 				l2if_data_mecc7[3:0]}),
@@ -688,42 +688,42 @@ dffe_ns #(16) ff_l2_poison4_7(
         .clk    (clk));
 
 // ecc loc reg
-dffe_ns #(36) ff_ecc_loc_reg(
+dffe_ns_por0 #(36) ff_ecc_loc_reg(
         .din    (l2if_secc_loc[35:0]),
         .q    	(l2if_err_loc[35:0]),
         .en     (l2if_dram_tx_sync),
         .clk    (clk));
 
 // err counter reg
-dffe_ns #(18) ff_err_cnt_reg(
+dffe_ns_por0 #(18) ff_err_cnt_reg(
         .din    ({l2if_secc_int_enabled, l2if_secc_vld, l2if_secc_cnt[15:0]}),
         .q    	(l2if_err_cnt[17:0]),
         .en     (l2if_dram_tx_sync),
         .clk    (clk));
 
 // flop write and read valid
-dffe_ns #(2)    l2if_ucb_rd_wr_vld(
+dffe_ns_por0 #(2)    l2if_ucb_rd_wr_vld(
         .din    ({l2if_ucb_rd_req_vld_cpu, l2if_ucb_wr_req_vld_cpu}),
         .q      ({l2if_que_rd_req_vld, l2if_que_wr_req_vld}),
         .en     (l2if_dram_tx_sync),
         .clk    (clk));
 
 // flop addr in
-dffe_ns #(32)    l2if_ucb_addr_in(
+dffe_ns_por0 #(32)    l2if_ucb_addr_in(
         .din    (l2if_ucb_addr_cpu[31:0]),
         .q      (l2if_que_addr[31:0]),
         .en     (l2if_dram_tx_sync),
         .clk    (clk));
 
 // flop data in
-dffe_ns #(64)   l2if_ucb_data_in(
+dffe_ns_por0 #(64)   l2if_ucb_data_in(
         .din    (l2if_ucb_data_cpu[63:0]),
         .q      (l2if_que_data[63:0]),
         .en     (l2if_dram_tx_sync),
         .clk    (clk));
 
 // Freq 200 sel 
-dffe_ns #(1)    ff_test_signals(
+dffe_ns_por0 #(1)    ff_test_signals(
         .din    ({l2if_selfrsh}),
         .q      ({l2if_que_selfrsh}),
         .en     (l2if_dram_tx_sync),
@@ -734,28 +734,28 @@ dffe_ns #(1)    ff_test_signals(
 //////////////////////////////////////////////////////////////////
 
 // Test signals
-dffe_ns #(1) 	ff_ucb_test_signals(
+dffe_ns_por0 #(1) 	ff_ucb_test_signals(
         .din	({ucb_l2if_selfrsh}),
         .q	({l2if_selfrsh}),
 	.en	(l2if_jbus_rx_sync),
         .clk	(clk));
 
 // flop write and read valid
-dffe_ns #(2) 	ucb_rd_wr_vld(
+dffe_ns_por0 #(2) 	ucb_rd_wr_vld(
         .din	({ucb_dram_rd_req_vld, ucb_dram_wr_req_vld}),
         .q	({l2if_ucb_rd_req_vld, l2if_ucb_wr_req_vld}),
 	.en	(l2if_jbus_rx_sync),
         .clk	(clk));
 
 // flop addr in
-dffe_ns #(32) 	ucb_addr_in(
+dffe_ns_por0 #(32) 	ucb_addr_in(
         .din	(ucb_dram_addr[31:0]),
         .q	(l2if_ucb_addr[31:0]),
 	.en	(l2if_jbus_rx_sync),
         .clk	(clk));
 
 // flop data in
-dffe_ns #(64) 	ucb_data_in(
+dffe_ns_por0 #(64) 	ucb_data_in(
         .din	(ucb_dram_data[63:0]),
         .q	(l2if_ucb_data[63:0]),
 	.en	(l2if_jbus_rx_sync),
@@ -789,14 +789,14 @@ dffrle_ns #(1)    l2if_rd_vld(
 wire l2if_ucb_addr_en = l2if_ucb_wr_req_vld_en | l2if_ucb_rd_req_vld_en;
 
 // flop addr in
-dffe_ns #(32)  ff_l2if_ucb_addr_cpu(
+dffe_ns_por0 #(32)  ff_l2if_ucb_addr_cpu(
         .din    (l2if_ucb_addr[31:0]),
         .q      (l2if_ucb_addr_cpu[31:0]),
         .en     (l2if_ucb_addr_en),
         .clk    (clk));
 
 // flop data in
-dffe_ns #(64)   ff_l2if_ucb_data_cpu(
+dffe_ns_por0 #(64)   ff_l2if_ucb_data_cpu(
         .din    (l2if_ucb_data[63:0]),
         .q      (l2if_ucb_data_cpu[63:0]),
         .en     (l2if_ucb_wr_req_vld),
@@ -807,42 +807,42 @@ dffe_ns #(64)   ff_l2if_ucb_data_cpu(
 /////////////////////////////////////////////////
 
 // Select bank bits
-dffe_ns #(1) bank_bits_sel (
+dffe_ns_por0 #(1) bank_bits_sel (
         .din(que_addr_bank_low_sel),
         .q(l2if_addr_bank_low_sel),
 	.en(l2if_dram_rx_sync),
         .clk(clk));
 
 // channel disable bit
-dffe_ns #(1) ch_disabled (
+dffe_ns_por0 #(1) ch_disabled (
         .din(que_channel_disabled),
         .q(l2if_channel_disabled),
 	.en(l2if_dram_rx_sync),
         .clk(clk));
 
 // 8 bank mode bit
-dffe_ns #(1) eight_bank_mode (
+dffe_ns_por0 #(1) eight_bank_mode (
         .din(que_eight_bank_mode),
         .q(l2if_eight_bank_mode),
 	.en(l2if_dram_rx_sync),
         .clk(clk));
 
 // fail over bit
-dffe_ns #(1) fail_over_mode (
+dffe_ns_por0 #(1) fail_over_mode (
         .din(dram_fail_over_mode),
         .q(l2if_dram_fail_over_mode),
 	.en(l2if_dram_rx_sync),
         .clk(clk));
 
 // Flop scrb address input
-dffe_ns #(33) scrb_addr (
+dffe_ns_por0 #(33) scrb_addr (
         .din(que_scrb_addr[32:0]),
         .q(l2if_scrb_addr[32:0]),
 	.en(l2if_dram_rx_sync),
         .clk(clk));
 
 // dram to cpu clk domain of the buffer valids
-dffe_ns #(17) ff_que_val(
+dffe_ns_por0 #(17) ff_que_val(
         .din    ({que_wr_req, readqbank0vld0, readqbank0vld1, readqbank0vld2, readqbank0vld3, 
 		writeqbank0vld0, writeqbank0vld1, writeqbank0vld2, writeqbank0vld3,
 		readqbank0vld4, readqbank0vld5, readqbank0vld6, readqbank0vld7, 
@@ -860,35 +860,35 @@ dffrle_ns #(12) l2_read_info(
         .clk	(clk));
 
 // flop dp data to send to l2
-dffe_ns #(288) l2_read_data(
+dffe_ns_por0 #(288) l2_read_data(
         .din	({dp_ecc_in[31:0], dp_data_in[255:0]}),
         .q	({l2if_rd_ecc_p1[31:0], l2if_rd_data_p1[255:0]}),
 	.en	(l2if_dram_rx_sync),
         .clk	(clk));
 
 // flop write data entry free
-dffe_ns #(4) 	wr_entry_free(
+dffe_ns_por0 #(4) 	wr_entry_free(
         .din	(que_wr_entry_free[3:0]),
         .q	(l2if_wr_entry_free[3:0]),
 	.en	(l2if_dram_rx_sync),
         .clk	(clk));
 
 // flop chip config for ras cas width and stack dimm 
-dffe_ns #(10) 	ff_config(
+dffe_ns_por0 #(10) 	ff_config(
         .din	({que_rank1_present, config_reg[8:0]}),
         .q	({rank1_present, l2if_config_reg[8:0]}),
 	.en	(l2if_dram_rx_sync),
         .clk	(clk));
 
 // flop ack and nack
-dffe_ns #(2)    l2if_ucb_ack_nack(
+dffe_ns_por0 #(2)    l2if_ucb_ack_nack(
         .din    ({que_l2if_ack_vld, que_l2if_nack_vld}),
         .q      ({l2if_ucb_ack_vld, l2if_ucb_nack_vld}),
         .en     (l2if_dram_rx_sync),
         .clk    (clk));
 
 // flop data
-dffe_ns #(64)   l2if_ucb_data_out(
+dffe_ns_por0 #(64)   l2if_ucb_data_out(
         .din    (que_l2if_data[63:0]),
         .q      (l2if_ucb_que_data[63:0]),
         .en     (l2if_dram_rx_sync),
@@ -921,7 +921,7 @@ dffrle_ns #(1)  ucb_nack(
         .clk    (clk));
 
 // flop data
-dffe_ns #(64)   ucb_data_cpu(
+dffe_ns_por0 #(64)   ucb_data_cpu(
         .din    (l2if_ucb_que_data[63:0]),
         .q      (l2if_ucb_que_data_cpu[63:0]),
         .en     (l2if_ucb_ack_en),
@@ -940,28 +940,28 @@ dffrle_ns #(1)  ff_dgb_trig(
 //////////////////////////////////////////////////////////////////
 
 // flop ack and nack 
-dffe_ns #(2) 	ucb_ack_nack(
+dffe_ns_por0 #(2) 	ucb_ack_nack(
         .din	({l2if_ucb_ack_vld_cpu, l2if_ucb_nack_vld_cpu}),
         .q	({dram_ucb_ack_vld, dram_ucb_nack_vld}),
 	.en	(l2if_jbus_tx_sync),
         .clk	(clk));
 
 // flop data
-dffe_ns #(64) 	ucb_data_out(
+dffe_ns_por0 #(64) 	ucb_data_out(
         .din	(l2if_ucb_que_data_cpu[63:0]),
         .q	(dram_ucb_data[63:0]),
 	.en	(l2if_jbus_tx_sync),
         .clk	(clk));
 
 // err interrupt
-dffe_ns #(1) 	ff_err_intr(
+dffe_ns_por0 #(1) 	ff_err_intr(
         .din    (l2if_secc_cnt_intr),
         .q    	(l2if_err_intr),
         .en     (l2if_jbus_tx_sync),
         .clk    (clk));
 
 // flop debug trigger
-dffe_ns #(1) 	dbg_trig(
+dffe_ns_por0 #(1) 	dbg_trig(
         .din	(l2if_trig),
         .q	(l2if_ucb_trig),
 	.en	(l2if_jbus_tx_sync),
@@ -1015,7 +1015,7 @@ dffrl_ns 	ff_wr_ack(
 //////////////////////////////////////////////////////////////////
 
 // Flop all data input
-dff_ns #(64) l2dataflop0 (
+dff_ns_por0 #(64) l2dataflop0 (
         .din    (sctag_dram_wr_data[63:0]),
         .q      (dram_cpu_wr_data[63:0]),
         .clk    (clk));
@@ -1190,19 +1190,19 @@ dffrle_ns #(2) ff_data8_cnt(
 // Stage data valid 
 // Data correction and detection is for two cycles.
 
-dff_ns #(1) ff_data_vld_d1(
+dff_ns_por0 #(1) ff_data_vld_d1(
         .din(dp_data_valid_d1),
         .q(l2if_data_valid_d1),
         .clk(clk));
 
 // This signal aligns with the data out of ecc_corection module
-dff_ns #(1) ff_data_vld_d2(
+dff_ns_por0 #(1) ff_data_vld_d2(
         .din(l2if_data_valid_d1),
         .q(l2if_data_valid_d2),
         .clk(clk));
 
 // This signal aligns with the flopped data out of ecc_corection module
-dff_ns #(1) ff_data_vld_d3(
+dff_ns_por0 #(1) ff_data_vld_d3(
         .din(l2if_data_valid_d2),
         .q(l2if_data_valid_d3),
         .clk(clk));
@@ -1354,12 +1354,12 @@ dffrle_ns #(10) l2_fifo_ent7(
 // data_valid is also delayed for one cycle due to data delay of 1 cycle to valid.
 ///////
 
-dff_ns #(1) l2_data_valid(
+dff_ns_por0 #(1) l2_data_valid(
         .din(l2if_dram_clk_toggle),
         .q(l2if_dram_clk_toggle_d1),
         .clk(clk));
 
-dff_ns #(1) l2_data_valid_d1(
+dff_ns_por0 #(1) l2_data_valid_d1(
         .din(l2if_dram_clk_toggle_d1),
         .q(l2if_dram_clk_toggle_d2),
         .clk(clk));
@@ -1421,12 +1421,12 @@ assign l2if_fifo_reset = (l2if_data_cnt == 2'h3) & l2if_data_cnt_val;
 
 wire l2if_scrb_val = l2if_data_cnt_val & l2if_fifo_ent7[5];
 
-dff_ns #(1) ff_scrb_val(
+dff_ns_por0 #(1) ff_scrb_val(
         .din(l2if_scrb_val),
         .q(l2if_scrb_val_d1),
         .clk(clk));
 
-dff_ns #(1) ff_scrb_val_d1(
+dff_ns_por0 #(1) ff_scrb_val_d1(
         .din(l2if_scrb_val_d1),
         .q(l2if_scrb_val_d2),
         .clk(clk));
@@ -1446,7 +1446,7 @@ dffrle_ns #(1) ff_scrb_val_d2(
 /////////////////////////////////////////////////
 
 // Save addr parity for full dram cycle.
-dffe_ns #(1) ff_addr_parity(
+dffe_ns_por0 #(1) ff_addr_parity(
         .din(l2if_fifo_ent7[9]),
         .q(l2if_addr_parity),
 	.en(l2if_dram_rx_sync),
@@ -1494,12 +1494,12 @@ wire ecc_single_hi_err_qual = l2if_data_valid_d2 ? ecc_single_hi_err : 1'b0;
 wire ecc_multi_lo_err_qual = l2if_data_valid_d2 ? ecc_multi_lo_err : 1'b0;
 wire ecc_single_lo_err_qual = l2if_data_valid_d2 ? ecc_single_lo_err : 1'b0;
 
-dff_ns #(4) ff_ecc_signals(
+dff_ns_por0 #(4) ff_ecc_signals(
         .din({ecc_multi_hi_err_qual, ecc_single_hi_err_qual, ecc_multi_lo_err_qual, ecc_single_lo_err_qual}),
         .q({ecc_multi_hi_err_d1, ecc_single_hi_err_d1, ecc_multi_lo_err_d1, ecc_single_lo_err_d1}),
         .clk(clk));
 
-dff_ns #(256) ff_ecc_cor_data(
+dff_ns_por0 #(256) ff_ecc_cor_data(
         .din({ecc_cor_hi_data[127:0], ecc_cor_lo_data[127:0]}),
         .q({ecc_cor_mux_hi_data[127:0], ecc_cor_mux_lo_data[127:0]}),
         .clk(clk));
@@ -1508,7 +1508,7 @@ dff_ns #(256) ff_ecc_cor_data(
 assign ecc_cor_hi_data_d1 = l2if_data_valid_d3 ? ecc_cor_mux_hi_data : 128'h0;
 assign ecc_cor_lo_data_d1 = l2if_data_valid_d3 ? ecc_cor_mux_lo_data : 128'h0;
 
-dff_ns #(72) l2_ecc_err_loc(
+dff_ns_por0 #(72) l2_ecc_err_loc(
         .din({ecc_loc_hi[35:0], ecc_loc_lo[35:0]}),
         .q({ecc_loc_hi_d1[35:0], ecc_loc_lo_d1[35:0]}),
         .clk(clk));
@@ -1529,13 +1529,13 @@ assign l2if_l2_ecc_hi[27:21] = l2_ecc(ecc_cor_hi_data_d1[127:96]);
 // MUX THE DATA to SEND 128bits at a time.
 ////////////////////////////////////////////////
 
-dff_ns #(156) l2_read_data_d1(
+dff_ns_por0 #(156) l2_read_data_d1(
         .din({l2if_l2_ecc_lo[27:0], ecc_cor_lo_data_d1[127:0]}),
         .q({l2if_rd_ecc_lo_d1[27:0], l2if_rd_data_d1[127:0]}),
         .clk(clk));
 
 // Because the data is 2 cycles after the valid, staging is needed for l2if_data_mux_sel_en
-dff_ns #(2) ff_l2if_data_mux_sel_en(
+dff_ns_por0 #(2) ff_l2if_data_mux_sel_en(
         .din({l2if_data_mux_sel_en, l2if_data_mux_sel_en_d1}),
         .q({l2if_data_mux_sel_en_d1, l2if_data_mux_sel_en_d2}),
         .clk(clk));
@@ -1563,23 +1563,23 @@ assign l2if_gen_ecc = l2if_channel_disabled & other_ch_dp_data_valid_d2 ? ch0_dr
                 l2if_rd_ecc_lo_d1[13:9], {2{l2if_mecc_err_partial}} ^ l2if_rd_ecc_lo_d1[8:7],
                 l2if_rd_ecc_lo_d1[6:2], {2{l2if_mecc_err_partial}} ^ l2if_rd_ecc_lo_d1[1:0]};
 
-dff_ns #(128) l2_read_data_p3(
+dff_ns_por0 #(128) l2_read_data_p3(
         .din(l2if_ecc_cor_data[127:0]),
         .q(dram_sctag_data[127:0]),
         .clk(clk));
 
-dff_ns #(28) l2_read_ecc_p3(
+dff_ns_por0 #(28) l2_read_ecc_p3(
         .din(l2if_gen_ecc[27:0]),
         .q(dram_sctag_ecc[27:0]),
         .clk(clk));
 
 // staging OUT OF BOUND error information 
-dff_ns #(1) addr_out_of_bound_err(
+dff_ns_por0 #(1) addr_out_of_bound_err(
         .din(l2if_addr_err),
         .q(l2if_addr_err_d1),
         .clk(clk));
 
-dff_ns #(1) addr_out_of_bound_err_d1(
+dff_ns_por0 #(1) addr_out_of_bound_err_d1(
         .din(l2if_addr_err_d1),
         .q(l2if_addr_err_d2),
         .clk(clk));
@@ -1595,7 +1595,7 @@ assign l2if_secc_err = ~(l2if_mecc_err_partial | l2if_pa_err) &
 				ch0_dram_sctag_secc_err : l2if_data_first_chunk ? 
 				ecc_single_hi_err_d1 : ecc_single_lo_err_d1);
 
-dff_ns #(3) l2_mecc_secc(
+dff_ns_por0 #(3) l2_mecc_secc(
         .din({l2if_pa_err, l2if_mecc_err_partial, l2if_secc_err}),
         .q({dram_sctag_pa_err, dram_sctag_mecc_err, dram_sctag_secc_err}),
         .clk(clk));
@@ -1990,17 +1990,17 @@ wire [22:0]	l2if_err_sts_reg_in;
 // Because the data valid is three cycles ahead of data the valid is 
 // needed to be staged two more cyle.
 
-dff_ns #(1) ff_sctag_data_vld_d1(
+dff_ns_por0 #(1) ff_sctag_data_vld_d1(
         	.din(dram_sctag_data_vld),
         	.q(dram_sctag_data_vld_d1),
         	.clk(clk));
 
-dff_ns #(1) ff_sctag_data_vld_d2(
+dff_ns_por0 #(1) ff_sctag_data_vld_d2(
         	.din(dram_sctag_data_vld_d1),
         	.q(dram_sctag_data_vld_d2),
         	.clk(clk));
 
-dff_ns #(6) ff_data_cnt_d1(
+dff_ns_por0 #(6) ff_data_cnt_d1(
         .din({l2if_data_cnt[1:0], l2if_data_cnt_d1[1:0], l2if_data_cnt_d2[1:0]}),
         .q({l2if_data_cnt_d1[1:0], l2if_data_cnt_d2[1:0], l2if_data_cnt_d3[1:0]}),
         .clk(clk));
@@ -2018,7 +2018,7 @@ assign l2if_err_sts_reg_in[22] = (err_sts_reg[19] | err_sts_reg[17]) &
 					(l2if_mecc_err_partial & ~l2if_pa_err) ? 
 					1'b1 : ~l2if_ucb_data[63] & err_sts_reg[22];
 			
-dffe_ns #(1)      ff_err_sts_bit40(
+dffe_ns_por0 #(1)      ff_err_sts_bit40(
                 .din(l2if_err_sts_reg_in[22]),
                 .q(err_sts_reg[22]),
                 .en(l2if_err_sts_reg_en6),
@@ -2035,7 +2035,7 @@ assign l2if_err_sts_reg_en5 = (err_sts_reg[20] | err_sts_reg[18]) &
 assign l2if_err_sts_reg_in[21] = (err_sts_reg[20] | err_sts_reg[18]) & (l2if_secc_err) ? 
 					1'b1 : ~l2if_ucb_data[62] & err_sts_reg[21];
 
-dffe_ns #(1)      ff_err_sts_bit39(
+dffe_ns_por0 #(1)      ff_err_sts_bit39(
                 .din(l2if_err_sts_reg_in[21]),
                 .q(err_sts_reg[21]),
                 .en(l2if_err_sts_reg_en5),
@@ -2047,7 +2047,7 @@ assign l2if_err_sts_reg_en4 = dram_sctag_data_vld_d2 & ~err_sts_reg[20] & (l2if_
 assign l2if_err_sts_reg_in[20] = dram_sctag_data_vld_d2 & ~err_sts_reg[20] & (l2if_secc_err) ? 
 					1'b1 : ~l2if_ucb_data[61] & err_sts_reg[20];
 
-dffe_ns #(1)      ff_err_sts_bit37(
+dffe_ns_por0 #(1)      ff_err_sts_bit37(
                 .din(l2if_err_sts_reg_in[20]),
                 .q(err_sts_reg[20]),
                 .en(l2if_err_sts_reg_en4),
@@ -2064,7 +2064,7 @@ assign l2if_err_sts_reg_in[19] = dram_sctag_data_vld_d2 & ~err_sts_reg[19] &
 					(l2if_mecc_err_partial & ~l2if_pa_err) ? 1'b1 : 
 					~l2if_ucb_data[60] & err_sts_reg[19];
 
-dffe_ns #(1)      ff_err_sts_bit36(
+dffe_ns_por0 #(1)      ff_err_sts_bit36(
                 .din(l2if_err_sts_reg_in[19]),
                 .q(err_sts_reg[19]),
                 .en(l2if_err_sts_reg_en3),
@@ -2076,7 +2076,7 @@ assign l2if_err_sts_reg_en2 = l2if_scrb_data_val & ~err_sts_reg[18] & (l2if_secc
 assign l2if_err_sts_reg_in[18] = l2if_scrb_data_val & ~err_sts_reg[18] & (l2if_secc_err) ?
 					1'b1 : ~l2if_ucb_data[59] & err_sts_reg[18];
 
-dffe_ns #(1)      ff_err_sts_bit33(
+dffe_ns_por0 #(1)      ff_err_sts_bit33(
                 .din(l2if_err_sts_reg_in[18]),
                 .q(err_sts_reg[18]),
                 .en(l2if_err_sts_reg_en2),
@@ -2091,7 +2091,7 @@ assign l2if_err_sts_reg_en1 = l2if_scrb_data_val & ~err_sts_reg[17] & (l2if_mecc
 assign l2if_err_sts_reg_in[17] = l2if_scrb_data_val & ~err_sts_reg[17] & (l2if_mecc_err_partial & ~l2if_pa_err) ?
 				1'b1 : ~l2if_ucb_data[58] & err_sts_reg[17];
 
-dffe_ns #(1)      ff_err_sts_bit32(
+dffe_ns_por0 #(1)      ff_err_sts_bit32(
                 .din(l2if_err_sts_reg_in[17]),
                 .q(err_sts_reg[17]),
                 .en(l2if_err_sts_reg_en1),
@@ -2104,7 +2104,7 @@ dffe_ns #(1)      ff_err_sts_bit32(
 assign l2if_err_sts_reg_en = dram_sctag_data_vld_d2 & l2if_pa_err | l2if_ucb_wr_req_vld & (l2if_ucb_addr == 32'h280);
 assign l2if_err_sts_reg_in[16] = dram_sctag_data_vld_d2 & l2if_pa_err ? 1'b1 : ~l2if_ucb_data[57] & err_sts_reg[16];
 
-dffe_ns #(1)      ff_err_sts_bit31(
+dffe_ns_por0 #(1)      ff_err_sts_bit31(
                 .din(l2if_err_sts_reg_in[16]),
                 .q(err_sts_reg[16]),
                 .en(l2if_err_sts_reg_en),
@@ -2112,12 +2112,12 @@ dffe_ns #(1)      ff_err_sts_bit31(
 
 // stage ecc with error signals to capture
 
-dff_ns #(32)      ff_ecc_d2(
+dff_ns_por0 #(32)      ff_ecc_d2(
                 .din(l2if_rd_ecc_d1[31:0]),
                 .q(l2if_rd_ecc_d2[31:0]),
                 .clk(clk));
 
-dff_ns #(32)    ff_ecc_d3(
+dff_ns_por0 #(32)    ff_ecc_d3(
                 .din(l2if_rd_ecc_d2[31:0]),
                 .q(l2if_rd_ecc_d3[31:0]),
                 .clk(clk));
@@ -2138,7 +2138,7 @@ assign l2if_err_sts_reg_in[15:0] = l2if_channel_disabled & other_ch_dp_data_vali
 				l2if_ucb_data[15:0];
 assign err_syn = l2if_data_first_chunk ? l2if_rd_ecc_d3[31:16] : l2if_rd_ecc_d3[15:0];
 
-dffe_ns #(16)   ff_err_syn(
+dffe_ns_por0 #(16)   ff_err_syn(
                 .din(l2if_err_sts_reg_in[15:0]),
                 .q(err_sts_reg[15:0]),
                 .en(l2if_err_sts_reg_en0),
@@ -2156,7 +2156,7 @@ wire l2if_err_addr_reg_en = l2if_scrb_data_val & (l2if_mecc_err_partial & ~l2if_
 assign l2if_err_addr_reg_in = l2if_scrb_data_val & (l2if_mecc_err_partial & ~l2if_pa_err | l2if_secc_err) ? 
 		{3'h0, l2if_scrb_addr[32:2], l2if_data_cnt_d3[1:0]} : l2if_ucb_data[39:4];
 
-dffe_ns #(36)   ff_err_addr_reg(
+dffe_ns_por0 #(36)   ff_err_addr_reg(
                 .din(l2if_err_addr_reg_in[35:0]),
                 .q(err_addr_reg[35:0]),
                 .en(l2if_err_addr_reg_en),
@@ -2196,7 +2196,7 @@ assign l2if_secc_cnt_in = l2if_secc_err ? ((l2if_secc_cnt != 16'h0) ? (l2if_secc
 wire l2if_secc_cnt_en = l2if_ucb_wr_req_vld & (l2if_ucb_addr == 32'h298) | (l2if_secc_err &
 				(l2if_scrb_data_val | dram_sctag_data_vld_d2) & l2if_secc_vld);
 
-dffe_ns #(16)   ff_secc_cnt(
+dffe_ns_por0 #(16)   ff_secc_cnt(
                 .din(l2if_secc_cnt_in),
                 .q(l2if_secc_cnt),
                 .en(l2if_secc_cnt_en),
@@ -2239,7 +2239,7 @@ assign l2if_secc_loc_in = l2if_channel_disabled & other_ch_dp_data_valid_d2 ?
                         ch0_err_loc_d1 : l2if_data_first_chunk ? ecc_loc_hi_d1[35:0] : ecc_loc_lo_d1[35:0];
 assign err_loc = l2if_data_first_chunk ? ecc_loc_hi_d1[35:0] : ecc_loc_lo_d1[35:0];
 
-dffe_ns #(36)   ff_secc_loc(
+dffe_ns_por0 #(36)   ff_secc_loc(
                 .din(l2if_secc_loc_in),
                 .q(l2if_secc_loc),
                 .en(l2if_secc_loc_en),

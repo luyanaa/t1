@@ -51,7 +51,7 @@ module sparc_ifu_ctr5(/*AUTOARG*/
    assign   sum[4] = count[4] ^ (count[3] & count[2] & count[1] & count[0]);
    assign   count_nxt = sum & {5{rst_ctr_l}};
 
-   dff_s #(5) cnt_reg(.din (count_nxt),
+   dff_s_por0 #(5) cnt_reg(.din (count_nxt),
 		                .q   (count),
 		                .clk (clk),
 		                .se  (se), .si(), .so());

@@ -94,7 +94,7 @@ clken_buf ck1 (
 
 // Latch and drive grant signal
    
-   dff_s   #(1) dff_pcx_grin_r(
+   dff_s_por0   #(1) dff_pcx_grin_r(
 	    .din           (arb_pcxdp_grant_pa),
 	    .q             (grant_px),
 	    .clk           (rclk),
@@ -106,7 +106,7 @@ clken_buf ck1 (
 //DATAPATH SECTION
 
    
-   dff_s   #(130) dff_pcx_datain_q1(
+   dff_s_por0   #(130) dff_pcx_datain_q1(
 	    .din           (src_pcx_data_pa[129:0]),
 	    .q             (q1_dataout[129:0]),
 	    .clk           (clkq1),
@@ -121,7 +121,7 @@ assign q0_datain_pa[129:0] =
  
 
    
-   dff_s   #(130) dff_pcx_datain_q0(
+   dff_s_por0   #(130) dff_pcx_datain_q0(
 	    .din           (q0_datain_pa[129:0]),
 	    .q             (q0_dataout[129:0]),
 	    .clk           (clkq0),

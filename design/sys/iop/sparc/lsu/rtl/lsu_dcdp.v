@@ -579,7 +579,7 @@ assign ld_data_msb_w1_m[7:0] = dcache_rdata_msb_w1_m[7:0];
 assign ld_data_msb_w2_m[7:0] = dcache_rdata_msb_w2_m[7:0];
 assign ld_data_msb_w3_m[7:0] = dcache_rdata_msb_w3_m[7:0];
    
-dff_s #(32) ld_data_msb_stgg (
+dff_s_por0 #(32) ld_data_msb_stgg (
         .din    ({ld_data_msb_w0_m[7:0], ld_data_msb_w1_m[7:0], ld_data_msb_w2_m[7:0], ld_data_msb_w3_m[7:0]}),
         .q      ({ld_data_msb_w0_g[7:0], ld_data_msb_w1_g[7:0], ld_data_msb_w2_g[7:0], ld_data_msb_w3_g[7:0]}),
         .clk    (clk),
@@ -589,7 +589,7 @@ dff_s #(32) ld_data_msb_stgg (
    wire [3:0] dcache_alt_rsel_way_m;
    wire       dcache_alt_mx_sel_m;
    
-dff_s #(5) dcache_alt_stgm  (
+dff_s_por0 #(5) dcache_alt_stgm  (
         .din    ({lsu_bist_rsel_way_e[3:0],  dcache_alt_mx_sel_e}),
         .q      ({dcache_alt_rsel_way_m[3:0], dcache_alt_mx_sel_m}),
         .clk    (clk),
@@ -599,7 +599,7 @@ dff_s #(5) dcache_alt_stgm  (
    wire [3:0] dcache_alt_rsel_way_g;
    wire       dcache_alt_mx_sel_g;
    
-dff_s #(5) dcache_alt_stgg  (
+dff_s_por0 #(5) dcache_alt_stgg  (
         .din    ({dcache_alt_rsel_way_m[3:0],  dcache_alt_mx_sel_m}),
         .q      ({dcache_alt_rsel_way_g[3:0],  dcache_alt_mx_sel_g}),
         .clk    (clk),
@@ -627,7 +627,7 @@ dff_s #(5) dcache_alt_stgg  (
    wire       signed_ldst_hw_g;
    wire       signed_ldst_w_g;
    
-dff_s #(3) ldst_size_stgg(
+dff_s_por0 #(3) ldst_size_stgg(
  .din    ({signed_ldst_byte_m, signed_ldst_hw_m, signed_ldst_w_m}),
  .q      ({signed_ldst_byte_g, signed_ldst_hw_g, signed_ldst_w_g}),
  .clk    (clk),
@@ -636,7 +636,7 @@ dff_s #(3) ldst_size_stgg(
 
 wire [7:0] morphed_addr_g;
    
-dff_s #(8) stgg_morphadd(
+dff_s_por0 #(8) stgg_morphadd(
         .din    (morphed_addr_m[7:0]),
         .q      (morphed_addr_g[7:0]),
         .clk    (clk),
@@ -895,7 +895,7 @@ assign lsu_byp_byte_sign_extend[7:1] =
    
      
 
-dff_s #(37) stgg_mergesel(
+dff_s_por0 #(37) stgg_mergesel(
         .din    ({
          merge7_sel_byte0_m, merge7_sel_byte7_m,
          merge6_sel_byte1_m, merge6_sel_byte6_m,

@@ -224,13 +224,13 @@ module sparc_exu_ecl_wb (/*AUTOARG*/
    // Pass along result of load for one cycle
    ////////////////////////////////////////////
    assign     ld_g = lsu_exu_dfill_vld_g | ecl_byp_ldxa_g;
-   dff_s dfill_vld_dff (.din(ld_g), .clk(clk), .q(ld_g2),
+   dff_s_por0 dfill_vld_dff (.din(ld_g), .clk(clk), .q(ld_g2),
                       .se(se), .si(), .so());
    assign     kill_ld_g2 = flush_w1 & (dfill_tid_g2[1:0] == tid_w1[1:0]);
    assign     dfill_vld_g2 = ld_g2 & ~kill_ld_g2 & ~lsu_exu_ldst_miss_g2;
-   dff_s #(2) dfill_tid_dff(.din(ld_tid_g[1:0]), .clk(clk), .q(dfill_tid_g2[1:0]),
+   dff_s_por0 #(2) dfill_tid_dff(.din(ld_tid_g[1:0]), .clk(clk), .q(dfill_tid_g2[1:0]),
                           .se(se), .si(), .so());
-   dff_s #(5) dfill_rd_dff(.din(ld_rd_g[4:0]), .clk(clk), .q(dfill_rd_g2[4:0]),
+   dff_s_por0 #(5) dfill_rd_dff(.din(ld_rd_g[4:0]), .clk(clk), .q(dfill_rd_g2[4:0]),
                          .se(se), .si(), .so());
 
    ///////////////////////////////////////////
@@ -269,7 +269,7 @@ module sparc_exu_ecl_wb (/*AUTOARG*/
                                     (ecl_byp_sel_restore_g & restore_wen) |
                                     (ecl_byp_sel_muldiv_g & divcntl_wb_req_g));
 
-   dff_s wen_w2_dff(.din(ecl_irf_wen_g), .clk(clk), .q(ecl_irf_wen_w2),
+   dff_s_por0 wen_w2_dff(.din(ecl_irf_wen_g), .clk(clk), .q(ecl_irf_wen_w2),
                   .se(se), .si(), .so());
    mux4ds #(5) rd_g_mux(.dout(ecl_irf_rd_g[4:0]), .in0(dfill_rd_g2[4:0]),
                        .in1(mdqctl_wb_divrd_g[4:0]),
@@ -292,9 +292,9 @@ module sparc_exu_ecl_wb (/*AUTOARG*/
                          .in1(mdqctl_wb_divsetcc_g),
                          .sel0(~ecl_div_sel_div),
                          .sel1(ecl_div_sel_div));
-   dff_s #(2) dff_thr_g2w2(.din(ecl_irf_tid_g[1:0]), .clk(clk), .q(tid_w2[1:0]), .se(se),
+   dff_s_por0 #(2) dff_thr_g2w2(.din(ecl_irf_tid_g[1:0]), .clk(clk), .q(tid_w2[1:0]), .se(se),
                       .si(), .so());
-   dff_s #(5) dff_rd_g2w2(.din(ecl_irf_rd_g[4:0]), .clk(clk), .q(rd_w2[4:0]), .se(se),
+   dff_s_por0 #(5) dff_rd_g2w2(.din(ecl_irf_rd_g[4:0]), .clk(clk), .q(rd_w2[4:0]), .se(se),
                      .si(), .so());
    // needs wen to setcc
    assign wb_ccr_setcc_g = wb_divcntl_ack_g & divcntl_wb_req_g & setcc_g;
@@ -312,11 +312,11 @@ module sparc_exu_ecl_wb (/*AUTOARG*/
    assign      wen_no_inst_vld_m = (sehold)? ecl_irf_wen_w: 
                                              ((dfill_vld_g2 & ecl_byp_sel_load_m) |
                                               (ecl_byp_sel_restore_m & restore_wen));
-   dff_s dff_lsu_wen_m2w(.din(wen_no_inst_vld_m), .clk(clk), .q(wen_no_inst_vld_w), .se(se), .si(),
+   dff_s_por0 dff_lsu_wen_m2w(.din(wen_no_inst_vld_m), .clk(clk), .q(wen_no_inst_vld_w), .se(se), .si(),
                        .so());
    // ecc_wen must be kept separate because it needs to check inst_vld but not flush
    assign      inst_vld_noflush_wen_m = ecl_byp_sel_ecc_m & ~sehold;
-   dff_s ecc_wen_m2w(.din(inst_vld_noflush_wen_m), .clk(clk), .q(inst_vld_noflush_wen_w), .se(se), .si(), .so());
+   dff_s_por0 ecc_wen_m2w(.din(inst_vld_noflush_wen_m), .clk(clk), .q(inst_vld_noflush_wen_w), .se(se), .si(), .so());
    
    assign ecl_irf_tid_m[1:0] = ((ecl_byp_sel_load_m)? dfill_tid_g2[1:0]:
                                 (ecl_byp_sel_restore_m)? restore_tid[1:0]:
@@ -335,9 +335,9 @@ module sparc_exu_ecl_wb (/*AUTOARG*/
    assign ecl_irf_wen_w = ifu_exu_inst_vld_w & wen_w_inst_vld | wen_no_inst_vld_w;
 
    // bypass valid logic and flops
-   dff_s dff_wb_d2e(.din(ifu_exu_wen_d), .clk(clk), .q(wb_e), .se(se),
+   dff_s_por0 dff_wb_d2e(.din(ifu_exu_wen_d), .clk(clk), .q(wb_e), .se(se),
                   .si(), .so());
-   dff_s dff_wb_e2m(.din(valid_e), .clk(clk), .q(wb_m), .se(se),
+   dff_s_por0 dff_wb_e2m(.din(valid_e), .clk(clk), .q(wb_m), .se(se),
                   .si(), .so());
    dffr_s dff_wb_m2w(.din(valid_m), .clk(clk), .q(wb_w), .se(se),
                   .si(), .so(), .rst(reset));
@@ -399,20 +399,20 @@ module sparc_exu_ecl_wb (/*AUTOARG*/
    assign  ecl_rml_wstate_wen_w = sraddr_wstate_w & wrsr_w;
    
 
-   dff_s dff_wrsr_d2e(.din(ifu_tlu_wsr_inst_d), .clk(clk), .q(wrsr_e), .se(se),
+   dff_s_por0 dff_wrsr_d2e(.din(ifu_tlu_wsr_inst_d), .clk(clk), .q(wrsr_e), .se(se),
                    .si(), .so());
    assign  exu_ffu_wsr_inst_e = wrsr_e;
-   dff_s dff_wrsr_e2m(.din(wrsr_e), .clk(clk), .q(wrsr_m), .se(se),
+   dff_s_por0 dff_wrsr_e2m(.din(wrsr_e), .clk(clk), .q(wrsr_m), .se(se),
                    .si(), .so());
-   dff_s dff_wrsr_m2w(.din(wrsr_m), .clk(clk), .q(wrsr_w), .se(se),
+   dff_s_por0 dff_wrsr_m2w(.din(wrsr_m), .clk(clk), .q(wrsr_w), .se(se),
                    .si(), .so());
-   dff_s #(7) dff_sraddr_d2e(.din(ifu_tlu_sraddr_d[6:0]), .clk(clk), .q(sraddr_e[6:0]), .se(se),
+   dff_s_por0 #(7) dff_sraddr_d2e(.din(ifu_tlu_sraddr_d[6:0]), .clk(clk), .q(sraddr_e[6:0]), .se(se),
                        .si(), .so());
-   dff_s #(7) dff_sraddr_e2m(.din(sraddr_e[6:0]), .clk(clk), .q(sraddr_m[6:0]), .se(se),
+   dff_s_por0 #(7) dff_sraddr_e2m(.din(sraddr_e[6:0]), .clk(clk), .q(sraddr_m[6:0]), .se(se),
                        .si(), .so());
-   dff_s #(7) dff_sraddr_m2w(.din(sraddr_m[6:0]), .clk(clk), .q(sraddr_w[6:0]), .se(se),
+   dff_s_por0 #(7) dff_sraddr_m2w(.din(sraddr_m[6:0]), .clk(clk), .q(sraddr_w[6:0]), .se(se),
                        .si(), .so());
-   dff_s dff_yreg_wen_w2w1(.din(yreg_wen_w), .clk(clk), .q(yreg_wen_w1), .se(se), .si(), .so());
+   dff_s_por0 dff_yreg_wen_w2w1(.din(yreg_wen_w), .clk(clk), .q(yreg_wen_w1), .se(se), .si(), .so());
    
    // Logic for rdpr/rdsr
    // This mux takes advantage of the fact that these 4 encodings don't overlap
@@ -444,7 +444,7 @@ module sparc_exu_ecl_wb (/*AUTOARG*/
                        .sel3(sel_rdpr_mux1_d));
 
    assign read_yreg_e = ~(sraddr_e[3] | sraddr_e[1]);
-   dff_s #(8) rdpr_dff(.din(rdpr_mux2_out[7:0]), .clk(clk), .q(ecl_byp_eclpr_e[7:0]),
+   dff_s_por0 #(8) rdpr_dff(.din(rdpr_mux2_out[7:0]), .clk(clk), .q(ecl_byp_eclpr_e[7:0]),
                    .se(se), .si(), .so());
 
 
@@ -520,17 +520,17 @@ module sparc_exu_ecl_wb (/*AUTOARG*/
    // won't start until after the flop
    assign restore_ready_next = (vld_restore_w  | restore_ready) & ~restore_picked;
 
-   dffe_s #(2) restore_tid_dff(.din(tid_m[1:0]), .clk(clk), .q(restore_tid[1:0]),
+   dffe_s_por0 #(2) restore_tid_dff(.din(tid_m[1:0]), .clk(clk), .q(restore_tid[1:0]),
                              .se(se), .si(), .so(), .en(restore_m));
-   dffe_s #(5) restore_rd_dff(.din(rd_m[4:0]), .clk(clk), .q(restore_rd[4:0]),
+   dffe_s_por0 #(5) restore_rd_dff(.din(rd_m[4:0]), .clk(clk), .q(restore_rd[4:0]),
                             .se(se), .si(), .so(), .en(restore_m));
-   dff_s return_d2e(.din(ifu_exu_return_d), .clk(clk), .q(return_e),
+   dff_s_por0 return_d2e(.din(ifu_exu_return_d), .clk(clk), .q(return_e),
                    .se(se), .si(), .so());
-   dff_s restore_e2m(.din(vld_restore_e), .clk(clk), .q(restore_m),
+   dff_s_por0 restore_e2m(.din(vld_restore_e), .clk(clk), .q(restore_m),
                    .se(se), .si(), .so());
-   dff_s restore_m2w(.din(restore_m), .clk(clk), .q(restore_w),
+   dff_s_por0 restore_m2w(.din(restore_m), .clk(clk), .q(restore_w),
                    .se(se), .si(), .so());
-   dff_s restore_ready_dff(.din(restore_ready_next), .q(restore_ready),
+   dff_s_por0 restore_ready_dff(.din(restore_ready_next), .q(restore_ready),
                          .clk(clk), .se(se), .so(), .si());
 
    //////////////////////////////////////////////////////////
@@ -539,7 +539,7 @@ module sparc_exu_ecl_wb (/*AUTOARG*/
    // short_longops must check inst_vld_e to protect against invalid completion signal
    assign short_longop_done_e = (rml_ecl_rmlop_done_e | (restore_e & ~wb_e & ~return_e)) & 
                                   ifu_exu_inst_vld_e & ~ifu_exu_kill_e;
-   dff_s longop_done_e2m (.din(short_longop_done_e), .clk(clk), .q(short_longop_done_m), .se(se), .si(), .so());
+   dff_s_por0 longop_done_e2m (.din(short_longop_done_e), .clk(clk), .q(short_longop_done_m), .se(se), .si(), .so());
    assign short_longop_done[3:0] = thr_m[3:0] & {4{short_longop_done_m}};
    
    assign ecl_longop_done_nokill_m[3:0] = (muldiv_done_g[3:0] | restore_done[3:0] | short_longop_done[3:0] | 

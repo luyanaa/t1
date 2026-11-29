@@ -150,26 +150,26 @@ module sparc_ifu_lru4(/*AUTOARG*/
    assign  used3_nxt = reset ? 4'b1000 : used3_calc;
 
    // use 4X4 matrix to hold lru info
-   dff_s #(4) use0_reg(.din (used0_nxt),
+   dff_s_por0 #(4) use0_reg(.din (used0_nxt),
 		                 .q   (used0),
 		                 .clk (clk), .se(se), .si(), .so());
    
-   dff_s #(4) use1_reg(.din (used1_nxt),
+   dff_s_por0 #(4) use1_reg(.din (used1_nxt),
 		                 .q   (used1),
 		                 .clk (clk), .se(se), .si(), .so());
    
-   dff_s #(4) use2_reg(.din (used2_nxt),
+   dff_s_por0 #(4) use2_reg(.din (used2_nxt),
 		                 .q   (used2),
 		                 .clk (clk), .se(se), .si(), .so());
    
    // used3 is lru
-   dff_s #(4) use3_reg(.din (used3_nxt),
+   dff_s_por0 #(4) use3_reg(.din (used3_nxt),
 		                 .q   (used3),
 		                 .clk (clk), .se(se), .si(), .so());
 
    assign  used23_nxt = used2_nxt | used3_nxt;
    
-   dff_s #(4) use23_reg(.din (used23_nxt),
+   dff_s_por0 #(4) use23_reg(.din (used23_nxt),
 		                 .q   (used23),
 		                 .clk (clk), .se(se), .si(), .so());
    

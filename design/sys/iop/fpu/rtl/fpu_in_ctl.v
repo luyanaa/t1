@@ -225,7 +225,7 @@ dffr_s #(1) i_fp_data_rdy (
         .so     ()
 );
 
-dff_s #(1) i_fp_vld_in (
+dff_s_por0 #(1) i_fp_vld_in (
 	.din	(pcx_fpio_data_px2[123]),
 	.clk    (rclk),
 
@@ -236,7 +236,7 @@ dff_s #(1) i_fp_vld_in (
         .so     ()
 );
 
-dff_s #(5) i_fp_type_in (
+dff_s_por0 #(5) i_fp_type_in (
 	.din	(pcx_fpio_data_px2[122:118]),
         .clk    (rclk),
  
@@ -315,7 +315,7 @@ assign inq_wraddr[3:0]= {fp_div_in,
 		    | ({3{(!fp_div_in)}}
 			    & inq_wrptr[2:0]))};
 
-dff_s #(4) i_inq_wraddr_del (
+dff_s_por0 #(4) i_inq_wraddr_del (
 	.din	(inq_wraddr[3:0]),
 	.clk	(rclk),
 
@@ -338,7 +338,7 @@ assign inq_rdptr_in[3:0]= ({4{(inq_re && (!reset))}}
 		| ({4{((!inq_re) && (!reset))}}
 			    & inq_rdptr[3:0]);
 
-dff_s #(4) i_inq_rdptr (
+dff_s_por0 #(4) i_inq_rdptr (
 	.din	(inq_rdptr_in[3:0]),
 	.clk    (rclk),
  
@@ -358,7 +358,7 @@ assign inq_div_rdptr_in[3:0]= ({4{(inq_div_re && (!reset))}}
                 | ({4{((!inq_div_re) && (!reset))}}
                             & inq_div_rdptr[3:0]);
  
-dff_s #(4) i_inq_div_rdptr (
+dff_s_por0 #(4) i_inq_div_rdptr (
         .din    (inq_div_rdptr_in[3:0]),
         .clk    (rclk),
 
@@ -371,7 +371,7 @@ dff_s #(4) i_inq_div_rdptr (
 
 assign inq_div_rd_in= (!inq_div_empty) && d1stg_step && (!inq_diva);
 
-dff_s #(1) i_inq_div_rd (
+dff_s_por0 #(1) i_inq_div_rd (
 	.din	(inq_div_rd_in),
 	.clk    (rclk),
 
@@ -388,7 +388,7 @@ assign inq_rdaddr[3:0]= {inq_div_rd_in,
 		    | ({3{(!inq_div_rd_in)}}
 			    & inq_rdptr_in[2:0]))};
 
-dff_s #(4) i_inq_rdaddr_del (
+dff_s_por0 #(4) i_inq_rdaddr_del (
 	.din	(inq_rdaddr[3:0]),
         .clk	(rclk),
  
@@ -475,7 +475,7 @@ assign inq_rdptr_dec_in[7:0]= ({8{reset}}
 		| ({8{((!inq_re) && (!reset))}}
 			    & inq_rdptr_dec[7:0]);
 
-dff_s #(8) i_inq_rdptr_dec (
+dff_s_por0 #(8) i_inq_rdptr_dec (
 	.din	(inq_rdptr_dec_in[7:0]),
 	.clk	(rclk),
 
@@ -493,7 +493,7 @@ assign inq_div_rdptr_dec_in[7:0]= ({8{reset}}
                 | ({8{((!inq_div_re) && (!reset))}}
                             & inq_div_rdptr_dec[7:0]);
  
-dff_s #(8) i_inq_div_rdptr_dec (
+dff_s_por0 #(8) i_inq_div_rdptr_dec (
         .din    (inq_div_rdptr_dec_in[7:0]),
         .clk    (rclk),
 
@@ -511,7 +511,7 @@ assign inq_rdaddr_del_dec_in[15:0]= ({16{((!inq_div_empty) && d1stg_step
 		| ({16{(!((!inq_div_empty) && d1stg_step && (!inq_diva)))}}
 			    & {8'b0, inq_rdptr_dec_in[7:0]});
 
-dff_s #(16) i_inq_rdaddr_del_dec (
+dff_s_por0 #(16) i_inq_rdaddr_del_dec (
 	.din	(inq_rdaddr_del_dec_in[15:0]),
 	.clk	(rclk),
 

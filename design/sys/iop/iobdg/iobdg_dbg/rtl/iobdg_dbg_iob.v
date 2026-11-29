@@ -190,11 +190,11 @@ module iobdg_dbg_iob (/*AUTOARG*/
    /*****************************************************************
     * Flop c2i packet
     *****************************************************************/
-   dff_ns #(`UCB_64PAY_PKT_WIDTH) c2i_packet_d1_ff (.din(c2i_packet),
+   dff_ns_por0 #(`UCB_64PAY_PKT_WIDTH) c2i_packet_d1_ff (.din(c2i_packet),
 						    .clk(clk),
 						    .q(c2i_packet_d1));
    
-   dff_ns #(1) ucb_buf_acpt_d1_ff (.din(ucb_buf_acpt),
+   dff_ns_por0 #(1) ucb_buf_acpt_d1_ff (.din(ucb_buf_acpt),
 				   .clk(clk),
 				   .q(ucb_buf_acpt_d1));
 
@@ -224,80 +224,80 @@ module iobdg_dbg_iob (/*AUTOARG*/
    /*****************************************************************
     * Flop IOB->UCB buses
     *****************************************************************/
-   dff_ns #(1) iob_clk_vld_d1_ff (.din(iob_clk_vld),
+   dff_ns_por0 #(1) iob_clk_vld_d1_ff (.din(iob_clk_vld),
 				  .clk(clk),
 				  .q(iob_clk_vld_d1));
    
-   dff_ns #(`IOB_CLK_WIDTH) iob_clk_data_d1_ff (.din(iob_clk_data),
+   dff_ns_por0 #(`IOB_CLK_WIDTH) iob_clk_data_d1_ff (.din(iob_clk_data),
 						.clk(clk),
 						.q(iob_clk_data_d1));
 
-   dff_ns #(1) clk_iob_stall_d1_ff (.din(clk_iob_stall),
+   dff_ns_por0 #(1) clk_iob_stall_d1_ff (.din(clk_iob_stall),
 				    .clk(clk),
 				    .q(clk_iob_stall_d1));
    
 
-   dff_ns #(1) iob_dram02_vld_d1_ff (.din(iob_dram02_vld),
+   dff_ns_por0 #(1) iob_dram02_vld_d1_ff (.din(iob_dram02_vld),
 				     .clk(clk),
 				     .q(iob_dram02_vld_d1));
    
-   dff_ns #(`IOB_DRAM_WIDTH) iob_dram02_data_d1_ff (.din(iob_dram02_data),
+   dff_ns_por0 #(`IOB_DRAM_WIDTH) iob_dram02_data_d1_ff (.din(iob_dram02_data),
 						    .clk(clk),
 						    .q(iob_dram02_data_d1));
 
-   dff_ns #(1) dram02_iob_stall_d1_ff (.din(dram02_iob_stall),
+   dff_ns_por0 #(1) dram02_iob_stall_d1_ff (.din(dram02_iob_stall),
 				       .clk(clk),
 				       .q(dram02_iob_stall_d1));
    
 
-   dff_ns #(1) iob_dram13_vld_d1_ff (.din(iob_dram13_vld),
+   dff_ns_por0 #(1) iob_dram13_vld_d1_ff (.din(iob_dram13_vld),
 				     .clk(clk),
 				     .q(iob_dram13_vld_d1));
    
-   dff_ns #(`IOB_DRAM_WIDTH) iob_dram13_data_d1_ff (.din(iob_dram13_data),
+   dff_ns_por0 #(`IOB_DRAM_WIDTH) iob_dram13_data_d1_ff (.din(iob_dram13_data),
 						    .clk(clk),
 						    .q(iob_dram13_data_d1));
 
-   dff_ns #(1) dram13_iob_stall_d1_ff (.din(dram13_iob_stall),
+   dff_ns_por0 #(1) dram13_iob_stall_d1_ff (.din(dram13_iob_stall),
 				       .clk(clk),
 				       .q(dram13_iob_stall_d1));
    
 
-   dff_ns #(1) iob_jbi_pio_vld_d1_ff (.din(iob_jbi_pio_vld),
+   dff_ns_por0 #(1) iob_jbi_pio_vld_d1_ff (.din(iob_jbi_pio_vld),
 				      .clk(clk),
 				      .q(iob_jbi_pio_vld_d1));
    
-   dff_ns #(`IOB_JBI_WIDTH) iob_jbi_pio_data_d1_ff (.din(iob_jbi_pio_data),
+   dff_ns_por0 #(`IOB_JBI_WIDTH) iob_jbi_pio_data_d1_ff (.din(iob_jbi_pio_data),
 						    .clk(clk),
 						    .q(iob_jbi_pio_data_d1));
 
-   dff_ns #(1) jbi_iob_pio_stall_d1_ff (.din(jbi_iob_pio_stall),
+   dff_ns_por0 #(1) jbi_iob_pio_stall_d1_ff (.din(jbi_iob_pio_stall),
 				    	.clk(clk),
 				    	.q(jbi_iob_pio_stall_d1));
 
    
-   dff_ns #(1) iob_jbi_spi_vld_d1_ff (.din(iob_jbi_spi_vld),
+   dff_ns_por0 #(1) iob_jbi_spi_vld_d1_ff (.din(iob_jbi_spi_vld),
 				      .clk(clk),
 				      .q(iob_jbi_spi_vld_d1));
    
-   dff_ns #(`IOB_SPI_WIDTH) iob_jbi_spi_data_d1_ff (.din(iob_jbi_spi_data),
+   dff_ns_por0 #(`IOB_SPI_WIDTH) iob_jbi_spi_data_d1_ff (.din(iob_jbi_spi_data),
 						    .clk(clk),
 						    .q(iob_jbi_spi_data_d1));
 
-   dff_ns #(1) jbi_iob_spi_stall_d1_ff (.din(jbi_iob_spi_stall),
+   dff_ns_por0 #(1) jbi_iob_spi_stall_d1_ff (.din(jbi_iob_spi_stall),
 				    	.clk(clk),
 				    	.q(jbi_iob_spi_stall_d1));
 
    
-   dff_ns #(1) iob_tap_vld_d1_ff (.din(iob_tap_vld),
+   dff_ns_por0 #(1) iob_tap_vld_d1_ff (.din(iob_tap_vld),
 				  .clk(clk),
 				  .q(iob_tap_vld_d1));
    
-   dff_ns #(`IOB_TAP_WIDTH) iob_tap_data_d1_ff (.din(iob_tap_data),
+   dff_ns_por0 #(`IOB_TAP_WIDTH) iob_tap_data_d1_ff (.din(iob_tap_data),
 						.clk(clk),
 						.q(iob_tap_data_d1));
 
-   dff_ns #(1) tap_iob_stall_d1_ff (.din(tap_iob_stall),
+   dff_ns_por0 #(1) tap_iob_stall_d1_ff (.din(tap_iob_stall),
 				    .clk(clk),
 				    .q(tap_iob_stall_d1));
    
@@ -305,80 +305,80 @@ module iobdg_dbg_iob (/*AUTOARG*/
    /*****************************************************************
     * Flop UCB->IOB buses
     *****************************************************************/
-   dff_ns #(1) clk_iob_vld_d1_ff (.din(clk_iob_vld),
+   dff_ns_por0 #(1) clk_iob_vld_d1_ff (.din(clk_iob_vld),
 				  .clk(clk),
 				  .q(clk_iob_vld_d1));
    
-   dff_ns #(`CLK_IOB_WIDTH) clk_iob_data_d1_ff (.din(clk_iob_data),
+   dff_ns_por0 #(`CLK_IOB_WIDTH) clk_iob_data_d1_ff (.din(clk_iob_data),
 						.clk(clk),
 						.q(clk_iob_data_d1));
 
-   dff_ns #(1) iob_clk_stall_d1_ff (.din(iob_clk_stall),
+   dff_ns_por0 #(1) iob_clk_stall_d1_ff (.din(iob_clk_stall),
 				    .clk(clk),
 				    .q(iob_clk_stall_d1));
    
    
-   dff_ns #(1) dram02_iob_vld_d1_ff (.din(dram02_iob_vld),
+   dff_ns_por0 #(1) dram02_iob_vld_d1_ff (.din(dram02_iob_vld),
 				     .clk(clk),
 				     .q(dram02_iob_vld_d1));
    
-   dff_ns #(`DRAM_IOB_WIDTH) dram02_iob_data_d1_ff (.din(dram02_iob_data),
+   dff_ns_por0 #(`DRAM_IOB_WIDTH) dram02_iob_data_d1_ff (.din(dram02_iob_data),
 						    .clk(clk),
 						    .q(dram02_iob_data_d1));
    
-   dff_ns #(1) iob_dram02_stall_d1_ff (.din(iob_dram02_stall),
+   dff_ns_por0 #(1) iob_dram02_stall_d1_ff (.din(iob_dram02_stall),
 				       .clk(clk),
 				       .q(iob_dram02_stall_d1));
 
    
-   dff_ns #(1) dram13_iob_vld_d1_ff (.din(dram13_iob_vld),
+   dff_ns_por0 #(1) dram13_iob_vld_d1_ff (.din(dram13_iob_vld),
 				     .clk(clk),
 				     .q(dram13_iob_vld_d1));
    
-   dff_ns #(`DRAM_IOB_WIDTH) dram13_iob_data_d1_ff (.din(dram13_iob_data),
+   dff_ns_por0 #(`DRAM_IOB_WIDTH) dram13_iob_data_d1_ff (.din(dram13_iob_data),
 						    .clk(clk),
 						    .q(dram13_iob_data_d1));
    
-   dff_ns #(1) iob_dram13_stall_d1_ff (.din(iob_dram13_stall),
+   dff_ns_por0 #(1) iob_dram13_stall_d1_ff (.din(iob_dram13_stall),
 				       .clk(clk),
 				       .q(iob_dram13_stall_d1));
 
    
-   dff_ns #(1) jbi_iob_pio_vld_d1_ff (.din(jbi_iob_pio_vld),
+   dff_ns_por0 #(1) jbi_iob_pio_vld_d1_ff (.din(jbi_iob_pio_vld),
 				      .clk(clk),
 				      .q(jbi_iob_pio_vld_d1));
    
-   dff_ns #(`JBI_IOB_WIDTH) jbi_iob_pio_data_d1_ff (.din(jbi_iob_pio_data),
+   dff_ns_por0 #(`JBI_IOB_WIDTH) jbi_iob_pio_data_d1_ff (.din(jbi_iob_pio_data),
 						    .clk(clk),
 						    .q(jbi_iob_pio_data_d1));
    
-   dff_ns #(1) iob_jbi_pio_stall_d1_ff (.din(iob_jbi_pio_stall),
+   dff_ns_por0 #(1) iob_jbi_pio_stall_d1_ff (.din(iob_jbi_pio_stall),
 				    	.clk(clk),
 				    	.q(iob_jbi_pio_stall_d1));
 
    
-   dff_ns #(1) jbi_iob_spi_vld_d1_ff (.din(jbi_iob_spi_vld),
+   dff_ns_por0 #(1) jbi_iob_spi_vld_d1_ff (.din(jbi_iob_spi_vld),
 				      .clk(clk),
 				      .q(jbi_iob_spi_vld_d1));
    
-   dff_ns #(`SPI_IOB_WIDTH) jbi_iob_spi_data_d1_ff (.din(jbi_iob_spi_data),
+   dff_ns_por0 #(`SPI_IOB_WIDTH) jbi_iob_spi_data_d1_ff (.din(jbi_iob_spi_data),
 						    .clk(clk),
 						    .q(jbi_iob_spi_data_d1));
 
-   dff_ns #(1) iob_jbi_spi_stall_d1_ff (.din(iob_jbi_spi_stall),
+   dff_ns_por0 #(1) iob_jbi_spi_stall_d1_ff (.din(iob_jbi_spi_stall),
 				    	.clk(clk),
 				    	.q(iob_jbi_spi_stall_d1));
 
    
-   dff_ns #(1) tap_iob_vld_d1_ff (.din(tap_iob_vld),
+   dff_ns_por0 #(1) tap_iob_vld_d1_ff (.din(tap_iob_vld),
 				  .clk(clk),
 				  .q(tap_iob_vld_d1));
    
-   dff_ns #(`TAP_IOB_WIDTH) tap_iob_data_d1_ff (.din(tap_iob_data),
+   dff_ns_por0 #(`TAP_IOB_WIDTH) tap_iob_data_d1_ff (.din(tap_iob_data),
 						.clk(clk),
 						.q(tap_iob_data_d1));
    
-   dff_ns #(1) iob_tap_stall_d1_ff (.din(iob_tap_stall),
+   dff_ns_por0 #(1) iob_tap_stall_d1_ff (.din(iob_tap_stall),
 				    .clk(clk),
 				    .q(iob_tap_stall_d1));
 

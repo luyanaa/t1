@@ -191,7 +191,7 @@ dffre_s    #(1) spu_mared_done_ff (
 // -------------------------------------------------------------------------
 // -------------------------------------------------------------------------
 
-dff_s    #(1) idle_state_ff (
+dff_s_por0    #(1) idle_state_ff (
         .din(nxt_idle_state) ,
         .q(cur_idle_state),
         .clk (rclk)
@@ -312,7 +312,7 @@ dffre_s #(1) m_lt_n_ff (
 // this dley is so that m_gt_n_q is updated by the time we start. as
 // this is one of the conditions to come out of idle state.
 wire mulred_start_q;
-dff_s #(1) dly_start_mulred_ff (
+dff_s_por0 #(1) dly_start_mulred_ff (
         .din(mulred_start) ,
         .q(mulred_start_q),
         .clk (rclk)
@@ -324,7 +324,7 @@ dff_s #(1) dly_start_mulred_ff (
 wire mared_start_p1 = spu_mactl_redop & spu_mactl_iss_pulse_dly;
 
 wire mared_start_p1_q,mared_start_q;
-dff_s #(2) dly_start_red_ff (
+dff_s_por0 #(2) dly_start_red_ff (
         .din({mared_start_p1,mared_start_p1_q}) ,
         .q({mared_start_p1_q,mared_start_q}),
         .clk (rclk)
@@ -490,20 +490,20 @@ assign spu_mared_memren = (nxt_rdm_state | nxt_rdn_state) & ~spu_mactl_stxa_forc
 assign spu_mared_jjptr_wen = nxt_wr0tox_state | nxt_wrmtox_state |
                                 nxt_wrstox_state;
 
-dff_s #(3) nxt_wr0tox_state_ff(
+dff_s_por0 #(3) nxt_wr0tox_state_ff(
         .din({nxt_wr0tox_state,nxt_wr0tox_state_dly1,nxt_wr0tox_state_dly2}) ,
         .q({nxt_wr0tox_state_dly1,nxt_wr0tox_state_dly2,nxt_wr0tox_state_dly3}),
         .clk (rclk)
         , .se(se), .si(), .so());
 
-dff_s #(3) nxt_wrstox_state_ff(
+dff_s_por0 #(3) nxt_wrstox_state_ff(
         .din({nxt_wrstox_state,nxt_wrstox_state_dly1,nxt_wrstox_state_dly2}) ,
         .q({nxt_wrstox_state_dly1,nxt_wrstox_state_dly2,nxt_wrstox_state_dly3}),
         .clk (rclk)
         , .se(se), .si(), .so());
 
 
-dff_s #(2) nxt_wrmtox_state_ff(
+dff_s_por0 #(2) nxt_wrmtox_state_ff(
         .din({nxt_wrmtox_state,nxt_wrmtox_state_dly1}) ,
         .q({nxt_wrmtox_state_dly1,nxt_wrmtox_state_dly2}),
         .clk (rclk)
@@ -513,19 +513,19 @@ assign spu_mared_memwen = nxt_wr0tox_state_dly3 | nxt_wrmtox_state_dly2 |
 				nxt_wrstox_state_dly3;
 // -----------------------
 
-dff_s #(2) spu_mared_start_wen_ff(
+dff_s_por0 #(2) spu_mared_start_wen_ff(
         .din({spu_mared_start_wen,spu_mared_start_wen_dly}) ,
         .q({spu_mared_start_wen_dly,spu_mared_start_wen_dly2}),
         .clk (rclk)
         , .se(se), .si(), .so());
 
-dff_s #(2) spu_mared_rst_jptr_ff(
+dff_s_por0 #(2) spu_mared_rst_jptr_ff(
         .din({spu_mared_rst_jptr,spu_mared_rst_jptr_dly}) ,
         .q({spu_mared_rst_jptr_dly,spu_mared_rst_jptr_dly2}),
         .clk (rclk)
         , .se(se), .si(), .so());
 
-dff_s    #(1) spu_mared_memwen_ff (
+dff_s_por0    #(1) spu_mared_memwen_ff (
         .din(spu_mared_memwen) ,
         .q(spu_mared_memwen_dly),
         .clk (rclk)
@@ -607,7 +607,7 @@ dffre_s    #(1) cin_cout_ff (
 wire force_cin_to_zero = spu_mactl_expop | spu_mactl_mulop | spu_mactl_redop;
 
 wire force_cin_to_zero_q;
-dff_s    #(1) force_cin_to_zero_ff (
+dff_s_por0    #(1) force_cin_to_zero_ff (
         .din(force_cin_to_zero) ,
         .q(force_cin_to_zero_q),
         .clk (rclk)
@@ -620,7 +620,7 @@ assign spu_mared_cin_oprnd_sub_mod = spu_mared_cin_oprnd_sub_mod_q & force_cin_t
 // is for when the j-ptr comes out of being zero is when we need to capture
 // the next cout to cin.
 
-dff_s    #(1) dly_cur_wrstox_state_ff (
+dff_s_por0    #(1) dly_cur_wrstox_state_ff (
         .din(cur_wrstox_state) ,
         .q(dly_cur_wrstox_state),
         .clk (rclk)

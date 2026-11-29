@@ -109,7 +109,7 @@ bw_r_rf16x160 array (/*AUTOINST*/
 assign 		 dout = (testmux_sel)? dout_scan: dout_array;
 
 wire [159:0] 	 next_dout_scan = dout_array;
-dff_ns #(160) dout_scan_reg (.din(next_dout_scan), .q(dout_scan), .clk(rdclk));
+dff_ns_por0 #(160) dout_scan_reg (.din(next_dout_scan), .q(dout_scan), .clk(rdclk));
 
 
 endmodule

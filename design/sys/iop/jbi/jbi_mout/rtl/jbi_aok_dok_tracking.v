@@ -77,14 +77,14 @@ module jbi_aok_dok_tracking (/*AUTOARG*/
 
   // Stage our jpack out signals 2 cycles to align them to those we got from the external devices.
   assign next_j_pack0 = j_pack0_m1;
-  dff_ns #(3) j_pack0_reg (.din(next_j_pack0), .q(j_pack0), .clk(clk));
+  dff_ns_por0 #(3) j_pack0_reg (.din(next_j_pack0), .q(j_pack0), .clk(clk));
   assign next_j_pack0_p1 = j_pack0;
-  dff_ns #(3) j_pack0_p1_reg (.din(next_j_pack0_p1), .q(j_pack0_p1), .clk(clk));
+  dff_ns_por0 #(3) j_pack0_p1_reg (.din(next_j_pack0_p1), .q(j_pack0_p1), .clk(clk));
   //
   assign next_j_pack1 = j_pack1_m1;
-  dff_ns #(3) j_pack1_reg (.din(next_j_pack1), .q(j_pack1), .clk(clk));
+  dff_ns_por0 #(3) j_pack1_reg (.din(next_j_pack1), .q(j_pack1), .clk(clk));
   assign next_j_pack1_p1 = j_pack1;
-  dff_ns #(3) j_pack1_p1_reg (.din(next_j_pack1_p1), .q(j_pack1_p1), .clk(clk));
+  dff_ns_por0 #(3) j_pack1_p1_reg (.din(next_j_pack1_p1), .q(j_pack1_p1), .clk(clk));
 
 
 

@@ -270,7 +270,7 @@ stop_id_vld_cl, stop_id_decoded
 //-----------------------------------------------------------------------
   
    
-   dff_ns u_rstctrl_disclk_dly(
+   dff_ns_por0 u_rstctrl_disclk_dly(
 		        .din (~rstctrl_disclk_cl),
 		        .clk (cmp_clk),
                         .q(rstctrl_disclk_cl_dly_l)
@@ -278,13 +278,13 @@ stop_id_vld_cl, stop_id_decoded
 
    assign rstctrl_disclk_tr =  rstctrl_disclk_cl & rstctrl_disclk_cl_dly_l;
 
-   dff_ns u_rstctrl_enclk_dly(
+   dff_ns_por0 u_rstctrl_enclk_dly(
 		        .din (rstctrl_enclk_cl),
 		        .clk (cmp_clk),
                         .q(rstctrl_enclk_cl_dly)
                        );
 
-   dff_ns u_rstctrl_enclk_dly_l(
+   dff_ns_por0 u_rstctrl_enclk_dly_l(
 		        .din (~rstctrl_enclk_cl_dly),
 		        .clk (cmp_clk),
                         .q(rstctrl_enclk_cl_dly_l)
@@ -298,7 +298,7 @@ stop_id_vld_cl, stop_id_decoded
 //
 //-----------------------------------------------------------------------
 
-   dff_ns u_stop_id_vld_1sht(
+   dff_ns_por0 u_stop_id_vld_1sht(
 		        .din (~stop_id_vld_cl),
 		        .clk (cmp_clk),
                         .q(stop_id_vld_cl_dly_l)
@@ -306,13 +306,13 @@ stop_id_vld_cl, stop_id_decoded
 
    assign stop_id_vld_1sht = stop_id_vld_cl & stop_id_vld_cl_dly_l;
 
-   dff_ns u_stop_id_vld_1sht_dly(
+   dff_ns_por0 u_stop_id_vld_1sht_dly(
 		        .din (stop_id_vld_1sht),
 		        .clk (cmp_clk),
                         .q(stop_id_vld_1sht_dly)
                        );
 
-   dff_ns u_stop_id_vld_1sht_dly2(
+   dff_ns_por0 u_stop_id_vld_1sht_dly2(
 		        .din (stop_id_vld_1sht_dly),
 		        .clk (cmp_clk),
                         .q(stop_id_vld_1sht_dly2)
@@ -363,13 +363,13 @@ stop_id_vld_cl, stop_id_decoded
     // Fix for ECO 6526 - Debug trigger does not get to J_ERR  (bug 6274).
     wire eco6526_dbg_trig_nxt = dbg_trig_nxt || (dbg_trig && !jbus_tx_sync);
 
-    dff_ns u_ctu_io_j_err_cl (
+    dff_ns_por0 u_ctu_io_j_err_cl (
 			 .din (eco6526_dbg_trig_nxt),
 			 .clk (cmp_clk),
 			 .q (dbg_trig)
 			 );
 
-    dff_ns u_dbg_trig_dly(
+    dff_ns_por0 u_dbg_trig_dly(
 			 .din (~dbg_trig),
 			 .clk (cmp_clk),
 			 .q (dbg_trig_dly_l)
@@ -524,7 +524,7 @@ stop_id_vld_cl, stop_id_decoded
  
     assign clk_stop_nxt  = (dbg_trig_stop_clk & clsp_ctrl_ossdis_cl ) & ~rstctrl_disclk_cl;
 
-    dff_ns u_clk_stop( .din (clk_stop_nxt), .clk (cmp_clk), .q (clk_stop));
+    dff_ns_por0 u_clk_stop( .din (clk_stop_nxt), .clk (cmp_clk), .q (clk_stop));
 
 
 //-----------------------------------------------------------------------
@@ -997,7 +997,7 @@ stop_id_vld_cl, stop_id_decoded
                       .rst_l(start_clk_cl),
                       .q(cctrl_enable));
 
-      dff_ns u_cctrl_enable_dly( 
+      dff_ns_por0 u_cctrl_enable_dly( 
                       .din (cctrl_enable),
                       .clk (cmp_clk),
                       .q(cctrl_enable_dly));
@@ -1338,7 +1338,7 @@ dffsl_async_ns  #(8) u_clsp_ctrl_sparc_en_ff ( .din(clsp_ctrl_sparc_en_nxt ),
                                 .q (clsp_ctrl_sparc_en_cl)
                               );
 
-dff_ns u_rd_clkctrl_reg_1sht ( .din(~rd_clkctrl_reg_cl), 
+dff_ns_por0 u_rd_clkctrl_reg_1sht ( .din(~rd_clkctrl_reg_cl), 
                                 .clk(cmp_clk),
                                 .q (rd_clkctrl_reg_cl_dly_l)
                               );

@@ -118,9 +118,9 @@ module jbi_sctrdq (/*AUTOARG*/
 
 
   // Saved data until ready to write row.
-  dffe_ns #(32) data_in_w0_reg (.din(data_in), .en(data_in_w0_en), .q(data_in_w0), .clk(cclk));
-  dffe_ns #(32) data_in_w1_reg (.din(data_in), .en(data_in_w1_en), .q(data_in_w1), .clk(cclk));
-  dffe_ns #(32) data_in_w2_reg (.din(data_in), .en(data_in_w2_en), .q(data_in_w2), .clk(cclk));
+  dffe_ns_por0 #(32) data_in_w0_reg (.din(data_in), .en(data_in_w0_en), .q(data_in_w0), .clk(cclk));
+  dffe_ns_por0 #(32) data_in_w1_reg (.din(data_in), .en(data_in_w1_en), .q(data_in_w1), .clk(cclk));
+  dffe_ns_por0 #(32) data_in_w2_reg (.din(data_in), .en(data_in_w2_en), .q(data_in_w2), .clk(cclk));
 
 
   // Simple fifo.

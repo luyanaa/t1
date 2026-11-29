@@ -460,7 +460,7 @@ generate
 endgenerate
    
    // F stage thread PC regs;  use low power thr flop
-   dff_s  #(49)  t0_pcf_reg(.din (t0npc_bf), 
+   dff_s_por0  #(49)  t0_pcf_reg(.din (t0npc_bf), 
 			                  .clk (clk), 
 			                  .q   (t0pc_f), 
 			                  .se  (se), .si(), .so());
@@ -469,15 +469,15 @@ generate
    assign fdp_fcl_pc_oor_vec_f = {3'b0, t0pc_f[48]};
    assign swpc_bf = t0pc_f[47:0];
   end else begin : g_b2_n
-   dff_s  #(49)  t1_pcf_reg(.din (t1npc_bf), 
+   dff_s_por0  #(49)  t1_pcf_reg(.din (t1npc_bf), 
 			                  .clk (clk), 
 			                  .q   (t1pc_f), 
 			                  .se  (se), .si(), .so());
-   dff_s  #(49)  t2_pcf_reg(.din (t2npc_bf), 
+   dff_s_por0  #(49)  t2_pcf_reg(.din (t2npc_bf), 
 			                  .clk (clk), 
 			                  .q   (t2pc_f), 
 			                  .se  (se), .si(), .so());
-   dff_s  #(49)  t3_pcf_reg(.din (t3npc_bf), 
+   dff_s_por0  #(49)  t3_pcf_reg(.din (t3npc_bf), 
 			                  .clk (clk), 
 			                  .q   (t3pc_f), 
 			                  .se  (se), .si(), .so());
@@ -537,7 +537,7 @@ endgenerate
 			  .sel1_l (fcl_fdp_pcbf_sel_nosw_bf_l),
 			  .sel2_l (fcl_fdp_pcbf_sel_br_bf_l));
 
-   dff_s #(48)  pcf_reg(.din  (pc_bf), 
+   dff_s_por0 #(48)  pcf_reg(.din  (pc_bf), 
 		    .clk  (clk), 
 		    .q    (pc_f), 
 		    .se   (se), .si(), .so());
@@ -654,7 +654,7 @@ endgenerate
    
    
    // S stage thread PC regs;  use low power thr flop
-   dff_s  #(49)  t0pcs_reg(.din  (t0_next_pcs_f),  
+   dff_s_por0  #(49)  t0pcs_reg(.din  (t0_next_pcs_f),  
 		                   .q    (t0pc_s), 
 		                   .clk  (clk),  .se(se), .si(), .so());
 generate
@@ -662,13 +662,13 @@ generate
    assign pc_s = t0pc_s;
    assign npc_s = t0_next_pcs_f;
   end else begin : g_b5_n
-   dff_s  #(49)  t1pcs_reg(.din  (t1_next_pcs_f),  
+   dff_s_por0  #(49)  t1pcs_reg(.din  (t1_next_pcs_f),  
 		                   .q    (t1pc_s), 
 		                   .clk  (clk),  .se(se), .si(), .so());
-   dff_s  #(49)  t2pcs_reg(.din  (t2_next_pcs_f),  
+   dff_s_por0  #(49)  t2pcs_reg(.din  (t2_next_pcs_f),  
 		                   .q    (t2pc_s), 
 		                   .clk  (clk),  .se(se), .si(), .so());
-   dff_s  #(49)  t3pcs_reg(.din  (t3_next_pcs_f),  
+   dff_s_por0  #(49)  t3pcs_reg(.din  (t3_next_pcs_f),  
 		                   .q    (t3pc_s), 
 		                   .clk  (clk),  .se(se), .si(), .so());
    
@@ -697,10 +697,10 @@ generate
 endgenerate
 
    // D stage PC and nPC
-   dff_s  #(49)  pcd_reg(.din (pc_s), 
+   dff_s_por0  #(49)  pcd_reg(.din (pc_s), 
 		                 .q   (pc_d), 
 		                 .clk (clk),  .se(se), .si(), .so());
-   dff_s  #(49)  npcd_reg(.din  (npc_s), 
+   dff_s_por0  #(49)  npcd_reg(.din  (npc_s), 
 		                  .q    (npc_d), 
 		                  .clk  (clk), .se(se), .si(), .so());
 
@@ -713,10 +713,10 @@ endgenerate
    assign ifu_exu_pc_d = pc_d_adj[47:0];
 
    // E stage PC and nPC
-   dff_s  #(49)  pce_reg(.din (pc_d_adj), 
+   dff_s_por0  #(49)  pce_reg(.din (pc_d_adj), 
 		                 .q   (pc_e), 
 		                 .clk (clk), .se(se), .si(), .so());
-   dff_s  #(49)  npce_reg(.din  (npc_d_adj), 
+   dff_s_por0  #(49)  npce_reg(.din  (npc_d_adj), 
 		                  .q    (npc_e), 
 		                  .clk (clk), .se(se), .si(), .so());
 
@@ -724,20 +724,20 @@ endgenerate
    assign ifu_tlu_pc_oor_e = pc_e[48];
 
    // M stage PC and nPC
-   dff_s  #(49)  pcm_reg(.din  (pc_e), 
+   dff_s_por0  #(49)  pcm_reg(.din  (pc_e), 
 		                 .q    (pc_m), 
 		                 .clk  (clk),  .se(se), .si(), .so());
-   dff_s  #(49)  npcm_reg(.din (npc_e), 
+   dff_s_por0  #(49)  npcm_reg(.din (npc_e), 
 		                  .q   (npc_m), 
 		                  .clk (clk), .se(se), .si(), .so());
    assign ifu_tlu_pc_m = pc_m[48:0];
    assign ifu_tlu_npc_m = npc_m[48:0];
    
    // W stage PC and nPC
-   dff_s  #(49)  pcw_reg(.din  (pc_m), 
+   dff_s_por0  #(49)  pcw_reg(.din  (pc_m), 
 		                 .q    (pc_w), 
 		                 .clk  (clk),  .se(se), .si(), .so());
-   dff_s  #(49)  npcw_reg(.din (npc_m), 
+   dff_s_por0  #(49)  npcw_reg(.din (npc_m), 
 		                  .q   (npc_w), 
 		                  .clk (clk), .se(se), .si(), .so());
    
@@ -802,20 +802,20 @@ generate
 endgenerate
    
    // thread next trap pc reg
-   dff_s #(49) t0tnpcf_reg(.din  (trapnpc0_bf),
+   dff_s_por0 #(49) t0tnpcf_reg(.din  (trapnpc0_bf),
 		                   .q    (t0_trapnpc_f),
 		                   .clk  (clk),  .se(se), .si(), .so());
 generate
   if (`SPARC_SMT == 1) begin : g_b7
    assign thr_trappc_bf = t0_trapnpc_f;
   end else begin : g_b7_n
-   dff_s #(49) t1tnpcf_reg(.din  (trapnpc1_bf),
+   dff_s_por0 #(49) t1tnpcf_reg(.din  (trapnpc1_bf),
 		                   .q    (t1_trapnpc_f),
 		                   .clk  (clk),  .se(se), .si(), .so());
-   dff_s #(49) t2tnpcf_reg(.din  (trapnpc2_bf),
+   dff_s_por0 #(49) t2tnpcf_reg(.din  (trapnpc2_bf),
 		                   .q    (t2_trapnpc_f),
 		                   .clk  (clk),  .se(se), .si(), .so());
-   dff_s #(49) t3tnpcf_reg(.din  (trapnpc3_bf),
+   dff_s_por0 #(49) t3tnpcf_reg(.din  (trapnpc3_bf),
 		                   .q    (t3_trapnpc_f),
 		                   .clk  (clk),  .se(se), .si(), .so());
 
@@ -947,20 +947,20 @@ generate
 endgenerate
 
    // Thread Instruction Register
-   dff_s #(33) t0_inst_reg(.din  (t0inst_s1), 
+   dff_s_por0 #(33) t0_inst_reg(.din  (t0inst_s1), 
 		                   .q    (t0inst_s2),
 		                   .clk  (clk),  .se(se), .si(), .so());
 generate
   if (`SPARC_SMT == 1) begin : g_b9
    assign inst_s2 = t0inst_s2;
   end else begin : g_b9_n
-   dff_s #(33) t1_inst_reg(.din  (t1inst_s1), 
+   dff_s_por0 #(33) t1_inst_reg(.din  (t1inst_s1), 
 		                   .q    (t1inst_s2),
 		                   .clk  (clk),  .se(se), .si(), .so());
-   dff_s #(33) t2_inst_reg(.din  (t2inst_s1), 
+   dff_s_por0 #(33) t2_inst_reg(.din  (t2inst_s1), 
 		                   .q    (t2inst_s2),
 		                   .clk  (clk),  .se(se), .si(), .so());
-   dff_s #(33) t3_inst_reg(.din  (t3inst_s1), 
+   dff_s_por0 #(33) t3_inst_reg(.din  (t3inst_s1), 
 		                   .q    (t3inst_s2),
 		                   .clk  (clk),  .se(se), .si(), .so());
    
@@ -979,12 +979,12 @@ generate
 endgenerate
 
    // Rollback instruction
-   dff_s #(33) rbinst_d_reg(.din (fdp_inst_s[32:0]),
+   dff_s_por0 #(33) rbinst_d_reg(.din (fdp_inst_s[32:0]),
 			                  .q   (inst_d),
 			                  .clk (clk),
 			                  .se  (se), .si(), .so());
    
-   dff_s #(33) rbinst_e_reg(.din (inst_d),
+   dff_s_por0 #(33) rbinst_e_reg(.din (inst_d),
 			                  .q   (inst_e),
 			                  .clk (clk),
 			                  .se  (se), .si(), .so());
@@ -1047,12 +1047,12 @@ endgenerate
                               .tm_l (~se));
 `endif
 `ifdef FPGA_SYN_CLK_DFF
-   dffe_s #(33) t0nir_reg(.din (icd_fdp_topdata_s1[32:0]), 
+   dffe_s_por0 #(33) t0nir_reg(.din (icd_fdp_topdata_s1[32:0]), 
 		                   .q    (t0nir), 
 		                   .en  (~(fcl_fdp_thr_s1_l[0])), .clk(rclk), .se(se), .si(), .so());
 `else
    
-   dff_s #(33) t0nir_reg(.din  (icd_fdp_topdata_s1[32:0]), 
+   dff_s_por0 #(33) t0nir_reg(.din  (icd_fdp_topdata_s1[32:0]), 
 		                   .q    (t0nir), 
 		                   .clk  (clk_nir0), .se(se), .si(), .so());
 `endif
@@ -1071,11 +1071,11 @@ generate
                               .tm_l (~se));
 `endif
 `ifdef FPGA_SYN_CLK_DFF
-   dffe_s #(33)  t1nir_reg(.din  (icd_fdp_topdata_s1[32:0]), 
+   dffe_s_por0 #(33)  t1nir_reg(.din  (icd_fdp_topdata_s1[32:0]), 
 		                   .q    (t1nir), 
 		                   .en (~(fcl_fdp_thr_s1_l[1])), .clk  (rclk), .se(se), .si(), .so());
 `else
-   dff_s #(33) t1nir_reg(.din  (icd_fdp_topdata_s1[32:0]), 
+   dff_s_por0 #(33) t1nir_reg(.din  (icd_fdp_topdata_s1[32:0]), 
 		                   .q    (t1nir), 
 		                   .clk  (clk_nir1), .se(se), .si(), .so());
 `endif
@@ -1090,11 +1090,11 @@ generate
                               .tm_l (~se));
 `endif
 `ifdef FPGA_SYN_CLK_DFF
-   dffe_s #(33) t2nir_reg(.din  (icd_fdp_topdata_s1[32:0]),
+   dffe_s_por0 #(33) t2nir_reg(.din  (icd_fdp_topdata_s1[32:0]),
 		                   .q    (t2nir), 
 		                   .en (~(fcl_fdp_thr_s1_l[2])), .clk  (rclk), .se(se), .si(), .so());
 `else
-   dff_s #(33) t2nir_reg(.din  (icd_fdp_topdata_s1[32:0]),
+   dff_s_por0 #(33) t2nir_reg(.din  (icd_fdp_topdata_s1[32:0]),
 		                   .q    (t2nir), 
 		                   .clk  (clk_nir2), .se(se), .si(), .so());
 `endif
@@ -1108,12 +1108,12 @@ generate
                               .tm_l (~se));
 `endif
 `ifdef FPGA_SYN_CLK_DFF
-   dffe_s #(33) t3nir_reg(.din  (icd_fdp_topdata_s1[32:0]), 
+   dffe_s_por0 #(33) t3nir_reg(.din  (icd_fdp_topdata_s1[32:0]), 
 		                   .q    (t3nir), 
 		                   .en (~(fcl_fdp_thr_s1_l[3])), .clk  (rclk), .se(se), .si(), .so());
 `else
    
-   dff_s #(33) t3nir_reg(.din  (icd_fdp_topdata_s1[32:0]), 
+   dff_s_por0 #(33) t3nir_reg(.din  (icd_fdp_topdata_s1[32:0]), 
 		                   .q    (t3nir), 
 		                   .clk  (clk_nir3), .se(se), .si(), .so());
 `endif
