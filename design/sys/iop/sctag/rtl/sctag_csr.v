@@ -241,8 +241,14 @@ assign	csr_l2_control_prev[21:1] =   csr_inst_wr_data_c8[21:1]  ;
 
 assign	csr_l2_control_prev_0_l  =  ~csr_inst_wr_data_c8[0] ;
 
-dffre_s     #(1)    ff_csr_l2_control_reg_0   (.din(csr_l2_control_prev_0_l), 
-			.en(csr_ctl_wr_en_c8), .rst(~dbb_rst_l) ,
+// PORT DEVIATION: the chip powers up with L2_control[0] = 1, i.e. the
+// L2 in "off"/bypass mode, and real firmware clears it early in boot.  We
+// have no such firmware, so bring the L2 up enabled instead: same flop,
+// but power-on-reset initialised to 1 (no async reset, so a later
+// software write to L2_control still works unchanged).
+dffe_s_por0 #(1, 1'b1) ff_csr_l2_control_reg_0 (
+			.din(csr_l2_control_prev_0_l),
+			.en(csr_ctl_wr_en_c8),
 			.clk(rclk), .q(csr_l2_control_reg_0_l), .se(se), .si(), .so());
 
 assign	csr_l2_control_reg[0] = ~csr_l2_control_reg_0_l ;
