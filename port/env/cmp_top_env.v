@@ -553,17 +553,132 @@ module cmp_top;
   wire [15:0] be_wb_idx;
   wire [511:0] be_wb_data;
   wire        be_wb_multi;
+  wire        be_wb_reg;
   dram_be_adapter u_dram_be(
      .wb_pulse(be_wb_pulse), .wb_ch(be_wb_ch), .wb_idx(be_wb_idx),
-     .wb_data(be_wb_data), .wb_multi(be_wb_multi));
+     .wb_data(be_wb_data), .wb_multi(be_wb_multi), .wb_reg(be_wb_reg));
+
+  // End-of-run census of the backend arrays: proves whether anything the
+  // model committed actually landed in its own storage.
+  task be_dump_arrays;
+    integer i;
+    begin
+      i = 0;
+      while (i < 65536 && cmp_top.iop.dram02.l2mem_ch0.ram_mem[i] === 512'b0)
+        i = i + 1;
+      if (i < 65536)
+        $display("[cmp_top_env] DUMP ch0 first-nonzero=%0d word0=%h", i,
+                 cmp_top.iop.dram02.l2mem_ch0.ram_mem[i][511:448]);
+      else
+        $display("[cmp_top_env] DUMP ch0 ALL-ZERO");
+      $display("[cmp_top_env] DUMP ch0[12288]=%h",
+               cmp_top.iop.dram02.l2mem_ch0.ram_mem[12288][511:448]);
+    end
+  endtask
+
+  // ----------------------------------------------------------------
+  // Store-intent scoreboard.  Every cacheable store the core issues is
+  // *observed* here - recorded, never applied to any memory.  A write-back
+  // is then checked three ways: the committed line must carry the recorded
+  // value in every word we saw a store for, the address encoded in the
+  // reported line index must be the one the store went to, and reading the
+  // line back from the model just after the commit must return exactly
+  // what was committed.
+  // Strict only under +scb (cmp-diag passes it): a diag that uses byte or
+  // halfword stores would need store-mask modelling, which this table does
+  // not have yet.
+  // ----------------------------------------------------------------
+  localparam integer SCBN = 128;
+  reg [39:0] scb_pa [0:SCBN-1];
+  reg [63:0] scb_dt [0:SCBN-1];
+  reg        scb_v  [0:SCBN-1];
+  integer    scb_n, scb_wb_n, scb_word_n, scb_bad_n, scb_mem_bad_n, scb_ovf;
+  reg        scb_on;
+  initial begin
+    scb_on = $test$plusargs("scb") ? 1'b1 : 1'b0;
+    scb_n = 0; scb_wb_n = 0; scb_word_n = 0; scb_bad_n = 0;
+    scb_mem_bad_n = 0; scb_ovf = 0;
+  end
+
+  task scb_record;
+    input [39:0] pa;
+    input [63:0] d;
+    integer i;
+    reg found;
+    begin
+      found = 1'b0;
+      for (i = 0; i < SCBN; i = i + 1)
+        if (scb_v[i] && scb_pa[i] == pa) begin
+          scb_dt[i] = d;
+          found = 1'b1;
+        end
+      if (!found) begin
+        if (scb_n < SCBN) begin
+          scb_pa[scb_n] = pa;
+          scb_dt[scb_n] = d;
+          scb_v[scb_n]  = 1'b1;
+          scb_n = scb_n + 1;
+        end else
+          scb_ovf = scb_ovf + 1;
+      end
+    end
+  endtask
 
   // Committed write-backs, straight from the backend adapter.  Printed
   // unconditionally so a regression log always shows what reached memory.
-  always @(posedge be_wb_pulse) begin
-    $display("[cmp_top_env] WB ch=%0d idx=%0d data=%h t=%0t",
-             be_wb_ch, be_wb_idx, be_wb_data, $time);
-    if (be_wb_multi)
-      $display("[cmp_top_env] WB ERROR: two channels committed in one cycle, report incomplete");
+  always @(posedge be_wb_pulse) begin : wb_check
+    reg [39:0]  base;
+    reg [511:0] got;
+    reg [63:0]  wv;
+    integer     w, i, checked, bad, membad;
+    reg         hit;
+    begin
+      // PA of the reported line: boot window 0xfff0_0000_00, RAM window
+      // 0x0f00_0000_00, both 64B lines
+      base = (be_wb_reg ? 40'hfff0000000 : 40'h0f0000000)
+             + ({16'b0, be_wb_idx, 6'b0});
+      $display("[cmp_top_env] WB ch=%0d idx=%0d reg=%b pa=%h data=%h t=%0t",
+               be_wb_ch, be_wb_idx, be_wb_reg, base, be_wb_data, $time);
+      if (be_wb_multi)
+        $display("[cmp_top_env] WB ERROR: two channels committed in one cycle, report incomplete");
+
+      checked = 0; bad = 0; membad = 0;
+      for (w = 0; w < 8; w = w + 1) begin
+        wv = be_wb_data[511 - 64*w -: 64];
+        hit = 1'b0;
+        for (i = 0; i < SCBN; i = i + 1)
+          if (scb_v[i] && scb_pa[i] == base + 8*w) begin
+            hit = 1'b1;
+            checked = checked + 1;
+            if (scb_dt[i] !== wv) bad = bad + 1;
+          end
+      end
+      // the model commits the line with a non-blocking assignment in the
+      // same time step this pulse is registered; one ps later the array
+      // holds the new line
+      #1;
+      u_dram_be.read_line(be_wb_ch, base, got);
+      if (got !== be_wb_data) membad = 1;
+      scb_wb_n     = scb_wb_n + 1;
+      scb_word_n   = scb_word_n + checked;
+      scb_bad_n    = scb_bad_n + bad;
+      scb_mem_bad_n = scb_mem_bad_n + membad;
+      $display("[cmp_top_env] SCB WB ch=%0d idx=%0d words=%0d match=%0d mem=%0s",
+               be_wb_ch, be_wb_idx, checked, bad,
+               membad ? "BAD" : "OK");
+      if (bad != 0)
+        $display("[cmp_top_env] SCB FAIL: committed data != recorded store, idx=%0d", be_wb_idx);
+      if (membad) begin
+        $display("[cmp_top_env] SCB FAIL: memory after commit != committed line, ch=%0d pa=%h mem0=%h exp0=%h",
+                 be_wb_ch, base, got[511:448], be_wb_data[511:448]);
+        if (be_wb_ch == 2'd0)
+          $display("[cmp_top_env] SCB FAIL:   ch0 model array[%0d]=%h",
+                   be_wb_idx, cmp_top.iop.dram02.l2mem_ch0.ram_mem[be_wb_idx][511:448]);
+      end
+      if (scb_on && checked == 0)
+        $display("[cmp_top_env] SCB NOTE: write-back idx=%0d has no recorded store (data %h)",
+                 be_wb_idx, be_wb_data);
+    end
   end
 
   //---------------------------------------------------------------
@@ -908,7 +1023,7 @@ module cmp_top;
     u_dram_be.clear_all();
     if ($value$plusargs("boot_mem=%s", boot_mem_path))
       boot_load_image(boot_mem_path);
-    u_dram_be.read64(40'h0f0000000, chk64);
+    u_dram_be.read64(2'd0, 40'h0f0000000, chk64);
     $display("[cmp_top_env] preload check ram[0f0000000] = %h", chk64);
     if (boot_image_words == 0) begin
       // No image: the proven mini program at the reset PC (0xfffff0000020).
@@ -1088,6 +1203,8 @@ module cmp_top;
       // the L2 line, which reaches memory through writeback alone.
       if (!realmem_mode || pa[39])
         mmio_shadow_write(pa, data);
+      else
+        scb_record(pa, data);   // observe only: the L2 line is untouched
       // Standard T1 diag verdict word (same convention as port/tb/tb_diag.v):
       // one-hot TID in the low 32 bits, fail code in the upper 32 bits
       // (zero => good trap).
@@ -1287,6 +1404,7 @@ module cmp_top;
   wire [3:0] exp_thr_mask = (4'd1 << por_threads) - 4'd1;
   reg  finish_on_diag;
   reg  finish_done = 1'b0;
+  reg  scb_summed  = 1'b0;
   initial finish_on_diag = $test$plusargs("finish_on_diag") ? 1'b1 : 1'b0;
   always @(posedge cmp_top.iop.cmp_gclk) begin
     if (!diag_done && fail_code != 32'h0) begin
@@ -1297,6 +1415,12 @@ module cmp_top;
       diag_done = 1'b1;
       $display("[cmp_top_env] DIAG PASS (%0d thread(s)): seen=%b",
                por_threads, seen_thr_mask);
+    end
+    if (diag_done && !scb_summed) begin
+      scb_summed = 1'b1;
+      $display("[cmp_top_env] SCB SUMMARY write-backs=%0d words-checked=%0d data-mismatch=%0d mem-mismatch=%0d overflow=%0d",
+               scb_wb_n, scb_word_n, scb_bad_n, scb_mem_bad_n, scb_ovf);
+      be_dump_arrays;
     end
     if (diag_done && finish_on_diag && !finish_done) begin
       // Nothing behind this point is under test; without this the sim would

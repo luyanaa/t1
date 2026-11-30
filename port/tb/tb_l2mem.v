@@ -120,6 +120,7 @@ module tb_l2mem;
 
    localparam [39:0] BOOT = 40'hff_f000_0000;
    localparam [39:0] RAM  = 40'h00_f000_0000;
+   reg [63:0] dbg_m64;
 
    // expected line contents: byte b of the line holds value b
    function [63:0] pat_word;
@@ -324,6 +325,12 @@ module tb_l2mem;
       else if (got_data[0] !== inv_chunk(0))
         fail("written line did not read back");
       else if (proto_err) fail("write path raised proto_err");
+
+      // The commit must also land in the model's own storage - a read-back
+      // that only echoes the line buffer would hide a broken commit.
+      dut.mem_read64(RAM, dbg_m64);
+      if (dbg_m64 !== got_data[0][127:64])
+        fail("commit did not land in the model array");
 
       $display("-- 6. out-of-map read");
       do_read(35'h000_0040, 3'd7, 1'b0, 4, 2'd0, 1'b1);

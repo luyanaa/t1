@@ -583,7 +583,7 @@ CMP_THREADS  ?= 1
 CMP_MAXCYCLE ?= 300000
 CMP_TIMEOUT  ?= 1800
 CMP_LOG      ?= $(BUILD)/cmp_run.log
-CMP_ERR_RE   := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|DIAG FAIL|WB ERROR
+CMP_ERR_RE   := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|DIAG FAIL|WB ERROR|SCB FAIL
 
 $(BUILD)/diag/%/%.mem: $(ROOT)/port/diag/%.s
 	$(MAKE) -C $(ROOT)/port diag-build DIAG=$(ROOT)/port/diag/$*.s
@@ -600,7 +600,7 @@ cmp-diag: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi
 		-M $(ROOT)/port/pli -m init_jbus_model_vpi \
 		$(BUILD)/cmp_top_env.vvp \
 		+boot_mem=$(CMP_MEM) +threads=$(CMP_THREADS) \
-		+sjm_trigger_force=1200000 +no_smoke_finish +realmem +finish_on_diag \
+		+sjm_trigger_force=1200000 +no_smoke_finish +realmem +finish_on_diag +scb \
 		+max_cycle=$(CMP_MAXCYCLE) \
 		> $(CMP_LOG) 2>&1 || \
 		{ tail -30 $(CMP_LOG); echo "CMP-DIAG FAIL (exit or timeout, log $(CMP_LOG))"; exit 1; }
@@ -610,7 +610,7 @@ cmp-diag: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi
 	@grep -q "DIAG PASS" $(CMP_LOG) || \
 		{ tail -30 $(CMP_LOG); echo "CMP-DIAG FAIL (no DIAG PASS, log $(CMP_LOG))"; exit 1; }
 	@printf "CMP-DIAG PASS: %s  write-backs=%s  log=%s\n" "$(notdir $(CMP_MEM))" \
-		"$$(grep -c 'WB ch=' $(CMP_LOG) || true)" "$(CMP_LOG)"
+		"$$(grep -c '^\[cmp_top_env\] WB ch=' $(CMP_LOG) || true)" "$(CMP_LOG)"
 
 clean:
 	rm -rf $(BUILD)

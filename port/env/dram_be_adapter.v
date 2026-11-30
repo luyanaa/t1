@@ -19,6 +19,7 @@
 module dram_be_adapter(
    output reg         wb_pulse,   // one clk per committed 64B line
    output reg [1:0]   wb_ch,      // 0..3 = dram02/0, dram02/1, dram13/0, dram13/1
+   output reg         wb_reg,     // 1 = boot window, 0 = RAM window
    output reg [15:0]  wb_idx,     // model line index (64B lines)
    output reg [511:0] wb_data,    // the full line as committed
    output reg         wb_multi    // two commits in one clk: report is partial
@@ -27,7 +28,7 @@ module dram_be_adapter(
    // ---- clocks -------------------------------------------------------
    // dram_gclk is forced to the bench clock by cmp_top_env; sampling it
    // here keeps that one XMR out of the rest of the bench.
-   wire be_clk = cmp_top.iop.dram_gclk;
+   wire be_clk = cmp_top.iop.cmp_gclk;   // the clock the model itself runs on
 
    task clear_all;
       begin
@@ -52,11 +53,36 @@ module dram_be_adapter(
       end
    endtask
 
+   // Read one 64-bit word.  `ch` is the channel that owns the line -
+   // 0..3 = dram02/0, dram02/1, dram13/0, dram13/1.
    task read64;
+      input  [1:0]  ch;
       input  [39:0] pa;
       output [63:0] val;
       begin
-         cmp_top.iop.dram02.l2mem_ch0.mem_read64(pa, val);
+         case (ch)
+           2'd0: cmp_top.iop.dram02.l2mem_ch0.mem_read64(pa, val);
+           2'd1: cmp_top.iop.dram02.l2mem_ch1.mem_read64(pa, val);
+           2'd2: cmp_top.iop.dram13.l2mem_ch0.mem_read64(pa, val);
+           default: cmp_top.iop.dram13.l2mem_ch1.mem_read64(pa, val);
+         endcase
+      end
+   endtask
+
+   // Full 64B line, for post-commit checks.  Local words, then one
+   // concatenation: passing part-selects of an output straight into
+   // another task's output is legal but fragile.
+   task read_line;
+      input  [1:0]   ch;
+      input  [39:0]  pa;
+      output [511:0] val;
+      integer k;
+      reg [63:0] w;
+      begin
+         for (k = 0; k < 8; k = k + 1) begin
+            read64(ch, pa + 8*k, w);
+            val[511 - 64*k -: 64] = w;
+         end
       end
    endtask
 
@@ -72,6 +98,7 @@ module dram_be_adapter(
           cmp_top.iop.dram02.l2mem_ch0.wvalid) begin
          wb_pulse <= 1'b1;
          wb_ch    <= 2'd0;
+         wb_reg   <= cmp_top.iop.dram02.l2mem_ch0.wreg;
          wb_idx   <= cmp_top.iop.dram02.l2mem_ch0.wline_idx;
          wb_data  <= {cmp_top.iop.dram02.l2mem_ch0.wshift[447:0],
                       cmp_top.iop.dram02.l2mem_ch0.wr_data};
@@ -81,6 +108,7 @@ module dram_be_adapter(
                    cmp_top.iop.dram02.l2mem_ch1.wvalid) begin
          wb_pulse <= 1'b1;
          wb_ch    <= 2'd1;
+         wb_reg   <= cmp_top.iop.dram02.l2mem_ch1.wreg;
          wb_idx   <= cmp_top.iop.dram02.l2mem_ch1.wline_idx;
          wb_data  <= {cmp_top.iop.dram02.l2mem_ch1.wshift[447:0],
                       cmp_top.iop.dram02.l2mem_ch1.wr_data};
@@ -90,6 +118,7 @@ module dram_be_adapter(
                    cmp_top.iop.dram13.l2mem_ch0.wvalid) begin
          wb_pulse <= 1'b1;
          wb_ch    <= 2'd2;
+         wb_reg   <= cmp_top.iop.dram13.l2mem_ch0.wreg;
          wb_idx   <= cmp_top.iop.dram13.l2mem_ch0.wline_idx;
          wb_data  <= {cmp_top.iop.dram13.l2mem_ch0.wshift[447:0],
                       cmp_top.iop.dram13.l2mem_ch0.wr_data};
@@ -99,6 +128,7 @@ module dram_be_adapter(
                    cmp_top.iop.dram13.l2mem_ch1.wvalid) begin
          wb_pulse <= 1'b1;
          wb_ch    <= 2'd3;
+         wb_reg   <= cmp_top.iop.dram13.l2mem_ch1.wreg;
          wb_idx   <= cmp_top.iop.dram13.l2mem_ch1.wline_idx;
          wb_data  <= {cmp_top.iop.dram13.l2mem_ch1.wshift[447:0],
                       cmp_top.iop.dram13.l2mem_ch1.wr_data};
@@ -108,6 +138,7 @@ module dram_be_adapter(
    initial begin
       wb_pulse = 1'b0;
       wb_ch    = 2'd0;
+      wb_reg   = 1'b0;
       wb_idx   = 16'd0;
       wb_data  = 512'b0;
       wb_multi = 1'b0;
