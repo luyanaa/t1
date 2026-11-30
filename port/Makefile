@@ -51,6 +51,7 @@ FPGA_BUILD := $(BUILD)/fpga
 ASIC_DIR := $(ROOT)/port/asic
 
 .PHONY: all filelist icarus verilator yosys smoke smoke-verilator diag-smoke fpu-smoke fpu-unit regress clean \
+	cmp-env-build cmp-env-run cmp-diag regress-core regress-memif regress-cmp regress-axi regress-all \
 	fpga-flist fpga-sim fpga-synth fpga-pnr fpga-bitstream fpga fpga-smoke \
 	asic-smoke asic-config asic-synth \
 	playback playback-nop playback-simple_br playback-smoke \
@@ -211,13 +212,52 @@ l2mem-unit: $(BUILD)/tb_l2mem.vvp
 		{ cat $(BUILD)/l2mem_unit.log; exit 1; }
 	@tail -2 $(BUILD)/l2mem_unit.log
 
+# ---------------------------------------------------------------
+# Regression suites.  Every target greps for its own PASS marker and fails
+# loudly, so a green regression means the check ran - not that nothing
+# complained.  Split by what a change can break:
+#
+#   make regress-core    architecture smoke, no memory image   (~minutes)
+#   make regress-memif   L2 memory interface: model unit test + full-chip
+#                        image runs through the real L2      (tens of minutes)
+#   make regress-cmp     full-chip integration smoke (DDR + SJM)
+#   make regress-axi     reserved: exits non-zero until an AXI4 backend exists
+#   make regress-all     core + memif + cmp
+#   make regress         alias for regress-all
+# ---------------------------------------------------------------
 ifeq ($(FPU),1)
-regress: smoke smoke-verilator diag-smoke fpu-unit
-	@echo "REGRESSION PASS (smoke x2 simulators + multi-thread diag + FPU unit)"
+regress-core: smoke smoke-verilator diag-smoke fpu-unit l2mem-unit
+	@echo "REGRESSION PASS (core: smoke x2 simulators + multi-thread diag + FPU unit + L2 model unit)"
 else
-regress: smoke smoke-verilator diag-smoke
-	@echo "REGRESSION PASS (smoke x2 simulators + multi-thread diag)"
+regress-core: smoke smoke-verilator diag-smoke l2mem-unit
+	@echo "REGRESSION PASS (core: smoke x2 simulators + multi-thread diag + L2 model unit)"
 endif
+
+regress-cmp: cmp-env-run
+	@echo "REGRESSION PASS (cmp: full chip + DDR + SJM 4/5 + POR)"
+
+regress-memif: l2mem-unit \
+		$(BUILD)/diag/mem_dump/mem_dump.mem \
+		$(BUILD)/diag/mem_evict/mem_evict.mem
+	@mkdir -p $(BUILD)/regress
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mem_dump/mem_dump.mem \
+		CMP_LOG=$(BUILD)/regress/mem_dump.log \
+		CMP_MAXCYCLE=20000 CMP_TIMEOUT=1200
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mem_evict/mem_evict.mem \
+		CMP_LOG=$(BUILD)/regress/mem_evict.log \
+		CMP_MAXCYCLE=20000 CMP_TIMEOUT=1800
+	@echo "REGRESSION PASS (memif: L2 model unit + mem_dump + mem_evict through the real L2)"
+
+regress-axi:
+	@echo "regress-axi: no AXI4 backend yet (see #6 L2 bring-up); refusing to report a pass"
+	@exit 1
+
+regress-all: regress-core regress-memif regress-cmp
+	@echo "REGRESSION PASS (all)"
+
+regress: regress-all
 
 # ---------------------------------------------------------------
 # Generic diag testbench (image-driven L2 responder)
@@ -407,6 +447,11 @@ CMP_DRAM_F := port/env/cmp_dram.f
 # DIMM model select: default = functional dimm_mem.v (image preloadable
 # via $init_jbus_model); INERT_DIMM=1 falls back to the old dimm_stub.
 DIMM_DEFS := $(if $(filter 1,$(INERT_DIMM)),-DINERT_DIMM,)
+# The L2 line-transaction model is the default memory backend.  Override with
+# L2MEM_DEF= to build the original dram.v / DIMM path back in.  It must have a
+# default: a bare "make" (or any target that triggers a rebuild) without it
+# would silently produce the legacy backend.
+L2MEM_DEF ?= -DRTL_L2MEM_DRAM
 # iobdg select: IOBDG=1 compiles the real I/O bridge (`-DRTL_IOBDG`), which
 # gives the real PCX->i2c->jbi->JBus boot-fetch path and the genuine iobdg
 # firstthr_int POR thread-reset packet (replaces the env's CPX injection).
@@ -478,15 +523,18 @@ $(ROOT)/port/pli/dispmon.vpi:
 	@test -f $@ || (cd $(ROOT)/port/pli && $(IVERILOG_VPI) dispmon_vpi.c)
 
 $(BUILD)/cmp_top_env.vvp: filelist $(ROOT)/$(ENV_SRC) $(ROOT)/$(CMP_DRAM_F) \
-		$(ROOT)/$(SJM_RTL) $(ROOT)/port/pli/sjm/sjm.vpi
-	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s cmp_top \
+		$(ROOT)/$(SJM_RTL) $(ROOT)/port/env/dram_be_adapter.v \
+		$(ROOT)/port/pli/sjm/sjm.vpi
+	# defines come before every source file: iverilog applies -D in
+	# command-line order, and a define placed after a file does not reach it.
+	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) $(DIMM_DEFS) $(IOBDG_DEFS) \
+		-DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT $(L2MEM_DEF) $(EXTRA_DEFS) \
+		-s cmp_top \
 		-f $(BUILD)/core1_rtl.f \
 		$(ENV_SRC) -f $(CMP_DRAM_F) $(SJM_RTL) \
-		port/env/mem_backdoor.v \
+		port/env/mem_backdoor.v port/env/dram_be_adapter.v \
 		port/env/monitor_min.v \
-		-DIVPORT_NO_MON $(DIMM_DEFS) $(IOBDG_DEFS) -DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT \
-		$(L2MEM_DEF) \
-		$(EXTRA_DEFS) \
+		-DIVPORT_NO_MON \
 		-L $(ROOT)/port/pli/sjm -m sjm \
 		-o $(BUILD)/cmp_top_env.vvp \
 		-I. -Iport/tb -Iport/env -Iport/env/dram -Iverif/env/cmp
@@ -524,6 +572,45 @@ cmp-env-run: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi
 		{ echo "CMP-ENV FAIL - see $(BUILD)/cmp_top_env_smoke.log"; exit 1; }
 	@echo "CMP-ENV PASS (full chip + DDR + SJM 4/5 + POR)"
 
+
+# ---------------------------------------------------------------
+# Image-driven run of the full chip through the real L2.
+#   make -C port cmp-diag CMP_MEM=port/build/diag/mem_dump/mem_dump.mem
+# Checks: DIAG PASS present, and no bench/backend error line anywhere.
+# ---------------------------------------------------------------
+CMP_MEM      ?=
+CMP_THREADS  ?= 1
+CMP_MAXCYCLE ?= 300000
+CMP_TIMEOUT  ?= 1800
+CMP_LOG      ?= $(BUILD)/cmp_run.log
+CMP_ERR_RE   := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|DIAG FAIL|WB ERROR
+
+$(BUILD)/diag/%/%.mem: $(ROOT)/port/diag/%.s
+	$(MAKE) -C $(ROOT)/port diag-build DIAG=$(ROOT)/port/diag/$*.s
+
+cmp-diag: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi
+	@test -n "$(CMP_MEM)" || { echo "cmp-diag: CMP_MEM=<image.mem> is required"; exit 2; }
+	@test -f $(CMP_MEM) || { echo "cmp-diag: no such image $(CMP_MEM)"; exit 2; }
+	@mkdir -p $(SJM_RUNDIR) $(dir $(CMP_LOG))
+	@test -f $(SJM_RUNDIR)/sjm_4.cmd || cp $(ROOT)/$(SJM_FIXDIR)/sjm_4.cmd $(SJM_RUNDIR)/
+	@test -f $(SJM_RUNDIR)/sjm_5.cmd || cp $(ROOT)/$(SJM_FIXDIR)/sjm_5.cmd $(SJM_RUNDIR)/
+	@echo "== cmp-diag $(notdir $(CMP_MEM)) threads=$(CMP_THREADS) max_cycle=$(CMP_MAXCYCLE)"
+	cd $(SJM_RUNDIR) && timeout --kill-after=10 $(CMP_TIMEOUT) $(VVP) -n \
+		-M $(ROOT)/port/pli -m dispmon \
+		-M $(ROOT)/port/pli -m init_jbus_model_vpi \
+		$(BUILD)/cmp_top_env.vvp \
+		+boot_mem=$(CMP_MEM) +threads=$(CMP_THREADS) \
+		+sjm_trigger_force=1200000 +no_smoke_finish +realmem +finish_on_diag \
+		+max_cycle=$(CMP_MAXCYCLE) \
+		> $(CMP_LOG) 2>&1 || \
+		{ tail -30 $(CMP_LOG); echo "CMP-DIAG FAIL (exit or timeout, log $(CMP_LOG))"; exit 1; }
+	@if grep -qE "$(CMP_ERR_RE)" $(CMP_LOG); then \
+		grep -nE "$(CMP_ERR_RE)" $(CMP_LOG) | head -10; \
+		echo "CMP-DIAG FAIL (error line above, log $(CMP_LOG))"; exit 1; fi
+	@grep -q "DIAG PASS" $(CMP_LOG) || \
+		{ tail -30 $(CMP_LOG); echo "CMP-DIAG FAIL (no DIAG PASS, log $(CMP_LOG))"; exit 1; }
+	@printf "CMP-DIAG PASS: %s  write-backs=%s  log=%s\n" "$(notdir $(CMP_MEM))" \
+		"$$(grep -c 'WB ch=' $(CMP_LOG) || true)" "$(CMP_LOG)"
 
 clean:
 	rm -rf $(BUILD)

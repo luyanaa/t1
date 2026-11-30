@@ -546,6 +546,26 @@ module cmp_top;
   //---------------------------------------------------------------
   mem_backdoor mem_backdoor();
 
+  // Single owner of the DRAM backend wiring (see port/env/dram_be_adapter.v).
+  // No other site in this bench touches dram02/dram13 instances directly.
+  wire        be_wb_pulse;
+  wire [1:0]  be_wb_ch;
+  wire [15:0] be_wb_idx;
+  wire [511:0] be_wb_data;
+  wire        be_wb_multi;
+  dram_be_adapter u_dram_be(
+     .wb_pulse(be_wb_pulse), .wb_ch(be_wb_ch), .wb_idx(be_wb_idx),
+     .wb_data(be_wb_data), .wb_multi(be_wb_multi));
+
+  // Committed write-backs, straight from the backend adapter.  Printed
+  // unconditionally so a regression log always shows what reached memory.
+  always @(posedge be_wb_pulse) begin
+    $display("[cmp_top_env] WB ch=%0d idx=%0d data=%h t=%0t",
+             be_wb_ch, be_wb_idx, be_wb_data, $time);
+    if (be_wb_multi)
+      $display("[cmp_top_env] WB ERROR: two channels committed in one cycle, report incomplete");
+  end
+
   //---------------------------------------------------------------
   // $init_jbus_model (legacy cmp_top.v:735).  Reads +mem.image=<file>
   // plusarg, defaults to "mem.image".
@@ -795,8 +815,10 @@ module cmp_top;
   // The backing store may only be written before the core starts running.
   // After bench_armed is set, the cached arrays change exclusively through
   // real memory-side write transactions on dram_l2mem.
+  // Cleared at the top of boot_image_init, i.e. in the same block that
+  // loads the image: two separate initial blocks have no defined order,
+  // and an X here would silently skip the preload.
   reg bench_armed;
-  initial bench_armed = 1'b0;
 
   task image_preload_write;
     input [39:0] pa;
@@ -810,13 +832,10 @@ module cmp_top;
           boot_mem_red[pa[16:3]] = val;
         else if (pa[39:23] == 17'h0_0000)    // shadow covers PA < 8 MB only
           boot_mem_low[pa[22:3]] = val;
-        // PA 0x0f000000 (the L2 DRAM window) is modelled by dram_l2mem alone;
-        // these four calls are the *only* legal way into the cached arrays
-        // from the bench, and they stop once the image is loaded.
-        cmp_top.iop.dram02.l2mem_ch0.mem_write64(pa, val);
-        cmp_top.iop.dram02.l2mem_ch1.mem_write64(pa, val);
-        cmp_top.iop.dram13.l2mem_ch0.mem_write64(pa, val);
-        cmp_top.iop.dram13.l2mem_ch1.mem_write64(pa, val);
+        // PA 0x0f000000 (the L2 DRAM window) is modelled by the backend
+        // alone; this is the only legal way in from the bench, and it stops
+        // once the image is loaded.
+        u_dram_be.preload_write(pa, val);
       end
     end
   endtask
@@ -884,14 +903,12 @@ module cmp_top;
     reg [256*8-1:0] boot_mem_path;
     reg [63:0]      chk64;
     boot_image_words = 0;
+    bench_armed = 1'b0;
     // one owner: clear the L2 model and then load it, in this block only
-    cmp_top.iop.dram02.l2mem_ch0.mem_clear();
-    cmp_top.iop.dram02.l2mem_ch1.mem_clear();
-    cmp_top.iop.dram13.l2mem_ch0.mem_clear();
-    cmp_top.iop.dram13.l2mem_ch1.mem_clear();
+    u_dram_be.clear_all();
     if ($value$plusargs("boot_mem=%s", boot_mem_path))
       boot_load_image(boot_mem_path);
-    cmp_top.iop.dram02.l2mem_ch0.mem_read64(40'h0f0000000, chk64);
+    u_dram_be.read64(40'h0f0000000, chk64);
     $display("[cmp_top_env] preload check ram[0f0000000] = %h", chk64);
     if (boot_image_words == 0) begin
       // No image: the proven mini program at the reset PC (0xfffff0000020).
@@ -1268,6 +1285,9 @@ module cmp_top;
   // good trap (one-hot OR'ed in seen_thr_mask); FAIL as soon as any thread
   // reports a fail code.
   wire [3:0] exp_thr_mask = (4'd1 << por_threads) - 4'd1;
+  reg  finish_on_diag;
+  reg  finish_done = 1'b0;
+  initial finish_on_diag = $test$plusargs("finish_on_diag") ? 1'b1 : 1'b0;
   always @(posedge cmp_top.iop.cmp_gclk) begin
     if (!diag_done && fail_code != 32'h0) begin
       diag_done = 1'b1;
@@ -1277,6 +1297,14 @@ module cmp_top;
       diag_done = 1'b1;
       $display("[cmp_top_env] DIAG PASS (%0d thread(s)): seen=%b",
                por_threads, seen_thr_mask);
+    end
+    if (diag_done && finish_on_diag && !finish_done) begin
+      // Nothing behind this point is under test; without this the sim would
+      // grind to +max_cycle long after the result is known, and a passing
+      // run would look like a timeout to the regression driver.
+      finish_done = 1'b1;
+      #100000;   // 100 ns: let the pending $display drain
+      $finish;
     end
   end
 

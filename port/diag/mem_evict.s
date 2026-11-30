@@ -3,9 +3,10 @@
 !   1. 16 lines at 256KB stride share the set; each is filled, then one
 !      doubleword is written, so ways 0..11 hold dirty lines.
 !   2. the 13th..16th fills evict; the port must see 8-beat write-backs.
-!   3. the four evicted lines (LRU victims, order chosen by hardware, not
-!      by this test) are read again: the refill can only return the written
-!      pattern if the write-back really committed to memory.
+!   3. all 16 lines are read again.  Which ones were evicted is chosen by
+!      the replacement policy, not by this test, so every alias is re-read:
+!      a victim can only return its pattern if the write-back really
+!      committed to memory, a survivor is an L2 hit that must also match.
 ! Each read-back is stored through the L2 to a log line, so the whole line
 ! shows up as "Q STL2 pa=.. data=.." lines in the bench log.
 #define THREAD_MASK 0x1
@@ -24,8 +25,8 @@ main:
 	bne	1b
 	 nop
 
-	mov	4, %l3
-	set	0xf0000000, %g1		! stage 3: re-read the victims
+	mov	16, %l3
+	set	0xf0000000, %g1		! stage 3: re-read every alias
 	set	0xf03f0000, %o2		! log line inside the window
 2:	ldx	[%g1], %g2
 	stx	%g2, [%o2]
