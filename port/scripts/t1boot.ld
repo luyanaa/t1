@@ -2,6 +2,14 @@
 ENTRY(Power_On_Reset)
 SECTIONS
 {
+  /* Cacheable DRAM window, PA 0x0f000000 (PA[39]=0).  This is the only
+     region the real L2 can see: the core derives the PCX destination as
+     {PA[39], PA[7:6]} (ifu_ifqdp.v:413) and PA[39]=1 means "uncached, go
+     to the IO bridge".  Diags that want to exercise sctag/fbctl/
+     dram_l2mem put their buffers here. */
+  . = 0x00000000f0000000;
+  .drambuf : { *(.drambuf) }
+
   /* RED page: trap table + boot body (PA = VA[39:0] per tb_core_smoke) */
   . = 0xfffff0000000;
   .vectors : { *(.vectors) }

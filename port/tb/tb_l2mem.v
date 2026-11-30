@@ -32,6 +32,38 @@ module tb_l2mem;
    wire         mecc_err_r2, secc_err_r2;
 
    integer errors;
+   // must match zzecc_sctag_ecc39 (lib/m1/m1.behV): with parity=0 the cflag/
+   // pflag outputs are the check bits that make the L2 decoder read clean.
+   function [6:0] ecc7;
+      input [31:0] d;
+      reg c0,c1,c2,c3,c4,c5,x,p6;
+      begin
+         c0 = (d[0]^d[1])^(d[3]^d[4])^(d[6]^d[8])^(d[10]^d[11])^(d[13]^d[15])
+             ^(d[17]^d[19])^(d[21]^d[23])^(d[25]^d[26])^(d[28]^d[30]);
+         c1 = (d[0]^d[2])^(d[3]^d[5])^(d[6]^d[9])^(d[10]^d[12])^(d[13]^d[16])
+             ^(d[17]^d[20])^(d[21]^d[24])^(d[25]^d[27])^(d[28]^d[31]);
+         c2 = (d[1]^d[2])^(d[3]^d[7])^(d[8]^d[9])^(d[10]^d[14])^(d[15]^d[16])
+             ^(d[17]^d[22])^(d[23]^d[24])^(d[25]^d[29])^(d[30]^d[31]);
+         c3 = (d[4]^d[5])^(d[6]^d[7])^(d[8]^d[9])^(d[10]^d[18])^(d[19]^d[20])
+             ^(d[21]^d[22])^(d[23]^d[24])^d[25];
+         c4 = (d[11]^d[12])^(d[13]^d[14])^(d[15]^d[16])^(d[17]^d[18])^(d[19]^d[20])
+             ^(d[21]^d[22])^(d[23]^d[24])^d[25];
+         c5 = (d[26]^d[27])^(d[28]^d[29])^(d[30]^d[31]);
+         x  = (d[2]^d[5])^(d[7]^d[9])^(d[12]^d[14])^(d[16]^d[18])^(d[20]^d[22])
+             ^(d[24]^d[27])^(d[29]^d[31]);
+         p6 = c1^c2^c3^c4^c5^x;
+         ecc7 = {p6, c5, c4, c3, c2, c1, c0};
+      end
+   endfunction
+
+   function [27:0] ecc28;
+      input [127:0] d;
+      begin
+         ecc28 = {ecc7(d[127:96]), ecc7(d[95:64]), ecc7(d[63:32]), ecc7(d[31:0])};
+      end
+   endfunction
+
+   integer bad_ecc;
 
    task fail;
       input [255:0] msg;
@@ -92,7 +124,7 @@ module tb_l2mem;
    endtask
 
    // ---- beat collectors --------------------------------------------
-   reg        vld1, vld2;
+   reg        vld1, vld2, vld3;
    reg [3:0]  nbeats, dbeat;
    reg        seen_ack;
    reg [1:0]  got_chunk [0:7];
@@ -101,18 +133,25 @@ module tb_l2mem;
 
    always @(posedge clk) begin
       if (!rst_l) begin
-         vld1 <= 1'b0; vld2 <= 1'b0;
+         vld1 <= 1'b0; vld2 <= 1'b0; vld3 <= 1'b0;
       end else begin
          vld1 <= data_vld_r0;
          vld2 <= vld1;
+         vld3 <= vld2;
          if (rd_ack) seen_ack <= 1'b1;
          if (data_vld_r0) begin
             got_chunk[nbeats[2:0]] <= chunk_id_r0;
             got_id   [nbeats[2:0]] <= rd_req_id_r0;
             nbeats <= nbeats + 4'd1;
          end
-         if (vld2) begin
+         if (vld3) begin
             got_data[dbeat[2:0]] <= data_r2;
+            if (ecc_r2 !== ecc28(data_r2)) begin
+               bad_ecc <= bad_ecc + 1;
+               if (bad_ecc < 3)
+                 $display("FAIL: ecc mismatch data=%h ecc=%h exp=%h",
+                          data_r2, ecc_r2, ecc28(data_r2));
+            end
             dbeat <= dbeat + 4'd1;
          end
       end
@@ -196,11 +235,12 @@ module tb_l2mem;
    integer i;
 
    initial begin
-      errors = 0;
+      errors = 0; bad_ecc = 0;
       pa = 35'b0; rd_req = 1'b0; rd_dummy_req = 1'b0; rd_req_id = 3'b0;
       wr_req = 1'b0; wr_data_vld = 1'b0; wr_data = 64'b0;
       clear_collect;
 
+      dut.mem_clear();
       repeat (4) @(posedge clk);
       rst_l = 1'b1;
       repeat (3) @(posedge clk);
@@ -254,6 +294,7 @@ module tb_l2mem;
       if (!addr_err) fail("out-of-map read was not flagged");
 
       repeat (4) @(posedge clk);
+      if (bad_ecc != 0) fail("fill data did not carry a self-consistent ecc");
       if (errors == 0) $display("L2MEM TB PASS");
       else             $display("L2MEM TB FAIL (%0d errors)", errors);
       $finish;

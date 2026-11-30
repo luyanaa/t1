@@ -68,13 +68,18 @@ module dram_l2mem_ch #(
    reg [511:0] boot_mem [0:LINES-1];
    reg [511:0] ram_mem  [0:LINES-1];
 
-   integer i;
-   initial begin
-      for (i = 0; i < LINES; i = i + 1) begin
-         boot_mem[i] = 512'b0;
-         ram_mem[i]  = 512'b0;
+   // Clearing is a task, not an initial block: the bench preloads the image
+   // at time 0 too, and two time-0 initial blocks have no defined order, so a
+   // "zero everything" initial could wipe the image written a delta earlier.
+   task mem_clear;
+      integer i;
+      begin
+         for (i = 0; i < LINES; i = i + 1) begin
+            boot_mem[i] = 512'b0;
+            ram_mem[i]  = 512'b0;
+         end
       end
-   end
+   endtask
 
    // ---------------------------------------------------------------
    // Address decode
@@ -108,7 +113,16 @@ module dram_l2mem_ch #(
    reg [1:0]  cur_reg;
 
    reg        ack_r, wack_r, addr_err_r, proto_err_r;
-   reg [127:0] dp1, dp2;
+   // sctag/tagctl sample fill data at r0+3: chunk_id_r0 -> r0_d1 -> r1 ->
+   // fbwr_wen_r2, and dram_data_vld_r3/rd_req_id_r3 gate the ECC and write.
+   // Presenting the beat at r0+2 (as the old stub did) put every chunk one
+   // slot late, so the critical chunk read back as zero.
+   reg [127:0] dp1, dp2, dp3;
+   // L2 stores 7-bit SEC-DED per 32-bit word (4 words = 28 bits, ecc_r2[27:21]
+   // = word0 = data[127:96] ... ecc_r2[6:0] = word3 = data[31:0], layout
+   // {overall_parity, c5..c0} as in lib/m1/m1.behV zzecc_sctag_ecc39).
+   // Driving zeros makes the sctag decoder "correct" one bit on every read.
+   reg  [27:0] ep1, ep2, ep3;
    reg  [511:0] cur_line;
    reg [511:0] wshift;
    reg [2:0]   wbeat;
@@ -126,8 +140,8 @@ module dram_l2mem_ch #(
    assign data_vld_r0  = active & ~cur_dum;
    assign chunk_id_r0  = cur_s + beat;
    assign rd_req_id_r0 = cur_id;
-   assign data_r2      = dp2;
-   assign ecc_r2       = 28'b0;      // no DRAM ECC in this model
+   assign data_r2      = dp3;
+   assign ecc_r2       = ep3;
    assign mecc_err_r2  = 1'b0;
    assign secc_err_r2  = 1'b0;
    assign addr_err     = addr_err_r;
@@ -145,11 +159,52 @@ module dram_l2mem_ch #(
       endcase
    end
 
+   reg l2trace;
+   integer dbg_cnt;
+
+   // 7-bit SEC-DED check generation for one 32-bit word (identical code to
+   // zzecc_sctag_ecc39, with parity input 0 => cflag/pflag are the check bits
+   // that make the decoder report a clean word).
+   function [6:0] ecc7;
+      input [31:0] d;
+      reg c0,c1,c2,c3,c4,c5,x,p6;
+      begin
+         c0 = (d[0]^d[1])^(d[3]^d[4])^(d[6]^d[8])^(d[10]^d[11])^(d[13]^d[15])
+             ^(d[17]^d[19])^(d[21]^d[23])^(d[25]^d[26])^(d[28]^d[30]);
+         c1 = (d[0]^d[2])^(d[3]^d[5])^(d[6]^d[9])^(d[10]^d[12])^(d[13]^d[16])
+             ^(d[17]^d[20])^(d[21]^d[24])^(d[25]^d[27])^(d[28]^d[31]);
+         c2 = (d[1]^d[2])^(d[3]^d[7])^(d[8]^d[9])^(d[10]^d[14])^(d[15]^d[16])
+             ^(d[17]^d[22])^(d[23]^d[24])^(d[25]^d[29])^(d[30]^d[31]);
+         c3 = (d[4]^d[5])^(d[6]^d[7])^(d[8]^d[9])^(d[10]^d[18])^(d[19]^d[20])
+             ^(d[21]^d[22])^(d[23]^d[24])^d[25];
+         c4 = (d[11]^d[12])^(d[13]^d[14])^(d[15]^d[16])^(d[17]^d[18])^(d[19]^d[20])
+             ^(d[21]^d[22])^(d[23]^d[24])^d[25];
+         c5 = (d[26]^d[27])^(d[28]^d[29])^(d[30]^d[31]);
+         x  = (d[2]^d[5])^(d[7]^d[9])^(d[12]^d[14])^(d[16]^d[18])^(d[20]^d[22])
+             ^(d[24]^d[27])^(d[29]^d[31]);
+         p6 = c1^c2^c3^c4^c5^x;
+         ecc7 = {p6, c5, c4, c3, c2, c1, c0};
+      end
+   endfunction
+
+   function [27:0] ecc28;
+      input [127:0] d;
+      begin
+         ecc28 = {ecc7(d[127:96]), ecc7(d[95:64]), ecc7(d[63:32]), ecc7(d[31:0])};
+      end
+   endfunction
+
+   initial begin
+      l2trace = $test$plusargs("l2trace") ? 1'b1 : 1'b0;
+      dbg_cnt = 0;
+   end
+
    initial begin
       active = 1'b0; beat = 2'd0; cur_idx = 14'b0; cur_id = 3'b0;
       cur_s = 2'b0; cur_dum = 1'b0; cur_reg = 2'd0;
       ack_r = 1'b0; wack_r = 1'b0; addr_err_r = 1'b0; proto_err_r = 1'b0;
-      dp1 = 128'b0; dp2 = 128'b0; cur_line = 512'b0;
+      dp1 = 128'b0; dp2 = 128'b0; dp3 = 128'b0; cur_line = 512'b0;
+      ep1 = 28'b0; ep2 = 28'b0; ep3 = 28'b0;
       wshift = 512'b0; wbeat = 3'd0; wline_idx = 14'b0; wreg = 1'b0;
       wr_busy = 1'b0;
       wto = 5'd0; q_wr = 2'd0; q_rd = 2'd0; q_cnt = 3'd0;
@@ -161,7 +216,8 @@ module dram_l2mem_ch #(
          cur_s <= 2'b0; cur_dum <= 1'b0; cur_reg <= 2'd0;
          ack_r <= 1'b0; wack_r <= 1'b0; addr_err_r <= 1'b0;
          proto_err_r <= 1'b0;
-         dp1 <= 128'b0; dp2 <= 128'b0; cur_line <= 512'b0;
+         dp1 <= 128'b0; dp2 <= 128'b0; dp3 <= 128'b0; cur_line <= 512'b0;
+         ep1 <= 28'b0; ep2 <= 28'b0; ep3 <= 28'b0;
          wshift <= 512'b0; wbeat <= 3'd0; wline_idx <= 14'b0;
          wr_busy <= 1'b0; wreg <= 1'b0; wto <= 5'd0;
          q_wr <= 2'd0; q_rd <= 2'd0; q_cnt <= 3'd0;
@@ -193,6 +249,9 @@ module dram_l2mem_ch #(
             end
             q_dum[q_wr] <= rd_dummy_req;
             q_reg[q_wr] <= in_boot ? 2'd1 : (in_ram ? 2'd0 : 2'd2);
+            if (l2trace)
+               $display("[dram_l2mem] REQ  %m pa=%h id=%0d crit_chunk=%0d dmy=%b t=%0t",
+                        {pa, 5'b0}, rd_req_id, crit_chunk, rd_dummy_req, $time);
          end
 
          // ---- fill engine -------------------------------------------------
@@ -219,9 +278,22 @@ module dram_l2mem_ch #(
             beat <= beat + 2'd1;
          end
 
-         // fill-data pipeline: vld_r0 at T, data_r2 at T+2
+         if (l2trace && active && !cur_dum)
+            $display("[dram_l2mem] FILL %m pa_idx=%0d chunk=%0d id=%0d data=%h t=%0t",
+                     cur_idx, chunk_now, cur_id, beat_data, $time);
+         if (l2trace && (active || (q_cnt != 3'd0)) && (dbg_cnt < 48)) begin
+            dbg_cnt = dbg_cnt + 1;
+            $display("[dram_l2mem] ST   %m q_cnt=%0d act=%b beat=%0d idx=%0d rst_l=%b t=%0t",
+                     q_cnt, active, beat, cur_idx, rst_l, $time);
+         end
+
+         // fill-data pipeline: vld_r0 at T, data_r2 (sctag sample point) at T+3
          dp1 <= beat_data;
          dp2 <= dp1;
+         dp3 <= dp2;
+         ep1 <= ecc28(beat_data);
+         ep2 <= ep1;
+         ep3 <= ep2;
 
          // ---- write side ---------------------------------------------------
          // wr_ack reserves the line buffer; beats arrive afterwards
@@ -251,6 +323,9 @@ module dram_l2mem_ch #(
                      boot_mem[wline_idx] <= {wshift[447:0], wr_data};
                   else
                      ram_mem[wline_idx]  <= {wshift[447:0], wr_data};
+                  if (l2trace)
+                     $display("[dram_l2mem] WB   %m idx=%0d reg=%b data=%h t=%0t",
+                              wline_idx, wreg, {wshift[447:0], wr_data}, $time);
                end
             end
          end else begin

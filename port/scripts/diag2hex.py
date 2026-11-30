@@ -29,7 +29,8 @@ def readelf_sections(elf: str):
             r"^\s*\[\s*\d+\]\s+(\S+)\s+(\S+)\s+([0-9a-f]{8,16})\s+"
             r"([0-9a-f]+)\s+([0-9a-f]+)\s+(\S+)", out, re.M):
         name, _, addr, off, size, _flags = m.groups()
-        if name in (".vectors", ".boot", ".text", ".data", ".bss", ".tstatus"):
+        if name in (".vectors", ".boot", ".text", ".data", ".bss", ".tstatus",
+                    ".drambuf"):
             secs.append((name, int(addr, 16), int(off, 16), int(size, 16)))
     return secs
 

@@ -778,10 +778,19 @@ module cmp_top;
     begin
       if (pa[39:28] == 12'hfff)
         boot_mem_read = boot_mem_red[pa[16:3]];
-      else
+      else if (pa[39:23] == 17'h0_0000)      // shadow covers PA < 8 MB only
         boot_mem_read = boot_mem_low[pa[22:3]];
+      else
+        boot_mem_read = 64'b0;
     end
   endfunction
+
+  // `+realmem`: stop shadowing the core's PCX requests (IFILL / LOAD /
+  // STORE) so the real L2 and the dram_l2mem arrays serve every access.
+  // The image is mirrored into the memory model, so fetch and data share
+  // one physical array instead of a bench-private copy.
+  reg realmem_mode;
+  initial realmem_mode = $test$plusargs("realmem") ? 1'b1 : 1'b0;
 
   task boot_mem_write;
     input [39:0] pa;
@@ -789,8 +798,14 @@ module cmp_top;
     begin
       if (pa[39:28] == 12'hfff)
         boot_mem_red[pa[16:3]] = val;
-      else
+      else if (pa[39:23] == 17'h0_0000)      // shadow covers PA < 8 MB only
         boot_mem_low[pa[22:3]] = val;
+      // PA 0x0f000000 (the L2 DRAM window) is modelled by dram_l2mem alone.
+      // the L2 memory model is the real backing store now
+      cmp_top.iop.dram02.l2mem_ch0.mem_write64(pa, val);
+      cmp_top.iop.dram02.l2mem_ch1.mem_write64(pa, val);
+      cmp_top.iop.dram13.l2mem_ch0.mem_write64(pa, val);
+      cmp_top.iop.dram13.l2mem_ch1.mem_write64(pa, val);
     end
   endtask
 
@@ -842,9 +857,17 @@ module cmp_top;
 
   initial begin : boot_image_init
     reg [256*8-1:0] boot_mem_path;
+    reg [63:0]      chk64;
     boot_image_words = 0;
+    // one owner: clear the L2 model and then load it, in this block only
+    cmp_top.iop.dram02.l2mem_ch0.mem_clear();
+    cmp_top.iop.dram02.l2mem_ch1.mem_clear();
+    cmp_top.iop.dram13.l2mem_ch0.mem_clear();
+    cmp_top.iop.dram13.l2mem_ch1.mem_clear();
     if ($value$plusargs("boot_mem=%s", boot_mem_path))
       boot_load_image(boot_mem_path);
+    cmp_top.iop.dram02.l2mem_ch0.mem_read64(40'h0f0000000, chk64);
+    $display("[cmp_top_env] preload check ram[0f0000000] = %h", chk64);
     if (boot_image_words == 0) begin
       // No image: the proven mini program at the reset PC (0xfffff0000020).
       //   sethi %hi(0xdeadb000),%g1 / or %g1,0x123,%g1 / ta 0x40 / ba . / nop
@@ -2059,14 +2082,20 @@ end
       q_pa_d  <= cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO];
       q_rq_d  <= cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO];
       if ((cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD] === 1'b1) && (q_vld_d !== 1'b1)) begin
+        // In realmem mode the bench only stands in for the JBus IO bridge:
+        // it answers accesses in the uncached window PA[39]=1, which the
+        // core routes to CPX dest 4 by design (ifu_ifqdp.v:413 destid =
+        // {pa[39], pa[7:6]}, ifqctl.v:763 -> uncached).  Everything with
+        // PA[39]=0 is cacheable and must be served by the real L2.
         if (cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b10000) begin
           $display("[cmp_top_env] Q IFILL  t=%0t pa=%h thr=%b",
                    $time, cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO],
                    cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO]);
-          q_push(q_mk_ifill(cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO],
-                            cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO]));
+          if (!realmem_mode || (cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI] === 1'b1))
+            q_push(q_mk_ifill(cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO],
+                              cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO]));
         end else if (cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00000) begin
-          if (cmp_top.iop.spc0_pcx_data_pa[103:96] == 8'hff) begin
+          if (cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI] === 1'b1) begin
             $display("[cmp_top_env] Q LOAD   t=%0t pa=%h (PROM, bench answers)",
                      $time, cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO]);
             q_push(q_mk_load(cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO],
@@ -2080,9 +2109,14 @@ end
           boot_store_record(cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO],
                             cmp_top.iop.spc0_pcx_data_pa[63:0],
                             cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO]);
-          if (cmp_top.iop.spc0_pcx_data_pa[103:96] == 8'hff) begin
+          if (cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI] === 1'b1) begin
             q_push(q_mk_stack(cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO],
                               cmp_top.iop.spc0_pcx_data_pa[108:107]));
+          end else begin
+            $display("[cmp_top_env] Q STL2  t=%0t pa=%h data=%h thr=%b",
+                     $time, cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO],
+                     cmp_top.iop.spc0_pcx_data_pa[63:0],
+                     cmp_top.iop.spc0_pcx_data_pa[`CPX_TH_HI:`CPX_TH_LO]);
           end
         end else begin
           $display("[cmp_top_env] Q unhandled rq=%b pa=%h t=%0t",
@@ -2136,6 +2170,24 @@ end
       end
     end
   end
+
+`ifdef L2_FILL_TRACE
+  // Fill-path probes: does the DRAM data reach sctag0 and does tagctl
+  // actually write it into the scbuf?  Paired with +l2trace model output.
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (cmp_top.iop.sctag0.tagctl.scbuf_fbwr_wen_r2 !== 16'b0 ||
+        cmp_top.iop.dram02_scbuf0_data_r2 !== 128'b0 ||
+        cmp_top.iop.dram02_scbuf0_data_r2_buf3 !== 128'b0 ||
+        cmp_top.iop.dram02_scbuf0_data_r2_d1 !== 128'b0)
+      $display("[FILLP] t=%0t r2=%h buf3=%h d1=%h wen_r2=%h chunk_r1=%0d vld_r1=%b",
+               $time, cmp_top.iop.dram02_scbuf0_data_r2,
+               cmp_top.iop.dram02_scbuf0_data_r2_buf3,
+               cmp_top.iop.dram02_scbuf0_data_r2_d1,
+               cmp_top.iop.sctag0.tagctl.scbuf_fbwr_wen_r2,
+               cmp_top.iop.sctag0.tagctl.dram_sctag_chunk_id_r1,
+               cmp_top.iop.sctag0.tagctl.dram_sctag_data_vld_r1);
+  end
+`endif
 
 `ifdef L2_MT_TRACE
   // Multi-thread bring-up probes: does each thread's POR reset packet reach
