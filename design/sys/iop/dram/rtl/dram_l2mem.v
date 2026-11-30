@@ -67,11 +67,17 @@ module dram_l2mem_ch #(
    localparam integer LINES = 16384;
 
    reg [511:0] boot_mem [0:LINES-1];
+   // ECC is stored next to the data, exactly like the DDR part it stands in
+   // for: 4 x 28 bits of SEC-DED per 64B line, chunk c at [28*c +: 28].
+   // Fills must return the *stored* ecc, never regenerate it, or an
+   // injected bit error would be invisible to the L2's decoder.
+   reg [111:0] boot_ecc [0:LINES-1];
    // The RAM window is 4 MB: the L2 index is PA[17:8] with 12 ways, so a
    // diag needs 13+ lines that share PA[17:8] (256 KB stride) to force a
    // dirty eviction, which does not fit in 1 MB.
    localparam integer RLINES = 65536;
    reg [511:0] ram_mem  [0:RLINES-1];
+   reg [111:0] ram_ecc  [0:RLINES-1];
 
    // Clearing is a task, not an initial block: the bench preloads the image
    // at time 0 too, and two time-0 initial blocks have no defined order, so a
@@ -81,9 +87,12 @@ module dram_l2mem_ch #(
       begin
          for (i = 0; i < LINES; i = i + 1) begin
             boot_mem[i] = 512'b0;
+            boot_ecc[i] = 112'b0;
          end
-         for (i = 0; i < RLINES; i = i + 1)
+         for (i = 0; i < RLINES; i = i + 1) begin
             ram_mem[i]  = 512'b0;
+            ram_ecc[i]  = 112'b0;
+         end
       end
    endtask
 
@@ -130,8 +139,10 @@ module dram_l2mem_ch #(
    // {overall_parity, c5..c0} as in lib/m1/m1.behV zzecc_sctag_ecc39).
    // Driving zeros makes the sctag decoder "correct" one bit on every read.
    reg  [27:0] ep1, ep2, ep3;
+   reg  [111:0] cur_ecc;
    reg  [511:0] cur_line;
    reg [511:0] wshift;
+   reg [511:0] wline_t;
    reg [2:0]   wbeat;
    reg [15:0]  wline_idx;
    reg         wreg;
@@ -155,8 +166,28 @@ module dram_l2mem_ch #(
    assign rd_req_id_r0 = cur_id;
    assign data_r2      = dp3;
    assign ecc_r2       = ep3;
-   assign mecc_err_r2  = 1'b0;
-   assign secc_err_r2  = 1'b0;
+   // Error flags the way the real controller reports them: decoded from the
+   // fill beat that is about to be returned (dp2/ep2), registered alongside
+   // dp3.
+   wire [31:0] ec_d0, ec_d1, ec_d2, ec_d3;
+   wire [5:0]  ec_c0, ec_c1, ec_c2, ec_c3;
+   wire        ec_p0, ec_p1, ec_p2, ec_p3;
+   zzecc_sctag_ecc39 u_ec_w0 (.din(dp2[127:96]), .parity(ep2[27:21]),
+                              .dout(ec_d0), .cflag(ec_c0), .pflag(ec_p0));
+   zzecc_sctag_ecc39 u_ec_w1 (.din(dp2[95:64]),  .parity(ep2[20:14]),
+                              .dout(ec_d1), .cflag(ec_c1), .pflag(ec_p1));
+   zzecc_sctag_ecc39 u_ec_w2 (.din(dp2[63:32]),  .parity(ep2[13:7]),
+                              .dout(ec_d2), .cflag(ec_c2), .pflag(ec_p2));
+   zzecc_sctag_ecc39 u_ec_w3 (.din(dp2[31:0]),   .parity(ep2[6:0]),
+                              .dout(ec_d3), .cflag(ec_c3), .pflag(ec_p3));
+   // sctag_decc_ctl.v:145-155 is the authority here: correctable = the
+   // overall parity flag, uncorrectable = syndrome set with parity clear.
+   wire ec_mecc = ec_p0 || ec_p1 || ec_p2 || ec_p3;
+   wire ec_secc = (ec_c0 != 6'd0 && !ec_p0) || (ec_c1 != 6'd0 && !ec_p1) ||
+                  (ec_c2 != 6'd0 && !ec_p2) || (ec_c3 != 6'd0 && !ec_p3);
+   reg  mecc_r, secc_r;
+   assign mecc_err_r2  = mecc_r;
+   assign secc_err_r2  = secc_r;
    assign addr_err     = addr_err_r;
    assign proto_err    = proto_err_r;
 
@@ -207,6 +238,15 @@ module dram_l2mem_ch #(
       end
    endfunction
 
+   // ECC of a whole 64B line, chunk c (data [511-128c -: 128]) at [28*c +: 28]
+   function [111:0] line_ecc;
+      input [511:0] l;
+      begin
+         line_ecc = {ecc28(l[127:0]), ecc28(l[255:128]),
+                     ecc28(l[383:256]), ecc28(l[511:384])};
+      end
+   endfunction
+
    initial begin
       l2trace = $test$plusargs("l2trace") ? 1'b1 : 1'b0;
       dbg_cnt = 0;
@@ -217,7 +257,8 @@ module dram_l2mem_ch #(
       cur_s = 2'b0; cur_dum = 1'b0; cur_reg = 2'd0;
       ack_r = 1'b0; wack_r = 1'b0; addr_err_r = 1'b0; proto_err_r = 1'b0;
       dp1 = 128'b0; dp2 = 128'b0; dp3 = 128'b0; cur_line = 512'b0;
-      ep1 = 28'b0; ep2 = 28'b0; ep3 = 28'b0;
+      ep1 = 28'b0; ep2 = 28'b0; ep3 = 28'b0; cur_ecc = 112'b0;
+      mecc_r = 1'b0; secc_r = 1'b0;
       wshift = 512'b0; wbeat = 3'd0; wline_idx = 14'b0; wreg = 1'b0;
       wr_busy = 1'b0;
       wto = 5'd0; q_wr = 2'd0; q_rd = 2'd0; q_cnt = 4'd0;
@@ -230,7 +271,8 @@ module dram_l2mem_ch #(
          ack_r <= 1'b0; wack_r <= 1'b0; addr_err_r <= 1'b0;
          proto_err_r <= 1'b0;
          dp1 <= 128'b0; dp2 <= 128'b0; dp3 <= 128'b0; cur_line <= 512'b0;
-         ep1 <= 28'b0; ep2 <= 28'b0; ep3 <= 28'b0;
+         ep1 <= 28'b0; ep2 <= 28'b0; ep3 <= 28'b0; cur_ecc <= 112'b0;
+         mecc_r <= 1'b0; secc_r <= 1'b0;
          wshift <= 512'b0; wbeat <= 3'd0; wline_idx <= 14'b0;
          wr_busy <= 1'b0; wreg <= 1'b0; wto <= 5'd0;
          q_wr <= 2'd0; q_rd <= 2'd0; q_cnt <= 4'd0;
@@ -291,6 +333,10 @@ module dram_l2mem_ch #(
                            q_dum[q_rd] ? 512'b0 :
                            (q_reg[q_rd] == 2'd1) ? boot_mem[q_idx[q_rd]] :
                                                    ram_mem [q_idx[q_rd]];
+               cur_ecc <= (q_reg[q_rd] == 2'd2) ? 112'b0 :
+                          q_dum[q_rd] ? 112'b0 :
+                          (q_reg[q_rd] == 2'd1) ? boot_ecc[q_idx[q_rd]] :
+                                                  ram_ecc [q_idx[q_rd]];
                q_rd    <= q_rd + 2'd1;
             end
          end else if (beat == 2'd3) begin
@@ -312,7 +358,9 @@ module dram_l2mem_ch #(
          dp1 <= beat_data;
          dp2 <= dp1;
          dp3 <= dp2;
-         ep1 <= ecc28(beat_data);
+         ep1 <= cur_ecc[28*chunk_now +: 28];
+         mecc_r <= ec_mecc;
+         secc_r <= ec_secc;
          ep2 <= ep1;
          ep3 <= ep2;
 
@@ -350,10 +398,14 @@ module dram_l2mem_ch #(
             if (wbeat == 3'd7) begin
                wr_busy <= 1'b0;
                if (wvalid) begin
-                  if (wreg == 2'd1)
-                     boot_mem[wline_idx] <= {wshift[447:0], wr_data};
-                  else
-                     ram_mem[wline_idx]  <= {wshift[447:0], wr_data};
+                  wline_t = {wshift[447:0], wr_data};
+                  if (wreg == 2'd1) begin
+                     boot_mem[wline_idx] <= wline_t;
+                     boot_ecc[wline_idx] <= line_ecc(wline_t);
+                  end else begin
+                     ram_mem[wline_idx]  <= wline_t;
+                     ram_ecc[wline_idx]  <= line_ecc(wline_t);
+                  end
                   if (l2trace)
                      $display("[dram_l2mem] WB   %m idx=%0d reg=%b data=%h t=%0t",
                               wline_idx, wreg, {wshift[447:0], wr_data}, $time);
@@ -386,10 +438,13 @@ module dram_l2mem_ch #(
          sh  = 64 * (7 - bpa[5:3]);
          tmp = {448'b0, wdata} << sh;
          mask = {448'b0, {64{1'b1}}} << sh;   // replace this 64b lane only
-         if (bpa[39:20] == BOOT_BASE)
+         if (bpa[39:20] == BOOT_BASE) begin
             boot_mem[bpa[19:6]] = (boot_mem[bpa[19:6]] & ~mask) | tmp;
-         else if (bpa[39:22] == RAM_BASE_4M)
+            boot_ecc[bpa[19:6]] = line_ecc(boot_mem[bpa[19:6]]);
+         end else if (bpa[39:22] == RAM_BASE_4M) begin
             ram_mem[bpa[21:6]]  = (ram_mem[bpa[21:6]]  & ~mask) | tmp;
+            ram_ecc[bpa[21:6]]  = line_ecc(ram_mem[bpa[21:6]]);
+         end
          // addresses outside this channel's windows are another channel's
          // (or bench-shadow) business: stay silent
       end
@@ -409,6 +464,27 @@ module dram_l2mem_ch #(
          else
             tmp = 512'b0;
          rdata = tmp >> sh;
+      end
+   endtask
+
+   // Inject a data-bit error, the way a failing DDR part would: the data
+   // changes, the stored ECC does not.  `mask` selects the bits inside the
+   // 32-bit word that holds PA - one bit for a correctable error, two for
+   // an uncorrectable one.
+   task mem_flip;
+      input [39:0] bpa;
+      input [31:0] mask;
+      reg [511:0] tmp;
+      integer sh;
+      begin
+         sh = 32 * (15 - bpa[5:2]);
+         if (bpa[39:20] == BOOT_BASE) begin
+            tmp = boot_mem[bpa[19:6]];
+            boot_mem[bpa[19:6]] = tmp ^ ({480'b0, mask} << sh);
+         end else if (bpa[39:22] == RAM_BASE_4M) begin
+            tmp = ram_mem[bpa[21:6]];
+            ram_mem[bpa[21:6]] = tmp ^ ({480'b0, mask} << sh);
+         end
       end
    endtask
 

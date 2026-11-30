@@ -70,35 +70,27 @@ module tb_l2mem;
    // The encoder in the DUT was derived by hand, so the unit test must not
    // grade it with a copy of itself.  These four instances are the original
    // zzecc_sctag_ecc39 from lib/m1/m1.behV (the same cells sctag_deccdp uses).
-   reg  [127:0] cap_data;
-   reg  [27:0]  cap_ecc;
-   reg          cap_vld;
+   // Fed straight from the DUT outputs, so the check happens on the same
+   // cycle the beat is captured.
    wire [31:0]  or_d0, or_d1, or_d2, or_d3;
    wire [5:0]   or_c0, or_c1, or_c2, or_c3;
    wire         or_p0, or_p1, or_p2, or_p3;
    integer      bad_oracle;
 
-   zzecc_sctag_ecc39 or_w0 (.din(cap_data[127:96]), .parity(cap_ecc[27:21]),
+   // 0 = clean line, 1 = one data bit flipped (correctable), 2 = two bits
+   // flipped in the same 32b word (uncorrectable).  err_beat says which
+   // beat of the read carries the error; every other beat must stay clean.
+   integer      err_mode, err_beat;
+   integer      n_sec, n_ded;
+
+   zzecc_sctag_ecc39 or_w0 (.din(data_r2[127:96]), .parity(ecc_r2[27:21]),
                             .dout(or_d0), .cflag(or_c0), .pflag(or_p0));
-   zzecc_sctag_ecc39 or_w1 (.din(cap_data[95:64]),  .parity(cap_ecc[20:14]),
+   zzecc_sctag_ecc39 or_w1 (.din(data_r2[95:64]),  .parity(ecc_r2[20:14]),
                             .dout(or_d1), .cflag(or_c1), .pflag(or_p1));
-   zzecc_sctag_ecc39 or_w2 (.din(cap_data[63:32]),  .parity(cap_ecc[13:7]),
+   zzecc_sctag_ecc39 or_w2 (.din(data_r2[63:32]),  .parity(ecc_r2[13:7]),
                             .dout(or_d2), .cflag(or_c2), .pflag(or_p2));
-   zzecc_sctag_ecc39 or_w3 (.din(cap_data[31:0]),   .parity(cap_ecc[6:0]),
+   zzecc_sctag_ecc39 or_w3 (.din(data_r2[31:0]),   .parity(ecc_r2[6:0]),
                             .dout(or_d3), .cflag(or_c3), .pflag(or_p3));
-   always @(posedge clk) begin
-      if (cap_vld) begin
-         if (or_c0 !== 6'b0 || or_p0 !== 1'b0 || or_d0 !== cap_data[127:96] ||
-             or_c1 !== 6'b0 || or_p1 !== 1'b0 || or_d1 !== cap_data[95:64]  ||
-             or_c2 !== 6'b0 || or_p2 !== 1'b0 || or_d2 !== cap_data[63:32]  ||
-             or_c3 !== 6'b0 || or_p3 !== 1'b0 || or_d3 !== cap_data[31:0]) begin
-            bad_oracle <= bad_oracle + 1;
-            if (bad_oracle < 3)
-              $display("FAIL: oracle rejected DUT ecc data=%h ecc=%h",
-                       cap_data, cap_ecc);
-         end
-      end
-   end
 
    task fail;
       input [255:0] msg;
@@ -120,7 +112,8 @@ module tb_l2mem;
 
    localparam [39:0] BOOT = 40'hff_f000_0000;
    localparam [39:0] RAM  = 40'h00_f000_0000;
-   reg [63:0] dbg_m64;
+   reg [63:0]  dbg_m64;
+   reg [127:0] clean_c0;
 
    // expected line contents: byte b of the line holds value b
    function [63:0] pat_word;
@@ -182,16 +175,40 @@ module tb_l2mem;
          end
          if (vld3) begin
             got_data[dbeat[2:0]] <= data_r2;
-            cap_data <= data_r2; cap_ecc <= ecc_r2; cap_vld <= 1'b1;
-            if (ecc_r2 !== ecc28(data_r2)) begin
-               bad_ecc <= bad_ecc + 1;
-               if (bad_ecc < 3)
-                 $display("FAIL: ecc mismatch data=%h ecc=%h exp=%h",
-                          data_r2, ecc_r2, ecc28(data_r2));
-            end
+            // classify this beat with the real T1 decoder
+            // same classification as sctag_decc_ctl.v: correctable is the
+            // overall parity flag, uncorrectable is syndrome & ~parity
+            n_sec = or_p0 + or_p1 + or_p2 + or_p3;
+            n_ded = ((or_c0 != 6'd0 && !or_p0) + (or_c1 != 6'd0 && !or_p1) +
+                     (or_c2 != 6'd0 && !or_p2) + (or_c3 != 6'd0 && !or_p3));
+            if (err_mode == 0) begin
+               if (n_sec != 0 || n_ded != 0) begin
+                  bad_oracle <= bad_oracle + 1;
+                  if (bad_oracle < 3)
+                    $display("FAIL: oracle rejected DUT ecc data=%h ecc=%h",
+                             data_r2, ecc_r2);
+               end
+               if (ecc_r2 !== ecc28(data_r2)) begin
+                  bad_ecc <= bad_ecc + 1;
+                  if (bad_ecc < 3)
+                    $display("FAIL: ecc mismatch data=%h ecc=%h exp=%h",
+                             data_r2, ecc_r2, ecc28(data_r2));
+               end
+            end else if (dbeat == err_beat) begin
+               if (err_mode == 1 && !(n_sec == 1 && n_ded == 0))
+                 fail("single-bit error not reported as correctable");
+               if (err_mode == 2 && !(n_ded == 1 && n_sec == 0))
+                 fail("double-bit error not reported as uncorrectable");
+               // the model must raise the same flags the real controller
+               // drives to the sctag
+               if (err_mode == 1 && !mecc_err_r2)
+                 fail("mecc_err_r2 did not assert on a correctable error");
+               if (err_mode == 2 && !secc_err_r2)
+                 fail("secc_err_r2 did not assert on an uncorrectable error");
+            end else if (n_sec != 0 || n_ded != 0)
+               fail("clean beat reported an ecc error");
             dbeat <= dbeat + 4'd1;
-         end else
-            cap_vld <= 1'b0;
+         end
       end
    end
 
@@ -235,14 +252,16 @@ module tb_l2mem;
                    got_data[2] !== 128'b0 || got_data[3] !== 128'b0)
                  fail("out-of-map read returned non-zero data");
             end else begin
-            if (got_data[0] !== exp_chunk(first_chunk))
+            if (err_mode == 0 && got_data[0] !== exp_chunk(first_chunk))
               fail("chunk 0 data mismatch");
+            if (err_mode == 0) begin
             if (got_data[1] !== exp_chunk(first_chunk + 2'd1))
               fail("chunk 1 data mismatch");
             if (got_data[2] !== exp_chunk(first_chunk + 2'd2))
               fail("chunk 2 data mismatch");
             if (got_data[3] !== exp_chunk(first_chunk + 2'd3))
               fail("chunk 3 data mismatch");
+            end
             end
          end
       end
@@ -273,7 +292,8 @@ module tb_l2mem;
    integer i;
 
    initial begin
-      errors = 0; bad_ecc = 0; bad_oracle = 0; cap_vld = 1'b0;
+      errors = 0; bad_ecc = 0; bad_oracle = 0;
+      err_mode = 0; err_beat = 0;
       pa = 35'b0; rd_req = 1'b0; rd_dummy_req = 1'b0; rd_req_id = 3'b0;
       wr_req = 1'b0; wr_data_vld = 1'b0; wr_data = 64'b0;
       clear_collect;
@@ -336,6 +356,29 @@ module tb_l2mem;
       do_read(35'h000_0040, 3'd7, 1'b0, 4, 2'd0, 1'b1);
 
       if (!addr_err) fail("out-of-map read was not flagged");
+
+      $display("-- 7. one data bit flipped: correctable");
+      load_pattern(RAM);
+      do_read(RAM[39:5], 3'd0, 1'b0, 4, 2'd0, 1'b0);
+      clean_c0 = got_data[0];
+      dut.mem_flip(RAM, 32'h0000_0100);
+      err_mode = 1; err_beat = 0;
+      do_read(RAM[39:5], 3'd1, 1'b0, 4, 2'd0, 1'b0);
+      err_mode = 0;
+      if (got_data[0] !== (clean_c0 ^ {32'h0000_0100, 96'b0}))
+        fail("single-bit flip did not reach the fill data");
+      if (mecc_err_r2 || secc_err_r2)
+        $display("--    mecc/secc latched after the error beat (expected)");
+
+      $display("-- 8. two bits in one word: uncorrectable");
+      load_pattern(RAM);
+      dut.mem_flip(RAM, 32'h0000_0300);
+      err_mode = 2; err_beat = 0;
+      do_read(RAM[39:5], 3'd2, 1'b0, 4, 2'd0, 1'b0);
+      err_mode = 0;
+      if (got_data[0] !== (clean_c0 ^ {32'h0000_0300, 96'b0}))
+        fail("double-bit flip did not reach the fill data");
+      dut.mem_flip(RAM, 32'h0000_0300);   // restore for later tests
 
       repeat (4) @(posedge clk);
       if (bad_ecc != 0) fail("fill data did not carry a self-consistent ecc");
