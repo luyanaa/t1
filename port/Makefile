@@ -201,7 +201,8 @@ fpu-unit: $(BUILD)/tb_fpu_unit.vvp
 $(BUILD)/tb_l2mem.vvp: $(ROOT)/port/tb/tb_l2mem.v $(ROOT)/design/sys/iop/dram/rtl/dram_l2mem.v
 	@mkdir -p $(BUILD)
 	cd $(ROOT) && $(IVERILOG) -g2005-sv -DRTL_L2MEM_DRAM \
-		-o $@ port/tb/tb_l2mem.v design/sys/iop/dram/rtl/dram_l2mem.v
+		-o $@ port/tb/tb_l2mem.v design/sys/iop/dram/rtl/dram_l2mem.v \
+		lib/m1/m1.behV
 
 l2mem-unit: $(BUILD)/tb_l2mem.vvp
 	cd $(ROOT) && $(VVP) $(BUILD)/tb_l2mem.vvp > $(BUILD)/l2mem_unit.log 2>&1 || \

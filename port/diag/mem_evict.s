@@ -1,23 +1,38 @@
-! Force dirty write-backs out of the L2.
-! L2 geometry: index = PA[17:8] (sctag_arbaddrdp.v:535 arbaddr_idx_c3 =
-! arbdp_addr_c3[17:8]), 12 ways (tagctl_hit_way_vld_c3[11:0]), partition =
-! PA[7:6].  Sixteen lines at 256KB stride share PA[17:8]=0, so the 13th
-! fill must evict a way; every line is written after its fill, so the victim
-! is dirty and the port must see a full 8-beat write-back.
+! Dirty-eviction self-check (three stages).
+! L2: index PA[17:8], 12 ways, partition PA[7:6].
+!   1. 16 lines at 256KB stride share the set; each is filled, then one
+!      doubleword is written, so ways 0..11 hold dirty lines.
+!   2. the 13th..16th fills evict; the port must see 8-beat write-backs.
+!   3. the four evicted lines (LRU victims, order chosen by hardware, not
+!      by this test) are read again: the refill can only return the written
+!      pattern if the write-back really committed to memory.
+! Each read-back is stored through the L2 to a log line, so the whole line
+! shows up as "Q STL2 pa=.. data=.." lines in the bench log.
 #define THREAD_MASK 0x1
 	.section .text
 	.global main
 main:
-	set	0x40000, %l5		! 256KB: keeps PA[17:8] = 0
+	set	0x40000, %l5		! 256KB stride, PA[17:8] stays 0
 	set	0x11110000, %l4
 	mov	16, %l3
-	set	0xf0000000, %g1		! PA 0x0f0000000
+	set	0xf0000000, %g1		! stage 1+2: fill and dirty 16 aliases
 1:	ldx	[%g1], %g2
 	stx	%l4, [%g1]
 	add	%l4, 1, %l4
 	add	%g1, %l5, %g1
 	deccc	%l3
 	bne	1b
+	 nop
+
+	mov	4, %l3
+	set	0xf0000000, %g1		! stage 3: re-read the victims
+	set	0xf03f0000, %o2		! log line inside the window
+2:	ldx	[%g1], %g2
+	stx	%g2, [%o2]
+	add	%g1, %l5, %g1
+	add	%o2, 8, %o2
+	deccc	%l3
+	bne	2b
 	 nop
 	ta	0x00
 	 nop

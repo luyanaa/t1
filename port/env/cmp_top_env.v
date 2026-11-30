@@ -792,20 +792,45 @@ module cmp_top;
   reg realmem_mode;
   initial realmem_mode = $test$plusargs("realmem") ? 1'b1 : 1'b0;
 
-  task boot_mem_write;
+  // The backing store may only be written before the core starts running.
+  // After bench_armed is set, the cached arrays change exclusively through
+  // real memory-side write transactions on dram_l2mem.
+  reg bench_armed;
+  initial bench_armed = 1'b0;
+
+  task image_preload_write;
+    input [39:0] pa;
+    input [63:0] val;
+    begin
+      if (bench_armed) begin
+        $display("[cmp_top_env] BENCH ERROR: preload write t=%0t pa=%h after arming",
+                 $time, pa);
+      end else begin
+        if (pa[39:28] == 12'hfff)
+          boot_mem_red[pa[16:3]] = val;
+        else if (pa[39:23] == 17'h0_0000)    // shadow covers PA < 8 MB only
+          boot_mem_low[pa[22:3]] = val;
+        // PA 0x0f000000 (the L2 DRAM window) is modelled by dram_l2mem alone;
+        // these four calls are the *only* legal way into the cached arrays
+        // from the bench, and they stop once the image is loaded.
+        cmp_top.iop.dram02.l2mem_ch0.mem_write64(pa, val);
+        cmp_top.iop.dram02.l2mem_ch1.mem_write64(pa, val);
+        cmp_top.iop.dram13.l2mem_ch0.mem_write64(pa, val);
+        cmp_top.iop.dram13.l2mem_ch1.mem_write64(pa, val);
+      end
+    end
+  endtask
+
+  // IO device memory (PA[39]=1) is a bench fiction: it must never be
+  // mirrored into the cached backing store.
+  task mmio_shadow_write;
     input [39:0] pa;
     input [63:0] val;
     begin
       if (pa[39:28] == 12'hfff)
         boot_mem_red[pa[16:3]] = val;
-      else if (pa[39:23] == 17'h0_0000)      // shadow covers PA < 8 MB only
+      else if (pa[39:23] == 17'h0_0000)
         boot_mem_low[pa[22:3]] = val;
-      // PA 0x0f000000 (the L2 DRAM window) is modelled by dram_l2mem alone.
-      // the L2 memory model is the real backing store now
-      cmp_top.iop.dram02.l2mem_ch0.mem_write64(pa, val);
-      cmp_top.iop.dram02.l2mem_ch1.mem_write64(pa, val);
-      cmp_top.iop.dram13.l2mem_ch0.mem_write64(pa, val);
-      cmp_top.iop.dram13.l2mem_ch1.mem_write64(pa, val);
     end
   endtask
 
@@ -842,7 +867,7 @@ module cmp_top;
             end else if (line[7:0] == 8'h2f) begin
               // '//' comment token; ignore
             end else if ($sscanf(line, "%h", wval) == 1) begin
-              boot_mem_write({waddr[36:0], 3'b000}, wval);
+              image_preload_write({waddr[36:0], 3'b000}, wval);
               waddr = waddr + 1;
               boot_image_words = boot_image_words + 1;
             end
@@ -871,11 +896,14 @@ module cmp_top;
     if (boot_image_words == 0) begin
       // No image: the proven mini program at the reset PC (0xfffff0000020).
       //   sethi %hi(0xdeadb000),%g1 / or %g1,0x123,%g1 / ta 0x40 / ba . / nop
-      boot_mem_write(40'hff_fff0_0020, 64'h0337_AB6C_8210_6123);
-      boot_mem_write(40'hff_fff0_0028, 64'h91D0_2040_1080_0000);
-      boot_mem_write(40'hff_fff0_0030, 64'h0100_0000_0100_0000);
+      image_preload_write(40'hff_fff0_0020, 64'h0337_AB6C_8210_6123);
+      image_preload_write(40'hff_fff0_0028, 64'h91D0_2040_1080_0000);
+      image_preload_write(40'hff_fff0_0030, 64'h0100_0000_0100_0000);
       $display("[cmp_top_env] boot image: built-in mini program");
     end
+    // From here on the core owns the cached array: only dram_l2mem write
+    // transactions may change it.
+    bench_armed = 1'b1;
   end
 
   //======================================================================
@@ -1037,7 +1065,12 @@ module cmp_top;
     begin
       $display("[cmp_top_env] BOOT store at %0t pa=%h data=%h thr=%b",
                $time, pa, data, thr);
-      boot_mem_write(pa, data);
+      // No back door into memory: observed stores only update the shadow
+      // that models an IO device, and only when the bench is the responder
+      // for that address.  A cacheable store tells the bench nothing about
+      // the L2 line, which reaches memory through writeback alone.
+      if (!realmem_mode || pa[39])
+        mmio_shadow_write(pa, data);
       // Standard T1 diag verdict word (same convention as port/tb/tb_diag.v):
       // one-hot TID in the low 32 bits, fail code in the upper 32 bits
       // (zero => good trap).

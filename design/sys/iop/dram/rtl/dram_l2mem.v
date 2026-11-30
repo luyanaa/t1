@@ -100,7 +100,7 @@ module dram_l2mem_ch #(
    // ---------------------------------------------------------------
    // Read side: capture queue + 4-beat fill engine
    // ---------------------------------------------------------------
-   localparam integer QD = 4;                // outstanding fill requests
+   localparam integer QD = 8;   // one entry per FBID (3 bits)                // outstanding fill requests
 
    reg [15:0] q_idx [0:QD-1];
    reg [2:0]  q_id  [0:QD-1];
@@ -108,7 +108,7 @@ module dram_l2mem_ch #(
    reg        q_dum [0:QD-1];
    reg [1:0]  q_reg [0:QD-1];        // 1 = boot window, 0 = ram, 2 = no map
    reg [1:0]  q_wr, q_rd;
-   reg [2:0]  q_cnt;
+   reg [3:0]  q_cnt;
 
    // serving state
    reg        active;
@@ -135,16 +135,22 @@ module dram_l2mem_ch #(
    reg [2:0]   wbeat;
    reg [15:0]  wline_idx;
    reg         wreg;
+   reg         wvalid;
    reg         wr_busy;
    reg [4:0]   wto;
 
    wire q_push  = rd_req & (q_cnt != QD);
+   // QD covers every FBID the L2 can hold, so a full queue means an
+   // impossible state; flag it instead of dropping the beat silently.
    wire q_pop   = ~active & (q_cnt != 3'd0);
    wire [1:0]  q_wr_nxt  = q_wr + 2'd1;
 
    assign rd_ack       = ack_r;
    assign wr_ack       = wack_r;
-   assign data_vld_r0  = active & ~cur_dum;
+   // dummy reads produce the same 4-beat fill: the original controller
+   // (dram_l2if.v:1375-1409) counts l2if_dummy_data_cnt_val into l2_val,
+   // and sctag_fbctl needs the beats to retire the FBID.
+   assign data_vld_r0  = active;
    assign chunk_id_r0  = cur_s + beat;
    assign rd_req_id_r0 = cur_id;
    assign data_r2      = dp3;
@@ -214,7 +220,7 @@ module dram_l2mem_ch #(
       ep1 = 28'b0; ep2 = 28'b0; ep3 = 28'b0;
       wshift = 512'b0; wbeat = 3'd0; wline_idx = 14'b0; wreg = 1'b0;
       wr_busy = 1'b0;
-      wto = 5'd0; q_wr = 2'd0; q_rd = 2'd0; q_cnt = 3'd0;
+      wto = 5'd0; q_wr = 2'd0; q_rd = 2'd0; q_cnt = 4'd0;
    end
 
    always @(posedge clk or negedge rst_l) begin
@@ -227,7 +233,7 @@ module dram_l2mem_ch #(
          ep1 <= 28'b0; ep2 <= 28'b0; ep3 <= 28'b0;
          wshift <= 512'b0; wbeat <= 3'd0; wline_idx <= 14'b0;
          wr_busy <= 1'b0; wreg <= 1'b0; wto <= 5'd0;
-         q_wr <= 2'd0; q_rd <= 2'd0; q_cnt <= 3'd0;
+         q_wr <= 2'd0; q_rd <= 2'd0; q_cnt <= 4'd0;
       end else begin
          ack_r <= 1'b0;
          wack_r <= 1'b0;
@@ -236,8 +242,14 @@ module dram_l2mem_ch #(
          // ack means "request is in the queue", not "data is on the bus"
          // one counter, both edges of the same cycle: a push landing in the
          // cycle a pop happens must not be lost
-         q_cnt <= q_cnt + (q_push ? 3'd1 : 3'd0) - (q_pop ? 3'd1 : 3'd0);
-         if (q_push) begin
+         q_cnt <= q_cnt + (q_push ? 4'd1 : 4'd0) - (q_pop ? 4'd1 : 4'd0);
+         if (rd_req && q_cnt == QD) begin
+            // impossible: QD == number of FBIDs, so the L2 cannot have a
+            // ninth request outstanding.  Never drop it silently.
+            proto_err_r <= 1'b1;
+            $display("[dram_l2mem] %m: read request with full queue id=%0d pa=%h t=%0t",
+                     rd_req_id, {pa, 5'b0}, $time);
+         end else if (q_push) begin
             ack_r <= 1'b1;
             q_wr  <= q_wr_nxt;
             if (in_map) begin
@@ -263,7 +275,7 @@ module dram_l2mem_ch #(
 
          // ---- fill engine -------------------------------------------------
          if (!active) begin
-            if (q_cnt != 3'd0) begin
+            if (q_cnt != 4'd0) begin
                active  <= 1'b1;
                beat    <= 2'd0;
                cur_idx <= q_idx[q_rd];
@@ -272,13 +284,15 @@ module dram_l2mem_ch #(
                cur_dum <= q_dum[q_rd];
                cur_reg  <= q_reg[q_rd];
                // read the line in the pop cycle: it is wanted one clk later
+               // a dummy request never touches the array: the L2 only needs
+               // the beats so the FBID can retire (block store will overwrite
+               // the whole line).  Zero payload for the first version.
                cur_line <= (q_reg[q_rd] == 2'd2) ? 512'b0 :
+                           q_dum[q_rd] ? 512'b0 :
                            (q_reg[q_rd] == 2'd1) ? boot_mem[q_idx[q_rd]] :
                                                    ram_mem [q_idx[q_rd]];
                q_rd    <= q_rd + 2'd1;
             end
-         end else if (cur_dum) begin
-            active <= 1'b0;                  // dummy: ack only, no beats
          end else if (beat == 2'd3) begin
             active <= 1'b0;
          end else begin
@@ -288,7 +302,7 @@ module dram_l2mem_ch #(
          if (l2trace && active && !cur_dum)
             $display("[dram_l2mem] FILL %m pa_idx=%0d chunk=%0d id=%0d data=%h t=%0t",
                      cur_idx, chunk_now, cur_id, beat_data, $time);
-         if (l2trace && (active || (q_cnt != 3'd0)) && (dbg_cnt < 48)) begin
+         if (l2trace && (active || (q_cnt != 4'd0)) && (dbg_cnt < 48)) begin
             dbg_cnt = dbg_cnt + 1;
             $display("[dram_l2mem] ST   %m q_cnt=%0d act=%b beat=%0d idx=%0d rst_l=%b t=%0t",
                      q_cnt, active, beat, cur_idx, rst_l, $time);
@@ -304,12 +318,22 @@ module dram_l2mem_ch #(
 
          // ---- write side ---------------------------------------------------
          // wr_ack reserves the line buffer; beats arrive afterwards
+         if (wr_busy && wr_req) begin
+            // protocol says a new WR_REQ cannot arrive before wr_ack; if it
+            // does the line would be silently lost
+            proto_err_r <= 1'b1;
+            $display("[dram_l2mem] %m: WR_REQ while writeback busy pa=%h t=%0t",
+                     {pa, 5'b0}, $time);
+         end
          if (!wr_busy) begin
             if (wr_req) begin
                wack_r    <= 1'b1;
                wr_busy   <= 1'b1;
+               // the sctag address bus is shared with reads, so nothing
+               // about this write may be re-derived from `pa` at beat 7
                wline_idx <= in_ram ? ram_idx : line_idx;
                wreg      <= in_boot;
+               wvalid    <= in_map;
                wbeat     <= 3'd0;
                wshift    <= 512'b0;
                wto       <= 5'd0;
@@ -325,7 +349,7 @@ module dram_l2mem_ch #(
             wbeat   <= wbeat + 3'd1;
             if (wbeat == 3'd7) begin
                wr_busy <= 1'b0;
-               if (in_map) begin
+               if (wvalid) begin
                   if (wreg == 2'd1)
                      boot_mem[wline_idx] <= {wshift[447:0], wr_data};
                   else
@@ -356,16 +380,18 @@ module dram_l2mem_ch #(
       input [39:0] bpa;
       input [63:0] wdata;
       reg [511:0] tmp;
+      reg [511:0] mask;
       integer sh;
       begin
          sh  = 64 * (7 - bpa[5:3]);
          tmp = {448'b0, wdata} << sh;
+         mask = {448'b0, {64{1'b1}}} << sh;   // replace this 64b lane only
          if (bpa[39:20] == BOOT_BASE)
-            boot_mem[bpa[19:6]] = boot_mem[bpa[19:6]] | tmp;
+            boot_mem[bpa[19:6]] = (boot_mem[bpa[19:6]] & ~mask) | tmp;
          else if (bpa[39:22] == RAM_BASE_4M)
-            ram_mem[bpa[21:6]]  = ram_mem[bpa[21:6]]  | tmp;
-         else
-            $display("[dram_l2mem] %m: preload outside map pa=%h", bpa);
+            ram_mem[bpa[21:6]]  = (ram_mem[bpa[21:6]]  & ~mask) | tmp;
+         // addresses outside this channel's windows are another channel's
+         // (or bench-shadow) business: stay silent
       end
    endtask
 

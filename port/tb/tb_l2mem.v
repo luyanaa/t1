@@ -9,7 +9,8 @@
 //   3. two outstanding reads keep their own rd_req_id
 //   4. wr_ack reserves the line before any wr_data arrives; eight 64b beats
 //      commit the whole 64B line and the read-back matches
-//   5. rd_dummy_req is acked and produces no beats
+//   5. rd_dummy_req is acked and produces the same 4 beats as a read,
+//      with zero payload (dram_l2if counts dummy beats into l2_val)
 //   6. an out-of-map address is acked, flagged addr_err, and returns zero
 // ---------------------------------------------------------------------
 `timescale 1ns/1ps
@@ -64,6 +65,40 @@ module tb_l2mem;
    endfunction
 
    integer bad_ecc;
+
+   // ---- independent ECC oracle: the real T1 decoder ---------------------
+   // The encoder in the DUT was derived by hand, so the unit test must not
+   // grade it with a copy of itself.  These four instances are the original
+   // zzecc_sctag_ecc39 from lib/m1/m1.behV (the same cells sctag_deccdp uses).
+   reg  [127:0] cap_data;
+   reg  [27:0]  cap_ecc;
+   reg          cap_vld;
+   wire [31:0]  or_d0, or_d1, or_d2, or_d3;
+   wire [5:0]   or_c0, or_c1, or_c2, or_c3;
+   wire         or_p0, or_p1, or_p2, or_p3;
+   integer      bad_oracle;
+
+   zzecc_sctag_ecc39 or_w0 (.din(cap_data[127:96]), .parity(cap_ecc[27:21]),
+                            .dout(or_d0), .cflag(or_c0), .pflag(or_p0));
+   zzecc_sctag_ecc39 or_w1 (.din(cap_data[95:64]),  .parity(cap_ecc[20:14]),
+                            .dout(or_d1), .cflag(or_c1), .pflag(or_p1));
+   zzecc_sctag_ecc39 or_w2 (.din(cap_data[63:32]),  .parity(cap_ecc[13:7]),
+                            .dout(or_d2), .cflag(or_c2), .pflag(or_p2));
+   zzecc_sctag_ecc39 or_w3 (.din(cap_data[31:0]),   .parity(cap_ecc[6:0]),
+                            .dout(or_d3), .cflag(or_c3), .pflag(or_p3));
+   always @(posedge clk) begin
+      if (cap_vld) begin
+         if (or_c0 !== 6'b0 || or_p0 !== 1'b0 || or_d0 !== cap_data[127:96] ||
+             or_c1 !== 6'b0 || or_p1 !== 1'b0 || or_d1 !== cap_data[95:64]  ||
+             or_c2 !== 6'b0 || or_p2 !== 1'b0 || or_d2 !== cap_data[63:32]  ||
+             or_c3 !== 6'b0 || or_p3 !== 1'b0 || or_d3 !== cap_data[31:0]) begin
+            bad_oracle <= bad_oracle + 1;
+            if (bad_oracle < 3)
+              $display("FAIL: oracle rejected DUT ecc data=%h ecc=%h",
+                       cap_data, cap_ecc);
+         end
+      end
+   end
 
    task fail;
       input [255:0] msg;
@@ -146,6 +181,7 @@ module tb_l2mem;
          end
          if (vld3) begin
             got_data[dbeat[2:0]] <= data_r2;
+            cap_data <= data_r2; cap_ecc <= ecc_r2; cap_vld <= 1'b1;
             if (ecc_r2 !== ecc28(data_r2)) begin
                bad_ecc <= bad_ecc + 1;
                if (bad_ecc < 3)
@@ -153,7 +189,8 @@ module tb_l2mem;
                           data_r2, ecc_r2, ecc28(data_r2));
             end
             dbeat <= dbeat + 4'd1;
-         end
+         end else
+            cap_vld <= 1'b0;
       end
    end
 
@@ -235,7 +272,7 @@ module tb_l2mem;
    integer i;
 
    initial begin
-      errors = 0; bad_ecc = 0;
+      errors = 0; bad_ecc = 0; bad_oracle = 0; cap_vld = 1'b0;
       pa = 35'b0; rd_req = 1'b0; rd_dummy_req = 1'b0; rd_req_id = 3'b0;
       wr_req = 1'b0; wr_data_vld = 1'b0; wr_data = 64'b0;
       clear_collect;
@@ -271,8 +308,8 @@ module tb_l2mem;
            fail("outstanding reads returned wrong data");
       end
 
-      $display("-- 4. dummy read: ack only");
-      do_read(BOOT[39:5], 3'd5, 1'b1, 0, 2'd0, 1'b0);
+      $display("-- 4. dummy read: 4 beats, zero payload, no external read");
+      do_read(BOOT[39:5], 3'd5, 1'b1, 4, 2'd0, 1'b1);
 
       $display("-- 5. write then read back");
       do_write(RAM[39:5]);
@@ -295,6 +332,7 @@ module tb_l2mem;
 
       repeat (4) @(posedge clk);
       if (bad_ecc != 0) fail("fill data did not carry a self-consistent ecc");
+      if (bad_oracle != 0) fail("DUT ecc rejected by the RTL decoder");
       if (errors == 0) $display("L2MEM TB PASS");
       else             $display("L2MEM TB FAIL (%0d errors)", errors);
       $finish;
