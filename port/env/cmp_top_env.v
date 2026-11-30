@@ -591,6 +591,7 @@ module cmp_top;
   localparam integer SCBN = 128;
   reg [39:0] scb_pa [0:SCBN-1];
   reg [63:0] scb_dt [0:SCBN-1];
+  reg [7:0]  scb_bm [0:SCBN-1];   // which bytes of the 8B word this store covers
   reg        scb_v  [0:SCBN-1];
   integer    scb_n, scb_wb_n, scb_word_n, scb_bad_n, scb_mem_bad_n, scb_ovf;
   reg        scb_on;
@@ -600,22 +601,62 @@ module cmp_top;
     scb_mem_bad_n = 0; scb_ovf = 0;
   end
 
+  // Byte mask -> 64-bit mask, so a subword store only claims the bytes it
+  // actually wrote.  The table is keyed by the 8B word: consecutive byte
+  // stores into the same word accumulate, which is exactly how the L2 builds
+  // the line before it is evicted.
+  // Memory word layout is big-endian: byte A+k is bits [63-8k -: 8].
+  function [63:0] byte_expand;
+    input [7:0] m;
+    integer b;
+    begin
+      byte_expand = 64'b0;
+      for (b = 0; b < 8; b = b + 1)
+        byte_expand[63 - 8*b -: 8] = {8{m[b]}};
+    end
+  endfunction
+
   task scb_record;
     input [39:0] pa;
     input [63:0] d;
-    integer i;
+    input [2:0]  sz;             // PCX size: 0=1B 1=2B 2=4B 3=8B
+    integer i, b, nby;
     reg found;
+    reg [39:0] wpa;
+    reg [7:0]  bm;
     begin
+      wpa = {pa[39:3], 3'b0};
+      // The LSU replicates a subword store's data across the 64b lane
+      // (a `stb 5` shows up on PCX as 0x05050505_05050505), so the byte the
+      // address selects is d[(n-1-j)*8 +: 8] for the j-th byte of the store,
+      // not d's own lane k.
+      nby = 8;
+      case (sz)
+        3'b000: nby = 1;
+        3'b001: nby = 2;
+        3'b010: nby = 4;
+        default: nby = 8;         // 8B, and block stores as the full word
+      endcase
+      bm = 8'b0;
+      for (b = 0; b < 8; b = b + 1)
+        if (b < nby && (pa[2:0] + b) < 8) bm[pa[2:0] + b] = 1'b1;
       found = 1'b0;
       for (i = 0; i < SCBN; i = i + 1)
-        if (scb_v[i] && scb_pa[i] == pa) begin
-          scb_dt[i] = d;
+        if (scb_v[i] && scb_pa[i] == wpa) begin
+          for (b = 0; b < 8; b = b + 1)
+            if (bm[b]) begin
+              scb_dt[i][63 - 8*b -: 8] = d[8*(nby-1-(b - pa[2:0])) +: 8];
+              scb_bm[i][b]             = 1'b1;
+            end
           found = 1'b1;
         end
       if (!found) begin
         if (scb_n < SCBN) begin
-          scb_pa[scb_n] = pa;
-          scb_dt[scb_n] = d;
+          scb_pa[scb_n] = wpa;
+          scb_dt[scb_n] = 64'b0;
+          for (b = 0; b < 8; b = b + 1)
+            if (bm[b]) scb_dt[scb_n][63 - 8*b -: 8] = d[8*(nby-1-(b - pa[2:0])) +: 8];
+          scb_bm[scb_n] = bm;
           scb_v[scb_n]  = 1'b1;
           scb_n = scb_n + 1;
         end else
@@ -650,7 +691,8 @@ module cmp_top;
           if (scb_v[i] && scb_pa[i] == base + 8*w) begin
             hit = 1'b1;
             checked = checked + 1;
-            if (scb_dt[i] !== wv) bad = bad + 1;
+            if (((wv ^ scb_dt[i]) & byte_expand(scb_bm[i])) != 64'b0)
+              bad = bad + 1;
           end
       end
       // the model commits the line with a non-blocking assignment in the
@@ -1139,6 +1181,7 @@ module cmp_top;
   reg [63:0] st_data;
   reg [1:0]  st_thr;
   reg [1:0]  st_p;
+  reg [2:0]  st_sz;
   initial begin
     st_pend = 1'b0; st_pa = 40'b0; st_data = 64'b0; st_thr = 2'b0; st_p = 2'b0;
   end
@@ -1168,6 +1211,7 @@ module cmp_top;
       st_data = cmp_top.iop.sctag0.pcx_sctag_data_px2[63:0];
       st_thr  = cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_TH_HI:`PCX_TH_LO];
       st_p    = cmp_top.iop.sctag0.pcx_sctag_data_px2[108:107];
+      st_sz   = cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_SZ_HI:`PCX_SZ_LO];
     end
   end
 
@@ -1185,6 +1229,7 @@ module cmp_top;
           st_data = cmp_top.iop.pcx_iob_data_px2[63:0];
           st_thr  = cmp_top.iop.pcx_iob_data_px2[`PCX_TH_HI:`PCX_TH_LO];
           st_p    = cmp_top.iop.pcx_iob_data_px2[108:107];
+          st_sz   = cmp_top.iop.pcx_iob_data_px2[`PCX_SZ_HI:`PCX_SZ_LO];
         end
       end
     end
@@ -1194,9 +1239,10 @@ module cmp_top;
     input [39:0] pa;
     input [63:0] data;
     input [1:0]  thr;
+    input [2:0]  sz;             // PCX size: 0=1B 1=2B 2=4B 3=8B
     begin
-      $display("[cmp_top_env] BOOT store at %0t pa=%h data=%h thr=%b",
-               $time, pa, data, thr);
+      $display("[cmp_top_env] BOOT store at %0t pa=%h data=%h thr=%b sz=%0d",
+               $time, pa, data, thr, sz);
       // No back door into memory: observed stores only update the shadow
       // that models an IO device, and only when the bench is the responder
       // for that address.  A cacheable store tells the bench nothing about
@@ -1204,7 +1250,7 @@ module cmp_top;
       if (!realmem_mode || pa[39])
         mmio_shadow_write(pa, data);
       else
-        scb_record(pa, data);   // observe only: the L2 line is untouched
+        scb_record(pa, data, sz);   // observe only: the L2 line is untouched
       // Standard T1 diag verdict word (same convention as port/tb/tb_diag.v):
       // one-hot TID in the low 32 bits, fail code in the upper 32 bits
       // (zero => good trap).
@@ -1319,7 +1365,7 @@ module cmp_top;
         if (st_pend) begin
           // A store that arrived while we were holding a fetch/load
           // response.  Record and ack it now that the bus is free.
-          boot_store_record(st_pa, st_data, st_thr);
+          boot_store_record(st_pa, st_data, st_thr, st_sz);
           boot_store_ack(st_thr, st_p);
           st_pend = 1'b0;
         end else if (cmp_top.iop.pcx_iob_data_rdy_px2 &&
@@ -1385,7 +1431,8 @@ module cmp_top;
           end else if (rqtype == 5'b00001 || rqtype == 5'b00111) begin
            // STORE / STQ: record it (thread_status_mem is the diag verdict)
            // and ack so the store buffer drains.
-           boot_store_record(pc_pa, cmp_top.iop.pcx_iob_data_px2[63:0], req_thr);
+           boot_store_record(pc_pa, cmp_top.iop.pcx_iob_data_px2[63:0], req_thr,
+                             cmp_top.iop.pcx_iob_data_px2[`PCX_SZ_HI:`PCX_SZ_LO]);
            boot_store_ack(req_thr, cmp_top.iop.pcx_iob_data_px2[108:107]);
           end else begin
            $display("[cmp_top_env] BOOT unhandled rq=%b pa=%h at %0t",
@@ -2293,7 +2340,8 @@ end
                      (cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00111)) begin
           boot_store_record(cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO],
                             cmp_top.iop.spc0_pcx_data_pa[63:0],
-                            cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO]);
+                            cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO],
+                            cmp_top.iop.spc0_pcx_data_pa[`PCX_SZ_HI:`PCX_SZ_LO]);
           if (cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI] === 1'b1) begin
             q_push(q_mk_stack(cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO],
                               cmp_top.iop.spc0_pcx_data_pa[108:107]));
