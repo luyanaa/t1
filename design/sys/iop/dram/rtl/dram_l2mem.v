@@ -37,7 +37,8 @@
 module dram_l2mem_ch #(
    // PA[39:20] of each 1 MB window
    parameter [19:0] BOOT_BASE = 20'hFFF00,   // 0xfff0_0000_00
-   parameter [19:0] RAM_BASE  = 20'h00F00    // 0x00f0_0000_00
+   parameter [19:0] RAM_BASE  = 20'h00F00,   // 0x00f0_0000_00 (4 MB window)
+   parameter [17:0] RAM_BASE_4M = 18'h003C0  // PA[39:22] of 0x0f0000000
 )(
    input         clk,
    input         rst_l,
@@ -66,7 +67,11 @@ module dram_l2mem_ch #(
    localparam integer LINES = 16384;
 
    reg [511:0] boot_mem [0:LINES-1];
-   reg [511:0] ram_mem  [0:LINES-1];
+   // The RAM window is 4 MB: the L2 index is PA[17:8] with 12 ways, so a
+   // diag needs 13+ lines that share PA[17:8] (256 KB stride) to force a
+   // dirty eviction, which does not fit in 1 MB.
+   localparam integer RLINES = 65536;
+   reg [511:0] ram_mem  [0:RLINES-1];
 
    // Clearing is a task, not an initial block: the bench preloads the image
    // at time 0 too, and two time-0 initial blocks have no defined order, so a
@@ -76,8 +81,9 @@ module dram_l2mem_ch #(
       begin
          for (i = 0; i < LINES; i = i + 1) begin
             boot_mem[i] = 512'b0;
-            ram_mem[i]  = 512'b0;
          end
+         for (i = 0; i < RLINES; i = i + 1)
+            ram_mem[i]  = 512'b0;
       end
    endtask
 
@@ -85,9 +91,10 @@ module dram_l2mem_ch #(
    // Address decode
    // ---------------------------------------------------------------
    wire        in_boot = (pa[34:15] == BOOT_BASE);   // PA[39:20]
-   wire        in_ram  = (pa[34:15] == RAM_BASE);
+   wire        in_ram  = (pa[34:17] == RAM_BASE_4M);
    wire        in_map  = in_boot | in_ram;
-   wire [13:0] line_idx = pa[14:1];          // PA[19:6]
+   wire [13:0] line_idx = pa[14:1];          // PA[19:6], boot window
+   wire [15:0] ram_idx  = pa[16:1];          // PA[21:6], RAM window
    wire [1:0]  crit_chunk = {pa[0], 1'b0};   // 16B chunk holding PA[5]
 
    // ---------------------------------------------------------------
@@ -95,7 +102,7 @@ module dram_l2mem_ch #(
    // ---------------------------------------------------------------
    localparam integer QD = 4;                // outstanding fill requests
 
-   reg [13:0] q_idx [0:QD-1];
+   reg [15:0] q_idx [0:QD-1];
    reg [2:0]  q_id  [0:QD-1];
    reg [1:0]  q_s   [0:QD-1];
    reg        q_dum [0:QD-1];
@@ -106,7 +113,7 @@ module dram_l2mem_ch #(
    // serving state
    reg        active;
    reg [1:0]  beat;
-   reg [13:0] cur_idx;
+   reg [15:0] cur_idx;
    reg [2:0]  cur_id;
    reg [1:0]  cur_s;
    reg        cur_dum;
@@ -126,7 +133,7 @@ module dram_l2mem_ch #(
    reg  [511:0] cur_line;
    reg [511:0] wshift;
    reg [2:0]   wbeat;
-   reg [13:0]  wline_idx;
+   reg [15:0]  wline_idx;
    reg         wreg;
    reg         wr_busy;
    reg [4:0]   wto;
@@ -234,7 +241,7 @@ module dram_l2mem_ch #(
             ack_r <= 1'b1;
             q_wr  <= q_wr_nxt;
             if (in_map) begin
-               q_idx[q_wr] <= line_idx;
+               q_idx[q_wr] <= in_ram ? ram_idx : line_idx;
                q_id [q_wr] <= rd_req_id;
                q_s  [q_wr] <= crit_chunk;
             end else begin
@@ -266,8 +273,8 @@ module dram_l2mem_ch #(
                cur_reg  <= q_reg[q_rd];
                // read the line in the pop cycle: it is wanted one clk later
                cur_line <= (q_reg[q_rd] == 2'd2) ? 512'b0 :
-                           (q_reg[q_rd][0] ? boot_mem[q_idx[q_rd]]
-                                           : ram_mem [q_idx[q_rd]]);
+                           (q_reg[q_rd] == 2'd1) ? boot_mem[q_idx[q_rd]] :
+                                                   ram_mem [q_idx[q_rd]];
                q_rd    <= q_rd + 2'd1;
             end
          end else if (cur_dum) begin
@@ -301,7 +308,7 @@ module dram_l2mem_ch #(
             if (wr_req) begin
                wack_r    <= 1'b1;
                wr_busy   <= 1'b1;
-               wline_idx <= line_idx;
+               wline_idx <= in_ram ? ram_idx : line_idx;
                wreg      <= in_boot;
                wbeat     <= 3'd0;
                wshift    <= 512'b0;
@@ -319,7 +326,7 @@ module dram_l2mem_ch #(
             if (wbeat == 3'd7) begin
                wr_busy <= 1'b0;
                if (in_map) begin
-                  if (wreg)
+                  if (wreg == 2'd1)
                      boot_mem[wline_idx] <= {wshift[447:0], wr_data};
                   else
                      ram_mem[wline_idx]  <= {wshift[447:0], wr_data};
@@ -355,8 +362,8 @@ module dram_l2mem_ch #(
          tmp = {448'b0, wdata} << sh;
          if (bpa[39:20] == BOOT_BASE)
             boot_mem[bpa[19:6]] = boot_mem[bpa[19:6]] | tmp;
-         else if (bpa[39:20] == RAM_BASE)
-            ram_mem[bpa[19:6]]  = ram_mem[bpa[19:6]]  | tmp;
+         else if (bpa[39:22] == RAM_BASE_4M)
+            ram_mem[bpa[21:6]]  = ram_mem[bpa[21:6]]  | tmp;
          else
             $display("[dram_l2mem] %m: preload outside map pa=%h", bpa);
       end
@@ -371,8 +378,8 @@ module dram_l2mem_ch #(
          sh = 64 * (7 - bpa[5:3]);
          if (bpa[39:20] == BOOT_BASE)
             tmp = boot_mem[bpa[19:6]];
-         else if (bpa[39:20] == RAM_BASE)
-            tmp = ram_mem[bpa[19:6]];
+         else if (bpa[39:22] == RAM_BASE_4M)
+            tmp = ram_mem[bpa[21:6]];
          else
             tmp = 512'b0;
          rdata = tmp >> sh;

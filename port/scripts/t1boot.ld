@@ -10,6 +10,12 @@ SECTIONS
   . = 0x00000000f0000000;
   .drambuf : { *(.drambuf) }
 
+  /* Code that must be fetched through the real L2: PA[39]=0, so the IFU
+     routes the miss to sctag (dest {PA[39],PA[7:6]} = 0) instead of the
+     uncached IO bridge.  Kept 1MB above .drambuf so they never overlap. */
+  . = 0x00000000f0100000;
+  .dramtext : { *(.dramtext) }
+
   /* RED page: trap table + boot body (PA = VA[39:0] per tb_core_smoke) */
   . = 0xfffff0000000;
   .vectors : { *(.vectors) }

@@ -30,7 +30,7 @@ def readelf_sections(elf: str):
             r"([0-9a-f]+)\s+([0-9a-f]+)\s+(\S+)", out, re.M):
         name, _, addr, off, size, _flags = m.groups()
         if name in (".vectors", ".boot", ".text", ".data", ".bss", ".tstatus",
-                    ".drambuf"):
+                    ".drambuf", ".dramtext"):
             secs.append((name, int(addr, 16), int(off, 16), int(size, 16)))
     return secs
 
