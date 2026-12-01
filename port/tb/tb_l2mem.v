@@ -12,6 +12,12 @@
 //   5. rd_dummy_req is acked and produces the same 4 beats as a read,
 //      with zero payload (dram_l2if counts dummy beats into l2_val)
 //   6. an out-of-map address is acked, flagged addr_err, and returns zero
+//   7. P0-3 pending-write RAW: a read queued behind a streaming writeback
+//      of the same line waits for the commit and returns the new data
+//   8. P0-3 commit edge: a read whose first pop window is the 8th-beat
+//      commit posedge still returns the committed line
+//   9. P0-3 independence: a writeback never holds a read of another line
+//      (different index, or the same numeric index in the other region)
 // ---------------------------------------------------------------------
 `timescale 1ns/1ps
 
@@ -114,6 +120,7 @@ module tb_l2mem;
    localparam [39:0] RAM  = 40'h00_f000_0000;
    reg [63:0]  dbg_m64;
    reg [127:0] clean_c0;
+   reg [39:0]  raw_base;      // P0-3: independent-line base for the RAW tests
 
    // expected line contents: byte b of the line holds value b
    function [63:0] pat_word;
@@ -471,6 +478,145 @@ module tb_l2mem;
       err_mode = 0;
       dut.mem_flip(RAM,     32'h0000_0100);   // restore
       dut.mem_flip(RAM + 4, 32'h0000_0300);
+
+      $display("-- 11. RAW: read of a line with a writeback in flight must wait");
+      // P0-3: the pop-cycle array read must not race a streaming writeback.
+      // Suspend the write after 3 of 8 beats, queue a read of the same line
+      // and prove no fill beat starts before the commit; the fill must then
+      // return the NEW line.  Without the hold the pop freezes the array
+      // mid-writeback and the L2 gets a stale fill.
+      load_pattern(RAM);
+      @(negedge clk); pa = RAM[39:5]; wr_req = 1'b1;
+      @(negedge clk); wr_req = 1'b0;
+      for (i = 0; i < 3; i = i + 1) begin
+         wr_data = pat_word(i) ^ 64'hffff_ffff_ffff_ffff;
+         wr_data_vld = 1'b1;
+         @(negedge clk);
+      end
+      wr_data_vld = 1'b0;
+      // pa may move mid-writeback: the write side captured wline_idx at
+      // wr_req and never re-reads pa
+      clear_collect;
+      @(negedge clk); pa = RAM[39:5]; rd_req_id = 3'd4; rd_req = 1'b1;
+      @(negedge clk); rd_req = 1'b0;
+      i = 0;
+      while (seen_ack !== 1'b1 && i < 4) begin @(posedge clk); i = i + 1; end
+      if (seen_ack !== 1'b1) fail("RAW pending: rd_ack missing");
+      // writeback suspended, same line: the read must be HELD
+      i = 0;
+      while (i < 8) begin @(posedge clk); i = i + 1; end
+      if (nbeats != 4'd0) fail("RAW: fill before commit");
+      if (dut.wr_busy !== 1'b1) fail("RAW pending: writeback vanished");
+      // finish the writeback; the read must release with the new data
+      for (i = 3; i < 8; i = i + 1) begin
+         wr_data = pat_word(i) ^ 64'hffff_ffff_ffff_ffff;
+         wr_data_vld = 1'b1;
+         @(negedge clk);
+      end
+      wr_data_vld = 1'b0;
+      @(negedge clk);
+      i = 0;
+      while (dbeat < 4 && i < 60) begin @(posedge clk); i = i + 1; end
+      if (dbeat < 4) fail("RAW: held read never filled");
+      else if (got_data[0] !== inv_chunk(0))
+        fail("RAW: fill not committed data");
+      if (proto_err) fail("RAW pending: proto_err raised");
+
+      $display("-- 12. RAW: read queued at the commit edge gets the new line");
+      // Align the read so its FIRST pop window is the 8th-beat commit
+      // posedge.  wr_busy clears via NBA, so wb_raw is still high in that
+      // cycle: the pop must slip one cycle and read the committed array.
+      // A gate that missed the commit edge would read the array in the
+      // same cycle as the commit NBA and return the pre-commit line.
+      load_pattern(RAM);
+      @(negedge clk); pa = RAM[39:5]; wr_req = 1'b1;
+      @(negedge clk); wr_req = 1'b0;
+      for (i = 0; i < 6; i = i + 1) begin
+         wr_data = pat_word(i) ^ 64'hffff_ffff_ffff_ffff;
+         wr_data_vld = 1'b1;
+         @(negedge clk);
+      end
+      // the negedge that drives beat 6 also queues the read: captured at
+      // the next posedge, so the pop window opens on the commit posedge
+      clear_collect;
+      wr_data = pat_word(6) ^ 64'hffff_ffff_ffff_ffff;
+      pa = RAM[39:5]; rd_req_id = 3'd5; rd_req = 1'b1;
+      @(negedge clk);
+      wr_data = pat_word(7) ^ 64'hffff_ffff_ffff_ffff;
+      rd_req = 1'b0;
+      @(negedge clk);                      // commit posedge was just sampled
+      wr_data_vld = 1'b0;
+      @(negedge clk);
+      i = 0;
+      while (dbeat < 4 && i < 60) begin @(posedge clk); i = i + 1; end
+      if (dbeat < 4) fail("RAW edge: read never filled");
+      else if (got_data[0] !== inv_chunk(0))
+        fail("RAW edge: pre-commit line");
+      if (proto_err) fail("RAW commit-edge: proto_err raised");
+
+      $display("-- 13. RAW: a writeback never holds an independent read");
+      // (a) boot writeback vs RAM read with the SAME numeric index: only
+      //     the region bit tells them apart
+      load_pattern(BOOT);
+      load_pattern(RAM);
+      @(negedge clk); pa = BOOT[39:5]; wr_req = 1'b1;
+      @(negedge clk); wr_req = 1'b0;
+      wr_data = pat_word(0) ^ 64'hffff_ffff_ffff_ffff;
+      wr_data_vld = 1'b1;
+      @(negedge clk);
+      wr_data_vld = 1'b0;
+      clear_collect;
+      @(negedge clk); pa = RAM[39:5]; rd_req_id = 3'd6; rd_req = 1'b1;
+      @(negedge clk); rd_req = 1'b0;
+      i = 0;
+      while (dbeat < 4 && i < 60) begin @(posedge clk); i = i + 1; end
+      if (dbeat < 4)
+        fail("RAW ind: RAM read held");
+      else if (got_data[0] !== exp_chunk(0))
+        fail("RAW ind: RAM read bad data");
+      if (dut.wr_busy !== 1'b1)
+        fail("RAW ind: boot wb ended early");
+      for (i = 1; i < 8; i = i + 1) begin
+         wr_data = pat_word(i) ^ 64'hffff_ffff_ffff_ffff;
+         wr_data_vld = 1'b1;
+         @(negedge clk);
+      end
+      wr_data_vld = 1'b0;
+      @(negedge clk);
+      dut.mem_read64(BOOT, dbg_m64);
+      if (dbg_m64 !== (pat_word(0) ^ 64'hffff_ffff_ffff_ffff))
+        fail("RAW ind: boot commit lost");
+      // (b) RAM writeback vs RAM read, same region, different index
+      raw_base = RAM + 64 * 64;            // line index 64, same 4 MB window
+      load_pattern(raw_base);
+      @(negedge clk); pa = RAM[39:5]; wr_req = 1'b1;
+      @(negedge clk); wr_req = 1'b0;
+      wr_data = pat_word(0) ^ 64'hffff_ffff_ffff_ffff;
+      wr_data_vld = 1'b1;
+      @(negedge clk);
+      wr_data_vld = 1'b0;
+      clear_collect;
+      @(negedge clk); pa = raw_base[39:5]; rd_req_id = 3'd7; rd_req = 1'b1;
+      @(negedge clk); rd_req = 1'b0;
+      i = 0;
+      while (dbeat < 4 && i < 60) begin @(posedge clk); i = i + 1; end
+      if (dbeat < 4)
+        fail("RAW ind: read B held");
+      else if (got_data[0] !== exp_chunk(0))
+        fail("RAW ind: read B bad data");
+      if (dut.wr_busy !== 1'b1)
+        fail("RAW ind: wb A ended early");
+      for (i = 1; i < 8; i = i + 1) begin
+         wr_data = pat_word(i) ^ 64'hffff_ffff_ffff_ffff;
+         wr_data_vld = 1'b1;
+         @(negedge clk);
+      end
+      wr_data_vld = 1'b0;
+      @(negedge clk);
+      dut.mem_read64(RAM, dbg_m64);
+      if (dbg_m64 !== (pat_word(0) ^ 64'hffff_ffff_ffff_ffff))
+        fail("RAW ind: A commit lost");
+      if (proto_err) fail("RAW independent: proto_err raised");
 
       repeat (4) @(posedge clk);
       if (bad_ecc != 0) fail("fill data did not carry a self-consistent ecc");

@@ -159,7 +159,20 @@ module dram_l2mem_ch #(
    wire q_push  = rd_req & (q_cnt != QD);
    // QD covers every FBID the L2 can hold, so a full queue means an
    // impossible state; flag it instead of dropping the beat silently.
-   wire q_pop   = ~active & (q_cnt != 0);
+   // P0-3 pending-write RAW hazard: a queued read whose line matches a
+   // writeback that is still streaming beats must not pop.  cur_line is
+   // captured from the array in the pop cycle, so a mid-writeback pop
+   // freezes the PRE-commit contents and hands the L2 a stale fill.  wr_busy
+   // stays high through the commit cycle (its clear is a NBA that races the
+   // array update), so gating on it holds the pop off the commit edge too;
+   // the read resumes the cycle after the line has landed.  The region bit
+   // must take part: boot and RAM indices are unrelated 16b spaces
+   // (q_reg 2'd1 = boot / 2'd0 = RAM, wreg 1 = boot / 0 = RAM).
+   wire wb_raw = wr_busy & wvalid &
+                 (q_reg[q_rd] != 2'd2) &
+                 ((q_reg[q_rd] == 2'd1) == wreg) &
+                 (wline_idx == q_idx[q_rd]);
+   wire q_pop   = ~active & (q_cnt != 0) & ~wb_raw;
    wire [QPTR_W-1:0] q_wr_nxt = q_wr + 1'b1;
 
    assign rd_ack       = ack_r;
@@ -328,8 +341,15 @@ module dram_l2mem_ch #(
          end
 
          // ---- fill engine -------------------------------------------------
+         // The no-map entry (reg 2'd2, idx 0) is excluded from wb_raw: it
+         // returns zeros anyway and must not shadow a real writeback to
+         // index 0.  The engine pops on q_pop (not q_cnt != 0) so a held
+         // read stays at the head with its queue credit intact.
+         if (l2trace && !active && (q_cnt != 0) && wb_raw)
+            $display("[dram_l2mem] RAWW %m read idx=%0d reg=%0d held for writeback idx=%0d beat=%0d t=%0t",
+                     q_idx[q_rd], q_reg[q_rd], wline_idx, wbeat, $time);
          if (!active) begin
-            if (q_cnt != 0) begin
+            if (q_pop) begin
                active  <= 1'b1;
                beat    <= 2'd0;
                cur_idx <= q_idx[q_rd];
