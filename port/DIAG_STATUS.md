@@ -419,3 +419,64 @@ is needed anymore:
 
 `cmp_top_env.v` keeps only the CTU clock-control un-poison forces and the
 CPX stimulus injection.
+
+## tb_lsu_protocol: real CCX CPX source-4 responder (A4)
+
+Goal: replace the bench's core-input forcing
+(`force cmp_top.iop.sparc0.cpx_spc_data_cx2 = ...`) with a protocol-level
+responder that drives the REAL CCX CPX source-4 (IOB) port, so CCX
+arbitration, the dp-array, the dest-rdy chain and `ccx_spc_rpt0` are all
+exercised the way real silicon sees them.
+
+- `port/env/tb_lsu_protocol.v` (+`+tb_lsu_protocol`, non-default): captures
+  requests at the CCX "iob" PCX port (`pcx_iob_data_px2`) and answers on
+  `ccx.cpx.io_cpx_req_cq` / `io_cpx_data_ca` (gated by `tb_lsu_on` in
+  `cmp_top_env.v` lines 1149-1150).  Contract (RTL-verified, do not "fix"):
+  1-cycle per-packet req strobes (N consecutive req cycles = N DISTINCT
+  packets; the 2-deep srcq means holding req enqueues duplicates and wedges
+  the IFU - the original tb-mode hang), pin data lagging req by exactly one
+  cycle (req path: io_cpx_reqdata_ff + ccx_arb_srcq; data path:
+  io_cpx_reqdata_ff only), 2-deep outstanding counter released by
+  `cpx_iob_grant_cx2[0]`, per-packet capture FIFO.
+- Observability: `+proto_dbg` (responder state/printout) and `+proto_probe`
+  (tap points PP-SRCREQ / PP-FFIO / PP-DPD0 / PP-CORERX / PP-THR0 etc.).
+  All observation-only.
+
+### ROOT CAUSE of the tb-mode wedge (probe-verified, this fix)
+`por_reset_one` (cmp_top_env.v) forces the POR INT_RET packet onto
+`sparc0.cpx_spc_data_cx2`, then PERMANENTLY parks the net
+(`force ... = 145'b0`, rdy `= 1'b0`) unless `+real_cpx` is given
+(never passed).  A force on the core CPX input overrides the real
+`ccx_spc_rpt0` driver, so after POR the core input was disconnected from
+the CCX: probe run showed the responder's IFILL_RET arriving correctly at
+the arb0/dp-array dest-0 output (t=4711500, vld=1 rq=0001 nc=1 if4b=1,
+l0=10801000) but never at the core (net parked to 0); run died in WATCHDOG.
+FIX: `por_reset_one` now RELEASES the force after each POR packet when
+`tb_lsu_on` (same branch as `+real_cpx`), handing the core CPX input back
+to `ccx_spc_rpt0`.  Default mode (tb_lsu_on=0) is unchanged.  Other force
+sites were already gated on `!tb_lsu_on` (boot_store_ack, q responder);
+`q_hold` never leaves 0 in tb mode so no stray release/force fires.
+
+### Results (this fix, binary rebuilt 18:12)
+| diag    | tb_lsu_protocol (real CCX path) | default (force path) |
+|---------|---------------------------------|----------------------|
+| mem_2st | DIAG PASS t=5873500, RC=0, CORERX IFILL_RET stream verified | DIAG PASS, RC=0 |
+| mem_sub | DIAG PASS, RC=0 | DIAG PASS, RC=0 |
+| mem_evict| DIAG PASS, RC=0 | DIAG PASS, RC=0 |
+| mem_dump | DIAG PASS, RC=0 | DIAG PASS, RC=0 |
+
+Reconciliation: per-diag SCB summaries are IDENTICAL across old pre-fix
+default baselines, new default runs, and tb runs (mem_2st wb=0/wc=0,
+mem_sub wb=16/wc=20, mem_evict wb=16/wc=16, mem_dump wb=0/wc=0;
+data-mismatch=0 everywhere), so the tb path reaches the same verdict with
+the same memory traffic as the force path.  Startup ILLEGAL_THR_STATE
+X-noise (16 lines) and unhandled-request counts (0) also match the
+baselines exactly.  Logs: /tmp/opencode/{def_fix,tb_fix2}_mem*.log
+(session-local evidence; verdicts recorded above).
+
+tb-mode mem_2st probe evidence: POR INT_RETs (rq=0111) at t=4684500/4685500;
+first IMISS (pa=fff0000020) answered by a real CCX-delivered CORERX
+IFILL_RET at t=4712500 (rq=0001 nc=1 if4b=1 l0=10801000 = `ba boot_main`);
+~8-cycle fetch cadence through boot_main into the diag; clean $finish.
+No WATCHDOG.
+

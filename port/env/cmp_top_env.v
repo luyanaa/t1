@@ -1115,13 +1115,39 @@ module cmp_top;
   // we park them as constants (the known-good config) and deliver the boot
   // return at the sparc0 CPX input - the SAME injection point already proven
   // not to hang - but carrying real IFILL_RET data when a request appears.
+  // +tb_lsu_protocol drives the real CCX CPX source-4 port instead of the
+  // direct force at sparc0.cpx_spc_data_cx2.  In that mode leave
+  // ccx.cpx.io_cpx_* free for the responder's continuous assign.
+  wire tb_lsu_on = $test$plusargs("tb_lsu_protocol") ? 1'b1 : 1'b0;
+  wire [7:0]   proto_cpx_req;
+  wire [144:0] proto_cpx_data;
   initial begin
-    force cmp_top.iop.iob_cpx_req_cq        = 8'b0;
-    force cmp_top.iop.iob_cpx_data_ca       = 145'b0;
-    force cmp_top.iop.iob_pcx_stall_pq      = 1'b0;
-    force cmp_top.iop.ccx.cpx.io_cpx_req_cq  = 8'b0;
-    force cmp_top.iop.ccx.cpx.io_cpx_data_ca = 145'b0;
+    if (!tb_lsu_on) begin
+      force cmp_top.iop.iob_cpx_req_cq        = 8'b0;
+      force cmp_top.iop.iob_cpx_data_ca       = 145'b0;
+      force cmp_top.iop.iob_pcx_stall_pq      = 1'b0;
+      force cmp_top.iop.ccx.cpx.io_cpx_req_cq  = 8'b0;
+      force cmp_top.iop.ccx.cpx.io_cpx_data_ca = 145'b0;
+    end
+    force cmp_top.iop.iob_pcx_stall_pq = 1'b0;
   end
+
+  tb_lsu_protocol u_tb_lsu_protocol (
+    .clk        (cmp_top.iop.cmp_gclk),
+    .rst_l      (cmp_top.iop.cmp_grst_out_l),
+    .pcx_req    (cmp_top.iop.pcx_iob_data_px2[123:0]),
+    .pcx_req_rdy(cmp_top.iop.pcx_iob_data_rdy_px2),
+    .cpx_req    (proto_cpx_req),
+    .cpx_data   (proto_cpx_data),
+    .cpx_grant  (cmp_top.iop.cpx_iob_grant_cx2[7:0])
+  );
+  // Drive the CCX arbiter's IOB source directly (single owner).  When the
+  // mode is off the initial force above owns the net, so gate the assign.
+  // Drive the CCX arbiter IOB source directly.  Driving iop.iob_cpx_*
+  // oscillates (v_m_help repeater co-drives it), so use the downstream
+  // ccx.cpx.io_cpx_* ports which have a single owner in this mode.
+  assign cmp_top.iop.ccx.cpx.io_cpx_req_cq  = tb_lsu_on ? proto_cpx_req  : 8'b0;
+  assign cmp_top.iop.ccx.cpx.io_cpx_data_ca = tb_lsu_on ? proto_cpx_data : 145'b0;
 
   //======================================================================
   // ROOT X-FIX for pcx_io_data_rdy_px2 = X after the first boot fetch.
@@ -1198,10 +1224,18 @@ module cmp_top;
   // L2-owned stores: snoop the sctag px2 packet and hand it to the main
   // loop, which records + ST_ACKs it once the CPX bus is free.
   reg l2st_q;
+  // st_pend is the hand-off flag for the +oldserve loop ONLY.  In the
+  // default (non-oldserve) responder the store is recorded directly in the
+  // capture block below (boot_store_record there handles the verdict word,
+  // mmio shadow and scoreboard).  Latching st_pend here in that mode leaves
+  // it set forever - nothing clears it outside +oldserve - which then
+  // disables this capture and boot_bus_hold for the rest of the run.  Gate
+  // the latch on +oldserve so the default path keeps st_pend clear.
   always @(posedge cmp_top.iop.cmp_gclk) begin
     if (cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_VLD] !== 1'b1)
       l2st_q <= 1'b0;
-    if (!$test$plusargs("real_cpx") && !st_pend && !l2st_q &&
+    if ($test$plusargs("oldserve") &&
+        !$test$plusargs("real_cpx") && !st_pend && !l2st_q &&
         cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_VLD] === 1'b1 &&
         (cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00001 ||
          cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00111)) begin
@@ -1220,7 +1254,8 @@ module cmp_top;
     begin
       for (k = 0; k < 8; k = k + 1) begin
         @(posedge cmp_top.iop.cmp_gclk);
-        if (!st_pend && cmp_top.iop.pcx_iob_data_rdy_px2 &&
+        if ($test$plusargs("oldserve") &&
+            !st_pend && cmp_top.iop.pcx_iob_data_rdy_px2 &&
             cmp_top.iop.pcx_iob_data_px2[123] &&
             (cmp_top.iop.pcx_iob_data_px2[122:118] == 5'b00001 ||
              cmp_top.iop.pcx_iob_data_px2[122:118] == 5'b00111)) begin
@@ -1273,13 +1308,15 @@ module cmp_top;
       pkt[143:140] = 4'b0100;     // ST_ACK
       pkt[`CPX_TH_HI:`CPX_TH_LO] = thr;
       pkt[131:130] = pkt_id;      // echo the store packet id
-      force cmp_top.iop.sparc0.cpx_spc_data_cx2     = pkt;
-      force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b1;
-      repeat (8) @(posedge cmp_top.iop.cmp_gclk);
-      if ($test$plusargs("real_cpx")) release cmp_top.iop.sparc0.cpx_spc_data_cx2;
-      else force cmp_top.iop.sparc0.cpx_spc_data_cx2     = 145'b0;
-      if ($test$plusargs("real_cpx")) release cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2;
-      else force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b0;
+      if (!tb_lsu_on) begin
+        force cmp_top.iop.sparc0.cpx_spc_data_cx2     = pkt;
+        force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b1;
+        repeat (8) @(posedge cmp_top.iop.cmp_gclk);
+        if ($test$plusargs("real_cpx")) release cmp_top.iop.sparc0.cpx_spc_data_cx2;
+        else force cmp_top.iop.sparc0.cpx_spc_data_cx2     = 145'b0;
+        if ($test$plusargs("real_cpx")) release cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2;
+        else force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b0;
+      end
     end
   endtask
 
@@ -1314,9 +1351,13 @@ module cmp_top;
       force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b1;
       repeat (3) @(posedge cmp_top.iop.cmp_gclk);
       // Park the core CPX input so it does not see a stale packet.
-      if ($test$plusargs("real_cpx")) release cmp_top.iop.sparc0.cpx_spc_data_cx2;
+      // In tb_lsu_protocol mode the force must be RELEASED (like +real_cpx):
+      // the tb responder drives the CCX IOB source-4 port, and a parked force
+      // here permanently disconnects the real ccx_spc_rpt0 driver from the
+      // core CPX input, so no post-POR packet can ever reach sparc0.
+      if ($test$plusargs("real_cpx") || tb_lsu_on) release cmp_top.iop.sparc0.cpx_spc_data_cx2;
       else force cmp_top.iop.sparc0.cpx_spc_data_cx2     = 145'b0;
-      if ($test$plusargs("real_cpx")) release cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2;
+      if ($test$plusargs("real_cpx") || tb_lsu_on) release cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2;
       else force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b0;
       $display("[cmp_top_env] POR reset packet injected for thread %0d at %0t",
                thr, $time);
@@ -2364,6 +2405,33 @@ end
   // q_idle_ct: consecutive cycles the real CPX data bus looked idle.
   reg [4:0] q_idle_ct;
   initial q_idle_ct = 5'd0;
+
+  // ST_ACK in-flight shadow.  The L2 request vector (sctagN_cpx_req_cq)
+  // drops one cycle BEFORE its ST_ACK has crossed the CCX into
+  // sparc0.cpx_spc_data_cx2, and q_idle_ct only watches the CPU-side CPX
+  // vld.  Checking neither leaves a ~2 cycle hole in which the bench can
+  // force an IFILL_RET on top of a real ST_ACK that is still in the CCX
+  // pipeline; the forced rdy=1 makes the real sender think its packet was
+  // consumed, so the ST_ACK is lost, stb_state_ack never sets and the STB
+  // wedges (mem_2st / mem_sub).  Hold the bench off the CPX bus for a few
+  // cycles after the L2 emits a ST_ACK (type=4) ONLY: the L2 drives idle
+  // CPX packets almost every cycle, so gating on generic CPX activity
+  // starves every boot IFILL response.  X is treated as inactive (===).
+  reg [3:0] st_ack_busy;
+  initial st_ack_busy = 4'b0;
+  wire l2_st_ack =
+        (cmp_top.iop.sctag0_cpx_data_ca[`CPX_VLD] === 1'b1 &&
+         cmp_top.iop.sctag0_cpx_data_ca[143:140] === 4'b0100) ||
+        (cmp_top.iop.sctag1_cpx_data_ca[`CPX_VLD] === 1'b1 &&
+         cmp_top.iop.sctag1_cpx_data_ca[143:140] === 4'b0100);
+  always @(posedge cmp_top.iop.cmp_gclk)
+     st_ack_busy <= {st_ack_busy[2:0], l2_st_ack};
+
+  // The responder always block reads st_ack_busy (a non-blocking reg), so
+  // it still sees 0 on the very cycle the L2 emits the ST_ACK.  mem_sub
+  // forces its IFILL_RET on exactly that cycle; include the combinational
+  // current-cycle value as well, otherwise that packet is still clobbered.
+  wire st_ack_gate = l2_st_ack || (st_ack_busy !== 4'b0);
   always @(posedge cmp_top.iop.cmp_gclk) begin
     if (!$test$plusargs("oldserve")) begin
       if (q_hold == 4'd0 && por_busy == 1'b0 &&
@@ -2385,10 +2453,12 @@ end
         end else begin
           q_hold <= q_hold - 4'd1;
         end
-      end else if (q_cnt != 4'd0 && q_idle_ct >= 5'd4 &&
+      end else if (!tb_lsu_on &&
+                 q_cnt != 4'd0 && q_idle_ct >= 5'd4 &&
                  cmp_top.iop.sparc0.cpx_spc_data_cx2[`CPX_VLD] !== 1'b1 &&
                  cmp_top.iop.sctag0_cpx_req_cq === 8'b0 &&
-                 cmp_top.iop.sctag1_cpx_req_cq === 8'b0) begin
+                 cmp_top.iop.sctag1_cpx_req_cq === 8'b0 &&
+                 st_ack_gate === 1'b0) begin
         // Give real CPX traffic priority: while the L2 (or anything else)
         // drives a packet the bench must not force its own, otherwise the
         // forced rdy=1 makes the real sender believe its packet was

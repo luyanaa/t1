@@ -500,6 +500,10 @@ cmp-run: $(BUILD)/cmp_top.vvp
 # sjm_4.cmd / sjm_5.cmd into $(BUILD)/sjm_run before running.
 # ---------------------------------------------------------------
 ENV_SRC    := port/env/cmp_top_env.v
+# Optional observation-only bench hooks (default empty, zero impact on regressions)
+EXTRA_ENV_SRC  ?=
+EXTRA_PLUSARGS ?=
+EXTRA_TOP      ?=
 # Port copy of verif/env/iss/pli/sjm/rtl/sjm.v with task-style $sjm_* calls
 # (Icarus registers each name as a system task only; the legacy function-style
 # "temp = $sjm_..." call sites do not elaborate).
@@ -524,16 +528,16 @@ $(ROOT)/port/pli/dispmon.vpi:
 
 $(BUILD)/cmp_top_env.vvp: filelist $(ROOT)/$(ENV_SRC) $(ROOT)/$(CMP_DRAM_F) \
 		$(ROOT)/$(SJM_RTL) $(ROOT)/port/env/dram_be_adapter.v \
-		$(ROOT)/port/pli/sjm/sjm.vpi
+		$(ROOT)/port/pli/sjm/sjm.vpi $(ROOT)/port/env/tb_lsu_protocol.v $(ROOT)/$(EXTRA_ENV_SRC)
 	# defines come before every source file: iverilog applies -D in
 	# command-line order, and a define placed after a file does not reach it.
 	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) $(DIMM_DEFS) $(IOBDG_DEFS) \
 		-DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT $(L2MEM_DEF) $(EXTRA_DEFS) \
-		-s cmp_top \
+		-s cmp_top $(EXTRA_TOP) \
 		-f $(BUILD)/core1_rtl.f \
 		$(ENV_SRC) -f $(CMP_DRAM_F) $(SJM_RTL) \
 		port/env/mem_backdoor.v port/env/dram_be_adapter.v \
-		port/env/monitor_min.v \
+		port/env/monitor_min.v port/env/tb_lsu_protocol.v $(ROOT)/$(EXTRA_ENV_SRC) \
 		-DIVPORT_NO_MON \
 		-L $(ROOT)/port/pli/sjm -m sjm \
 		-o $(BUILD)/cmp_top_env.vvp \
@@ -601,7 +605,7 @@ cmp-diag: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi
 		$(BUILD)/cmp_top_env.vvp \
 		+boot_mem=$(CMP_MEM) +threads=$(CMP_THREADS) \
 		+sjm_trigger_force=1200000 +no_smoke_finish +realmem +finish_on_diag +scb \
-		+max_cycle=$(CMP_MAXCYCLE) \
+		+max_cycle=$(CMP_MAXCYCLE) $(EXTRA_PLUSARGS) \
 		> $(CMP_LOG) 2>&1 || \
 		{ tail -30 $(CMP_LOG); echo "CMP-DIAG FAIL (exit or timeout, log $(CMP_LOG))"; exit 1; }
 	@if grep -qE "$(CMP_ERR_RE)" $(CMP_LOG); then \
