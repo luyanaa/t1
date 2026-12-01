@@ -160,6 +160,21 @@ module tb_l2mem;
    reg [2:0]  got_id    [0:7];
    reg [127:0] got_data [0:7];
 
+   // ---- P0-1 coverage: 8 outstanding FBIDs --------------------------
+   // QD=8 must hold one entry per FBID.  With 2-bit pointers, pushes 5..8
+   // wrap onto slots 0..3: some FBIDs are lost, others returned twice.
+   // Verify every ACK'd read completes exactly one 4-beat line, carrying
+   // its own critical-chunk word0 (no queue aliasing).
+   integer q_ack;
+   integer q_beats [0:7];
+   integer qi;
+   reg        q_run;
+   reg [7:0]  q_seen;
+   reg [2:0]  qid1, qid2, qid3;
+   reg        qv1, qv2, qv3;
+   reg [127:0] q_first [0:7];
+   reg [63:0]  q_marker [0:7];
+
    always @(posedge clk) begin
       if (!rst_l) begin
          vld1 <= 1'b0; vld2 <= 1'b0; vld3 <= 1'b0;
@@ -199,16 +214,47 @@ module tb_l2mem;
                  fail("single-bit error not reported as correctable");
                if (err_mode == 2 && !(n_ded == 1 && n_sec == 0))
                  fail("double-bit error not reported as uncorrectable");
+               if (err_mode == 3 && !(n_sec >= 1 && n_ded >= 1))
+                 fail("mixed CE+UE beat not classified");
                // the model must raise the same flags the real controller
-               // drives to the sctag
-               if (err_mode == 1 && !mecc_err_r2)
-                 fail("mecc_err_r2 did not assert on a correctable error");
-               if (err_mode == 2 && !secc_err_r2)
-                 fail("secc_err_r2 did not assert on an uncorrectable error");
+               // drives to the sctag: SECC = correctable (single-bit) ->
+               // fb_cerr, MECC = uncorrectable (multi-bit) -> fb_uerr.
+               // They are mutually exclusive: a CE must NOT raise MECC.
+               if (err_mode == 1 && (mecc_err_r2 || !secc_err_r2))
+                 fail("correctable error must assert SECC only");
+               if (err_mode == 2 && (secc_err_r2 || !mecc_err_r2))
+                 fail("uncorrectable error must assert MECC only");
+               // CE and UE in the same beat: uncorrectable wins, SECC stays
+               // low (dram_l2if: l2if_secc_err = ~(mecc|pa_err) & single).
+               if (err_mode == 3 && !(mecc_err_r2 && !secc_err_r2))
+                 fail("mixed CE+UE beat must assert MECC only");
             end else if (n_sec != 0 || n_ded != 0)
                fail("clean beat reported an ecc error");
             dbeat <= dbeat + 4'd1;
          end
+      end
+   end
+
+   always @(posedge clk) begin
+      if (!rst_l) begin
+         q_ack = 0; q_seen = 8'b0;
+         qv1 = 1'b0; qv2 = 1'b0; qv3 = 1'b0;
+         qid1 = 3'd0; qid2 = 3'd0; qid3 = 3'd0;
+         for (qi = 0; qi < 8; qi = qi + 1) begin
+            q_beats[qi] = 0;
+            q_first[qi] = 128'b0;
+         end
+      end else if (q_run) begin
+         if (rd_ack) q_ack = q_ack + 1;
+         // data_r2 at T+3 belongs to the beat whose vld/id were sampled
+         // at T; qv3/qid3 hold those old values here (before the NBA).
+         if (qv3) begin
+            if (q_beats[qid3] == 0) q_first[qid3] = data_r2;
+            q_seen[qid3] = 1'b1;
+            q_beats[qid3] = q_beats[qid3] + 1;
+         end
+         qv1  <= data_vld_r0; qv2 <= qv1; qv3 <= qv2;
+         qid1 <= rd_req_id_r0; qid2 <= qid1; qid3 <= qid2;
       end
    end
 
@@ -293,7 +339,7 @@ module tb_l2mem;
 
    initial begin
       errors = 0; bad_ecc = 0; bad_oracle = 0;
-      err_mode = 0; err_beat = 0;
+      err_mode = 0; err_beat = 0; q_run = 1'b0;
       pa = 35'b0; rd_req = 1'b0; rd_dummy_req = 1'b0; rd_req_id = 3'b0;
       wr_req = 1'b0; wr_data_vld = 1'b0; wr_data = 64'b0;
       clear_collect;
@@ -379,6 +425,52 @@ module tb_l2mem;
       if (got_data[0] !== (clean_c0 ^ {32'h0000_0300, 96'b0}))
         fail("double-bit flip did not reach the fill data");
       dut.mem_flip(RAM, 32'h0000_0300);   // restore for later tests
+
+      $display("-- 9. eight outstanding FBIDs (queue depth coverage)");
+      // distinct marker in word0 of 8 consecutive boot lines
+      for (i = 0; i < 8; i = i + 1) begin
+         q_marker[i] = 64'h0100_0000_0000_0000 + i;
+         dut.mem_write64(BOOT + i * 64, q_marker[i]);
+      end
+      // reset the independent FBID scoreboard
+      q_ack = 0; q_seen = 8'b0;
+      qv1 = 1'b0; qv2 = 1'b0; qv3 = 1'b0;
+      qid1 = 3'd0; qid2 = 3'd0; qid3 = 3'd0;
+      for (i = 0; i < 8; i = i + 1) begin
+         q_beats[i] = 0; q_first[i] = 128'b0;
+      end
+      q_run = 1'b1;
+      @(negedge clk);
+      // push 8 requests on consecutive cycles with distinct FBIDs
+      for (i = 0; i < 8; i = i + 1) begin
+         pa = BOOT[39:5] + 2 * i;
+         rd_req_id = i;
+         rd_req = 1'b1;
+         @(negedge clk);
+      end
+      rd_req = 1'b0;
+      // let the fill engine drain all 8 requests (~5 clks each)
+      i = 0;
+      while (i < 80) begin @(posedge clk); i = i + 1; end
+      q_run = 1'b0;
+      if (q_ack != 8) fail("rd_ack count != 8");
+      if (q_seen !== 8'hff) fail("FBID never returned");
+      for (i = 0; i < 8; i = i + 1) begin
+         if (q_beats[i] != 4)
+           fail("FBID beat count != 4");
+         if (q_first[i][127:64] !== q_marker[i])
+           fail("FBID data aliased");
+      end
+
+      $display("-- 10. mixed CE+UE in one beat: MECC wins");
+      load_pattern(RAM);
+      dut.mem_flip(RAM,     32'h0000_0100);   // 1 bit  -> CE in ECC word0
+      dut.mem_flip(RAM + 4, 32'h0000_0300);   // 2 bits -> UE in ECC word1
+      err_mode = 3; err_beat = 0;
+      do_read(RAM[39:5], 3'd3, 1'b0, 4, 2'd0, 1'b0);
+      err_mode = 0;
+      dut.mem_flip(RAM,     32'h0000_0100);   // restore
+      dut.mem_flip(RAM + 4, 32'h0000_0300);
 
       repeat (4) @(posedge clk);
       if (bad_ecc != 0) fail("fill data did not carry a self-consistent ecc");
