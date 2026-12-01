@@ -662,4 +662,238 @@ diags (this pass ran them default-mode for the first time).
   continuous assignment" warnings (dimm_if_mon.v + cmp_top_env.v force
   site) are pre-existing and benign.
 
+## R2 pass: review fixes - build-cache isolation, responder FIFO gating, SCB X-check + drain (this commit)
+
+The P0-pass review (post-b49510f) confirmed the landed fixes and found
+three P0-class defects in the verifier itself, plus coverage/doc debt.
+All fixed this pass; the frozen LSU/L2 RTL did not change.
+
+### R2-P0-1: build-cache configuration isolation (Makefile)
+
+Round 1 made core1_rtl.f a real file target, but BUILD stayed one flat
+port/build and no prerequisite recorded flag VALUES: SMT/FPU/TOP change
+the gen_filelist invocation, DIMM/IOBDG/L2MEM/EXTRA_*/ENV_SRC change the
+iverilog flags, and none of them appear as prerequisite files.
+Back-to-back `make SMT=4 FPU=1` then `make SMT=1 FPU=0` reused the first
+run's filelist, config.v and 224MB netlist - for a generator project a
+verification credibility hole, not just a build annoyance.
+
+Two-layer fix:
+- Per-configuration build directory: `BUILD_ID ?= $(TOP)-smt$(SMT)-fpu$(FPU)`,
+  `BUILD := port/build/$(BUILD_ID)`.  Coexisting configurations never
+  share artifacts.
+- Configuration fingerprint stamp: `$(BUILD)/.cmp_env.args` (FORCE
+  prerequisite of the cmp_top_env.vvp rule) records TOP/SMT/FPU, the
+  DIMM/IOBDG/L2MEM defs, EXTRA_DEFS/EXTRA_TOP/RTL_INC,
+  ENV_SRC/CMP_DRAM_F/SJM_RTL/EXTRA_ENV_SRC and the iverilog version
+  banner.  The recipe rewrites it every make; `cmp -s` keeps the old
+  mtime when the recorded args are byte-identical, so the 224MB netlist
+  rebuilds only when the compile command really changed.  Coexistence
+  from the directory, correctness from the stamp.  Gotcha recorded: the
+  tool version must be evaluated with `$(shell)` at parse time - the
+  printf single-quotes the whole arg string, so a recipe-time `$$()`
+  lands in the stamp as literal text.
+- DESIGN_SRCS extended to `*.vh`/`*.h`: a header edit does not change
+  the filelist contents, but it changes every netlist that includes it,
+  so it must force the .f (and through it the vvp) to rebuild.
+
+Verified: second make is a no-op; `EXTRA_DEFS=-DFOO` rebuilds;
+`SMT=1 FPU=0` builds into port/build/sparc-smt1-fpu0.
+
+### R2-P0-1 fallout: the diag-image pattern rule never matched
+
+Isolating BUILD exposed a latent break: `$(BUILD)/diag/%/%.mem` as a
+pattern rule is dead code - a pattern-rule target carries ONE wildcard
+`%`, the second `%` was a literal, so the rule matched nothing.  The
+images only ever appeared through standalone `make diag-build` runs,
+which was enough while BUILD was the flat port/build and the images
+pre-existed there.  Replaced with one generated explicit rule per
+port/diag/*.s (`$(eval $(call ...))` over the wildcard), passing `-o $@`
+so build_diag.py writes the image into $(BUILD)/diag/<name>/<name>.mem;
+the regression prereqs now resolve from an empty build tree, and a
+build_diag.py/diag2hex.py edit rebuilds the images (the scripts are
+prerequisites now).  Standalone `diag-build` is BUILD-aware the same
+way.  build_diag.py keeps its flat scratch/work dir for intermediates
+(elf/o/lst); only the .mem moved.
+
+### R2-P0-2: legacy responder FIFO no longer written in protocol mode
+
+The Round-1 grant-based capture block calls q_push(q_mk_ifill/load/
+stack) in BOTH modes, but the legacy responder that drains that ring
+only pops when !tb_lsu_on.  In protocol mode the ring was written
+forever with no consumer: q_cnt is 4 bits on an 8-deep ring, so after
+16 packets the pointers and counter wrapped silently and any
+q_cnt-dependent trace/control drifted.
+
+Minimal fix (cmp_top_env.v): the q_push body is gated on
+`if (!tb_lsu_on)`.  Trace, SCB, MMIO shadow and the verdict all live
+outside q_push, so protocol mode keeps every observation it had; legacy
+behavior is unchanged.  The capture-block comment that admitted the
+wrap is gone with the wrap.  Fully separating the protocol observer
+from the legacy responder (and deprecating the legacy force mode)
+remains the documented direction - not this pass.
+
+### R2-P0-3: SCB 4-state compare, error-regex coverage, drain window
+
+Three scoreboard/verifier holes, all in cmp_top_env.v / the runner:
+- The write-back word compare used `!=` on 4-state data: an X in the
+  observed word made the whole expression X, `if (X)` is false, and
+  unknown data silently passed the expected-value check.  Now `!==`
+  (the mem-side compare already was).
+- CMP_ERR_RE / CMP_ERR_RE_NEG gained `L2_DATA_ERR|WATCHDOG` - the two
+  historically most common failure modes (scdata way-select X flood,
+  scdata.v:560; the bench watchdog).  Both fail any run that shows
+  them, positive or negative: a negative diag must fail on its own
+  verdict, not by hanging.
+- The SCB summary no longer fires at the first DIAG verdict:
+  outstanding transactions drain first (`+scb_drain=N` cycles, default
+  512), the summary and the finish path follow the drained+summed
+  scoreboard.  Late write-backs land in the census instead of after it.
+
+### R2-P1-1: backpressure coverage metrics (tb_lsu_protocol.v)
+
+The credit backpressure (CREDITS=3, pcx_stall = rcnt_next + CREDITS >
+FIFO_D) existed and basic experiments passed, but saturation was
+unproven: +proto_tx_stall=8 gaps the responder's TX side, which is not
+a CPX grant blockage.  tb_lsu_protocol.v now accumulates run-long
+coverage counters (cleared by reset only; legacy mode holds the module
+in reset so they read 0) and prints them via proto_report, called by
+the bench before $finish in both the diag-finish and watchdog paths:
+
+    [TBPROTO] COVERAGE fifo_hw=<hwm>/8 outst_hw=<hwm>/2 stall_cyc=<n> \
+              captured=<n> tx=<n> granted=<n>
+
+captured == tx == granted at a quiescent finish is the census check:
+nothing captured was dropped, nothing presented was lost.  The
+fifo-full / unexpected-grant ERROR tripwires stay as the loss
+detectors.  Acceptance table and remaining corner coverage: see the R2
+validation evidence below.
+
+### R2 item 4: +tb_lsu_protocol is the modern CMP default
+
+mem_img/mem_line hang in legacy force mode (pre-existing at 540cf44,
+documented above) and pass in protocol mode - sufficient grounds to
+promote the protocol responder to the CMP default:
+
+- cmp-diag / cmp-diag-neg take `CMP_MODE ?= proto` and add
+  `+tb_lsu_protocol` unless `CMP_MODE=legacy`.  st_badchk (negative)
+  flips with them - it silently ran legacy until now (0 TBPROTO lines
+  in the old log).
+- Profile restructure:
+  - regress-modern: core + memif (protocol) + store + store-negative +
+    ccx - the modern CMP profile.
+  - regress-legacy: the memif diags in CMP_MODE=legacy - the frozen
+    responder, original DDR/JBus/SJM boot comparison.
+  - regress-axi: refusing stub (no AXI4 backend yet).
+  - regress-system: refusing stub (reset/FPU/MMU/SMP/boot profile not
+    assembled).
+- regress-store/-store-negative/-ccx protocol legs dropped the
+  now-redundant EXTRA_PLUSARGS; the ccx legacy twin is an explicit
+  CMP_MODE=legacy; the ccx SCB census cross-check stays.
+- regress-memif-legacy keeps the frozen path exercised
+  (mem_dump/mem_evict/mem_pat, *_legacy.log).  mem_img/mem_line stay
+  out of both memif profiles (legacy = documented known-red; they move
+  into the modern profile when it owns the diag set).
+
+### R2-P1-2 (notes, no code this pass): transaction ordering for the AXI backend
+
+The dram_l2mem RAW gate is sufficient for the observed stale fill, but
+a future AXI backend must define, on top of it:
+- same-cycle ordering between a new write reservation and a read pop;
+- WAW dependencies between pending writes to the same PA;
+- a read that meets a write awaiting its AXI B response;
+- no dirty release after a write transaction error;
+- reset with transactions in flight.
+The current FIFO head-blocking (a head read conflicting with a
+writeback blocks later independent reads) is the correct-first v1
+choice; an FBID-based ready table can recover MLP later while keeping
+the necessary ordering.
+
+### SoC roadmap (review item 5, condensed)
+
+A. Memory adapter split (first priority): t1_bank_adapter / t1_line_ram
+   / t1_axi_master / t1_mem_fabric; the dram_l2mem_ch protocol logic is
+   reusable once it loses the simulation-array/backdoor/plusarg
+   dependencies.  First config: PA 40-bit, 64B line, 128-bit AXI data,
+   4-beat INCR, 8 FBID/bank, 4 L2 banks, 1-2 outstanding AXI reads,
+   1 line write buffer/bank, 1 shared AXI port, single clock.  The RAM
+   and AXI backends must share ONE t1 adapter and ONE regression set.
+B. IOB endpoint (second): synthesizable PCX request FIFO, CPX
+   dest/TID/credit tracking, boot ROM, UART/timer/INTC, AXI4-Lite MMIO
+   bridge, POR interrupt packet, unsupported-access error response;
+   remove the cmp_top_env CPU CPX POR force.  tb_lsu_protocol is the
+   verified CCX timing reference but is not RTL (XMR, shadow memory,
+   plusargs, hardcoded core0 destination).
+C. Reset/SRAM contract (develop with AXI): reset -> control state and
+   FIFO pointers -> L1/L2 tag, valid, directory -> cache init complete
+   -> memory backend ready -> POR interrupt -> core starts.  Large data
+   SRAMs need no zeroing if valid/dirty/directory are correct;
+   co-design with the SRAM generator, not at tapeout time.  (The
+   regress-cmp way-select X flood, item 5, is the standing
+   counterexample of relying on simulation init.)
+D. Feature completion: ifill_l2 (cross-line, repeated), FPU
+   (fp_ldd/fp_one/fpu_smoke), atomics (CAS/CASX/SWAP/LDSTUB), SMT4
+   memory litmus, MMU (ASI/TLB/demap/page fault), SMP dual-core
+   coherence, RAS (CE/UE -> L2 CSR/CPX/trap), interrupts
+   (timer/IPI/external).  Note: a 4-SMT-thread mt_mem pass is NOT a
+   two-core coherence pass.
+
+### R2 validation evidence
+
+Serial chain, one make at a time, all five phases green (phase
+record: port/build/sparc-smt4-fpu1/validate_r2.log; per-run logs in
+port/build/sparc-smt4-fpu1/regress/):
+
+- regress-store: 10/10 st_* diags through the protocol responder
+- regress-store-negative: st_badchk DIAG FAIL (fail_code=0000000f,
+  seen=0001) caught by the runner - in proto mode now (the negative
+  leg silently ran legacy before)
+- regress-ccx: mem_2st proto / +proto_tx_stall=8 / 4-thread mt_mem /
+  CMP_MODE=legacy twin, SCB census cross-checked
+- regress-memif: L2 model unit + mem_dump + mem_evict + mem_pat
+  through the protocol responder (the new default)
+- regress-memif-legacy: the same three diags through the frozen
+  legacy responder
+
+Round-1 baselines all hold: mem_2st 68 IFILL/2 STL2 (proto) vs 67/2
+(legacy), mem_dump 165/8, mem_pat 1469/8; mem_evict 16 write-backs /
+16 words checked in BOTH modes; mt_mem DIAG PASS (4 threads)
+seen=1111.  Zero SCB FAIL / L2_DATA_ERR / WATCHDOG / "with full
+queue" / [TBPROTO] ERROR lines anywhere - the !== compare change
+surfaced no new failures.  The drain window lands exactly: every
+finish time is the round-1 baseline + 512000 ps (mem_dump 7980500,
+mem_evict 12000500, mem_pat 29668500, 1ps units).
+
+P1-1 acceptance (proto runs only - legacy holds the responder in
+reset, so its logs carry no coverage line):
+
+| metric                            | acceptance         | measured                                     | verdict               |
+|-----------------------------------|--------------------|----------------------------------------------|-----------------------|
+| census captured==tx==granted      | equal at finish    | 18/18 proto runs equal                       | PASS                  |
+| CPX outstanding peak              | 2                  | 2/2 in all 16 unstalled runs                 | PASS                  |
+| FIFO high-watermark               | 7/8 - 8/8          | 1/8 typical; 2/8 at +proto_tx_stall=100      | FAIL (traffic)        |
+| multi-cycle pcx_stall             | > 0 cycles         | 0 cycles in every run                        | FAIL (traffic)        |
+| loss tripwires never fire         | no fifo-full /     | none in any run                              | PASS (vacuous: no     |
+|                                   | unexpected grant   |                                              | stall ever occurred)  |
+| back-to-back grants commit once   | once-latch dedup   | once-latch unchanged; chained grants in      | PASS (design; not     |
+|                                   |                    | every diag; not separately counter-instr.   | separately measured)  |
+
+The two FAIL rows are a traffic-shape limit, not a responder defect,
+and the metrics now prove it: every IOB-destination request in the
+current diag set is latency-bound - the core issues an uncached
+request, waits for its response, then issues the next - so the
+response FIFO never holds more than the in-flight count and pcx_stall
+(rcnt_next + 3 > 8) cannot assert.  +proto_tx_stall=8 gaps only the
+responder's TX side and changes nothing (fifo_hw 1/8, census clean);
++proto_tx_stall=100 (mem_2st_txstall100.log) shows the mechanism
+working - one extra response queues behind an ungranted presentation,
+fifo_hw rises to 2/8 - but a serial request stream cannot push
+occupancy further: outst_hw falls to 1/2 and stall_cyc stays 0.
+Closing the two rows needs a directed burst PCX source
+(back-to-back requests without response waits), a multi-thread
+non-blocking uncached-load diag, or the synthesizable IOB endpoint
+(roadmap B) whose request FIFO saturates naturally.  Until then the
+credit backpressure is proven safe (census, silent tripwires, peak
+occupancy within the 8-deep budget) but not proven exercised.
+
 

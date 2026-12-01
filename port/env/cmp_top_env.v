@@ -715,7 +715,10 @@ module cmp_top;
               if (scb_v[i] && scb_pa[i] == base + 8*w) begin
                 hit = 1'b1;
                 checked = checked + 1;
-                if (((wv ^ scb_dt[i]) & byte_expand(scb_bm[i])) != 64'b0)
+                // R2-P0-3: !== on 4-state data.  With != an X in wv
+                // made the whole expression X, `if (X)` is false, and
+                // unknown data silently passed the expected-value check.
+                if (((wv ^ scb_dt[i]) & byte_expand(scb_bm[i])) !== 64'b0)
                   bad = bad + 1;
               end
           end
@@ -1534,7 +1537,18 @@ module cmp_top;
   reg  finish_on_diag;
   reg  finish_done = 1'b0;
   reg  scb_summed  = 1'b0;
-  initial finish_on_diag = $test$plusargs("finish_on_diag") ? 1'b1 : 1'b0;
+  // R2-P0-3: the verdict is not the end of the transaction stream -
+  // write-backs can still be in flight when the last thread reports.
+  // The summary now waits a drain window (+scb_drain=N cycles, default
+  // 512) after diag_done so late WBs land in the census instead of
+  // after it.
+  reg  scb_drained = 1'b0;
+  integer scb_drain_ct;
+  initial begin
+    finish_on_diag = $test$plusargs("finish_on_diag") ? 1'b1 : 1'b0;
+    if (!$value$plusargs("scb_drain=%d", scb_drain_ct))
+      scb_drain_ct = 512;
+  end
   always @(posedge cmp_top.iop.cmp_gclk) begin
     if (!diag_done && fail_code != 32'h0) begin
       diag_done = 1'b1;
@@ -1545,7 +1559,14 @@ module cmp_top;
       $display("[cmp_top_env] DIAG PASS (%0d thread(s)): seen=%b",
                por_threads, seen_thr_mask);
     end
-    if (diag_done && !scb_summed) begin
+    // R2-P0-3: drain window between the verdict and the summary.
+    if (diag_done && !scb_drained) begin
+      if (scb_drain_ct <= 0)
+        scb_drained = 1'b1;
+      else
+        scb_drain_ct = scb_drain_ct - 1;
+    end
+    if (diag_done && scb_drained && !scb_summed) begin
       scb_summed = 1'b1;
       $display("[cmp_top_env] SCB SUMMARY write-backs=%0d words-checked=%0d data-mismatch=%0d mem-mismatch=%0d overflow=%0d",
                scb_wb_n, scb_word_n, scb_bad_n, scb_mem_bad_n, scb_ovf);
@@ -1564,11 +1585,15 @@ module cmp_top;
                  scb_ovf);
       be_dump_arrays;
     end
-    if (diag_done && finish_on_diag && !finish_done) begin
+    if (scb_summed && finish_on_diag && !finish_done) begin
       // Nothing behind this point is under test; without this the sim would
       // grind to +max_cycle long after the result is known, and a passing
-      // run would look like a timeout to the regression driver.
+      // run would look like a timeout to the regression driver.  R2-P0-3:
+      // finish follows the drained+summed scoreboard, not the verdict.
       finish_done = 1'b1;
+      // R2-P1-1: backpressure coverage report (protocol mode only -
+      // legacy keeps the responder in reset, its counters read 0).
+      if (tb_lsu_on) u_tb_lsu_protocol.proto_report;
       #100000;   // 100 ns: let the pending $display drain
       $finish;
     end
@@ -1591,6 +1616,7 @@ module cmp_top;
   initial begin
     #40000000;
     $display("[cmp_top_env] WATCHDOG timeout");
+    if (tb_lsu_on) u_tb_lsu_protocol.proto_report;
     $finish;
   end
 
@@ -2336,12 +2362,21 @@ end
     q_hold = 4'd0;
   end
 
+  // R2-P0-2: the grant-based capture block calls q_push in BOTH modes,
+  // but the legacy responder below only drains this ring when
+  // !tb_lsu_on - in protocol mode the ring was written forever with no
+  // consumer and the 3-bit pointers / 4-bit counter wrapped silently.
+  // Gate the write on the legacy mode; trace, SCB, MMIO shadow and the
+  // verdict all live outside q_push, so protocol mode keeps every
+  // observation it had.
   task q_push;
     input [144:0] pkt;
     begin
-      q_pkt[q_tail] = pkt;
-      q_tail = q_tail + 3'd1;
-      q_cnt  = q_cnt + 4'd1;
+      if (!tb_lsu_on) begin
+        q_pkt[q_tail] = pkt;
+        q_tail = q_tail + 3'd1;
+        q_cnt  = q_cnt + 4'd1;
+      end
     end
   endtask
 
@@ -2421,8 +2456,9 @@ end
   // observation only in BOTH modes (scoreboard, MMIO shadow, verdict);
   // the legacy q_pkt responder below answers in legacy mode only and the
   // protocol responder (u_tb_lsu_protocol) answers in +tb_lsu_protocol
-  // mode only.  In protocol mode the q_pkt ring is written but never
-  // drained (the responder is reset-gated off): q_push wraps silently.
+  // mode only.  R2-P0-2: q_push is gated on !tb_lsu_on, so in protocol
+  // mode the legacy ring is not written at all (it used to fill and
+  // wrap with no consumer; the responder is reset-gated off).
   reg [`PCX_WIDTH-1:0] pk_hold;
   reg                  pk_vld_hold;
   initial begin

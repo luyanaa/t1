@@ -1,8 +1,20 @@
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/..)
-BUILD := $(ROOT)/port/build
 TOP ?= sparc
 SMT ?= 4
 FPU ?= 1
+
+# R2-P0-1: build-cache configuration isolation.  BUILD used to be one
+# flat port/build, so back-to-back `make SMT=4 FPU=1` then
+# `make SMT=1 FPU=0` silently reused the first run's core1_rtl.f,
+# config.v and the 224MB cmp_top_env.vvp: TOP/SMT/FPU change the
+# gen_filelist invocation and none of them appeared as prerequisite
+# VALUES, only as prerequisite file sets.  The build directory now keys
+# on every path-safe generator knob, and the remaining flag tuple
+# (DIMM/IOBDG/L2MEM/EXTRA_*/ENV_SRC/tool version) is covered by the
+# .cmp_env.args fingerprint stamp on the vvp rule: coexistence from the
+# directory, correctness from the stamp.
+BUILD_ID ?= $(TOP)-smt$(SMT)-fpu$(FPU)
+BUILD := $(ROOT)/port/build/$(BUILD_ID)
 
 ifneq ($(filter-out 1 2 4,$(SMT)),)
 $(error SMT must be 1, 2, or 4)
@@ -52,11 +64,12 @@ ASIC_DIR := $(ROOT)/port/asic
 
 .PHONY: all icarus verilator yosys smoke smoke-verilator diag-smoke fpu-smoke fpu-unit regress clean filelist-force \
 	cmp-env-build cmp-env-run cmp-diag cmp-diag-neg regress-core regress-memif regress-cmp regress-axi regress-all \
-	regress-store regress-store-negative regress-ccx \
+	regress-store regress-store-negative regress-ccx regress-memif-legacy \
+	regress-modern regress-legacy regress-system \
 	fpga-flist fpga-sim fpga-synth fpga-pnr fpga-bitstream fpga fpga-smoke \
 	asic-smoke asic-config asic-synth \
 	playback playback-nop playback-simple_br playback-smoke \
-	diag-build cmp-build cmp-run
+	diag-build cmp-build cmp-run FORCE
 
 all: icarus verilator yosys
 
@@ -75,10 +88,14 @@ $(STIM_DIR)/l2_buf.mem: $(MEMIMAGE_SRC) $(ROOT)/port/scripts/memimage2hex.py
 # Assemble a legacy "direct"-style diag into a $readmemh memory image for
 # the open-source testbench.  Usage:
 #   make -C port diag-build DIAG=verif/diag/assembly/IFU/priv_ch_dlyslt.s
-# Output: port/build/diag/<name>/<name>.mem (see build_diag.py for the
-# toolchain, per-diag defines and the memory map).
+# Output: $(BUILD)/diag/<name>/<name>.mem (see build_diag.py for the
+# toolchain, per-diag defines and the memory map).  The regression
+# prereqs below call the script directly with -o into the same layout;
+# build_diag.py keeps its flat scratch/work dir for the intermediates.
 diag-build:
-	$(PYTHON) $(ROOT)/port/scripts/build_diag.py $(DIAG)
+	@mkdir -p $(BUILD)/diag/$(basename $(notdir $(DIAG)))
+	$(PYTHON) $(ROOT)/port/scripts/build_diag.py $(DIAG) \
+		-o $(BUILD)/diag/$(basename $(notdir $(DIAG)))/$(basename $(notdir $(DIAG))).mem
 
 # core1_rtl.f is a REAL file target (it used to be the phony `filelist`):
 # a phony prereq is always "newer", so the 224MB cmp_top_env.vvp rebuilt on
@@ -86,7 +103,10 @@ diag-build:
 # pressure (iverilog stages through it), and the concurrent-make netlist
 # corruption all trace back to this.  Regenerates when the generator, the
 # config, the Makefile (TOP/CONFIG_NAMES), or any design source changes.
-DESIGN_SRCS := $(shell find $(ROOT)/design -name '*.v' 2>/dev/null)
+# R2-P0-1: headers too (.vh/.h).  A header edit does not change the
+# filelist contents, but it changes every netlist that includes it, so
+# touching a header must force the .f (and through it the vvp) to rebuild.
+DESIGN_SRCS := $(shell find $(ROOT)/design \( -name '*.v' -o -name '*.vh' -o -name '*.h' \) 2>/dev/null)
 
 $(BUILD)/core1_rtl.f: $(ROOT)/port/scripts/gen_filelist.py \
 		$(wildcard $(ROOT)/port/config/*.config) \
@@ -237,16 +257,27 @@ l2mem-unit: $(BUILD)/tb_l2mem.vvp
 #
 #   make regress-core    architecture smoke, no memory image   (~minutes)
 #   make regress-memif   L2 memory interface: model unit test + full-chip
-#                        image runs through the real L2      (tens of minutes)
+#                        image runs through the real L2, protocol
+#                        responder (R2 item 4: +tb_lsu_protocol is the
+#                        cmp-diag default now)
+#   make regress-memif-legacy  the same memif diags with the frozen
+#                        legacy responder (CMP_MODE=legacy): the
+#                        original DDR/JBus/SJM boot comparison
 #   make regress-store   LSU store-buffer diags through the P0-1/P0-2
-#                        protocol responder (+tb_lsu_protocol)
+#                        protocol responder
 #   make regress-store-negative  negative runner: st_badchk must DIAG FAIL
 #                        and the runner must catch the verdict
 #   make regress-ccx     CCX/PCX arbitration: protocol responder plain,
 #                        +proto_tx_stall backpressure, 4-thread, legacy
 #                        twin, SCB census cross-check
+#   make regress-modern  the modern CMP profile: core + memif + store +
+#                        store-negative + ccx
+#   make regress-legacy  frozen legacy responder comparison (memif diags
+#                        in CMP_MODE=legacy)
 #   make regress-cmp     full-chip integration smoke (DDR + SJM)
 #   make regress-axi     reserved: exits non-zero until an AXI4 backend exists
+#   make regress-system  reserved: exits non-zero until the
+#                        reset/FPU/MMU/SMP/boot profile is assembled
 #   make regress-all     core + memif + store + ccx + cmp
 #   make regress         alias for regress-all
 # ---------------------------------------------------------------
@@ -261,6 +292,11 @@ endif
 regress-cmp: cmp-env-run
 	@echo "REGRESSION PASS (cmp: full chip + DDR + SJM 4/5 + POR)"
 
+# R2 item 4: memif now runs the protocol responder (the cmp-diag
+# default).  mem_img/mem_line stay OUT of both memif profiles: they hang
+# in legacy force mode (pre-existing at 540cf44, see DIAG_STATUS.md) and
+# pass in protocol mode - they move into the modern profile when it owns
+# the diag set.
 regress-memif: l2mem-unit \
 		$(BUILD)/diag/mem_dump/mem_dump.mem \
 		$(BUILD)/diag/mem_evict/mem_evict.mem \
@@ -278,7 +314,47 @@ regress-memif: l2mem-unit \
 		CMP_MEM=$(BUILD)/diag/mem_pat/mem_pat.mem \
 		CMP_LOG=$(BUILD)/regress/mem_pat.log \
 		CMP_MAXCYCLE=40000 CMP_TIMEOUT=2700
-	@echo "REGRESSION PASS (memif: L2 model unit + mem_dump + mem_evict + mem_pat through the real L2)"
+	@echo "REGRESSION PASS (memif: L2 model unit + mem_dump + mem_evict + mem_pat through the real L2, protocol responder)"
+
+# Frozen-legacy twin of regress-memif (R2 item 4): the same diags with
+# CMP_MODE=legacy keep the original force-based boot responder exercised
+# and comparable - drift between the two modes is caught by the ccx SCB
+# census cross-check.
+regress-memif-legacy: l2mem-unit \
+		$(BUILD)/diag/mem_dump/mem_dump.mem \
+		$(BUILD)/diag/mem_evict/mem_evict.mem \
+		$(BUILD)/diag/mem_pat/mem_pat.mem
+	@mkdir -p $(BUILD)/regress
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mem_dump/mem_dump.mem \
+		CMP_LOG=$(BUILD)/regress/mem_dump_legacy.log \
+		CMP_MAXCYCLE=20000 CMP_TIMEOUT=1200 \
+		CMP_MODE=legacy
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mem_evict/mem_evict.mem \
+		CMP_LOG=$(BUILD)/regress/mem_evict_legacy.log \
+		CMP_MAXCYCLE=20000 CMP_TIMEOUT=1800 \
+		CMP_MODE=legacy
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mem_pat/mem_pat.mem \
+		CMP_LOG=$(BUILD)/regress/mem_pat_legacy.log \
+		CMP_MAXCYCLE=40000 CMP_TIMEOUT=2700 \
+		CMP_MODE=legacy
+	@echo "REGRESSION PASS (memif-legacy: mem_dump + mem_evict + mem_pat through the frozen legacy responder)"
+
+regress-modern: regress-core regress-memif regress-store regress-store-negative regress-ccx
+	@echo "REGRESSION PASS (modern: core + protocol-mode memif + store + store-negative + ccx)"
+
+# The original DDR/JBus/SJM comparison: the frozen legacy responder on
+# the same bench.  The full DDR+SJM integration smoke stays regress-cmp
+# (independently known-red, DIAG_STATUS item 5) and is NOT part of this
+# profile.
+regress-legacy: regress-memif-legacy
+	@echo "REGRESSION PASS (legacy: frozen legacy responder comparison)"
+
+regress-system:
+	@echo "regress-system: reset/FPU/MMU/SMP/boot profile not assembled yet; refusing to report a pass"
+	@exit 1
 
 regress-axi:
 	@echo "regress-axi: no AXI4 backend yet (see #6 L2 bring-up); refusing to report a pass"
@@ -286,11 +362,11 @@ regress-axi:
 
 # ---------------------------------------------------------------
 # LSU store-buffer regression (P0-1/P0-2).  Every st_* diag runs through
-# the protocol responder (+tb_lsu_protocol), so its instruction fetch AND
-# its stores cross the real CCX arbitration, the credit-based PCX
-# backpressure and the grant-based capture.  A legacy-mode run would
-# leave the protocol responder inert (P0-2 split) and only re-prove the
-# frozen legacy path.
+# the protocol responder (the cmp-diag default since R2 item 4), so its
+# instruction fetch AND its stores cross the real CCX arbitration, the
+# credit-based PCX backpressure and the grant-based capture.  A
+# CMP_MODE=legacy run would leave the protocol responder inert (P0-2
+# split) and only re-prove the frozen legacy path.
 # ---------------------------------------------------------------
 ST_DIAGS := st_cold st_warm st_same8 st_same16 st_same64 st_diff64 \
 	st_gap st_mix st_sync st_load
@@ -303,8 +379,7 @@ regress-store: $(BUILD)/cmp_top_env.vvp \
 		$(MAKE) -C $(ROOT)/port cmp-diag \
 			CMP_MEM=$(BUILD)/diag/$$s/$$s.mem \
 			CMP_LOG=$(BUILD)/regress/$$s.log \
-			CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700 \
-			EXTRA_PLUSARGS=+tb_lsu_protocol || \
+			CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700 || \
 			{ echo "REGRESS-STORE FAIL: $$s (log $(BUILD)/regress/$$s.log)"; exit 1; }; \
 	done
 	@echo "REGRESSION PASS (store: $(words $(ST_DIAGS)) st_* diags through the protocol responder)"
@@ -324,13 +399,14 @@ regress-store-negative: $(BUILD)/cmp_top_env.vvp \
 
 # ---------------------------------------------------------------
 # CCX/PCX arbitration regression (P0-1/P0-2):
-#   (a) mem_2st through the protocol responder, plain - continuous PCX
-#       requests arbitrated against the L2 by the real CCX
+#   (a) mem_2st through the protocol responder (cmp-diag default), plain
+#       - continuous PCX requests arbitrated against the L2 by the real CCX
 #   (b) mem_2st +proto_tx_stall=8 - a slow IOB fills the response FIFO;
 #       the P0-1 credit backpressure must hold the PCX grants without
 #       losing a request ("fifo full" / "unexpected grant" are errors)
 #   (c) mt_mem, 4 threads, protocol responder - concurrent PCX requesters
-#   (d) mem_2st legacy - the frozen legacy responder must stay green
+#   (d) mem_2st CMP_MODE=legacy - the frozen legacy responder must stay
+#       green
 #   (e) SCB census cross-check - (a) and (d) must agree: the P0-2
 #       observation/responder split must not change what the bench records
 # ---------------------------------------------------------------
@@ -341,23 +417,22 @@ regress-ccx: l2mem-unit \
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_2st/mem_2st.mem \
 		CMP_LOG=$(BUILD)/regress/mem_2st_proto.log \
-		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700 \
-		EXTRA_PLUSARGS=+tb_lsu_protocol
+		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_2st/mem_2st.mem \
 		CMP_LOG=$(BUILD)/regress/mem_2st_txstall.log \
 		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700 \
-		EXTRA_PLUSARGS="+tb_lsu_protocol +proto_tx_stall=8"
+		EXTRA_PLUSARGS=+proto_tx_stall=8
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mt_mem/mt_mem.mem \
 		CMP_LOG=$(BUILD)/regress/mt_mem_proto.log \
 		CMP_THREADS=4 \
-		CMP_MAXCYCLE=120000 CMP_TIMEOUT=3600 \
-		EXTRA_PLUSARGS=+tb_lsu_protocol
+		CMP_MAXCYCLE=120000 CMP_TIMEOUT=3600
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_2st/mem_2st.mem \
 		CMP_LOG=$(BUILD)/regress/mem_2st_legacy.log \
-		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700
+		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700 \
+		CMP_MODE=legacy
 	@grep -h "SCB SUMMARY" $(BUILD)/regress/mem_2st_proto.log \
 		$(BUILD)/regress/mem_2st_legacy.log
 	@if [ "$$(grep -h 'SCB SUMMARY' $(BUILD)/regress/mem_2st_proto.log | sed 's/.*SUMMARY //')" != \
@@ -637,7 +712,30 @@ $(ROOT)/port/pli/init_jbus_model_vpi.vpi: $(ROOT)/port/pli/init_jbus_model_vpi.c
 $(ROOT)/port/pli/dispmon.vpi:
 	@test -f $@ || (cd $(ROOT)/port/pli && $(IVERILOG_VPI) dispmon_vpi.c)
 
-$(BUILD)/cmp_top_env.vvp: $(BUILD)/core1_rtl.f $(ROOT)/$(ENV_SRC) $(ROOT)/$(CMP_DRAM_F) \
+# R2-P0-1: configuration fingerprint for the full-chip netlist.  File
+# prerequisites cannot see flag VALUES: DIMM_DEFS, IOBDG_DEFS,
+# L2MEM_DEF, EXTRA_DEFS, EXTRA_TOP, ENV_SRC, CMP_DRAM_F, SJM_RTL,
+# EXTRA_ENV_SRC and the iverilog version all change the compile command
+# without touching a prerequisite file, so a stale netlist would look up
+# to date.  The stamp rewrites on every make (FORCE); cmp -s keeps the
+# old mtime when the recorded args are byte-identical, so only a real
+# configuration change rebuilds the 224MB netlist.  The tool version is
+# evaluated at parse time ($(shell), not in the recipe) - the printf
+# below single-quotes the whole arg string, so a recipe-time $() would
+# land in the stamp as literal text.
+IVERILOG_VER := $(shell $(IVERILOG) -V 2>/dev/null | head -1)
+CMP_ENV_ARGS := top=$(TOP) smt=$(SMT) fpu=$(FPU) \
+	dimm=$(DIMM_DEFS) iobdg=$(IOBDG_DEFS) l2mem=$(L2MEM_DEF) \
+	extradefs=$(EXTRA_DEFS) extratop=$(EXTRA_TOP) rtlinc=$(RTL_INC) \
+	env=$(ENV_SRC) cmpdram=$(CMP_DRAM_F) sjm=$(SJM_RTL) \
+	extraenv=$(EXTRA_ENV_SRC) tool=$(IVERILOG_VER)
+
+$(BUILD)/.cmp_env.args: FORCE
+	@mkdir -p $(BUILD)
+	@printf '%s\n' '$(CMP_ENV_ARGS)' > $@.tmp
+	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
+
+$(BUILD)/cmp_top_env.vvp: $(BUILD)/.cmp_env.args $(BUILD)/core1_rtl.f $(ROOT)/$(ENV_SRC) $(ROOT)/$(CMP_DRAM_F) \
 		$(ROOT)/$(SJM_RTL) $(ROOT)/port/env/dram_be_adapter.v \
 		$(ROOT)/port/pli/sjm/sjm.vpi $(ROOT)/port/env/tb_lsu_protocol.v $(ROOT)/$(EXTRA_ENV_SRC)
 	# defines come before every source file: iverilog applies -D in
@@ -698,14 +796,37 @@ CMP_THREADS  ?= 1
 CMP_MAXCYCLE ?= 300000
 CMP_TIMEOUT  ?= 1800
 CMP_LOG      ?= $(BUILD)/cmp_run.log
-CMP_ERR_RE   := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|DIAG FAIL|WB ERROR|SCB FAIL|TBPROTO] ERROR
+# R2-P0-3: L2_DATA_ERR (scdata way-select X, scdata.v:560) and WATCHDOG
+# are the two historically most common failure modes; both must fail any
+# run that shows them, positive or negative - a negative diag must fail
+# on its own verdict, not by hanging or corrupting L2 data.
+CMP_ERR_RE   := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|DIAG FAIL|WB ERROR|SCB FAIL|L2_DATA_ERR|WATCHDOG|TBPROTO] ERROR
 # Negative-runner twin: the DIAG FAIL verdict is the EXPECTED outcome there,
 # so its bench-error grep must exclude it (the explicit verdict greps in
 # cmp-diag-neg pin the outcome instead).
-CMP_ERR_RE_NEG := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|WB ERROR|SCB FAIL|TBPROTO] ERROR
+CMP_ERR_RE_NEG := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|WB ERROR|SCB FAIL|L2_DATA_ERR|WATCHDOG|TBPROTO] ERROR
+# R2 item 4: responder mode for cmp-diag/cmp-diag-neg.  proto (default)
+# runs the modern protocol responder (+tb_lsu_protocol); legacy selects
+# the frozen force-based boot responder (original DDR/JBus/SJM path).
+CMP_MODE     ?= proto
 
-$(BUILD)/diag/%/%.mem: $(ROOT)/port/diag/%.s
-	$(MAKE) -C $(ROOT)/port diag-build DIAG=$(ROOT)/port/diag/$*.s
+# R2-P0-1 fallout: this used to be a (broken) pattern rule,
+# `$(BUILD)/diag/%/%.mem: $(ROOT)/port/diag/%.s` - a pattern-rule target
+# carries ONE wildcard %, so the second % was a literal and the rule
+# never matched anything.  The images only ever appeared through
+# standalone `make diag-build` runs, which was enough while BUILD was
+# the flat port/build.  With per-configuration build dirs the
+# regressions need the images in $(BUILD), so generate one explicit
+# rule per port/diag/*.s and pass -o: the .mem lands where make
+# expects it, and a script edit now also rebuilds the image.
+define diag_mem_rule
+$(BUILD)/diag/$(1)/$(1).mem: $(ROOT)/port/diag/$(1).s \
+		$(ROOT)/port/scripts/build_diag.py $(ROOT)/port/scripts/diag2hex.py
+	@mkdir -p $$(dir $$@)
+	$$(PYTHON) $$(ROOT)/port/scripts/build_diag.py $$< -o $$@
+endef
+$(foreach n,$(basename $(notdir $(wildcard $(ROOT)/port/diag/*.s))),\
+  $(eval $(call diag_mem_rule,$(n))))
 
 cmp-diag: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi
 	@test -n "$(CMP_MEM)" || { echo "cmp-diag: CMP_MEM=<image.mem> is required"; exit 2; }
@@ -720,7 +841,7 @@ cmp-diag: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi
 		$(BUILD)/cmp_top_env.vvp \
 		+boot_mem=$(CMP_MEM) +threads=$(CMP_THREADS) \
 		+sjm_trigger_force=1200000 +no_smoke_finish +realmem +finish_on_diag +scb \
-		+max_cycle=$(CMP_MAXCYCLE) $(EXTRA_PLUSARGS) \
+		+max_cycle=$(CMP_MAXCYCLE) $(if $(filter legacy,$(CMP_MODE)),,+tb_lsu_protocol) $(EXTRA_PLUSARGS) \
 		> $(CMP_LOG) 2>&1 || \
 		{ tail -30 $(CMP_LOG); echo "CMP-DIAG FAIL (exit or timeout, log $(CMP_LOG))"; exit 1; }
 	@if grep -qE "$(CMP_ERR_RE)" $(CMP_LOG); then \
@@ -752,7 +873,7 @@ cmp-diag-neg: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi
 		$(BUILD)/cmp_top_env.vvp \
 		+boot_mem=$(CMP_MEM) +threads=$(CMP_THREADS) \
 		+sjm_trigger_force=1200000 +no_smoke_finish +realmem +finish_on_diag +scb \
-		+max_cycle=$(CMP_MAXCYCLE) $(EXTRA_PLUSARGS) \
+		+max_cycle=$(CMP_MAXCYCLE) $(if $(filter legacy,$(CMP_MODE)),,+tb_lsu_protocol) $(EXTRA_PLUSARGS) \
 		> $(CMP_LOG) 2>&1 || \
 		{ tail -30 $(CMP_LOG); echo "CMP-DIAG-NEG FAIL (exit or timeout, log $(CMP_LOG))"; exit 1; }
 	@grep -q "DIAG FAIL ($(CMP_THREADS) thread(s))" $(CMP_LOG) || \

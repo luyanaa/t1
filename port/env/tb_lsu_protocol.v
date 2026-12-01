@@ -223,6 +223,38 @@ module tb_lsu_protocol (
       rcnt         = 4'd0;
    end
 
+   // ------------------------------------------------------------------
+   // R2-P1-1: backpressure coverage counters.  They accumulate for the
+   // whole run and are cleared only by reset (legacy mode holds this
+   // module in reset, so they read 0 there).  proto_report is called by
+   // the bench just before $finish - the acceptance evidence for the
+   // credit backpressure: FIFO high-watermark, CPX outstanding peak,
+   // stall cycles, and the request/response census (captured == tx ==
+   // granted at a quiescent finish means nothing was lost or dropped).
+   // ------------------------------------------------------------------
+   reg [15:0] cov_hw;        // response FIFO high-watermark
+   reg [3:0]  cov_outst_hw;  // CPX outstanding high-watermark (max 2)
+   reg [15:0] cov_stall_cyc; // cycles pcx_stall was asserted
+   reg [15:0] cov_cap;       // requests captured
+   reg [15:0] cov_tx;        // responses presented to the CCX
+   reg [15:0] cov_gnt;       // presentations granted
+   initial begin
+      cov_hw        = 16'd0;
+      cov_outst_hw  = 4'd0;
+      cov_stall_cyc = 16'd0;
+      cov_cap       = 16'd0;
+      cov_tx        = 16'd0;
+      cov_gnt       = 16'd0;
+   end
+
+   task proto_report;
+      begin
+         $display("[TBPROTO] COVERAGE fifo_hw=%0d/%0d outst_hw=%0d/2 stall_cyc=%0d captured=%0d tx=%0d granted=%0d",
+                  cov_hw, FIFO_D, cov_outst_hw, cov_stall_cyc, cov_cap,
+                  cov_tx, cov_gnt);
+      end
+   endtask
+
    always @(posedge clk) begin
       if (!rst_l) begin
          cpx_req     <= 8'b0;
@@ -232,7 +264,26 @@ module tb_lsu_protocol (
          rhead       <= 3'd0;
          rtail       <= 3'd0;
          rcnt        <= 4'd0;
+         cov_hw        <= 16'd0;
+         cov_outst_hw  <= 4'd0;
+         cov_stall_cyc <= 16'd0;
+         cov_cap       <= 16'd0;
+         cov_tx        <= 16'd0;
+         cov_gnt       <= 16'd0;
       end else begin
+         // ---- R2-P1-1 coverage ----
+         if (rcnt_next > cov_hw)
+           cov_hw <= rcnt_next;
+         if (outst_next > cov_outst_hw)
+           cov_outst_hw <= outst_next;
+         if (pcx_stall)
+           cov_stall_cyc <= cov_stall_cyc + 16'd1;
+         if (do_cap)
+           cov_cap <= cov_cap + 16'd1;
+         if (do_pop)
+           cov_tx <= cov_tx + 16'd1;
+         if (gnt && outstanding != 2'd0)
+           cov_gnt <= cov_gnt + 16'd1;
          // ---- capture side ----
          // P0-1: every way to lose a request is an explicit ERROR the
          // regression runner greps for.  An unsupported rq is NOT a silent
