@@ -40,6 +40,11 @@ module tb_lsu_protocol (
    // PCX request from the core, IOB destination (driven by CCX)
    input  [123:0]    pcx_req,
    input             pcx_req_rdy,
+   // P0-1: PCX backpressure out - response FIFO nearly full.  The bench
+   // single-owner drives it onto iop.iob_pcx_stall_pq (that net has no RTL
+   // driver in this build; iverilog cannot force an expression RHS, it
+   // freezes at execution - measured).
+   output            pcx_stall,
    // CPX response injected into CCX source 4 (we drive these, single owner)
    output reg [7:0]  cpx_req,
    output reg [144:0]cpx_data,
@@ -65,6 +70,18 @@ module tb_lsu_protocol (
    localparam ST_ACK    = 4'b0100;
 
    localparam FIFO_D    = 8;
+
+   // P0-1 credit budget.  Once this module raises pcx_stall the CCX can
+   // still land CREDITS more packets in the response FIFO: two for the
+   // traced stall path (stall pin -> pm4 comb -> dff_ccx_arb_stall2 ->
+   // stall_a gates the per-destination grants, so grants issued in the two
+   // cycles before gating still go out), and the > (not >=) in the assert
+   // below buys the last one - each surviving grant needs one more flop to
+   // reach the capture (pcx_iob_data_rdy_px2).  Peak occupancy therefore
+   // reaches FIFO_D exactly and never crosses it; the fifo-full ERROR
+   // below is the tripwire proving this budget and the unexpected-grant
+   // ERROR catches a broken grant-release accounting.
+   localparam [3:0] CREDITS = 4'd3;
 
    reg proto_dbg;
    initial proto_dbg = $test$plusargs("proto_dbg") ? 1'b1 : 1'b0;
@@ -162,8 +179,22 @@ module tb_lsu_protocol (
    reg [1:0]    outstanding;
    reg [144:0]  data_stage;
 
+   // +proto_tx_stall=N: insert N idle cycles between TX packets.  Simulates
+   // a slow IOB so the outstanding counter pegs at 2, the response FIFO
+   // fills, and the P0-1 backpressure has to hold the pcx grants off
+   // without dropping a request.  0 (default) = no gap.
+   reg [31:0] tx_stall_n;
+   reg [31:0] tx_hold;
+   initial begin
+      if (!$value$plusargs("proto_tx_stall=%d", tx_stall_n))
+        tx_stall_n = 32'd0;
+      tx_hold = 32'd0;
+      if (tx_stall_n != 32'd0)
+        $display("[TBPROTO] +proto_tx_stall=%0d", tx_stall_n);
+   end
+
    wire do_cap = cap_vld && (cap_pkt[CPX_VLD] === 1'b1) && (rcnt < FIFO_D);
-   wire do_pop = (rcnt != 4'd0) && (outstanding < 2'd2);
+   wire do_pop = (rcnt != 4'd0) && (outstanding < 2'd2) && (tx_hold == 32'd0);
    wire gnt    = (cpx_grant[0] === 1'b1);
 
    reg [3:0] rcnt_next;
@@ -176,6 +207,11 @@ module tb_lsu_protocol (
       if (do_pop) outst_next = outst_next + 2'd1;
       if (gnt && outstanding != 2'd0) outst_next = outst_next - 2'd1;
    end
+
+   // P0-1: combinational on the post-update occupancy - assert while the
+   // remaining space could not absorb the credits still in flight (see the
+   // CREDITS budget above; the peak lands exactly on FIFO_D).
+   assign pcx_stall = (rcnt_next + CREDITS > FIFO_D);
 
    initial begin
       cpx_req      = 8'b0;
@@ -198,11 +234,14 @@ module tb_lsu_protocol (
          rcnt        <= 4'd0;
       end else begin
          // ---- capture side ----
+         // P0-1: every way to lose a request is an explicit ERROR the
+         // regression runner greps for.  An unsupported rq is NOT a silent
+         // drop - the diag would hang waiting for an answer that never
+         // comes, which reads as a timeout instead of a protocol defect.
          if (cap_vld && cap_pkt[CPX_VLD] !== 1'b1) begin
-            if (proto_dbg)
-              $display("[TBPROTO] DROP unknown rq t=%0t rq=%b pa=%h",
-                       $time, pcx_req[PCX_RQ_HI:PCX_RQ_LO],
-                       pcx_req[PCX_AD_HI:PCX_AD_LO]);
+            $display("[TBPROTO] ERROR unsupported rq=%b pa=%h t=%0t (never answered)",
+                     pcx_req[PCX_RQ_HI:PCX_RQ_LO],
+                     pcx_req[PCX_AD_HI:PCX_AD_LO], $time);
          end else if (cap_vld && rcnt >= FIFO_D) begin
             $display("[TBPROTO] ERROR fifo full, dropped rq=%b pa=%h t=%0t",
                      pcx_req[PCX_RQ_HI:PCX_RQ_LO],
@@ -229,10 +268,20 @@ module tb_lsu_protocol (
          end else begin
             cpx_req <= 8'b0;
          end
+         // ---- +proto_tx_stall gap: reload the hold-off on each TX ----
+         if (tx_hold != 32'd0)
+            tx_hold <= tx_hold - 32'd1;
+         else if (do_pop && tx_stall_n != 32'd0)
+            tx_hold <= tx_stall_n;
          // data lags req by exactly one cycle at the CCX pin
          cpx_data    <= data_stage;
          outstanding <= outst_next;
          rcnt        <= rcnt_next;
+         // P0-1: a grant with nothing outstanding means the CCX granted a
+         // packet we never presented - the credit accounting is broken and
+         // every later pop would over-issue into the arbiter.
+         if (gnt && outstanding == 2'd0)
+           $display("[TBPROTO] ERROR unexpected grant, outstanding=0 t=%0t", $time);
          if (gnt && outstanding != 2'd0 && proto_dbg)
            $display("[TBPROTO] GNT t=%0t outst=%0d->%0d",
                     $time, outstanding, outst_next);

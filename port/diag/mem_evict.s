@@ -8,7 +8,10 @@
 !      a victim can only return its pattern if the write-back really
 !      committed to memory, a survivor is an L2 hit that must also match.
 ! Each read-back is stored through the L2 to a log line, so the whole line
-! shows up as "Q STL2 pa=.. data=.." lines in the bench log.
+! shows up as "Q STL2 pa=.. data=.." lines in the bench log, AND every
+! loaded doubleword is compared against the stored pattern (0x11110000+i)
+! so a wrong victim, a lost write-back or a fill-data swap traps the diag
+! instead of only looking odd in the log.
 #define THREAD_MASK 0x1
 	.section .text
 	.global main
@@ -28,12 +31,19 @@ main:
 	mov	16, %l3
 	set	0xf0000000, %g1		! stage 3: re-read every alias
 	set	0xf03f0000, %o2		! log line inside the window
+	set	0x11110000, %l4		! expected dw: alias i wrote i
 2:	ldx	[%g1], %g2
 	stx	%g2, [%o2]
+	cmp	%g2, %l4
+	bne	bad7
+	 nop
 	add	%g1, %l5, %g1
 	add	%o2, 8, %o2
+	add	%l4, 1, %l4
 	deccc	%l3
 	bne	2b
 	 nop
 	ta	0x00
+	 nop
+bad7:	ta	0x01
 	 nop

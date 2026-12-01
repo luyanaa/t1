@@ -50,8 +50,9 @@ FPGA_PNR_FLAGS ?= --placer heap --no-tmdriv --freq 50 --timing-allow-fail
 FPGA_BUILD := $(BUILD)/fpga
 ASIC_DIR := $(ROOT)/port/asic
 
-.PHONY: all filelist icarus verilator yosys smoke smoke-verilator diag-smoke fpu-smoke fpu-unit regress clean \
-	cmp-env-build cmp-env-run cmp-diag regress-core regress-memif regress-cmp regress-axi regress-all \
+.PHONY: all icarus verilator yosys smoke smoke-verilator diag-smoke fpu-smoke fpu-unit regress clean filelist-force \
+	cmp-env-build cmp-env-run cmp-diag cmp-diag-neg regress-core regress-memif regress-cmp regress-axi regress-all \
+	regress-store regress-store-negative regress-ccx \
 	fpga-flist fpga-sim fpga-synth fpga-pnr fpga-bitstream fpga fpga-smoke \
 	asic-smoke asic-config asic-synth \
 	playback playback-nop playback-simple_br playback-smoke \
@@ -79,7 +80,17 @@ $(STIM_DIR)/l2_buf.mem: $(MEMIMAGE_SRC) $(ROOT)/port/scripts/memimage2hex.py
 diag-build:
 	$(PYTHON) $(ROOT)/port/scripts/build_diag.py $(DIAG)
 
-filelist:
+# core1_rtl.f is a REAL file target (it used to be the phony `filelist`):
+# a phony prereq is always "newer", so the 224MB cmp_top_env.vvp rebuilt on
+# EVERY make - three wasted netlist builds per regression run, TMPDIR
+# pressure (iverilog stages through it), and the concurrent-make netlist
+# corruption all trace back to this.  Regenerates when the generator, the
+# config, the Makefile (TOP/CONFIG_NAMES), or any design source changes.
+DESIGN_SRCS := $(shell find $(ROOT)/design -name '*.v' 2>/dev/null)
+
+$(BUILD)/core1_rtl.f: $(ROOT)/port/scripts/gen_filelist.py \
+		$(wildcard $(ROOT)/port/config/*.config) \
+		$(ROOT)/port/Makefile $(DESIGN_SRCS)
 	@mkdir -p $(BUILD)
 	$(PYTHON) $(ROOT)/port/scripts/gen_filelist.py \
 		--mode rtl \
@@ -88,6 +99,13 @@ filelist:
 		-o $(BUILD)/core1_rtl.f \
 		--config-v $(BUILD)/config.v \
 		--yosys $(BUILD)/core1_rtl.ys
+
+# Convenience alias for the aggregate dev targets below.
+filelist: $(BUILD)/core1_rtl.f
+
+# Escape hatch: drop the generated filelist so the next make regenerates it.
+filelist-force:
+	rm -f $(BUILD)/core1_rtl.f
 
 icarus: filelist
 	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s $(TOP) \
@@ -220,9 +238,16 @@ l2mem-unit: $(BUILD)/tb_l2mem.vvp
 #   make regress-core    architecture smoke, no memory image   (~minutes)
 #   make regress-memif   L2 memory interface: model unit test + full-chip
 #                        image runs through the real L2      (tens of minutes)
+#   make regress-store   LSU store-buffer diags through the P0-1/P0-2
+#                        protocol responder (+tb_lsu_protocol)
+#   make regress-store-negative  negative runner: st_badchk must DIAG FAIL
+#                        and the runner must catch the verdict
+#   make regress-ccx     CCX/PCX arbitration: protocol responder plain,
+#                        +proto_tx_stall backpressure, 4-thread, legacy
+#                        twin, SCB census cross-check
 #   make regress-cmp     full-chip integration smoke (DDR + SJM)
 #   make regress-axi     reserved: exits non-zero until an AXI4 backend exists
-#   make regress-all     core + memif + cmp
+#   make regress-all     core + memif + store + ccx + cmp
 #   make regress         alias for regress-all
 # ---------------------------------------------------------------
 ifeq ($(FPU),1)
@@ -238,7 +263,8 @@ regress-cmp: cmp-env-run
 
 regress-memif: l2mem-unit \
 		$(BUILD)/diag/mem_dump/mem_dump.mem \
-		$(BUILD)/diag/mem_evict/mem_evict.mem
+		$(BUILD)/diag/mem_evict/mem_evict.mem \
+		$(BUILD)/diag/mem_pat/mem_pat.mem
 	@mkdir -p $(BUILD)/regress
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_dump/mem_dump.mem \
@@ -248,13 +274,98 @@ regress-memif: l2mem-unit \
 		CMP_MEM=$(BUILD)/diag/mem_evict/mem_evict.mem \
 		CMP_LOG=$(BUILD)/regress/mem_evict.log \
 		CMP_MAXCYCLE=20000 CMP_TIMEOUT=1800
-	@echo "REGRESSION PASS (memif: L2 model unit + mem_dump + mem_evict through the real L2)"
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mem_pat/mem_pat.mem \
+		CMP_LOG=$(BUILD)/regress/mem_pat.log \
+		CMP_MAXCYCLE=40000 CMP_TIMEOUT=2700
+	@echo "REGRESSION PASS (memif: L2 model unit + mem_dump + mem_evict + mem_pat through the real L2)"
 
 regress-axi:
 	@echo "regress-axi: no AXI4 backend yet (see #6 L2 bring-up); refusing to report a pass"
 	@exit 1
 
-regress-all: regress-core regress-memif regress-cmp
+# ---------------------------------------------------------------
+# LSU store-buffer regression (P0-1/P0-2).  Every st_* diag runs through
+# the protocol responder (+tb_lsu_protocol), so its instruction fetch AND
+# its stores cross the real CCX arbitration, the credit-based PCX
+# backpressure and the grant-based capture.  A legacy-mode run would
+# leave the protocol responder inert (P0-2 split) and only re-prove the
+# frozen legacy path.
+# ---------------------------------------------------------------
+ST_DIAGS := st_cold st_warm st_same8 st_same16 st_same64 st_diff64 \
+	st_gap st_mix st_sync st_load
+
+regress-store: $(BUILD)/cmp_top_env.vvp \
+		$(ROOT)/port/pli/init_jbus_model_vpi.vpi \
+		$(foreach s,$(ST_DIAGS),$(BUILD)/diag/$(s)/$(s).mem)
+	@mkdir -p $(BUILD)/regress
+	@for s in $(ST_DIAGS); do \
+		$(MAKE) -C $(ROOT)/port cmp-diag \
+			CMP_MEM=$(BUILD)/diag/$$s/$$s.mem \
+			CMP_LOG=$(BUILD)/regress/$$s.log \
+			CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700 \
+			EXTRA_PLUSARGS=+tb_lsu_protocol || \
+			{ echo "REGRESS-STORE FAIL: $$s (log $(BUILD)/regress/$$s.log)"; exit 1; }; \
+	done
+	@echo "REGRESSION PASS (store: $(words $(ST_DIAGS)) st_* diags through the protocol responder)"
+
+# Negative twin: st_badchk stores two words, loads back the first and
+# compares against the second, so the compare can only pass if the store
+# buffer lost a store.  It must DIAG FAIL and the runner must catch it.
+regress-store-negative: $(BUILD)/cmp_top_env.vvp \
+		$(ROOT)/port/pli/init_jbus_model_vpi.vpi \
+		$(BUILD)/diag/st_badchk/st_badchk.mem
+	@mkdir -p $(BUILD)/regress
+	@$(MAKE) -C $(ROOT)/port cmp-diag-neg \
+		CMP_MEM=$(BUILD)/diag/st_badchk/st_badchk.mem \
+		CMP_LOG=$(BUILD)/regress/st_badchk_neg.log \
+		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700
+	@echo "REGRESSION PASS (store-negative: st_badchk DIAG FAIL caught by the runner)"
+
+# ---------------------------------------------------------------
+# CCX/PCX arbitration regression (P0-1/P0-2):
+#   (a) mem_2st through the protocol responder, plain - continuous PCX
+#       requests arbitrated against the L2 by the real CCX
+#   (b) mem_2st +proto_tx_stall=8 - a slow IOB fills the response FIFO;
+#       the P0-1 credit backpressure must hold the PCX grants without
+#       losing a request ("fifo full" / "unexpected grant" are errors)
+#   (c) mt_mem, 4 threads, protocol responder - concurrent PCX requesters
+#   (d) mem_2st legacy - the frozen legacy responder must stay green
+#   (e) SCB census cross-check - (a) and (d) must agree: the P0-2
+#       observation/responder split must not change what the bench records
+# ---------------------------------------------------------------
+regress-ccx: l2mem-unit \
+		$(BUILD)/diag/mem_2st/mem_2st.mem \
+		$(BUILD)/diag/mt_mem/mt_mem.mem
+	@mkdir -p $(BUILD)/regress
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mem_2st/mem_2st.mem \
+		CMP_LOG=$(BUILD)/regress/mem_2st_proto.log \
+		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700 \
+		EXTRA_PLUSARGS=+tb_lsu_protocol
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mem_2st/mem_2st.mem \
+		CMP_LOG=$(BUILD)/regress/mem_2st_txstall.log \
+		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700 \
+		EXTRA_PLUSARGS="+tb_lsu_protocol +proto_tx_stall=8"
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mt_mem/mt_mem.mem \
+		CMP_LOG=$(BUILD)/regress/mt_mem_proto.log \
+		CMP_THREADS=4 \
+		CMP_MAXCYCLE=120000 CMP_TIMEOUT=3600 \
+		EXTRA_PLUSARGS=+tb_lsu_protocol
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mem_2st/mem_2st.mem \
+		CMP_LOG=$(BUILD)/regress/mem_2st_legacy.log \
+		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700
+	@grep -h "SCB SUMMARY" $(BUILD)/regress/mem_2st_proto.log \
+		$(BUILD)/regress/mem_2st_legacy.log
+	@if [ "$$(grep -h 'SCB SUMMARY' $(BUILD)/regress/mem_2st_proto.log | sed 's/.*SUMMARY //')" != \
+	      "$$(grep -h 'SCB SUMMARY' $(BUILD)/regress/mem_2st_legacy.log | sed 's/.*SUMMARY //')" ]; then \
+		echo "REGRESS-CCX FAIL: SCB SUMMARY differs between protocol and legacy modes"; exit 1; fi
+	@echo "REGRESSION PASS (ccx: proto + tx-stall + 4-thread + legacy mem_2st, SCB census cross-checked)"
+
+regress-all: regress-core regress-memif regress-store regress-store-negative regress-ccx regress-cmp
 	@echo "REGRESSION PASS (all)"
 
 regress: regress-all
@@ -526,7 +637,7 @@ $(ROOT)/port/pli/init_jbus_model_vpi.vpi: $(ROOT)/port/pli/init_jbus_model_vpi.c
 $(ROOT)/port/pli/dispmon.vpi:
 	@test -f $@ || (cd $(ROOT)/port/pli && $(IVERILOG_VPI) dispmon_vpi.c)
 
-$(BUILD)/cmp_top_env.vvp: filelist $(ROOT)/$(ENV_SRC) $(ROOT)/$(CMP_DRAM_F) \
+$(BUILD)/cmp_top_env.vvp: $(BUILD)/core1_rtl.f $(ROOT)/$(ENV_SRC) $(ROOT)/$(CMP_DRAM_F) \
 		$(ROOT)/$(SJM_RTL) $(ROOT)/port/env/dram_be_adapter.v \
 		$(ROOT)/port/pli/sjm/sjm.vpi $(ROOT)/port/env/tb_lsu_protocol.v $(ROOT)/$(EXTRA_ENV_SRC)
 	# defines come before every source file: iverilog applies -D in
@@ -587,7 +698,11 @@ CMP_THREADS  ?= 1
 CMP_MAXCYCLE ?= 300000
 CMP_TIMEOUT  ?= 1800
 CMP_LOG      ?= $(BUILD)/cmp_run.log
-CMP_ERR_RE   := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|DIAG FAIL|WB ERROR|SCB FAIL
+CMP_ERR_RE   := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|DIAG FAIL|WB ERROR|SCB FAIL|TBPROTO] ERROR
+# Negative-runner twin: the DIAG FAIL verdict is the EXPECTED outcome there,
+# so its bench-error grep must exclude it (the explicit verdict greps in
+# cmp-diag-neg pin the outcome instead).
+CMP_ERR_RE_NEG := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|WB ERROR|SCB FAIL|TBPROTO] ERROR
 
 $(BUILD)/diag/%/%.mem: $(ROOT)/port/diag/%.s
 	$(MAKE) -C $(ROOT)/port diag-build DIAG=$(ROOT)/port/diag/$*.s
@@ -611,10 +726,43 @@ cmp-diag: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi
 	@if grep -qE "$(CMP_ERR_RE)" $(CMP_LOG); then \
 		grep -nE "$(CMP_ERR_RE)" $(CMP_LOG) | head -10; \
 		echo "CMP-DIAG FAIL (error line above, log $(CMP_LOG))"; exit 1; fi
-	@grep -q "DIAG PASS" $(CMP_LOG) || \
-		{ tail -30 $(CMP_LOG); echo "CMP-DIAG FAIL (no DIAG PASS, log $(CMP_LOG))"; exit 1; }
+	@grep -q "DIAG PASS ($(CMP_THREADS) thread(s))" $(CMP_LOG) || \
+		{ tail -30 $(CMP_LOG); echo "CMP-DIAG FAIL (no DIAG PASS verdict for $(CMP_THREADS) thread(s), log $(CMP_LOG))"; exit 1; }
 	@printf "CMP-DIAG PASS: %s  write-backs=%s  log=%s\n" "$(notdir $(CMP_MEM))" \
 		"$$(grep -c '^\[cmp_top_env\] WB ch=' $(CMP_LOG) || true)" "$(CMP_LOG)"
+
+# ---------------------------------------------------------------
+# Negative twin of cmp-diag: the image MUST end in a bad trap.
+#   make -C port cmp-diag-neg CMP_MEM=port/build/diag/st_badchk/st_badchk.mem
+# Requires the full "DIAG FAIL (N thread(s))" verdict (a per-thread fail
+# line alone is not a verdict), rejects any DIAG PASS, and still fails on
+# every bench-side error line.  A silent pass-through here would let every
+# later negative regression report green.
+# ---------------------------------------------------------------
+cmp-diag-neg: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi
+	@test -n "$(CMP_MEM)" || { echo "cmp-diag-neg: CMP_MEM=<image.mem> is required"; exit 2; }
+	@test -f $(CMP_MEM) || { echo "cmp-diag-neg: no such image $(CMP_MEM)"; exit 2; }
+	@mkdir -p $(SJM_RUNDIR) $(dir $(CMP_LOG))
+	@test -f $(SJM_RUNDIR)/sjm_4.cmd || cp $(ROOT)/$(SJM_FIXDIR)/sjm_4.cmd $(SJM_RUNDIR)/
+	@test -f $(SJM_RUNDIR)/sjm_5.cmd || cp $(ROOT)/$(SJM_FIXDIR)/sjm_5.cmd $(SJM_RUNDIR)/
+	@echo "== cmp-diag-neg $(notdir $(CMP_MEM)) threads=$(CMP_THREADS) max_cycle=$(CMP_MAXCYCLE)"
+	cd $(SJM_RUNDIR) && timeout --kill-after=10 $(CMP_TIMEOUT) $(VVP) -n \
+		-M $(ROOT)/port/pli -m dispmon \
+		-M $(ROOT)/port/pli -m init_jbus_model_vpi \
+		$(BUILD)/cmp_top_env.vvp \
+		+boot_mem=$(CMP_MEM) +threads=$(CMP_THREADS) \
+		+sjm_trigger_force=1200000 +no_smoke_finish +realmem +finish_on_diag +scb \
+		+max_cycle=$(CMP_MAXCYCLE) $(EXTRA_PLUSARGS) \
+		> $(CMP_LOG) 2>&1 || \
+		{ tail -30 $(CMP_LOG); echo "CMP-DIAG-NEG FAIL (exit or timeout, log $(CMP_LOG))"; exit 1; }
+	@grep -q "DIAG FAIL ($(CMP_THREADS) thread(s))" $(CMP_LOG) || \
+		{ tail -30 $(CMP_LOG); echo "CMP-DIAG-NEG FAIL (no DIAG FAIL verdict for $(CMP_THREADS) thread(s), log $(CMP_LOG))"; exit 1; }
+	@if grep -q "DIAG PASS (" $(CMP_LOG); then \
+		echo "CMP-DIAG-NEG FAIL (diag PASSED - negative vehicle is broken, log $(CMP_LOG))"; exit 1; fi
+	@if grep -qE "$(CMP_ERR_RE_NEG)" $(CMP_LOG); then \
+		grep -nE "$(CMP_ERR_RE_NEG)" $(CMP_LOG) | head -10; \
+		echo "CMP-DIAG-NEG FAIL (bench error line above, log $(CMP_LOG))"; exit 1; fi
+	@printf "CMP-DIAG-NEG PASS: %s fails as expected  log=%s\n" "$(notdir $(CMP_MEM))" "$(CMP_LOG)"
 
 clean:
 	rm -rf $(BUILD)

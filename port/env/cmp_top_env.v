@@ -548,15 +548,16 @@ module cmp_top;
 
   // Single owner of the DRAM backend wiring (see port/env/dram_be_adapter.v).
   // No other site in this bench touches dram02/dram13 instances directly.
-  wire        be_wb_pulse;
-  wire [1:0]  be_wb_ch;
-  wire [15:0] be_wb_idx;
-  wire [511:0] be_wb_data;
-  wire        be_wb_multi;
-  wire        be_wb_reg;
+  // Item-6 P0: per-bank commit event vector (see dram_be_adapter.v).  The
+  // old single pulse + else-if chain lost same-cycle and consecutive
+  // commits; the consumer below now walks all four banks every clk.
+  wire [3:0]    be_wb_vld;
+  wire [3:0]    be_wb_reg;
+  wire [63:0]   be_wb_idx;
+  wire [2047:0] be_wb_data;
   dram_be_adapter u_dram_be(
-     .wb_pulse(be_wb_pulse), .wb_ch(be_wb_ch), .wb_idx(be_wb_idx),
-     .wb_data(be_wb_data), .wb_multi(be_wb_multi), .wb_reg(be_wb_reg));
+     .wb_vld(be_wb_vld), .wb_reg(be_wb_reg), .wb_idx(be_wb_idx),
+     .wb_data(be_wb_data));
 
   // End-of-run census of the backend arrays: proves whether anything the
   // model committed actually landed in its own storage.
@@ -667,59 +668,84 @@ module cmp_top;
 
   // Committed write-backs, straight from the backend adapter.  Printed
   // unconditionally so a regression log always shows what reached memory.
-  always @(posedge be_wb_pulse) begin : wb_check
+  // Item-6 P0: walk the per-bank event vector every clk.  The old
+  // @(posedge be_wb_pulse) trigger missed a commit that followed another
+  // within one clk (the registered pulse never fell in between), and the
+  // adapter's else-if chain had already collapsed same-cycle commits from
+  // two banks into one report.  The whole vector is latched at the clock
+  // edge before any #1 delay, so an adapter update mid-loop cannot
+  // overwrite a second same-cycle bank's event.
+  always @(posedge cmp_top.iop.cmp_gclk) begin : wb_check
+    reg [3:0]    evld;
+    reg [3:0]    ereg;
+    reg [63:0]   eidx;
+    reg [2047:0] edata;
     reg [39:0]  base;
     reg [511:0] got;
     reg [63:0]  wv;
-    integer     w, i, checked, bad, membad;
+    reg [1:0]   ch;
+    reg         wbreg;
+    reg [15:0]  idx;
+    reg [511:0] data;
+    integer     bk, w, i, checked, bad, membad;
     reg         hit;
     begin
-      // PA of the reported line: boot window 0xfff0_0000_00, RAM window
-      // 0x0f00_0000_00, both 64B lines
-      base = (be_wb_reg ? 40'hfff0000000 : 40'h0f0000000)
-             + ({16'b0, be_wb_idx, 6'b0});
-      $display("[cmp_top_env] WB ch=%0d idx=%0d reg=%b pa=%h data=%h t=%0t",
-               be_wb_ch, be_wb_idx, be_wb_reg, base, be_wb_data, $time);
-      if (be_wb_multi)
-        $display("[cmp_top_env] WB ERROR: two channels committed in one cycle, report incomplete");
+      evld  = be_wb_vld;
+      ereg  = be_wb_reg;
+      eidx  = be_wb_idx;
+      edata = be_wb_data;
+      for (bk = 0; bk < 4; bk = bk + 1) begin
+        if (evld[bk] === 1'b1) begin
+          ch    = bk[1:0];
+          wbreg = ereg[bk];
+          idx   = eidx[16*bk +: 16];
+          data  = edata[512*bk +: 512];
+          // PA of the reported line: boot window 0xfff0_0000_00, RAM
+          // window 0x0f00_0000_00, both 64B lines
+          base = (wbreg ? 40'hfff0000000 : 40'h0f0000000)
+                 + ({16'b0, idx, 6'b0});
+          $display("[cmp_top_env] WB ch=%0d idx=%0d reg=%b pa=%h data=%h t=%0t",
+                   ch, idx, wbreg, base, data, $time);
 
-      checked = 0; bad = 0; membad = 0;
-      for (w = 0; w < 8; w = w + 1) begin
-        wv = be_wb_data[511 - 64*w -: 64];
-        hit = 1'b0;
-        for (i = 0; i < SCBN; i = i + 1)
-          if (scb_v[i] && scb_pa[i] == base + 8*w) begin
-            hit = 1'b1;
-            checked = checked + 1;
-            if (((wv ^ scb_dt[i]) & byte_expand(scb_bm[i])) != 64'b0)
-              bad = bad + 1;
+          checked = 0; bad = 0; membad = 0;
+          for (w = 0; w < 8; w = w + 1) begin
+            wv = data[511 - 64*w -: 64];
+            hit = 1'b0;
+            for (i = 0; i < SCBN; i = i + 1)
+              if (scb_v[i] && scb_pa[i] == base + 8*w) begin
+                hit = 1'b1;
+                checked = checked + 1;
+                if (((wv ^ scb_dt[i]) & byte_expand(scb_bm[i])) != 64'b0)
+                  bad = bad + 1;
+              end
           end
+          // the model committed the line with a non-blocking assignment at
+          // the same edge this event was registered; one full clk later,
+          // when this loop samples the vector, the array holds the new line
+          #1;
+          u_dram_be.read_line(ch, base, got);
+          if (got !== data) membad = 1;
+          scb_wb_n      = scb_wb_n + 1;
+          scb_word_n    = scb_word_n + checked;
+          scb_bad_n     = scb_bad_n + bad;
+          scb_mem_bad_n = scb_mem_bad_n + membad;
+          $display("[cmp_top_env] SCB WB ch=%0d idx=%0d words=%0d match=%0d mem=%0s",
+                   ch, idx, checked, bad,
+                   membad ? "BAD" : "OK");
+          if (bad != 0)
+            $display("[cmp_top_env] SCB FAIL: committed data != recorded store, idx=%0d", idx);
+          if (membad) begin
+            $display("[cmp_top_env] SCB FAIL: memory after commit != committed line, ch=%0d pa=%h mem0=%h exp0=%h",
+                     ch, base, got[511:448], data[511:448]);
+            if (ch == 2'd0)
+              $display("[cmp_top_env] SCB FAIL:   ch0 model array[%0d]=%h",
+                       idx, cmp_top.iop.dram02.l2mem_ch0.ram_mem[idx][511:448]);
+          end
+          if (scb_on && checked == 0)
+            $display("[cmp_top_env] SCB NOTE: write-back idx=%0d has no recorded store (data %h)",
+                     idx, data);
+        end
       end
-      // the model commits the line with a non-blocking assignment in the
-      // same time step this pulse is registered; one ps later the array
-      // holds the new line
-      #1;
-      u_dram_be.read_line(be_wb_ch, base, got);
-      if (got !== be_wb_data) membad = 1;
-      scb_wb_n     = scb_wb_n + 1;
-      scb_word_n   = scb_word_n + checked;
-      scb_bad_n    = scb_bad_n + bad;
-      scb_mem_bad_n = scb_mem_bad_n + membad;
-      $display("[cmp_top_env] SCB WB ch=%0d idx=%0d words=%0d match=%0d mem=%0s",
-               be_wb_ch, be_wb_idx, checked, bad,
-               membad ? "BAD" : "OK");
-      if (bad != 0)
-        $display("[cmp_top_env] SCB FAIL: committed data != recorded store, idx=%0d", be_wb_idx);
-      if (membad) begin
-        $display("[cmp_top_env] SCB FAIL: memory after commit != committed line, ch=%0d pa=%h mem0=%h exp0=%h",
-                 be_wb_ch, base, got[511:448], be_wb_data[511:448]);
-        if (be_wb_ch == 2'd0)
-          $display("[cmp_top_env] SCB FAIL:   ch0 model array[%0d]=%h",
-                   be_wb_idx, cmp_top.iop.dram02.l2mem_ch0.ram_mem[be_wb_idx][511:448]);
-      end
-      if (scb_on && checked == 0)
-        $display("[cmp_top_env] SCB NOTE: write-back idx=%0d has no recorded store (data %h)",
-                 be_wb_idx, be_wb_data);
     end
   end
 
@@ -1121,22 +1147,37 @@ module cmp_top;
   wire tb_lsu_on = $test$plusargs("tb_lsu_protocol") ? 1'b1 : 1'b0;
   wire [7:0]   proto_cpx_req;
   wire [144:0] proto_cpx_data;
+  wire         proto_pcx_stall;
   initial begin
     if (!tb_lsu_on) begin
       force cmp_top.iop.iob_cpx_req_cq        = 8'b0;
       force cmp_top.iop.iob_cpx_data_ca       = 145'b0;
-      force cmp_top.iop.iob_pcx_stall_pq      = 1'b0;
       force cmp_top.iop.ccx.cpx.io_cpx_req_cq  = 8'b0;
       force cmp_top.iop.ccx.cpx.io_cpx_data_ca = 145'b0;
     end
-    force cmp_top.iop.iob_pcx_stall_pq = 1'b0;
   end
+  // P0-1: PCX backpressure for the IOB destination.  iob_pcx_stall_pq has
+  // no driver in this build (v_m_help sits inside `ifdef
+  // DO_NOT_DEFINE_VERILOG_MODE_EXPAND, iobdg inside `ifdef RTL_IOBDG, and
+  // the ccx_iob rpt instances only read it), so a bench assign is a
+  // single-owner drive.  iverilog cannot force an expression RHS (the
+  // value freezes at execution - measured), so the responder's computed
+  // stall crosses this plain assign; the old unconditional force is gone
+  // because a force would override the assign and pin the stall low.
+  assign cmp_top.iop.iob_pcx_stall_pq = tb_lsu_on ? proto_pcx_stall : 1'b0;
 
+  // P0-2 responder split: the protocol responder runs ONLY in
+  // +tb_lsu_protocol mode.  Its whole body sits in the reset-else branch,
+  // so holding rst_l low makes it fully inert otherwise.  (Measured before
+  // this gate: in legacy mode it still captured iob-dest requests, its TX
+  // side never saw a grant, and it spammed "[TBPROTO] ERROR fifo full"
+  // 58-304 times per default-mode run.)
   tb_lsu_protocol u_tb_lsu_protocol (
     .clk        (cmp_top.iop.cmp_gclk),
-    .rst_l      (cmp_top.iop.cmp_grst_out_l),
+    .rst_l      (tb_lsu_on ? cmp_top.iop.cmp_grst_out_l : 1'b0),
     .pcx_req    (cmp_top.iop.pcx_iob_data_px2[123:0]),
     .pcx_req_rdy(cmp_top.iop.pcx_iob_data_rdy_px2),
+    .pcx_stall  (proto_pcx_stall),
     .cpx_req    (proto_cpx_req),
     .cpx_data   (proto_cpx_data),
     .cpx_grant  (cmp_top.iop.cpx_iob_grant_cx2[7:0])
@@ -1508,6 +1549,19 @@ module cmp_top;
       scb_summed = 1'b1;
       $display("[cmp_top_env] SCB SUMMARY write-backs=%0d words-checked=%0d data-mismatch=%0d mem-mismatch=%0d overflow=%0d",
                scb_wb_n, scb_word_n, scb_bad_n, scb_mem_bad_n, scb_ovf);
+      // P0 (item 6): counters alone were silent - a mismatch or a
+      // scoreboard overflow only showed up as numbers in this summary,
+      // and a runner grepping verdicts called the run green.  Every
+      // non-zero defect is now an explicit failure line.
+      if (scb_bad_n != 0)
+        $display("[cmp_top_env] SCB FAIL SUMMARY: %0d committed word(s) != recorded store(s)",
+                 scb_bad_n);
+      if (scb_mem_bad_n != 0)
+        $display("[cmp_top_env] SCB FAIL SUMMARY: %0d write-back(s) where memory != committed line",
+                 scb_mem_bad_n);
+      if (scb_ovf != 0)
+        $display("[cmp_top_env] SCB FAIL SUMMARY: scoreboard overflow, %0d store(s) unrecorded",
+                 scb_ovf);
       be_dump_arrays;
     end
     if (diag_done && finish_on_diag && !finish_done) begin
@@ -2276,13 +2330,10 @@ end
   reg [2:0]   q_head, q_tail;
   reg [3:0]   q_cnt;
   reg [3:0]   q_hold;
-  reg         q_vld_d;
-  reg [39:0]  q_pa_d;
-  reg [4:0]   q_rq_d;
 
   initial begin
     q_head = 3'd0; q_tail = 3'd0; q_cnt = 4'd0;
-    q_hold = 4'd0; q_vld_d = 1'b0; q_pa_d = 40'h0; q_rq_d = 5'h0;
+    q_hold = 4'd0;
   end
 
   task q_push;
@@ -2349,55 +2400,93 @@ end
   endfunction
 
   // ---- capture ----------------------------------------------------
+  // P0-2: hold-while-VLD, commit-on-grant.  Measured protocol (probe,
+  // identical in legacy and protocol modes): a packet rides
+  // spc0_pcx_data_pa for exactly one cmp_gclk cycle (C0, VLD=1), the
+  // source releases the bus combinationally when its grant lands, and the
+  // per-destination grant pcx_spc0_grant_px[4:0] (bit i = destination i
+  // accepted the packet) is readable exactly one cycle AFTER the bus
+  // window (C1), one cycle before the delivery at the destination port
+  // (C2).  So the packet must be HELD while it is on the bus and the
+  // HELD copy committed at the grant: sampling the live bus at the grant
+  // reads an empty bus (the earlier grant-triggered capture defect - Q
+  // IFILL stayed 0 and legacy mode hung on its first IMISS), and the
+  // still older VLD-edge trigger missed any request whose VLD stretch
+  // carried no edge.  pk_vld_hold is the commit-exactly-once latch: it
+  // clears on every commit unless a new packet is already on the bus the
+  // same cycle, so back-to-back packets to the same destination - whose
+  // grant bit stays high for two consecutive cycles - each commit exactly
+  // once (a per-bit rising-edge detector would silently drop the second
+  // commit; the once-latch already provides the dedup).  This block is
+  // observation only in BOTH modes (scoreboard, MMIO shadow, verdict);
+  // the legacy q_pkt responder below answers in legacy mode only and the
+  // protocol responder (u_tb_lsu_protocol) answers in +tb_lsu_protocol
+  // mode only.  In protocol mode the q_pkt ring is written but never
+  // drained (the responder is reset-gated off): q_push wraps silently.
+  reg [`PCX_WIDTH-1:0] pk_hold;
+  reg                  pk_vld_hold;
+  initial begin
+    pk_hold     = {`PCX_WIDTH{1'b0}};
+    pk_vld_hold = 1'b0;
+  end
   always @(posedge cmp_top.iop.cmp_gclk) begin
-    if (!$test$plusargs("oldserve")) begin
-      q_vld_d <= (cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD] === 1'b1);
-      q_pa_d  <= cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO];
-      q_rq_d  <= cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO];
-      if ((cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD] === 1'b1) && (q_vld_d !== 1'b1)) begin
+    // hold the packet while it is on the bus
+    if (cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD] === 1'b1) begin
+      pk_hold     <= cmp_top.iop.spc0_pcx_data_pa;
+      pk_vld_hold <= 1'b1;
+    end
+    // commit the held copy when its grant lands (the bus is already
+    // released by then, so only pk_hold still carries the packet)
+    if (((|cmp_top.iop.pcx_spc0_grant_px) === 1'b1) &&
+        (pk_vld_hold === 1'b1)) begin
+      if (!$test$plusargs("oldserve")) begin
         // In realmem mode the bench only stands in for the JBus IO bridge:
         // it answers accesses in the uncached window PA[39]=1, which the
         // core routes to CPX dest 4 by design (ifu_ifqdp.v:413 destid =
         // {pa[39], pa[7:6]}, ifqctl.v:763 -> uncached).  Everything with
         // PA[39]=0 is cacheable and must be served by the real L2.
-        if (cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b10000) begin
+        if (pk_hold[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b10000) begin
           $display("[cmp_top_env] Q IFILL  t=%0t pa=%h thr=%b",
-                   $time, cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO],
-                   cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO]);
-          if (!realmem_mode || (cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI] === 1'b1))
-            q_push(q_mk_ifill(cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO],
-                              cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO]));
-        end else if (cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00000) begin
-          if (cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI] === 1'b1) begin
+                   $time, pk_hold[`PCX_AD_HI:`PCX_AD_LO],
+                   pk_hold[`PCX_TH_HI:`PCX_TH_LO]);
+          if (!realmem_mode || (pk_hold[`PCX_AD_HI] === 1'b1))
+            q_push(q_mk_ifill(pk_hold[`PCX_AD_HI:`PCX_AD_LO],
+                              pk_hold[`PCX_TH_HI:`PCX_TH_LO]));
+        end else if (pk_hold[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00000) begin
+          if (pk_hold[`PCX_AD_HI] === 1'b1) begin
             $display("[cmp_top_env] Q LOAD   t=%0t pa=%h (PROM, bench answers)",
-                     $time, cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO]);
-            q_push(q_mk_load(cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO],
-                             cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO]));
+                     $time, pk_hold[`PCX_AD_HI:`PCX_AD_LO]);
+            q_push(q_mk_load(pk_hold[`PCX_AD_HI:`PCX_AD_LO],
+                             pk_hold[`PCX_TH_HI:`PCX_TH_LO]));
           end else begin
             $display("[cmp_top_env] Q LOAD   t=%0t pa=%h -> left to L2",
-                     $time, cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO]);
+                     $time, pk_hold[`PCX_AD_HI:`PCX_AD_LO]);
           end
-        end else if ((cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00001) ||
-                     (cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00111)) begin
-          boot_store_record(cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO],
-                            cmp_top.iop.spc0_pcx_data_pa[63:0],
-                            cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO],
-                            cmp_top.iop.spc0_pcx_data_pa[`PCX_SZ_HI:`PCX_SZ_LO]);
-          if (cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI] === 1'b1) begin
-            q_push(q_mk_stack(cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO],
-                              cmp_top.iop.spc0_pcx_data_pa[108:107]));
+        end else if ((pk_hold[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00001) ||
+                     (pk_hold[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00111)) begin
+          boot_store_record(pk_hold[`PCX_AD_HI:`PCX_AD_LO],
+                            pk_hold[63:0],
+                            pk_hold[`PCX_TH_HI:`PCX_TH_LO],
+                            pk_hold[`PCX_SZ_HI:`PCX_SZ_LO]);
+          if (pk_hold[`PCX_AD_HI] === 1'b1) begin
+            q_push(q_mk_stack(pk_hold[`PCX_TH_HI:`PCX_TH_LO],
+                              pk_hold[108:107]));
           end else begin
             $display("[cmp_top_env] Q STL2  t=%0t pa=%h data=%h thr=%b",
-                     $time, cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO],
-                     cmp_top.iop.spc0_pcx_data_pa[63:0],
-                     cmp_top.iop.spc0_pcx_data_pa[`CPX_TH_HI:`CPX_TH_LO]);
+                     $time, pk_hold[`PCX_AD_HI:`PCX_AD_LO],
+                     pk_hold[63:0],
+                     pk_hold[`CPX_TH_HI:`CPX_TH_LO]);
           end
         end else begin
           $display("[cmp_top_env] Q unhandled rq=%b pa=%h t=%0t",
-                   cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO],
-                   cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO], $time);
+                   pk_hold[`PCX_RQ_HI:`PCX_RQ_LO],
+                   pk_hold[`PCX_AD_HI:`PCX_AD_LO], $time);
         end
       end
+      // a new packet already on the bus keeps the hold valid; otherwise
+      // this packet is done and must not commit twice
+      if (cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD] !== 1'b1)
+        pk_vld_hold <= 1'b0;
     end
   end
 

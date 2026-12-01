@@ -12,17 +12,22 @@
 //   clear/preload are pre-run only (the bench arms the core afterwards),
 //   read64 is observation only, and a write-back report is only produced
 //   by a real memory-side commit inside the model - never by the bench.
+//
+// Item-6 P0: the commit report is a PER-BANK event vector sampled every
+// clk, not one shared pulse.  The old else-if chain kept only the first
+// bank committing in a cycle, wb_multi was never set (dead), and two
+// commits in consecutive cycles held the pulse high so the consumer's
+// @(posedge wb_pulse) never fired for the second - events were silently
+// lost both ways.  A per-bank vector also gives a future AXI bridge the
+// same interface: sample the banks, present one event per beat.
 // =====================================================================
 
 `timescale 1ps/1ps
-
 module dram_be_adapter(
-   output reg         wb_pulse,   // one clk per committed 64B line
-   output reg [1:0]   wb_ch,      // 0..3 = dram02/0, dram02/1, dram13/0, dram13/1
-   output reg         wb_reg,     // 1 = boot window, 0 = RAM window
-   output reg [15:0]  wb_idx,     // model line index (64B lines)
-   output reg [511:0] wb_data,    // the full line as committed
-   output reg         wb_multi    // two commits in one clk: report is partial
+   output reg [3:0]    wb_vld,     // bit k: bank k committed a 64B line this clk
+   output reg [3:0]    wb_reg,     // bit k: 1 = boot window, 0 = RAM window
+   output reg [63:0]   wb_idx,     // 16b per bank: model line index (64B lines)
+   output reg [2047:0] wb_data     // 512b per bank: the full line as committed
 );
 
    // ---- clocks -------------------------------------------------------
@@ -88,60 +93,61 @@ module dram_be_adapter(
 
    // ---- write-back commit monitor ------------------------------------
    // A commit is the model's own beat-7 event; the data is the same
-   // concatenation the model stores, taken before the clock edge.
+   // concatenation the model stores, taken before the clock edge.  All
+   // four banks are sampled independently in the same always block: two
+   // commits in the same cycle set two wb_vld bits, and the consumer
+   // walks all four banks every clk, so nothing is lost.
+   //   bank 0 = dram02/l2mem_ch0   bank 1 = dram02/l2mem_ch1
+   //   bank 2 = dram13/l2mem_ch0   bank 3 = dram13/l2mem_ch1
    always @(posedge be_clk) begin
-      wb_pulse <= 1'b0;
-      wb_multi <= 1'b0;
+      wb_vld <= 4'b0;
       if (cmp_top.iop.dram02.l2mem_ch0.wr_busy &&
           cmp_top.iop.dram02.l2mem_ch0.wr_data_vld &&
           cmp_top.iop.dram02.l2mem_ch0.wbeat == 3'd7 &&
           cmp_top.iop.dram02.l2mem_ch0.wvalid) begin
-         wb_pulse <= 1'b1;
-         wb_ch    <= 2'd0;
-         wb_reg   <= cmp_top.iop.dram02.l2mem_ch0.wreg;
-         wb_idx   <= cmp_top.iop.dram02.l2mem_ch0.wline_idx;
-         wb_data  <= {cmp_top.iop.dram02.l2mem_ch0.wshift[447:0],
-                      cmp_top.iop.dram02.l2mem_ch0.wr_data};
-      end else if (cmp_top.iop.dram02.l2mem_ch1.wr_busy &&
-                   cmp_top.iop.dram02.l2mem_ch1.wr_data_vld &&
-                   cmp_top.iop.dram02.l2mem_ch1.wbeat == 3'd7 &&
-                   cmp_top.iop.dram02.l2mem_ch1.wvalid) begin
-         wb_pulse <= 1'b1;
-         wb_ch    <= 2'd1;
-         wb_reg   <= cmp_top.iop.dram02.l2mem_ch1.wreg;
-         wb_idx   <= cmp_top.iop.dram02.l2mem_ch1.wline_idx;
-         wb_data  <= {cmp_top.iop.dram02.l2mem_ch1.wshift[447:0],
-                      cmp_top.iop.dram02.l2mem_ch1.wr_data};
-      end else if (cmp_top.iop.dram13.l2mem_ch0.wr_busy &&
-                   cmp_top.iop.dram13.l2mem_ch0.wr_data_vld &&
-                   cmp_top.iop.dram13.l2mem_ch0.wbeat == 3'd7 &&
-                   cmp_top.iop.dram13.l2mem_ch0.wvalid) begin
-         wb_pulse <= 1'b1;
-         wb_ch    <= 2'd2;
-         wb_reg   <= cmp_top.iop.dram13.l2mem_ch0.wreg;
-         wb_idx   <= cmp_top.iop.dram13.l2mem_ch0.wline_idx;
-         wb_data  <= {cmp_top.iop.dram13.l2mem_ch0.wshift[447:0],
-                      cmp_top.iop.dram13.l2mem_ch0.wr_data};
-      end else if (cmp_top.iop.dram13.l2mem_ch1.wr_busy &&
-                   cmp_top.iop.dram13.l2mem_ch1.wr_data_vld &&
-                   cmp_top.iop.dram13.l2mem_ch1.wbeat == 3'd7 &&
-                   cmp_top.iop.dram13.l2mem_ch1.wvalid) begin
-         wb_pulse <= 1'b1;
-         wb_ch    <= 2'd3;
-         wb_reg   <= cmp_top.iop.dram13.l2mem_ch1.wreg;
-         wb_idx   <= cmp_top.iop.dram13.l2mem_ch1.wline_idx;
-         wb_data  <= {cmp_top.iop.dram13.l2mem_ch1.wshift[447:0],
-                      cmp_top.iop.dram13.l2mem_ch1.wr_data};
+         wb_vld[0]      <= 1'b1;
+         wb_reg[0]      <= cmp_top.iop.dram02.l2mem_ch0.wreg;
+         wb_idx[15:0]   <= cmp_top.iop.dram02.l2mem_ch0.wline_idx;
+         wb_data[511:0] <= {cmp_top.iop.dram02.l2mem_ch0.wshift[447:0],
+                            cmp_top.iop.dram02.l2mem_ch0.wr_data};
+      end
+      if (cmp_top.iop.dram02.l2mem_ch1.wr_busy &&
+          cmp_top.iop.dram02.l2mem_ch1.wr_data_vld &&
+          cmp_top.iop.dram02.l2mem_ch1.wbeat == 3'd7 &&
+          cmp_top.iop.dram02.l2mem_ch1.wvalid) begin
+         wb_vld[1]        <= 1'b1;
+         wb_reg[1]        <= cmp_top.iop.dram02.l2mem_ch1.wreg;
+         wb_idx[31:16]    <= cmp_top.iop.dram02.l2mem_ch1.wline_idx;
+         wb_data[1023:512] <= {cmp_top.iop.dram02.l2mem_ch1.wshift[447:0],
+                               cmp_top.iop.dram02.l2mem_ch1.wr_data};
+      end
+      if (cmp_top.iop.dram13.l2mem_ch0.wr_busy &&
+          cmp_top.iop.dram13.l2mem_ch0.wr_data_vld &&
+          cmp_top.iop.dram13.l2mem_ch0.wbeat == 3'd7 &&
+          cmp_top.iop.dram13.l2mem_ch0.wvalid) begin
+         wb_vld[2]         <= 1'b1;
+         wb_reg[2]         <= cmp_top.iop.dram13.l2mem_ch0.wreg;
+         wb_idx[47:32]     <= cmp_top.iop.dram13.l2mem_ch0.wline_idx;
+         wb_data[1535:1024] <= {cmp_top.iop.dram13.l2mem_ch0.wshift[447:0],
+                                cmp_top.iop.dram13.l2mem_ch0.wr_data};
+      end
+      if (cmp_top.iop.dram13.l2mem_ch1.wr_busy &&
+          cmp_top.iop.dram13.l2mem_ch1.wr_data_vld &&
+          cmp_top.iop.dram13.l2mem_ch1.wbeat == 3'd7 &&
+          cmp_top.iop.dram13.l2mem_ch1.wvalid) begin
+         wb_vld[3]         <= 1'b1;
+         wb_reg[3]         <= cmp_top.iop.dram13.l2mem_ch1.wreg;
+         wb_idx[63:48]     <= cmp_top.iop.dram13.l2mem_ch1.wline_idx;
+         wb_data[2047:1536] <= {cmp_top.iop.dram13.l2mem_ch1.wshift[447:0],
+                                cmp_top.iop.dram13.l2mem_ch1.wr_data};
       end
    end
 
    initial begin
-      wb_pulse = 1'b0;
-      wb_ch    = 2'd0;
-      wb_reg   = 1'b0;
-      wb_idx   = 16'd0;
-      wb_data  = 512'b0;
-      wb_multi = 1'b0;
+      wb_vld  = 4'b0;
+      wb_reg  = 4'b0;
+      wb_idx  = 64'b0;
+      wb_data = 2048'b0;
    end
 
 endmodule

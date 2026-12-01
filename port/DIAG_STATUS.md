@@ -497,4 +497,169 @@ The smoke's no-boot-image SJM-only config drives L2 fills whose
 sctag->scdata way-select is X - same family as the old CTU-clkctrl
 way-select X issue, but config-specific.  Needs its own investigation.
 
+=====================================================================
+## P0 pass: responder / memory-adapter / verification infra (this commit)
+=====================================================================
+
+### P0-3: dram_l2mem same-line RAW hazard (commit 540cf44)
+A read popping a line while a writeback of the SAME line was streaming could
+reorder.  dram_l2mem.v now holds same-line read pops behind a streaming
+writeback.  Covered by port/tb/tb_l2mem.v (raw_pending / raw_commit_edge /
+raw_independent) -> `make -C port l2mem-unit` -> L2MEM TB PASS; regress-ccx
+and regress-memif both depend on it.
+
+### P0-2: capture on the per-destination PCX grant (cmp_top_env.v)
+Old trigger: VLD edge on spc0_pcx_data_pa.  Defect: any packet accepted in
+the same VLD-high stretch as its predecessor carries no edge and was missed
+(mem_2st def baseline observed 1 of 2 stores; the tb numbers happened to
+match because of timing).
+Measured protocol (probe, IDENTICAL in legacy and +tb_lsu_protocol modes):
+packet rides the bus exactly one cmp_gclk cycle (C0, VLD=1) -> per-destination
+grant pcx_spc0_grant_px[4:0] (bit i = dest i accepted) readable one cycle
+AFTER the bus window (C1, bus already released) -> delivery at dest port (C2).
+Fix = hold-while-VLD + commit-on-grant:
+- pk_hold[`PCX_WIDTH-1:0] latches the bus every cycle VLD===1; pk_vld_hold set.
+- Commit reads pk_hold (NOT the live bus) when (|grant)===1 && pk_vld_hold;
+  pk_vld_hold clears on commit unless a new packet is already on the bus the
+  same cycle - the commit-exactly-once latch.
+- The grant is LEVEL-sampled, deliberately not rise-detected: back-to-back
+  packets to one destination hold the grant bit high two cycles and a rise
+  detector would drop the second commit; the once-latch already dedups.
+Observation only in BOTH modes (scoreboard, MMIO shadow, verdict): the legacy
+q_pkt responder answers in legacy mode only (reset-gated off in
++tb_lsu_protocol, queue written-but-never-drained there), the protocol
+responder (u_tb_lsu_protocol) answers in +tb_lsu_protocol mode only.
+
+### P0-1: protocol-responder backpressure + explicit runner-caught errors
+tb_lsu_protocol.v stalls the real pcx input (bench assigns
+iop.iob_pcx_stall_pq; single owner - the RTL port is undriven in this build)
+from response-FIFO remaining capacity with pipeline credits (CREDITS=3).
+FIFO overflow, unexpected grant, and unsupported request now escalate to
+"[TBPROTO] ERROR" lines, which the make runner greps (CMP_ERR_RE) - a
+protocol violation FAILS the regression instead of hanging to WATCHDOG.
++proto_tx_stall=N injects N cycles of TX-side stall (validated N=8).
+Validated: 10/10 st_* through the protocol responder (regress-store),
+mem_2st +proto_tx_stall=8, mt_mem CMP_THREADS=4 (regress-ccx), full mem_*
+matrix in tb mode.
+
+### Item-6: monitor/observation fixes (this pass)
+- Write-back monitor: per-bank be_wb_* events (else-if chain replaced -
+  wb_multi was dead code), posedge pulse misses fixed, per-bank WB ch=
+  reports; SCB FAIL SUMMARY line.
+- Verdict grep tightened to "DIAG PASS (N thread(s))" (multi-thread safe:
+  mt_mem 4-thread counts threads, not verdict lines).
+- Scoreboard overflow guard; mem_evict stage-3 compare vs 0x11110000+i
+  (bad7 trap on mismatch); mem_dump per-doubleword compare (bad trap).
+- P1/P2 follow-ups (documented, NOT this pass): ECC/RAS corner coverage,
+  LSU STB tracer is core0-only (RTL_SPARC0 build), VCD dump path selection.
+
+### New regression targets (port/Makefile)
+- regress-store: 10 st_* diags through +tb_lsu_protocol.  PASS 10/10.
+- regress-store-negative: st_badchk must DIAG FAIL; cmp-diag-neg pins the
+  expected verdict with explicit fail-greps and an error grep that EXCLUDES
+  the expected DIAG FAIL (CMP_ERR_RE_NEG).  PASS ("fails as expected").
+- regress-ccx: l2mem-unit + mem_2st proto + mem_2st +proto_tx_stall=8 +
+  mt_mem 4-thread proto + mem_2st legacy, then SCB SUMMARY census
+  cross-check between protocol and legacy modes.  PASS.
+- regress-memif: l2mem-unit + mem_dump + mem_evict + mem_pat (default mode;
+  mem_pat CMP_MAXCYCLE=40000 - it needs ~26k cycles, 20000 kills it at 89%).
+  PASS (mem_pat first-ever def-mode run; 1468 IFILL/8 STL2 vs tb twin 1469/8
+  - single-fill boot-path delta, all 8 pattern stores exact).
+- cmp-diag contract: verdict greps + CMP_ERR_RE (BENCH ERROR|with full
+  queue|writeback busy|writeback abandoned|outside map|DIAG FAIL|WB ERROR|
+  SCB FAIL|TBPROTO] ERROR); CMP_THREADS?=1, CMP_MAXCYCLE?=300000,
+  CMP_TIMEOUT?=1800.
+
+### Item-5: three verification profiles (repositioning, documentation only)
+1. cmp-env-run smoke (regress-cmp): PRE-EXISTING RED - L2 way-select X
+   flood, section above; unchanged by this pass; do not gate P0 work on it.
+2. Image-driven cmp-diag flows (mem_*/st_*/mt_mem, both modes): the primary
+   verification profile; green across the matrix below (single documented
+   exception: mem_img/mem_line default-mode = pre-existing known-red).
+3. Unit testbenches (l2mem-unit, dimm-unit): green.
+
+### Validation matrix (this pass, vs locked baselines)
+| diag      | tb (+tb_lsu_protocol)                     | default (legacy responder)              |
+|-----------|-------------------------------------------|------------------------------------------|
+| mem_2st   | PASS, exact baseline (69 IOBREQ/68 IFILL/2 STL2/SCB 0) | PASS, 67 IFILL = baseline; 2 STL2 = fix signature (store #2 now observed; distinct pa/data); SCB 0 |
+| mem_sub   | PASS, 314/315 = baseline, SCB 16wb/20w    | PASS, 313/48/32 = def_fix exact          |
+| mem_evict | PASS, 16 WB + 16 SCB, SCB 16/16 = baseline| PASS, same; rebuilt-image +65 IFILL delta benign |
+| mem_dump  | PASS, 8 per-dw compares, stepping exact   | PASS via regress-memif (make path)      |
+| mem_img   | PASS, SCB 0                               | HANG -> see known-red below             |
+| mem_line  | PASS, SCB 0                               | HANG -> see known-red below             |
+| mem_pat   | PASS (first protocol-mode run, 1469 IFILL/8 STL2) | PASS (first def run, 1468 IFILL/8 STL2, SCB 0) |
+| st_* (10) | PASS 10/10 via regress-store              | n/a (protocol-mode suite)               |
+| st_badchk | expected-DIAG-FAIL caught by cmp-diag-neg | (negative control)                      |
+| mt_mem    | PASS 4-thread via regress-ccx             | n/a                                     |
+
+Rebuilt diag images (mem_evict/mem_dump/mem_pat source edits) shift Q_IFILL
+by the added compare instructions (+65 in mem_evict, +32 in mem_sub-era
+rebuilds) - benign, firmware-size effect, not a capture defect.
+
+### Known-red: mem_img / mem_line DEFAULT-mode hang (PRE-EXISTING at 540cf44)
+Protocol-mode (tb) is green for both.  The DEFAULT-mode (legacy q_pkt
+responder) wedge is pre-existing - proven against the committed
+pre-rework bench, NOT introduced by this pass - so default-mode coverage
+for these two diags is waived until the legacy responder is fixed or
+retired (T1.x decision).
+
+Wedge signature (identical in both diags, both benches): first IO store
+observed + forced-acked by the legacy responder (Q RESP rq=0100); the
+second IO store never reaches spc0_pcx_data_pa; 0 STL2; core stops
+fetching (last IFILL ~t=5.23M ps, no trap-vector fetch); SJM-MSG arbiter
+grant spam grows unboundedly; snoop ctrl saturates at "blocked by
+outstanding read" (4997 in every wedged run); WATCHDOG t=40M ps; no
+verdict.
+
+Pre-existing proof (detached worktree at 540cf44 = the committed
+pre-Lane-E bench + P0-3 RTL; mem_img.s/mem_line.s are identical at both
+refs, so the same images run):
+- Control mem_2st def @540cf44: DIAG PASS; the single STL2 line is
+  bit-identical to the locked def baseline (t=5177500 pa=00f0000000
+  data=0000000011110000); its 58 TBPROTO "fifo full" lines are identical
+  to the baseline's old-bench noise -> experiment setup valid.
+- mem_img def @540cf44 and mem_line def @540cf44: NUMERICALLY IDENTICAL
+  to the current-bench hangs - all four runs (both diags, both benches)
+  end at WATCHDOG t=40M ps with no verdict, 0 STL2, forced ack rq=0100,
+  arbiter spam 79998, snoop-block saturated at 4997.  The default-mode
+  wedge is byte-for-byte the same behavior at the committed pre-rework
+  bench and at the current one; Lane E did not introduce it.
+Lane E reworked observation (capture-on-grant) and added the protocol
+responder; neither touches the legacy forced-ack path that wedges.
+
+Root-cause characterization (for T1.x, not fixed here): the legacy q_pkt
+responder's forced-ST_ACK path services ONE IO store and never a second
+consecutive one; the core waits forever for that ack.  mem_img/mem_line
+are the only diags whose default-mode firmware issues consecutive IO
+stores - every green default-mode diag issues at most the trap handler's
+single IO store.  No default-mode baseline ever existed for these two
+diags (this pass ran them default-mode for the first time).
+
+### Operational constraints (measured - respect these)
+- REBUILD-STORM ROOT CAUSE FIXED THIS PASS: `filelist` used to be .PHONY, so
+  core1_rtl.f regenerated on every make and the 224MB cmp_top_env.vvp was
+  therefore ALWAYS stale -> EVERY make invocation (and every cmp-diag
+  sub-make inside a regression target) rebuilt the netlist.  That storm
+  caused two failures in one session: two parallel make chains corrupted the
+  netlist (a chain's vvp read a half-written file: "syntax error" at line
+  316455), and three back-to-back wasteful rebuilds inside one regress-memif
+  run exhausted /tmp (iverilog stages through TMPDIR; "ivlpp: No input
+  files given" is what a full TMPDIR looks like).  core1_rtl.f is now a REAL
+  file target (deps: gen_filelist.py, port/config/*.config, port/Makefile,
+  every design/*.v via DESIGN_SRCS) and the cmp_top_env.vvp rule depends on
+  the file, not the alias - the netlist rebuilds only when something real
+  changes.  `make filelist-force` drops the .f for a manual regeneration.
+- Still: ONE make chain at a time on a given tree.  A source edit that does
+  trigger a rebuild races if two chains build the same vvp concurrently.
+- iverilog stages compiles through TMPDIR: when /tmp is under foreign
+  pressure, prefix the build with TMPDIR=<dir on /grid>.  Long vvp runs
+  never need it.
+- Never wrap a long vvp in a shell `timeout` that you intend as a safety
+  net at wall-clock scale - it kills healthy runs.  The bench WATCHDOG
+  (t=40M ps, cmp_top_env.v ~1594) and +max_cycle bound every run already.
+- iverilog has no expression-RHS `force`; iob_pcx_stall_pq is undriven in
+  this build so the bench assign is single-owner.  "sorry: procedural
+  continuous assignment" warnings (dimm_if_mon.v + cmp_top_env.v force
+  site) are pre-existing and benign.
+
 
