@@ -480,3 +480,21 @@ IFILL_RET at t=4712500 (rq=0001 nc=1 if4b=1 l0=10801000 = `ba boot_main`);
 ~8-cycle fetch cadence through boot_main into the diag; clean $finish.
 No WATCHDOG.
 
+## Known breakage: cmp-env-run smoke (regress-cmp) - PRE-EXISTING at A4 base
+`make -C port regress-cmp` is red at the A4 base commit (bc74b69) and stays
+red after A4, identically: the smoke wedges shortly after the POR packets
+(~t=4686500) in an L2 way-select X flood ("ERROR: L2_DATA_ERR way select
+error xxx", scdata.v:562; ~57-58k lines in a 600 s window at BOTH bc74b69
+and HEAD) and never reaches "CMP-ENV SMOKE END" (#20000000).  The 120 s
+cmp-env-run timeout is NOT the root cause (600 s also fails, RC=124).
+Attribution method: git worktree at bc74b69, fresh cmp-env-build, idle
+machine, 600 s window - flood reproduced (58112 lines).  HEAD same
+protocol: 56596 lines.  (An earlier "0 floods at bc74b69" reading was a
+machine-load confound: that 120 s run was killed before the flood phase.)
+NOT affected: the cmp-diag boot-image flows (mem_*/st_* in both tb and
+default modes: 0 L2_DATA_ERR, DIAG PASS), regress-core, l2mem-unit.
+The smoke's no-boot-image SJM-only config drives L2 fills whose
+sctag->scdata way-select is X - same family as the old CTU-clkctrl
+way-select X issue, but config-specific.  Needs its own investigation.
+
+
