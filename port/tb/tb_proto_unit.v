@@ -147,6 +147,10 @@ module tb_proto_unit;
            RQ_LOAD: begin
               p[143:140] = 4'b0000;      // LOAD_RET
               p[136]     = 1'b1;         // CPX_NC
+              // R3.5 P0-1: mirror the doubleword into both halves of the
+              // 16B frame, matching the DUT's fixed LOAD_RET layout (the
+              // LSU reads [127:64] at pa[3]=0, [63:0] at pa[3]=1).
+              p[127:64]  = {32'hfeed_0000, {18'b0, pa[16:3]}};
               p[63:0]    = {32'hfeed_0000, {18'b0, pa[16:3]}};
            end
            RQ_STORE, 5'b00111: begin     // STORE_RQ / STQ_RQ -> ST_ACK

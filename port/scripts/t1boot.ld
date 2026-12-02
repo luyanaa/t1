@@ -34,6 +34,18 @@ SECTIONS
   .text : { *(.text*) }
   .data : { *(.data*) *(.rodata*) }
   .bss  : { *(.bss) }
+
+  /* R3 review: fixed-address IO data for uncached-load diags.  Pinned at
+     PA 0xfff0018000 (RED window offset 0x18000 < 0x20000, so it lands in
+     boot_mem_red[0x3000]) instead of following .text, so a diag can build
+     the 40-bit PA with the set/sllx idiom (see mem_img.s): GNU as `set`
+     is a 32-bit synthetic and silently truncates 0xfff0018000 to a
+     cacheable L2 address.  Clear of .vectors/.boot (red[0x0-0x82b]),
+     .text/.data (red[0x2000+]) and the .tstatus alias (pa[16:3] wraps).
+     Diags with no .iodata input get an empty output section; .tstatus
+     re-pins the location counter, so their map is unchanged. */
+  . = 0xfffff0018000;
+  .iodata : { *(.iodata) }
   . = 0xfffff0020000;
   .tstatus : { *(.tstatus*) }
 }

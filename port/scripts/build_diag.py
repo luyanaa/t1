@@ -85,8 +85,12 @@ def preprocess(diag: str, extra_defines):
         cmd += ["-D", d]
     cmd.append(diag)
     res = subprocess.run(cmd, capture_output=True, text=True)
-    if res.returncode != 0:
+    if res.stderr:
+        # R3 review: surface warnings even on rc=0.  A swallowed assembler
+        # warning hid a `set` truncation once (mt_uncached's 40-bit PA
+        # silently became a cacheable L2 address and the diag still passed).
         sys.stderr.write(res.stderr)
+    if res.returncode != 0:
         raise SystemExit("cpp failed for %s" % diag)
     return res.stdout
 
@@ -169,15 +173,18 @@ def assemble(pp_text: str, work: str):
            os.path.join(HERE, "t1boot_min.s"), pp_file,
            "-o", os.path.join(work, "diag.o")]
     res = subprocess.run(cmd, capture_output=True, text=True)
-    if res.returncode != 0:
+    if res.stderr:
+        # R3 review: see preprocess() - warnings must be visible on rc=0 too.
         sys.stderr.write(res.stderr)
+    if res.returncode != 0:
         raise SystemExit("as failed")
     res = subprocess.run(
         ["sparc64-linux-gnu-ld", "-T", os.path.join(HERE, "t1boot.ld"),
          os.path.join(work, "diag.o"), "-o", elf],
         capture_output=True, text=True)
-    if res.returncode != 0:
+    if res.stderr:
         sys.stderr.write(res.stderr)
+    if res.returncode != 0:
         raise SystemExit("ld failed")
     return elf
 

@@ -165,7 +165,18 @@ module tb_lsu_protocol (
            LOAD_RQ: begin
               p[CPX_RQ_HI:CPX_RQ_LO] = LOAD_RET;
               p[136] = 1'b1;                    // CPX_NC
-              p[63:0] = mem_read64(pa);
+              // R3.5 P0-1: the LSU takes an uncached load from the CPX
+              // packet as a 16B frame with the LOWEST address in the
+              // HIGHEST bits - the same descending lane order as the
+              // IFILL_RET above.  An 8B load at pa[3]=0 reads [127:64],
+              // at pa[3]=1 reads [63:0]; the old p[63:0]-only placement
+              // returned ZEROS for every pa[3]=0 uncached load.  The
+              // pair-consistency check hid it (both reads of a pair
+              // equally zero) and no earlier diag ever data-checked a
+              // RED-window load.  Mirror the aligned doubleword into
+              // both halves so any size/alignment <= 8B is covered.
+              p[127:64] = mem_read64(pa);
+              p[63:0]   = mem_read64(pa);
            end
            STORE_RQ, STQ_RQ: begin
               p[CPX_RQ_HI:CPX_RQ_LO] = ST_ACK;
@@ -251,27 +262,48 @@ module tb_lsu_protocol (
    // credit backpressure: FIFO high-watermark, CPX outstanding peak,
    // stall cycles, and the request/response census (captured == tx ==
    // granted at a quiescent finish means nothing was lost or dropped).
+   //
+   // R3 review: (a) counters widened to 32 bits - a long boot run would
+   // wrap 16; (b) cov_cap is split by request type (ld/st/ifill) because
+   // the aggregate cannot prove WHERE traffic went - a diag with a
+   // truncated 40-bit PA sent its loads to the L2 while the aggregate
+   // kept counting IFILLs, which is how the first mt_uncached shipped a
+   // false PASS; (c) proto_report prints "[TBPROTO] ERROR" when the
+   // census does not close or the responder is not drained - both are
+   // in the Makefile CMP_ERR_RE, so a broken run FAILS, not just logs.
    // ------------------------------------------------------------------
-   reg [15:0] cov_hw;        // response FIFO high-watermark
+   reg [31:0] cov_hw;        // response FIFO high-watermark
    reg [3:0]  cov_outst_hw;  // CPX outstanding high-watermark (max 2)
-   reg [15:0] cov_stall_cyc; // cycles pcx_stall was asserted
-   reg [15:0] cov_cap;       // requests captured
-   reg [15:0] cov_tx;        // responses presented to the CCX
-   reg [15:0] cov_gnt;       // presentations granted
+   reg [31:0] cov_stall_cyc; // cycles pcx_stall was asserted
+   reg [31:0] cov_cap;       // requests captured
+   reg [31:0] cov_tx;        // responses presented to the CCX
+   reg [31:0] cov_gnt;       // presentations granted
+   reg [31:0] cov_ld_rq;     //   of which LOAD_RQ (uncached IOB reads)
+   reg [31:0] cov_st_rq;     //   of which STORE_RQ / STQ_RQ
+   reg [31:0] cov_ifill_rq;  //   of which IMISS_RQ (instruction fills)
    initial begin
-      cov_hw        = 16'd0;
+      cov_hw        = 32'd0;
       cov_outst_hw  = 4'd0;
-      cov_stall_cyc = 16'd0;
-      cov_cap       = 16'd0;
-      cov_tx        = 16'd0;
-      cov_gnt       = 16'd0;
+      cov_stall_cyc = 32'd0;
+      cov_cap       = 32'd0;
+      cov_tx        = 32'd0;
+      cov_gnt       = 32'd0;
+      cov_ld_rq     = 32'd0;
+      cov_st_rq     = 32'd0;
+      cov_ifill_rq  = 32'd0;
    end
 
    task proto_report;
       begin
-         $display("[TBPROTO] COVERAGE fifo_hw=%0d/%0d outst_hw=%0d/2 stall_cyc=%0d captured=%0d tx=%0d granted=%0d",
+         if (cov_cap != cov_tx || cov_tx != cov_gnt)
+            $display("[TBPROTO] ERROR census did not close: captured=%0d tx=%0d granted=%0d",
+                     cov_cap, cov_tx, cov_gnt);
+         if (rcnt != 4'd0 || outstanding != 2'd0)
+            $display("[TBPROTO] ERROR responder not drained at report: rcnt=%0d outstanding=%0d",
+                     rcnt, outstanding);
+         $display("[TBPROTO] COVERAGE fifo_hw=%0d/%0d outst_hw=%0d/2 stall_cyc=%0d captured=%0d tx=%0d granted=%0d ld_rq=%0d st_rq=%0d ifill_rq=%0d",
                   cov_hw, FIFO_D, cov_outst_hw, cov_stall_cyc, cov_cap,
-                  cov_tx, cov_gnt);
+                  cov_tx, cov_gnt, cov_ld_rq, cov_st_rq, cov_ifill_rq);
       end
    endtask
 
@@ -284,12 +316,15 @@ module tb_lsu_protocol (
          rhead       <= 3'd0;
          rtail       <= 3'd0;
          rcnt        <= 4'd0;
-         cov_hw        <= 16'd0;
+         cov_hw        <= 32'd0;
          cov_outst_hw  <= 4'd0;
-         cov_stall_cyc <= 16'd0;
-         cov_cap       <= 16'd0;
-         cov_tx        <= 16'd0;
-         cov_gnt       <= 16'd0;
+         cov_stall_cyc <= 32'd0;
+         cov_cap       <= 32'd0;
+         cov_tx        <= 32'd0;
+         cov_gnt       <= 32'd0;
+         cov_ld_rq     <= 32'd0;
+         cov_st_rq     <= 32'd0;
+         cov_ifill_rq  <= 32'd0;
       end else begin
          // ---- R2-P1-1 coverage ----
          if (rcnt_next > cov_hw)
@@ -297,13 +332,22 @@ module tb_lsu_protocol (
          if (outst_next > cov_outst_hw)
            cov_outst_hw <= outst_next;
          if (pcx_stall)
-           cov_stall_cyc <= cov_stall_cyc + 16'd1;
-         if (do_cap)
-           cov_cap <= cov_cap + 16'd1;
+           cov_stall_cyc <= cov_stall_cyc + 32'd1;
+         if (do_cap) begin
+           cov_cap <= cov_cap + 32'd1;
+           // per-request-type split of the captured census; cap_vld is
+           // combinational on pcx_req, so the type bits are valid here
+           case (pcx_req[PCX_RQ_HI:PCX_RQ_LO])
+             LOAD_RQ:          cov_ld_rq    <= cov_ld_rq    + 32'd1;
+             STORE_RQ, STQ_RQ: cov_st_rq    <= cov_st_rq    + 32'd1;
+             IMISS_RQ:         cov_ifill_rq <= cov_ifill_rq + 32'd1;
+             default: begin end  // still counted in cov_cap above
+           endcase
+         end
          if (do_pop)
-           cov_tx <= cov_tx + 16'd1;
+           cov_tx <= cov_tx + 32'd1;
          if (gnt && outstanding != 2'd0)
-           cov_gnt <= cov_gnt + 16'd1;
+           cov_gnt <= cov_gnt + 32'd1;
          // ---- capture side ----
          // P0-1: every way to lose a request is an explicit ERROR the
          // regression runner greps for.  An unsupported rq is NOT a silent

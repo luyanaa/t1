@@ -961,35 +961,56 @@ target greps each count and fails on any count != 1.
 ### R3-P1-2: mt_uncached - 4-thread concurrent uncached IOB loads
 
 port/diag/mt_uncached.s: four threads each issue 32 pairs of uncached
-loads from the RED boot window (PA 0xfff000xxxx).  Those addresses are
-non-cacheable and route through the CCX to the IOB responder, so four
-threads issuing back to back is the only system traffic that can stack
-the responder FIFO past the latency-bound single request.  The window
-holds the diag's own instructions, so no data values are knowable at
-assembly time; instead each iteration loads the SAME address twice and
-compares the pair (the boot image is read-only during the run, so a
-mismatch means the responder or the CCX mixed up two responses).  The
-LOAD path also exercises the previously-unproven in-system LOAD_RQ ->
-LOAD_RET route (mem_img had only proved STOREs).
+loads from per-thread known-data regions in the RED boot window
+(PA 0xfff0018000 + 0x100*thread).  Those addresses are non-cacheable
+(PA[39]=1) and route through the CCX to the IOB responder, so four
+threads issuing them back to back is the only system traffic that can
+stack the responder FIFO past the latency-bound single request.  Every
+load is checked twice: against the second load of the same pair (the
+boot image is read-only during the run, so a mismatch means the
+responder or the CCX mixed up two responses) and against the known
+64-bit .iodata pattern for that thread (0xTTTTTTTTcafebabe), so a load
+that lands anywhere else - or brings back anyone else's data - fails
+the diag instead of passing on zeros.
 
-Two new regress-ccx legs (make regress-ccx, legs (e)):
+R3.5 postmortem (full detail in the R3.5 section below): the R3
+version built its address with `set 0xfff0000040`, and GNU as `set` is
+a 32-bit synthetic - it emitted sethi %hi(0xf0000000); or 0x40, i.e.
+the CACHEABLE PA 0x00000000f0000040 (PA[39]=0).  All 256 loads went
+to the L2, the pair check compared zeros and passed vacuously, and
+the "previously-unproven in-system LOAD_RQ -> LOAD_RET route" claim
+that stood here was false as shipped.  The table below is the R3.5
+re-measured pair of legs (validate_r3b.log); the R3 numbers survive
+unchanged in the historical validate_r3.log record.
+
+Two regress-ccx legs (make regress-ccx, legs (e)):
 
 | leg                          | verdict        | coverage                                   |
 |------------------------------|----------------|--------------------------------------------|
-| mt_uncached, 4 threads       | DIAG PASS      | fifo_hw=1/8 outst_hw=2/2 stall_cyc=0       |
-| (plain)                      | seen=1111      | captured=1482 tx=1482 granted=1482         |
-| mt_uncached +proto_tx_stall=8| DIAG PASS      | fifo_hw=4/8 outst_hw=1/2 stall_cyc=0       |
-|                              | seen=1111      | captured=1482 tx=1482 granted=1482         |
+| mt_uncached, 4 threads       | DIAG PASS      | fifo_hw=2/8 outst_hw=2/2 stall_cyc=0       |
+| (plain)                      | seen=1111      | captured=2150 tx=2150 granted=2150         |
+|                              |                | ld_rq=256 st_rq=4 ifill_rq=1890            |
+| mt_uncached +proto_tx_stall=8| DIAG PASS      | fifo_hw=5/8 outst_hw=1/2 stall_cyc=0       |
+|                              | seen=1111      | captured=2150 tx=2150 granted=2150         |
+|                              |                | ld_rq=256 st_rq=4 ifill_rq=1890            |
 
+Routing census, both legs identical: 256 "Q LOAD pa=fff0018xxx (PROM,
+bench answers)", 0 "left to L2" - every uncached load answered by the
+IOB responder at a PA[39]=1 address, and every one data-checked
+against its known pattern (a mismatch traps to T_BAD_TRAP and the leg
+ends in DIAG FAIL).  ld_rq=256 = 4 threads x 64 loads; st_rq=4 = the
+four tstatus status-word stores (PA 0xfff0020000, also RED-routed);
+ifill_rq=1890 = instruction fills; the split sums to captured exactly.
 Zero tripwires, zero SCB FAIL, census balanced in both legs.  The
 plain leg is still latency-bound (each response is presented before
 the next arrives, outst_hw 2/2); the tx-stall leg gaps only the TX
-side, the four threads keep one response each in flight, and the FIFO
-accumulates to 4/8 - the best system-measured high-watermark, up from
-the R2 1/8 typical / 2/8 extreme.  pcx_stall still cannot assert
-system-wide: the stall boundary is rcnt_next > 5, so it needs a FIFO
-occupancy of 6+ that only a directed burst source (the unit tb) or the
-synthesizable IOB endpoint (roadmap B) can create.
+side and the FIFO accumulates to 5/8 - the best system-measured
+high-watermark, up from the R2 1/8 typical / 2/8 extreme (the R3
+record of 4/8 measured IFILL-only traffic - its loads never reached
+the responder).  pcx_stall still cannot assert system-wide: the stall
+boundary is rcnt_next > 5, so it needs a FIFO occupancy of 6+ that
+only a directed burst source (the unit tb) or the synthesizable IOB
+endpoint (roadmap B) can create.
 
 ### R3 acceptance table (closes the R2 rows)
 
@@ -997,8 +1018,8 @@ synthesizable IOB endpoint (roadmap B) can create.
 |-----------------------------------|--------------------|----------------------------------------------|-----------------------|
 | census captured==tx==granted      | equal at finish    | unit 28/28/28; 19/19 proto runs equal        | PASS                  |
 | CPX outstanding peak              | 2                  | 2/2 unit + system                            | PASS                  |
-| FIFO high-watermark               | 7/8 - 8/8          | unit 8/8 exactly; system best 4/8            | PASS (unit; system    |
-|                                   |                    | (mt_uncached +proto_tx_stall=8)              | 4/8 = best traffic)   |
+| FIFO high-watermark               | 7/8 - 8/8          | unit 8/8 exactly; system best 5/8            | PASS (unit; system    |
+|                                   |                    | (R3.5 mt_uncached +proto_tx_stall=8)         | 5/8 = best traffic)   |
 | multi-cycle pcx_stall             | > 0 cycles         | unit 30 cycles across the checked            | PASS (unit; system    |
 |                                   |                    | boundary hold; system 0 (needs hw >= 6)      | traffic cannot reach) |
 | loss tripwires                    | fire iff violated  | unit: 1/1/1 exactly (live, first firing);    | PASS (live, not       |
@@ -1008,7 +1029,9 @@ synthesizable IOB endpoint (roadmap B) can create.
 
 Every R2 FAIL/vacuous row is closed.  The two traffic-limited rows are
 closed at the unit level (directed, exhaustive) with the system-level
-best-achievable reported honestly: 4/8 with four threads + TX gaps.
+best-achievable reported honestly: 5/8 with four threads + TX gaps
+(R3.5 re-measure; the R3 4/8 record measured IFILL-only traffic
+because the truncated diag's loads never reached the responder).
 
 ### R3 validation evidence
 
@@ -1034,8 +1057,152 @@ drain window lands exactly: mem_dump 7980500, mem_evict 12000500,
 mem_pat 29668500 - each the round-1 baseline + 512000 ps (1ps units).
 Census balanced in ALL 19 proto runs (captured==tx==granted on every
 line: mem_2st 69/69/69, mt_mem 412/412/412, mt_uncached 1482/1482/1482
-in both legs); the four legacy runs carry no coverage line (responder
+in both legs - the mt_uncached 1482 is the R3 truncated-diag record,
+all-IFILL traffic; the R3.5 re-measure is 2150/2150/2150 with the
+loads actually reaching the responder); the four legacy runs carry no
+coverage line (responder
 held in reset, the R2-P0-2 gate intact).  Zero BENCH ERROR / SCB FAIL
 / L2_DATA_ERR / WATCHDOG / "with full queue" / [TBPROTO] ERROR lines
 in any system run; the three tripwires fired exactly once each in the
 unit run and nowhere else.
+
+## R3.5 pass: review P0-1/P0-2 fixes - mt_uncached truncation postmortem, LOAD_RET lane bug, coverage rework (this commit)
+
+External review of c0bc656 flagged P0-1: the R3 mt_uncached built its
+load address with `set 0xfff0000040, %o0`, and GNU as `set` is a
+32-bit synthetic - it emitted `sethi %hi(0xf0000000); or 0x40`, i.e.
+register 0x00000000f0000040.  Bit 39 clear: a CACHEABLE L2 address.
+All 256 "uncached" loads went to the L2 (256 "Q LOAD ... left to L2"
+lines in the R3 log), the pair-consistency check compared L2 zeros
+and passed vacuously, and the run still reported DIAG PASS.  The
+assembler warning that would have exposed this was invisible because
+build_diag.py surfaced cpp/as/ld stderr only on a non-zero exit code.
+Every R3 claim built on that run was false or measured weaker traffic
+than stated: the "previously-unproven in-system LOAD_RQ -> LOAD_RET
+route" (the loads never used it), census 1482 (all-IFILL), fifo_hw
+4/8 (IFILL-only mix).
+
+### Fixes
+
+- scripts/build_diag.py: cpp/as/ld stderr is now echoed even on
+  rc=0, so assembler warnings - the exact class that hid P0-1 - can
+  no longer disappear silently.
+- scripts/t1boot.ld + scripts/diag2hex.py: new .iodata section pinned
+  at PA 0xfff0018000 (RED-window offset 0x18000 -> boot_mem_red
+  [0x3000]), emitted as .mem records @1ffe003000, so diags can carry
+  known data for uncached-load checks.
+- diag/mt_uncached.s rework: the address is built with the repo
+  idiom `set 0xfff0018n, %o0; sllx %o0, 8, %o0` (no 64-bit constant
+  ever passes through the 32-bit `set`); one 0x100-byte .iodata
+  region per thread with tag word 0xTTTTTTTTcafebabe; every load is
+  pair-checked AND checked against the full 64-bit known pattern;
+  32 iterations x 2 loads = 64 loads/thread, 256 total.
+- env/tb_lsu_protocol.v (review P0-2, partial): coverage counters
+  widened 16 -> 32 bits (a long boot run would wrap 16); cov_cap is
+  split by request type into ld_rq / st_rq / ifill_rq because the
+  aggregate census cannot prove WHERE traffic went - the truncated
+  diag is exactly the case it missed; proto_report now prints
+  "[TBPROTO] ERROR" when the census does not close or the responder
+  is not drained at report time, and both patterns are in the
+  Makefile CMP_ERR_RE, so a broken run FAILS the regression instead
+  of just logging.  The split is taken from the request-side field
+  pcx_req[PCX_RQ_HI:PCX_RQ_LO] under do_cap (cap_vld is
+  combinational on pcx_req, so the type bits are valid in the same
+  cycle) and sums to cov_cap exactly by construction.
+
+### The LOAD_RET lane bug the first honest data check exposed
+
+Fixing the truncation made the plain leg fail immediately
+(fail_code=0xf after 8 loads): the loads now really reached the
+responder, and the returned data was wrong for half of them.  A
+scratch probe diag (loads from the RED window stored into the DRAM
+window, where the bench logs "Q STL2 ... data=") showed the pattern:
+
+- a pa[3]=0 load returned 0x0000000000000000
+- a pa[3]=1 load returned the correct tag
+- a cross-region pa[3]=0 load returned 0
+
+The LSU takes an uncached load's data from the CPX packet as a 16B
+frame with the LOWEST address in the HIGHEST bits - the same
+descending lane order as IFILL_RET ([127:96]/[95:64]/[63:32]/[31:0]
+selected by pa[3:2]).  An 8B load at pa[3]=0 reads [127:64]; at
+pa[3]=1 it reads [63:0].  The responder (and the bench's frozen
+q_mk_load, and the unit tb's expected-response model) placed the
+doubleword in p[63:0] only, so every pa[3]=0 uncached load returned
+zeros.  No earlier diag ever data-checked a RED-window load: R3's
+loads went to the L2, mem_img only proves STOREs, and the pair check
+hid the zeros (both reads of a pair equally zero).
+
+Fix: build_resp mirrors mem_read64(pa) into both [127:64] and [63:0]
+so any size/alignment <= 8B is covered; tb/tb_proto_unit.v's exp_resp
+model was updated in lockstep (PROTO TB PASS after the change:
+census 28/28/28, ld 21 / st 1 / ifill 6, tripwires 1/1/1 - the split
+sums to captured exactly).  The same p[63:0]-only placement in the
+bench's q_mk_load (env/cmp_top_env.v) is a documented latent bug: no
+current legacy leg performs RED-window loads, the legacy responder
+stays frozen this round, and the real fix lands with the IOB
+endpoint RTL (roadmap B).
+
+### R3.5 acceptance (reviewer P0-1, re-measured)
+
+| check                                      | result                              |
+|--------------------------------------------|-------------------------------------|
+| 4 threads, 64 uncached loads each          | 256 LOAD_RQ captured (ld_rq=256)    |
+| every load PA[39]=1, IOB-routed            | 256 "Q LOAD pa=fff0018xxx (PROM,    |
+|                                            | bench answers)", 0 "left to L2"     |
+| every load data-checked                    | seen=1111, zero mismatches (any     |
+|                                            | mismatch traps fail_code=0xf)       |
+| 256 LOAD_RET delivered                     | census 2150/2150/2150 closed,       |
+|                                            | ld+st+ifill sums to captured        |
+| plain leg                                  | DIAG PASS, fifo_hw=2/8, outst 2/2   |
+| +proto_tx_stall=8 leg                      | DIAG PASS, fifo_hw=5/8, outst 1/2   |
+| ELF disassembly + image double-check       | .lst: sethi %hi(0xfff00000); or     |
+|                                            | 0x18n + sllx 8 (no truncation);     |
+|                                            | .mem @1ffe003000, 32x4 tag words    |
+
+Both legs also answer the reviewer's ELF/PA spot-check: the
+disassembly shows the 32-bit constant 0xfff0018n (bits 31..8 of the
+final PA, bit 39 set after the shift) and the PCX requests arrive as
+pa=fff0018xxx, so the built ELF and the live request path agree.
+
+Latent-bug ledger from this round (documented for their owning
+rounds, not fixed here): fp_ldd.s / fpu_smoke.s load their .data
+pointers with the same 32-bit `set` idiom against RED-window symbols
+(truncates to PA 0x00f010xxx, L2) - fix in the FPU round before
+trusting any fp data-load result; the bench q_mk_load lane bug above
+- fix with the IOB endpoint RTL round.
+
+### R3.5 validation evidence
+
+Serial chain on the final tree, one make at a time (phase record:
+port/build/sparc-smt4-fpu1/validate_r3b.log; per-run logs in
+port/build/sparc-smt4-fpu1/regress/):
+
+- regress-store: 10/10 st_* diags through the protocol responder
+- regress-store-negative: st_badchk expected-DIAG-FAIL caught
+- regress-ccx: proto-unit saturation (census 28/28/28, ld 21 / st 1 /
+  ifill 6, tripwires 1/1/1, PROTO TB PASS) + mem_2st proto /
+  +proto_tx_stall=8 / 4-thread mt_mem / mt_uncached plain + tx-stall
+  / CMP_MODE=legacy twin, SCB census cross-checked
+- regress-memif: L2 model unit + mem_dump + mem_evict + mem_pat
+  (protocol responder)
+- regress-memif-legacy: the same three diags, frozen legacy responder
+
+Every round-1/2/3 baseline holds exactly: mem_2st 68 IFILL/2 STL2
+(proto) vs 67/2 (legacy), mem_dump 165/8, mem_pat 1469/8; mem_evict
+16 write-backs / 16 words checked in BOTH modes (SCB SUMMARY 16/16,
+zero mismatch); mt_mem DIAG PASS (4 threads) seen=1111; st_badchk
+expected-DIAG-FAIL caught with fail_code=0000000f seen=0001.  The
+drain window lands exactly: mem_dump 7980500, mem_evict 12000500,
+mem_pat 29668500 - each the round-1 baseline + 512000 ps (1ps units).
+
+Per-type census closed in all 19 system protocol-mode runs of the
+chain: captured==tx==granted AND ld_rq+st_rq+ifill_rq==captured on
+every COVERAGE line (mt_uncached 2150 = 256+4+1890 in both legs,
+mem_2st 69 = 0+1+68, mem_dump 166, mem_evict 358, mem_pat 1470,
+mt_mem 412, st_* 71-83); the mt_uncached in-chain numbers match the
+standalone pre-chain runs bit for bit.  The four legacy runs carry
+no coverage line (responder held in reset, the R2-P0-2 gate intact).
+Zero BENCH ERROR / SCB FAIL / L2_DATA_ERR / WATCHDOG / "with full
+queue" / [TBPROTO] ERROR lines in any system run; the three
+tripwires fired exactly once each in the unit run and nowhere else.
