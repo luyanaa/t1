@@ -197,15 +197,14 @@ module sparc_ffu_dp (/*AUTOARG*/
    assign  new_frf_data[63:32] = shifted_frf_data[63:32];
    assign  new_frf_data[31:0] = shifted_frf_data[31:0] & {32{~ctl_dp_zero_low32_frf}};
 
-`ifdef RTL_FF_POR_INIT
-   // Simulation alignment: the LSU drives the load data bus in the same
-   // cycle as lsu_ffu_ld_vld, but the flop above samples it one cycle early
-   // (where the bus is still undefined for an idle LSU).  Take the live bus
-   // for the register-file write so the loaded value is not corrupted.
-   wire [63:0] lsu_ld_for_frf = lsu_ffu_ld_data[63:0];
-`else
+   // R4: the old RTL_FF_POR_INIT override sampled the live lsu_ffu_ld_data
+   // bus here, which zeroed every fp load.  Cycle-exact fpu_smoke evidence:
+   // the LSU drives the bus one cycle BEFORE lsu_ffu_ld_vld (data @3902,
+   // ld_vld @3903) and the frf write path adds two flops after this mux
+   // (rs2_rd_dff -> write_data_dff, frf write lands at ld_vld+2 = 3905), so
+   // the source must be the _d1 flop, which holds the ld_vld-1 data across
+   // the ld_vld cycle.  The live bus is already idle (zero) at ld_vld.
    wire [63:0] lsu_ld_for_frf = lsu_ffu_ld_data_d1[63:0];
-`endif
 
    mux4ds #(64) lsu_fpu_input_mux(.dout(lsu_fpu_data[63:0]),
                                   .in0(lsu_ld_for_frf[63:0]),

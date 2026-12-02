@@ -1539,16 +1539,47 @@ module cmp_top;
   reg  scb_summed  = 1'b0;
   // R2-P0-3: the verdict is not the end of the transaction stream -
   // write-backs can still be in flight when the last thread reports.
-  // The summary now waits a drain window (+scb_drain=N cycles, default
-  // 512) after diag_done so late WBs land in the census instead of
-  // after it.
-  reg  scb_drained = 1'b0;
-  integer scb_drain_ct;
+  // R4-P0-2: a FIXED drain window cannot tell "drained" from
+  // "wedged": it under-waits when the stream outlives the window and
+  // hands a hung run the same clean summary as a quiesced one.  The
+  // summary now waits for true system quiescence instead:
+  //   +scb_quiet=N (default 512): N consecutive quiet cycles after
+  //     diag_done, where a quiet cycle has no PCX packet on the bus or
+  //     committing, no be_wb_vld write-back event, no ST_ACK in flight
+  //     (st_ack_busy) and nothing pending in either responder
+  //     (protocol: tb_lsu_protocol rcnt/outstanding; legacy:
+  //     q_cnt/q_hold; the inactive one reads 0).
+  //   +scb_drain=N (default 2048): TIMEOUT on that wait.  A run that
+  //     never quiesces prints DRAIN TIMEOUT and fails - CMP_ERR_RE
+  //     carries the pattern, so broken runs are red, not summarized.
+  reg  scb_drained  = 1'b0;
+  reg  scb_drain_to = 1'b0;
+  integer scb_quiet_ct;    // consecutive quiet cycles so far
+  integer scb_quiet_n;     // target consecutive quiet cycles
+  integer scb_drain_ct;    // cycles counted since diag_done
+  integer scb_drain_n;     // timeout after diag_done
   initial begin
     finish_on_diag = $test$plusargs("finish_on_diag") ? 1'b1 : 1'b0;
-    if (!$value$plusargs("scb_drain=%d", scb_drain_ct))
-      scb_drain_ct = 512;
+    if (!$value$plusargs("scb_quiet=%d", scb_quiet_n))
+      scb_quiet_n = 512;
+    if (!$value$plusargs("scb_drain=%d", scb_drain_n))
+      scb_drain_n = 2048;
+    scb_quiet_ct = 0;
+    scb_drain_ct = 0;
   end
+  // R4-P0-2 quiescence detector.  X is treated as inactive (===),
+  // matching the rest of this bench.  A PCX packet held on the bus
+  // without a grant (wedged arbiter) keeps pk_bus_vld high, so it
+  // blocks quiescence too.
+  wire pk_bus_vld = (cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD] === 1'b1);
+  wire pk_commit  = (((|cmp_top.iop.pcx_spc0_grant_px) === 1'b1) &&
+                     (pk_vld_hold === 1'b1));
+  wire sys_quiet  = !pk_bus_vld && !pk_commit &&
+                    ((|be_wb_vld) !== 1'b1) &&
+                    (st_ack_busy === 4'd0) &&
+                    (u_tb_lsu_protocol.rcnt === 4'd0) &&
+                    (u_tb_lsu_protocol.outstanding === 2'd0) &&
+                    (q_cnt === 4'd0) && (q_hold === 4'd0);
   always @(posedge cmp_top.iop.cmp_gclk) begin
     if (!diag_done && fail_code != 32'h0) begin
       diag_done = 1'b1;
@@ -1559,14 +1590,30 @@ module cmp_top;
       $display("[cmp_top_env] DIAG PASS (%0d thread(s)): seen=%b",
                por_threads, seen_thr_mask);
     end
-    // R2-P0-3: drain window between the verdict and the summary.
-    if (diag_done && !scb_drained) begin
-      if (scb_drain_ct <= 0)
-        scb_drained = 1'b1;
-      else
-        scb_drain_ct = scb_drain_ct - 1;
+    // R4-P0-2: quiescence-based drain between the verdict and the
+    // summary.  Any activity restarts the quiet counter; the summary
+    // follows scb_quiet_n consecutive quiet cycles.  Still busy
+    // scb_drain_n cycles after the verdict means wedged, not drained:
+    // latch it, say so, and let CMP_ERR_RE fail the run.
+    if (diag_done && !scb_drained && !scb_drain_to) begin
+      if (sys_quiet) begin
+        scb_quiet_ct = scb_quiet_ct + 1;
+        if (scb_quiet_ct >= scb_quiet_n)
+          scb_drained = 1'b1;
+      end else
+        scb_quiet_ct = 0;
+      scb_drain_ct = scb_drain_ct + 1;
+      // a same-cycle quiesce must not also latch the timeout (possible
+      // only with a tight +scb_drain on a healthy run: quiet_n >= drain_n)
+      if (!scb_drained && scb_drain_ct >= scb_drain_n) begin
+        scb_drain_to = 1'b1;
+        $display("[cmp_top_env] DRAIN TIMEOUT: %0d cycles after verdict and the system never quiesced (quiet=%0d/%0d, proto rcnt=%0d outstanding=%0d, legacy q_cnt=%0d q_hold=%0d) - run is RED",
+                 scb_drain_ct, scb_quiet_ct, scb_quiet_n,
+                 u_tb_lsu_protocol.rcnt, u_tb_lsu_protocol.outstanding,
+                 q_cnt, q_hold);
+      end
     end
-    if (diag_done && scb_drained && !scb_summed) begin
+    if (diag_done && (scb_drained || scb_drain_to) && !scb_summed) begin
       scb_summed = 1'b1;
       $display("[cmp_top_env] SCB SUMMARY write-backs=%0d words-checked=%0d data-mismatch=%0d mem-mismatch=%0d overflow=%0d",
                scb_wb_n, scb_word_n, scb_bad_n, scb_mem_bad_n, scb_ovf);
@@ -2415,7 +2462,14 @@ end
       p[143:140]  = 4'b0000;              // LOAD_RET
       p[`CPX_NC]  = 1'b1;
       p[`CPX_TH_HI:`CPX_TH_LO] = thr;
-      p[63:0] = boot_mem_read(pa);
+      // R4: an uncached 8B load takes its return data from the CPX
+      // packet's 16B frame with the LOWEST address in the HIGHEST bits
+      // - the same descending lane order as the IFILL_RET frame
+      // (tb_lsu_protocol.v, R3.5 P0-1).  An 8B load at pa[3]=0 reads
+      // p[127:64], at pa[3]=1 reads p[63:0]: fill both lanes so either
+      // word alignment returns the right data.
+      p[127:64] = boot_mem_read(pa);
+      p[63:0]   = boot_mem_read(pa);
       q_mk_load = p;
     end
   endfunction

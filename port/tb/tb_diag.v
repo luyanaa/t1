@@ -89,6 +89,8 @@ module tb_diag;
     wire [144:0] cpx_spc_data_cx2;
 
     reg [4:0] grant_px;
+    reg [4:0] atom_lane;   // lane owed a second grant pulse (atom pair)
+    reg       atom_pend;   // second atom-pair grant pulse pending
 
     reg         boot_pend;
     reg [1:0]   boot_tid;
@@ -221,6 +223,7 @@ module tb_diag;
     localparam FPCPXQ = 4;      // FPU -> CPX return FIFO depth
     reg [123:0] fp_q    [0:FPQ-1];
     integer     fp_q_head, fp_q_count;
+    integer     fp_q_delta;     // R4: same single-writer fix as q_delta
     reg [144:0] fp_cq   [0:FPCPXQ-1];
     integer     fp_cq_head, fp_cq_count;
     integer     fp_rq_count, fp_ret_count, fp_drop;
@@ -266,6 +269,11 @@ module tb_diag;
     `define LSU_QCTL dut.sparc0.lsu.g_qctl_smt1.qctl1
 `else
     `define LSU_QCTL dut.sparc0.lsu.g_qctl_smtn.qctl1
+`endif
+`ifdef SPARC_1THREAD
+    `define LSU_DCTL dut.sparc0.lsu.g_b4.dctl
+`else
+    `define LSU_DCTL dut.sparc0.lsu.g_b4_n.dctl
 `endif
 
     reg ffu_trace = 1'b0;
@@ -350,14 +358,114 @@ module tb_diag;
                  `LSU_QCTL.fpop_pcx_rq_sel,
                  `LSU_QCTL.fpop_pcx_rq_vld,
                  `LSU_QCTL.fpop_pcx_rq_sel_d1);
+        // R4 Leg B: fp-store dispatch + the fp_busy/fp_wait parking chain.
+        // The std froze at D (fst_d never fired) right after the faddd's
+        // FPU return; every term of fst_d = mem_inst & op3[5] & ~op3[3] &
+        // op3[2] & fcl_dtu_ely_inst_vld_d & ~swl_dec_fpbusy_e, and of the
+        // fp_busy_e clear (ffu_ifu_fpop_done_w2 <- ffu_op_done_vld <-
+        // is_fpu_result & ~take_ieee_trap), is probed here.
+        $display("FST cyc=%0d fst_d=%b fe=%b fm=%b fw=%b pv=%b pt=%b done=%b tidw2=%b cmplt=%b",
+                 cycle_count,
+                 dut.sparc0.ifu_ffu_fst_d,
+                 dut.sparc0.ffu.ctl.fst_e,
+                 dut.sparc0.ffu.ctl.fst_m,
+                 dut.sparc0.ffu.ctl.fst_w,
+                 dut.sparc0.ffu_lsu_data[80],
+                 dut.sparc0.ffu_lsu_data[79:78],
+                 dut.sparc0.ffu.ctl.ffu_ifu_fpop_done_w2,
+                 dut.sparc0.ffu.ctl.ffu_ifu_tid_w2,
+                 dut.sparc0.ffu.ctl.ffu_tlu_fpu_cmplt);
+        $display("FPW cyc=%0d isres=%b trap=%b opd=%b opdv=%b aopw2=%b flw2=%b fbusy=%b fwait=%b fpdone=%b crit=%b local=%b ely=%b allfp=%b",
+                 cycle_count,
+                 dut.sparc0.ffu.ctl.is_fpu_result,
+                 dut.sparc0.ffu.ctl.take_ieee_trap,
+                 dut.sparc0.ffu.ctl.ffu_op_done,
+                 dut.sparc0.ffu.ctl.ffu_op_done_vld,
+                 dut.sparc0.ffu.ctl.any_op_w2,
+                 dut.sparc0.ffu.ctl.flush_w2,
+                 dut.sparc0.ifu.swl.fp_busy_e,
+                 dut.sparc0.ifu.swl.fp_wait,
+                 dut.sparc0.ifu.swl.fp_done,
+                 dut.sparc0.ifu.swl.fbusy_crit_e,
+                 dut.sparc0.ifu.swl.fpbusy_local_e,
+                 dut.sparc0.ifu.dec.fcl_dtu_ely_inst_vld_d,
+                 dut.sparc0.ifu.swl.dec_swl_allfp_d);
+        // R4 stall terms + qctl fpop/ack handshake (bst_stall_req was the
+        // original freeze suspect; the FFU drive of ffu_ifu_stallreq and
+        // the fcl all_stallreq OR are probed to close it out).
+        $display("PCX2 cyc=%0d rq=%b atom=%b gr=%b upd=%b fppv=%b fpsel=%b fqwr=%b ack=%b fpst=%b allsr=%b fsr=%b lsr=%b ifqsr=%b starv=%b bsr=%b cnt=%b isr=%b",
+                 cycle_count,
+                 spc_pcx_req_pq,
+                 spc_pcx_atom_pq,
+                 pcx_spc_grant_px,
+                 `LSU_QCTL.spc_pcx_req_update_w2,
+                 `LSU_QCTL.fpop_pkt_vld,
+                 `LSU_QCTL.fpop_pcx_rq_sel,
+                 `LSU_QCTL.fpop_q_wr,
+                 dut.sparc0.lsu_ffu_ack,
+                 `LSU_QCTL.fpst_vld_g,
+                 dut.sparc0.ifu.fcl.all_stallreq,
+                 dut.sparc0.ifu.fcl.ffu_stallreq_d1,
+                 dut.sparc0.ifu.fcl.lsu_stallreq_d1,
+                 dut.sparc0.ifu.fcl.ifq_fcl_stallreq,
+                 dut.sparc0.ifu.fcl.itlb_starv_alert,
+                 dut.sparc0.ffu.ctl.bst_stall_req,
+                 dut.sparc0.ffu.ctl.bst_stall_cnt,
+                 dut.sparc0.ffu_ifu_stallreq);
+        // R4 Leg A2: LSU fp-load return data path.  Load #1 (line offset 0)
+        // never drove lsu_ffu_ld_data while load #2 (offset 8, same 16B
+        // line) did; the tb RET_LOAD packet only fills cpx data [63:0], so
+        // the fill/bypass source selection is the question.
+        $display("LDD cyc=%0d drd=%h sync=%b async=%b fpld=%b l2fv=%b l2fp=%b ldhit=%b cam=%b l2fill=%b",
+                 cycle_count,
+                 dut.sparc0.lsu.dcache_rdata_wb,
+                 `LSU_DCTL.fld_vld_sync_no_camhit,
+                 `LSU_DCTL.fld_vld_async,
+                 `LSU_DCTL.fpld_byp_data_vld,
+                 `LSU_DCTL.l2fill_vld_g,
+                 `LSU_DCTL.l2fill_fpld_g,
+                 `LSU_DCTL.lsu_ld_hit_wb,
+                 `LSU_DCTL.stb_cam_hit,
+                 `LSU_DCTL.lsu_l2fill_vld);
+        // R4 Leg A2: the fp-ldd return data is half-selected from the
+        // packet's 128-bit DCFILL_DA field (lsu_dfill_data_sel_hi =
+        // ~lmq_ld_addr_b3 for fp ldd), so RET_LOAD now carries the whole
+        // 16B line; these terms pin the select and the captured payload.
+        if (`LSU_DCTL.l2fill_vld_g | `LSU_DCTL.fld_vld_async) begin
+            $display("LDD2 cyc=%0d l2fd=%h selhi=%b b3=%b dfg=%b fill=%h",
+                     cycle_count,
+                     dut.sparc0.lsu.lsu_l2fill_data,
+                     dut.sparc0.lsu.lsu_dfill_data_sel_hi,
+                     dut.sparc0.lsu.lmq_ld_addr_b3,
+                     dut.sparc0.lsu.ldd_in_dfq_out,
+                     dut.sparc0.lsu.lsu_dcache_fill_data_e[127:0]);
+        end
     end
 `endif
 
     initial gclk = 1'b0;
     always #(CLK_HALF) gclk = ~gclk;
 
-    always @(posedge gclk)
-        grant_px <= spc_pcx_req_pq;
+    // An atom request (spc_pcx_atom_pq; fpop uses the atomic mechanism,
+    // qctl1 bug4513) covers a packet PAIR: the core sends packet A with
+    // the request and packet B on the grant.  The core-side PCX queue
+    // monitor (lsu_pcx_qmon) pops one queue entry per pcx_spc_grant_px
+    // pulse, so the pair needs a second grant pulse on the same lane.
+    // Without it packet B parks entry1_full, qwrite (= ~entry1_full)
+    // drops and the lane stays permanently unwritable (R4 fpu_smoke: the
+    // post-faddd std never reached PCX and dispatch froze).
+    always @(posedge gclk) begin
+        if (atom_pend) begin
+            grant_px  <= spc_pcx_req_pq | atom_lane;
+            atom_pend <= 1'b0;
+        end else begin
+            grant_px <= spc_pcx_req_pq;
+        end
+        if ((|spc_pcx_req_pq) && spc_pcx_atom_pq) begin
+            atom_pend <= 1'b1;
+            atom_lane <= spc_pcx_req_pq;
+        end
+    end
 
     // ---------------------------------------------------------------
     // Responder FSM
@@ -375,7 +483,8 @@ module tb_diag;
 
     reg [3:0]  rsp_state;
     reg [7:0]  rsp_delay;
-    reg [39:0] rsp_addr;
+    reg [39:0]  rsp_addr;
+    wire [39:0] rsp_line = {rsp_addr[39:4], 4'b0};  // 16B D$ line base
     reg [1:0]  rsp_tid;
     reg [1:0]  rsp_pktid;
 
@@ -390,6 +499,13 @@ module tb_diag;
     reg [39:0] q_addr [0:MAXQ-1];
     reg [63:0] q_data [0:MAXQ-1];
     integer    q_head, q_count;
+    // R4: a same-cycle push+pop used to be two non-blocking q_count
+    // assigns in one always block; the pop (later in the block) won and
+    // the pushed request sat in the ring with q_count=0 until the next
+    // push overwrote its slot (fp_ldd lost its 8th load, fpu_smoke its
+    // 2nd, exactly this way).  Both sites now bump q_delta and one
+    // assign at the end of the block applies the net change.
+    integer    q_delta;
 
     reg          cpx_rdy;
     reg [144:0]  cpx_data;
@@ -398,8 +514,17 @@ module tb_diag;
 `ifdef FPU_SMOKE
     // Memory (and the reset/IFILL burst) win; an FPU return that loses
     // the cycle stays in the FIFO and is offered again next cycle.
-    assign cpx_spc_data_rdy_cx2 = cpx_rdy | fp_vld_out;
-    assign cpx_spc_data_cx2     = fp_vld_out ? fp_data_out : cpx_data;
+    // R4 fix: the mux used to hand the data bus to the FPU return
+    // whenever fp_vld_out was high, so in a conflict cycle
+    // (cpx_rdy=1 && fp_vld_out=1) the responder's ifill/load packet was
+    // destroyed while the FSM advanced believing it had delivered; the
+    // whole core then froze (fpu_smoke stalled at imiss=258 with the
+    // FPU return landing inside an ifill delivery window).  The
+    // responder now wins conflicts; the FPU return waits its turn
+    // (its pop condition already requires !cpx_rdy).
+    wire fp_drive = fp_vld_out & ~cpx_rdy;
+    assign cpx_spc_data_rdy_cx2 = cpx_rdy | fp_drive;
+    assign cpx_spc_data_cx2     = fp_drive ? fp_data_out : cpx_data;
 `else
     assign cpx_spc_data_rdy_cx2 = cpx_rdy;
     assign cpx_spc_data_cx2     = cpx_data;
@@ -478,15 +603,21 @@ module tb_diag;
         end
     endfunction
 
+    // RET_LOAD carries the full 16B D$ line in DCFILL_DA ([127:0],
+    // iop.h CPX_DA): the D$ fill writes the whole 128-bit field and the
+    // fp-ldd return data is half-selected out of it
+    // (lsu_dfill_data_sel_hi = ~lmq_ld_addr_b3 for fp ldd), so an 8B
+    // payload at [63:0] alone hands an offset-0 fp ldd zero data
+    // (R4 fpu_smoke leg A2).
     function [144:0] load_pkt;
-        input [1:0]  tid;
-        input [63:0] data;
+        input [1:0]   tid;
+        input [127:0] data;
         begin
             load_pkt                        = 145'b0;
             load_pkt[`CPX_VLD]              = 1'b1;
             load_pkt[`CPX_RQ_HI:`CPX_RQ_LO] = RET_LOAD;
             load_pkt[`CPX_TH_HI:`CPX_TH_LO] = tid;
-            load_pkt[63:0]                  = data;
+            load_pkt[127:0]                 = data;
         end
     endfunction
 
@@ -547,7 +678,8 @@ module tb_diag;
         end
         else if (rsp_state == R_LDRDY) begin
             cpx_rdy  = 1'b1;
-            cpx_data = load_pkt(rsp_tid, ld_word(rsp_addr));
+            cpx_data = load_pkt(rsp_tid,
+                                {ld_word(rsp_line), ld_word(rsp_line + 40'h8)});
 `ifdef FPU_SMOKE
             $display("TB: LDRET cyc=%0d addr=%h word=%h", cycle_count,
                      rsp_addr, ld_word(rsp_addr));
@@ -655,6 +787,7 @@ module tb_diag;
         status_word[0] = 64'b0; status_word[1] = 64'b0;
         status_word[2] = 64'b0; status_word[3] = 64'b0;
         reset_l = 1'b0; grant_px = 5'b0;
+        atom_pend = 1'b0; atom_lane = 5'b0;
         boot_pend = 1'b0; boot_tid = 2'b0; boot_next = 0;
         rsp_state = R_IDLE; rsp_delay = 8'd0;
         rsp_addr = 40'b0; rsp_tid = 2'b0; rsp_pktid = 2'b0;
@@ -701,6 +834,11 @@ module tb_diag;
         end
         else if (!finished) begin
             cycle_count <= cycle_count + 1;
+            // R4: zero the queue-count deltas before any push/pop site
+            q_delta = 0;
+`ifdef FPU_SMOKE
+            fp_q_delta = 0;
+`endif
 
             // ---- one reset packet per thread ------------------------
             // Offered as soon as the responder is idle; the pending flag
@@ -732,7 +870,7 @@ module tb_diag;
                                  pcx_rq, pcx_tid);
                     end else begin
                         fp_q[(fp_q_head + fp_q_count) % FPQ] <= spc_pcx_data_pa;
-                        fp_q_count <= fp_q_count + 1;
+                        fp_q_delta = fp_q_delta + 1;
                     end
                 end
                 else
@@ -748,7 +886,7 @@ module tb_diag;
                     q_sz [(q_head + q_count) % MAXQ] <= pcx_sz;
                     q_addr[(q_head + q_count) % MAXQ] <= pcx_addr;
                     q_data[(q_head + q_count) % MAXQ] <= pcx_data;
-                    q_count <= q_count + 1;
+                    q_delta = q_delta + 1;
                 end
             end
 
@@ -763,7 +901,7 @@ module tb_diag;
                          fpu0.fpu_in.fpu_in_dp.fp_op_in, fpu0.fpu_in.fpu_in_dp.fp_id_in);
             if (fp_pcx_rdy && fp_pcx_data[123]) begin
                 fp_q_head  <= (fp_q_head + 1) % FPQ;
-                fp_q_count <= fp_q_count - 1;
+                fp_q_delta = fp_q_delta - 1;
                 fp_sending <= 1'b1;
             end
             if (fp_q_count == 0) fp_sending <= 1'b0;
@@ -800,7 +938,7 @@ module tb_diag;
                 R_IDLE: begin
                     if (q_count != 0 && !boot_pend) begin
                         q_head  <= (q_head + 1) % MAXQ;
-                        q_count <= q_count - 1;
+                        q_delta = q_delta - 1;
                         if (q_rq[q_head] == RQ_IMISS) begin
                             rsp_addr  <= {q_addr[q_head][39:5], 5'b0};
                             rsp_tid   <= q_tid[q_head];
@@ -852,6 +990,14 @@ module tb_diag;
                 default: rsp_state <= R_IDLE;
             endcase
 
+            // R4: single writer for the queue counts (see the q_delta
+            // declaration): the capture push and the FSM dequeue above
+            // both bump deltas, one assign here applies the net change.
+            q_count <= q_count + q_delta;
+`ifdef FPU_SMOKE
+            fp_q_count <= fp_q_count + fp_q_delta;
+`endif
+
             // ---- request logging ------------------------------------
             if (pcx_fire) begin
                 case (pcx_rq)
@@ -880,7 +1026,9 @@ module tb_diag;
                 endcase
             end
 
-            if ((cycle_count % 20000) == 0 && cycle_count != 0)
+            // R4: the state print was outside the 20000-cycle guard
+            // (missing begin) and printed every single cycle.
+            if ((cycle_count % 20000) == 0 && cycle_count != 0) begin
                 $display("TB: cycle %0d, imiss=%0d load=%0d store=%0d other=%0d drop=%0d q=%0d",
                          cycle_count, imiss_count, load_count,
                          store_count, other_count, drop_count, q_count);
@@ -890,6 +1038,7 @@ module tb_diag;
                          fp_q_count, fp_cq_count, fp_rq_count, fp_ret_count,
                          spc_pcx_data_pa[123], spc_pcx_data_pa[122:118], grant_px);
 `endif
+            end
 
             if (cycle_count == max_cycle) begin
                 $display("DIAG TIMEOUT: no PASS/FAIL within %0d cycles",

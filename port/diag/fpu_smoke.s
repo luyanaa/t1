@@ -37,19 +37,31 @@ main:
 	th_fork(fp_t)
 
 fp_t_0:
-	set	fp_tid0, %o0
+	mov	0xff, %g6			! R4: the .data blocks live at PA
+	sllx	%g6, 32, %g6			! 0xff_f001xxxx; `set' alone drops
+	set	fp_tid0, %o0			! PA[39:32] (0xf001xxxx) - rebuild it
+	or	%o0, %g6, %o0
 	ba	fp_run
 	 nop
 fp_t_1:
+	mov	0xff, %g6
+	sllx	%g6, 32, %g6
 	set	fp_tid1, %o0
+	or	%o0, %g6, %o0
 	ba	fp_run
 	 nop
 fp_t_2:
+	mov	0xff, %g6
+	sllx	%g6, 32, %g6
 	set	fp_tid2, %o0
+	or	%o0, %g6, %o0
 	ba	fp_run
 	 nop
 fp_t_3:
+	mov	0xff, %g6
+	sllx	%g6, 32, %g6
 	set	fp_tid3, %o0
+	or	%o0, %g6, %o0
 	ba	fp_run
 	 nop
 

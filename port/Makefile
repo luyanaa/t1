@@ -69,7 +69,13 @@ ASIC_DIR := $(ROOT)/port/asic
 	fpga-flist fpga-sim fpga-synth fpga-pnr fpga-bitstream fpga fpga-smoke \
 	asic-smoke asic-config asic-synth \
 	playback playback-nop playback-simple_br playback-smoke \
-	diag-build cmp-build cmp-run FORCE
+	diag-build cmp-build cmp-run FORCE \
+	diag diag-run memimage l2mem-unit dimm-unit
+
+# R4: delete a partially-written target when its recipe dies - an
+# interrupted iverilog used to leave a truncated .vvp that looked
+# fresh to the next make.
+.DELETE_ON_ERROR:
 
 all: icarus verilator yosys
 
@@ -109,8 +115,10 @@ diag-build:
 DESIGN_SRCS := $(shell find $(ROOT)/design \( -name '*.v' -o -name '*.vh' -o -name '*.h' \) 2>/dev/null)
 
 $(BUILD)/core1_rtl.f: $(ROOT)/port/scripts/gen_filelist.py \
+		$(ROOT)/port/scripts/flist_common.py \
 		$(wildcard $(ROOT)/port/config/*.config) \
-		$(ROOT)/port/Makefile $(DESIGN_SRCS)
+		$(ROOT)/port/Makefile $(DESIGN_SRCS) \
+		$(ROOT)/lib/u1/u1.behV $(ROOT)/lib/m1/m1.behV
 	@mkdir -p $(BUILD)
 	$(PYTHON) $(ROOT)/port/scripts/gen_filelist.py \
 		--mode rtl \
@@ -193,7 +201,8 @@ diag-smoke: $(BUILD)/tb_diag.vvp
 # the core sets fpen=0 and the same image takes FP_DISABLED instead.
 FPU_DIAG ?= $(ROOT)/port/diag/fpu_smoke.s
 
-$(BUILD)/tb_fpu.vvp: filelist $(ROOT)/port/tb/tb_diag.v
+$(BUILD)/tb_fpu.vvp: $(BUILD)/core1_rtl.f $(ROOT)/port/tb/tb_diag.v \
+		$(ROOT)/design/sys/iop/rtl/iop_fpga.v
 	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s tb_diag $(SIM_DEFS) -DFPU_SMOKE \
 		-f $(BUILD)/core1_rtl.f \
 		design/sys/iop/rtl/iop_fpga.v \
@@ -217,7 +226,7 @@ fpu-smoke: $(BUILD)/tb_fpu.vvp
 # over its PCX/CPX ports with the packets the core's FFU/LSU produce.
 # Needs the FPU in the netlist, so it is only meaningful with FPU=1.
 # ---------------------------------------------------------------
-$(BUILD)/tb_fpu_unit.vvp: filelist $(ROOT)/port/tb/tb_fpu_unit.v
+$(BUILD)/tb_fpu_unit.vvp: $(BUILD)/core1_rtl.f $(ROOT)/port/tb/tb_fpu_unit.v
 	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s tb_fpu_unit $(SIM_DEFS) \
 		-f $(BUILD)/core1_rtl.f \
 		port/tb/tb_fpu_unit.v \
@@ -237,7 +246,8 @@ fpu-unit: $(BUILD)/tb_fpu_unit.vvp
 # runs in a couple of seconds and pins down the contract an AXI4 master
 # has to reproduce later.
 # -----------------------------------------------------------------------
-$(BUILD)/tb_l2mem.vvp: $(ROOT)/port/tb/tb_l2mem.v $(ROOT)/design/sys/iop/dram/rtl/dram_l2mem.v
+$(BUILD)/tb_l2mem.vvp: $(ROOT)/port/tb/tb_l2mem.v $(ROOT)/design/sys/iop/dram/rtl/dram_l2mem.v \
+		$(ROOT)/lib/m1/m1.behV
 	@mkdir -p $(BUILD)
 	cd $(ROOT) && $(IVERILOG) -g2005-sv -DRTL_L2MEM_DRAM \
 		-o $@ port/tb/tb_l2mem.v design/sys/iop/dram/rtl/dram_l2mem.v \
@@ -508,14 +518,15 @@ regress: regress-all
 # ---------------------------------------------------------------
 # Serves a $readmemh memory image (trap table + diag text/data) over PCX/CPX
 # and watches thread_status_mem for the diag's PASS/FAIL result.
-#   make -C port diag MEM=port/build/diag/tlu_tick_read_1.mem
+#   make -C port diag MEM=$(BUILD)/diag/mem_dump/mem_dump.mem
 #   make -C port diag-run DIAG=verif/diag/assembly/TLU/direct/tlu_tick_read_1.s
 # THREADS selects how many threads the testbench resets (1..SMT width);
 # diags that th_fork onto several threads need THREADS=4.
-MEM ?= port/build/diag/tlu_tick_read_1.mem
+MEM ?= $(BUILD)/diag/mem_dump/mem_dump.mem
 THREADS ?= 1
 
-$(BUILD)/tb_diag.vvp: filelist $(ROOT)/port/tb/tb_diag.v
+$(BUILD)/tb_diag.vvp: $(BUILD)/core1_rtl.f $(ROOT)/port/tb/tb_diag.v \
+		$(ROOT)/design/sys/iop/rtl/iop_fpga.v
 	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s tb_diag $(SIM_DEFS) \
 		-f $(BUILD)/core1_rtl.f \
 		design/sys/iop/rtl/iop_fpga.v \
@@ -556,7 +567,8 @@ $(PLAYBACK_STIM_DIR)/.extracted: $(ROOT)/port/stim/thread1_mini_stim.tar.gz
 	tar -xzf $< -C $(PLAYBACK_STIM_DIR) --strip-components=1
 	@touch $@
 
-$(BUILD)/playback.vvp: filelist $(ROOT)/port/tb/tb_playback.v
+$(BUILD)/playback.vvp: $(BUILD)/core1_rtl.f $(ROOT)/port/tb/tb_playback.v \
+		$(ROOT)/port/tb/playback_driver_oss.v
 	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s tb_playback $(SIM_DEFS) \
 		-f $(BUILD)/core1_rtl.f \
 		port/tb/playback_driver_oss.v \
@@ -705,7 +717,7 @@ $(BUILD)/dispmon_vpi.vpi: $(ROOT)/port/pli/dispmon_vpi.c
 	@mkdir -p $(BUILD)
 	gcc -shared -fPIC -o $@ $< -I/usr/include/iverilog
 
-$(BUILD)/cmp_top.vvp: filelist $(ROOT)/$(CMPTB_SRC) $(ROOT)/$(CMP_DRAM_F) \
+$(BUILD)/cmp_top.vvp: $(BUILD)/core1_rtl.f $(ROOT)/$(CMPTB_SRC) $(ROOT)/$(CMP_DRAM_F) \
 		$(BUILD)/dispmon_vpi.vpi \
 		$(wildcard $(ROOT)/port/env/dram/*.v)
 	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s cmp_top $(SIM_DEFS) \
@@ -757,7 +769,9 @@ SJM_RUNDIR := $(BUILD)/sjm_run
 
 # sjm.vpi (compile-time embed: passed to iverilog as -m; do NOT also
 # pass -msjm to vvp - that double-registers the tasks).
-$(ROOT)/port/pli/sjm/sjm.vpi:
+$(ROOT)/port/pli/sjm/sjm.vpi: $(wildcard $(ROOT)/port/pli/sjm/*.cc) \
+		$(wildcard $(ROOT)/port/pli/sjm/include/*.h) \
+		$(ROOT)/port/pli/sjm/Makefile
 	$(MAKE) -C $(ROOT)/port/pli/sjm
 
 # init_jbus_model.vpi (runtime module; iverilog-vpi names the module
@@ -766,9 +780,9 @@ IVERILOG_VPI ?= iverilog-vpi
 $(ROOT)/port/pli/init_jbus_model_vpi.vpi: $(ROOT)/port/pli/init_jbus_model_vpi.c
 	cd $(ROOT)/port/pli && $(IVERILOG_VPI) init_jbus_model_vpi.c
 
-# dispmon.vpi (runtime module; build only if missing - keep proven artifact)
-$(ROOT)/port/pli/dispmon.vpi:
-	@test -f $@ || (cd $(ROOT)/port/pli && $(IVERILOG_VPI) dispmon_vpi.c)
+# dispmon.vpi (runtime module; rebuilt when its source changes)
+$(ROOT)/port/pli/dispmon.vpi: $(ROOT)/port/pli/dispmon_vpi.c
+	cd $(ROOT)/port/pli && $(IVERILOG_VPI) dispmon_vpi.c
 
 # R2-P0-1: configuration fingerprint for the full-chip netlist.  File
 # prerequisites cannot see flag VALUES: DIMM_DEFS, IOBDG_DEFS,
@@ -781,6 +795,18 @@ $(ROOT)/port/pli/dispmon.vpi:
 # evaluated at parse time ($(shell), not in the recipe) - the printf
 # below single-quotes the whole arg string, so a recipe-time $() would
 # land in the stamp as literal text.
+# R4 (validate_r4.log [7]): a NORMAL prereq here is deliberate.  make
+# -n prints the iverilog recipe on a quiesced tree (FORCE keeps the
+# stamp always out of date and -n assumes it rebuilds) - that is an -n
+# artifact, not a real cost; the order-only+rm alternative is broken:
+# make snapshots the target mtime before prereq recipes run, so on a
+# config change the stamp recipe deleted the netlist and make exited 0
+# without rebuilding.  Real makes are correct in both directions with
+# the normal prereq: config change -> stamp mv -> netlist out of date
+# in the same make; quiesced tree -> stamp mtime untouched -> no
+# rebuild.  The zero-rebuild check therefore runs a REAL make and
+# greps for iverilog, plus make -n -o .cmp_env.args to prove no other
+# rebuild edge exists.
 IVERILOG_VER := $(shell $(IVERILOG) -V 2>/dev/null | head -1)
 CMP_ENV_ARGS := top=$(TOP) smt=$(SMT) fpu=$(FPU) \
 	dimm=$(DIMM_DEFS) iobdg=$(IOBDG_DEFS) l2mem=$(L2MEM_DEF) \
@@ -795,7 +821,10 @@ $(BUILD)/.cmp_env.args: FORCE
 
 $(BUILD)/cmp_top_env.vvp: $(BUILD)/.cmp_env.args $(BUILD)/core1_rtl.f $(ROOT)/$(ENV_SRC) $(ROOT)/$(CMP_DRAM_F) \
 		$(ROOT)/$(SJM_RTL) $(ROOT)/port/env/dram_be_adapter.v \
-		$(ROOT)/port/pli/sjm/sjm.vpi $(ROOT)/port/env/tb_lsu_protocol.v $(ROOT)/$(EXTRA_ENV_SRC)
+		$(ROOT)/port/pli/sjm/sjm.vpi $(ROOT)/port/env/tb_lsu_protocol.v \
+		$(ROOT)/port/env/mem_backdoor.v $(ROOT)/port/env/monitor_min.v \
+		$(wildcard $(ROOT)/port/env/dram/*.v) \
+		$(if $(EXTRA_ENV_SRC),$(ROOT)/$(EXTRA_ENV_SRC))
 	# defines come before every source file: iverilog applies -D in
 	# command-line order, and a define placed after a file does not reach it.
 	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) $(DIMM_DEFS) $(IOBDG_DEFS) \
@@ -804,7 +833,7 @@ $(BUILD)/cmp_top_env.vvp: $(BUILD)/.cmp_env.args $(BUILD)/core1_rtl.f $(ROOT)/$(
 		-f $(BUILD)/core1_rtl.f \
 		$(ENV_SRC) -f $(CMP_DRAM_F) $(SJM_RTL) \
 		port/env/mem_backdoor.v port/env/dram_be_adapter.v \
-		port/env/monitor_min.v port/env/tb_lsu_protocol.v $(ROOT)/$(EXTRA_ENV_SRC) \
+		port/env/monitor_min.v port/env/tb_lsu_protocol.v $(if $(EXTRA_ENV_SRC),$(ROOT)/$(EXTRA_ENV_SRC)) \
 		-DIVPORT_NO_MON \
 		-L $(ROOT)/port/pli/sjm -m sjm \
 		-o $(BUILD)/cmp_top_env.vvp \
@@ -824,11 +853,11 @@ dimm-unit:
 	@grep -q "DIMM UNIT PASS" $(BUILD)/dimm_unit.log || \
 		{ echo "DIMM UNIT FAIL"; exit 1; }
 
-cmp-env-run: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi
+cmp-env-run: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi $(ROOT)/port/pli/dispmon.vpi
 	@mkdir -p $(SJM_RUNDIR)
-	@test -f $(SJM_RUNDIR)/sjm_4.cmd || cp $(ROOT)/$(SJM_FIXDIR)/sjm_4.cmd $(SJM_RUNDIR)/
-	@test -f $(SJM_RUNDIR)/sjm_5.cmd || cp $(ROOT)/$(SJM_FIXDIR)/sjm_5.cmd $(SJM_RUNDIR)/
-	@test -f $(SJM_RUNDIR)/mem.image || cp $(ROOT)/port/env/mem.image $(SJM_RUNDIR)/
+	@cp -u $(ROOT)/$(SJM_FIXDIR)/sjm_4.cmd $(SJM_RUNDIR)/
+	@cp -u $(ROOT)/$(SJM_FIXDIR)/sjm_5.cmd $(SJM_RUNDIR)/
+	@cp -u $(ROOT)/port/env/mem.image $(SJM_RUNDIR)/
 	@# also honour explicit +mem.image / +sjm_cmd overrides below
 	@# +sjm_trigger_force forces the SJM start (see cmp_top_env.v: the CTU
 	@# chain that deasserts jbus_grst_l is not exercised yet in bring-up).
@@ -858,11 +887,11 @@ CMP_LOG      ?= $(BUILD)/cmp_run.log
 # are the two historically most common failure modes; both must fail any
 # run that shows them, positive or negative - a negative diag must fail
 # on its own verdict, not by hanging or corrupting L2 data.
-CMP_ERR_RE   := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|DIAG FAIL|WB ERROR|SCB FAIL|L2_DATA_ERR|WATCHDOG|TBPROTO] ERROR
+CMP_ERR_RE   := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|DIAG FAIL|WB ERROR|SCB FAIL|L2_DATA_ERR|WATCHDOG|TBPROTO] ERROR|DRAIN TIMEOUT
 # Negative-runner twin: the DIAG FAIL verdict is the EXPECTED outcome there,
 # so its bench-error grep must exclude it (the explicit verdict greps in
 # cmp-diag-neg pin the outcome instead).
-CMP_ERR_RE_NEG := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|WB ERROR|SCB FAIL|L2_DATA_ERR|WATCHDOG|TBPROTO] ERROR
+CMP_ERR_RE_NEG := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|WB ERROR|SCB FAIL|L2_DATA_ERR|WATCHDOG|TBPROTO] ERROR|DRAIN TIMEOUT
 # R2 item 4: responder mode for cmp-diag/cmp-diag-neg.  proto (default)
 # runs the modern protocol responder (+tb_lsu_protocol); legacy selects
 # the frozen force-based boot responder (original DDR/JBus/SJM path).
@@ -879,19 +908,21 @@ CMP_MODE     ?= proto
 # expects it, and a script edit now also rebuilds the image.
 define diag_mem_rule
 $(BUILD)/diag/$(1)/$(1).mem: $(ROOT)/port/diag/$(1).s \
-		$(ROOT)/port/scripts/build_diag.py $(ROOT)/port/scripts/diag2hex.py
+		$(ROOT)/port/scripts/build_diag.py $(ROOT)/port/scripts/diag2hex.py \
+		$(ROOT)/port/scripts/t1boot_min.s $(ROOT)/port/scripts/t1boot.ld \
+		$(wildcard $(ROOT)/port/scripts/t1boot_shim/*)
 	@mkdir -p $$(dir $$@)
 	$$(PYTHON) $$(ROOT)/port/scripts/build_diag.py $$< -o $$@
 endef
 $(foreach n,$(basename $(notdir $(wildcard $(ROOT)/port/diag/*.s))),\
   $(eval $(call diag_mem_rule,$(n))))
 
-cmp-diag: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi
+cmp-diag: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi $(ROOT)/port/pli/dispmon.vpi
 	@test -n "$(CMP_MEM)" || { echo "cmp-diag: CMP_MEM=<image.mem> is required"; exit 2; }
 	@test -f $(CMP_MEM) || { echo "cmp-diag: no such image $(CMP_MEM)"; exit 2; }
 	@mkdir -p $(SJM_RUNDIR) $(dir $(CMP_LOG))
-	@test -f $(SJM_RUNDIR)/sjm_4.cmd || cp $(ROOT)/$(SJM_FIXDIR)/sjm_4.cmd $(SJM_RUNDIR)/
-	@test -f $(SJM_RUNDIR)/sjm_5.cmd || cp $(ROOT)/$(SJM_FIXDIR)/sjm_5.cmd $(SJM_RUNDIR)/
+	@cp -u $(ROOT)/$(SJM_FIXDIR)/sjm_4.cmd $(SJM_RUNDIR)/
+	@cp -u $(ROOT)/$(SJM_FIXDIR)/sjm_5.cmd $(SJM_RUNDIR)/
 	@echo "== cmp-diag $(notdir $(CMP_MEM)) threads=$(CMP_THREADS) max_cycle=$(CMP_MAXCYCLE)"
 	cd $(SJM_RUNDIR) && timeout --kill-after=10 $(CMP_TIMEOUT) $(VVP) -n \
 		-M $(ROOT)/port/pli -m dispmon \
@@ -918,12 +949,12 @@ cmp-diag: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi
 # every bench-side error line.  A silent pass-through here would let every
 # later negative regression report green.
 # ---------------------------------------------------------------
-cmp-diag-neg: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi
+cmp-diag-neg: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi $(ROOT)/port/pli/dispmon.vpi
 	@test -n "$(CMP_MEM)" || { echo "cmp-diag-neg: CMP_MEM=<image.mem> is required"; exit 2; }
 	@test -f $(CMP_MEM) || { echo "cmp-diag-neg: no such image $(CMP_MEM)"; exit 2; }
 	@mkdir -p $(SJM_RUNDIR) $(dir $(CMP_LOG))
-	@test -f $(SJM_RUNDIR)/sjm_4.cmd || cp $(ROOT)/$(SJM_FIXDIR)/sjm_4.cmd $(SJM_RUNDIR)/
-	@test -f $(SJM_RUNDIR)/sjm_5.cmd || cp $(ROOT)/$(SJM_FIXDIR)/sjm_5.cmd $(SJM_RUNDIR)/
+	@cp -u $(ROOT)/$(SJM_FIXDIR)/sjm_4.cmd $(SJM_RUNDIR)/
+	@cp -u $(ROOT)/$(SJM_FIXDIR)/sjm_5.cmd $(SJM_RUNDIR)/
 	@echo "== cmp-diag-neg $(notdir $(CMP_MEM)) threads=$(CMP_THREADS) max_cycle=$(CMP_MAXCYCLE)"
 	cd $(SJM_RUNDIR) && timeout --kill-after=10 $(CMP_TIMEOUT) $(VVP) -n \
 		-M $(ROOT)/port/pli -m dispmon \

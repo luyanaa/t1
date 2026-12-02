@@ -832,7 +832,10 @@ C. Reset/SRAM contract (develop with AXI): reset -> control state and
    regress-cmp way-select X flood, item 5, is the standing
    counterexample of relying on simulation init.)
 D. Feature completion: ifill_l2 (cross-line, repeated), FPU
-   (fp_ldd/fp_one/fpu_smoke), atomics (CAS/CASX/SWAP/LDSTUB), SMT4
+   (fpu_smoke + fp_ldd landed R4: 4-thread faddd/fsubd/fmuld/fmovd
+   and fp load/store round-trips through the real FPU, both DIAG
+   PASS thread_status=0xf; fp_one remains - still uses the
+   truncating `set` idiom), atomics (CAS/CASX/SWAP/LDSTUB), SMT4
    memory litmus, MMU (ASI/TLB/demap/page fault), SMP dual-core
    coherence, RAS (CE/UE -> L2 CSR/CPX/trap), interrupts
    (timer/IPI/external).  Note: a 4-SMT-thread mt_mem pass is NOT a
@@ -1170,7 +1173,10 @@ rounds, not fixed here): fp_ldd.s / fpu_smoke.s load their .data
 pointers with the same 32-bit `set` idiom against RED-window symbols
 (truncates to PA 0x00f010xxx, L2) - fix in the FPU round before
 trusting any fp data-load result; the bench q_mk_load lane bug above
-- fix with the IOB endpoint RTL round.
+- fix with the IOB endpoint RTL round.  (R4 note: both entries are
+closed in the R4 section below - the fp-diag truncation by the R4
+PA idiom, the q_mk_load lane bug pulled ahead of the IOB round as
+a bench-only fix.)
 
 ### R3.5 validation evidence
 
@@ -1206,3 +1212,215 @@ no coverage line (responder held in reset, the R2-P0-2 gate intact).
 Zero BENCH ERROR / SCB FAIL / L2_DATA_ERR / WATCHDOG / "with full
 queue" / [TBPROTO] ERROR lines in any system run; the three
 tripwires fired exactly once each in the unit run and nowhere else.
+
+## R4 pass: bench honesty - FPU diags green, true-finish drain, legacy q_mk_load lane, build closure (this commit)
+
+R4 closes both R3.5 ledger items (fp-diag `set` truncation, bench
+q_mk_load lane bug), lands reviewer P0-2 in full (summary at true
+system quiescence; a wedged run FAILS loudly), and completes the
+build-cache closure.  The payoff: fpu_smoke and fp_ldd - whose data
+paths the R3.5 ledger flagged as untrustworthy (pointer truncation)
+and which were RED at the start of this round's bring-up - are
+GREEN, four threads each through the real FPU.  Getting there took
+four root-cause fixes beyond the planned items, found by directed
+traces, one of them a 2-line RTL fix in the FFU.
+
+### FPU bring-up: from RED to GREEN, four root causes
+
+Starting point: fpu_smoke wedged thread 0 at its first faddd (2
+loads FIRE / 1 LDRET), fp_ldd lost its last load (8 FIRE / 7
+LDRET).  Root causes, in discovery order:
+
+- (1b) tb_diag.v same-cycle push/pop race: q_count and fp_q_count
+  were two non-blocking assigns in one always block; a pop landing
+  in the same cycle as a push won (it is textually later) and the
+  pushed request was orphaned with count=0 until the next push
+  overwrote its slot.  Single-writer fix: the cycle's net change
+  accumulates in q_delta/fp_q_delta and applies once per cycle.
+  (Also fixed: the state print sat outside its 20000-cycle guard -
+  a missing `begin` - and printed every cycle.)
+- (Leg A) sparc_ffu_dp.v, the round's one RTL change: the
+  RTL_FF_POR_INIT override took the frf load data from the live
+  lsu_ffu_ld_data bus, but the LSU drives that bus one cycle
+  before lsu_ffu_ld_vld (fpu_smoke trace: data @3902, ld_vld
+  @3903) and the frf write path adds two flops after the mux
+  (rs2_rd_dff -> write_data_dff, so the frf write lands at
+  ld_vld+2 = 3905) - the override sampled an idle/zero bus on
+  every fp load.  Restored the upstream lsu_ffu_ld_data_d1
+  unconditionally (2 lines; cycle-exact evidence in the source
+  comment).
+- (Leg B) tb_diag.v: an fpop "atom pair" reaches PCX as 2 packets
+  under 1 request, but qmon pops one queue entry per
+  spc_pcx_grant_px pulse - the parked entry never saw its qwrite
+  and the fp queue wedged.  The tb now issues the second grant
+  pulse (atom_pend/atom_lane).
+- (Leg A2) tb_diag.v: RET_LOAD carried only [63:0], but DCFILL_DA
+  returns the full 16B line and fp-ldd half-selects via
+  ~lmq_ld_addr_b3 - the odd-doubleword half of every fp load read
+  zeros.  RET_LOAD now returns the whole line.
+
+Plus one assembler fix: fp_ldd's `mov 0x40080000, %g3` (the 3.0
+constant) is a simm13 relocation overflow in GNU as; `sethi
+%hi(0x40080000)` is exact because the low 10 bits are zero.
+
+Both gates print the same verdict - "DIAG PASS: good trap,
+thread_status=000000000000000f" - with every thread reporting its
+own status bit ("TB: thread 0 reported status ...0001" through
+"thread 3 ... 0008"; the fp_ldd gate log survives as
+build/sparc-smt4-fpu1/fpu_smoke.log).  fpu_smoke (THREAD_MASK=0xf)
+covers faddd/fsubd/fmuld/fmovd and ldd/std round-trips; fp_ldd
+(THREAD_MASK=0x1) has no th_fork, so the mask does not gate it -
+all four harts run main directly.
+
+### (1) fp-diag PA truncation closed
+
+Both fp diags built their .data pointers with the same 32-bit `set`
+idiom that caused R3.5 P0-1 (it truncates a RED-window symbol to PA
+0x00f010xxx - an L2 address).  fpu_smoke.s and fp_ldd.s now build
+the full pointer with the repo idiom - mov 0xff,%g6; sllx %g6,32,
+%g6; set sym,%o0; or %o0,%g6,%o0 -> VA 0x000000FFF0010xxx -
+mirroring R3.5 mt_uncached (%hh/%hm is wrong here: it produces a
+mixed va[63:47] and faults per the t1boot_min.s SETXVA note).
+fp_ldd keeps the ldd->std->ldx->cmp round-trip - std is the only
+non-fpop observer of %f registers.
+
+### (2) The legacy q_mk_load lane bug, closed
+
+The R3.5-documented latent bug: the bench's frozen q_mk_load
+(env/cmp_top_env.v) placed the doubleword in p[63:0] only, while
+the LSU reads an uncached load from the CPX packet as a 16B frame
+in descending lane order - the same bug R3.5 fixed in the responder
+(tb_lsu_protocol.v).  q_mk_load now mirrors the data into both
+[127:64] and [63:0].  Pulled ahead of the IOB-endpoint round
+because it is bench-only; zero baseline movement, exactly as
+predicted (no legacy leg does RED loads; mt_uncached runs
+proto-only).
+
+### (3) True finish (reviewer P0-2, full)
+
+The summary now prints at true system quiescence: after the
+verdict, +scb_quiet=N (default 512) consecutive fully-quiet cycles
+must pass - quiet = no PCX packet on the bus or committing, no
+be_wb_vld, st_ack_busy==0, proto rcnt/outstanding==0, legacy
+q_cnt/q_hold==0; any activity restarts the counter.  A run still
+busy +scb_drain=N (default 2048) cycles after the verdict is
+wedged, not drained: it prints "DRAIN TIMEOUT" with the quiet
+counter and both responders' queue states, and that string is in
+CMP_ERR_RE and CMP_ERR_RE_NEG, so the run FAILS instead of
+summarizing over live traffic.  Negative gate, proven in-chain
+(regress/mem_dump_drainneg.log, mem_dump with +scb_drain=1):
+
+    [cmp_top_env] DRAIN TIMEOUT: 1 cycles after verdict and the
+    system never quiesced (quiet=0/512, proto rcnt=0 outstanding=1,
+    legacy q_cnt=0 q_hold=0) - run is RED
+    [TBPROTO] ERROR census did not close: captured=162 tx=162
+    granted=161
+
+make exit 2, caught by the fail-if-matched grep.  No in-tree run
+sets +scb_drain (grep-verified).
+
+### (4) Build-cache closure and the [7] postmortem
+
+Seven rules had missing or under-specified prerequisites - tb_fpu.vvp
+and tb_diag.vvp without iop_fpga.v, playback.vvp without
+playback_driver_oss.v, tb_l2mem.vvp without m1.behV, sjm.vpi with
+NO prerequisites at all, cmp_top_env.vvp without mem_backdoor.v /
+monitor_min.v, and the diag rule without t1boot_min.s / t1boot.ld /
+t1boot_shim/* - plus .DELETE_ON_ERROR and the missing core1_rtl.f
+inputs (flist_common.py, u1/m1.behV).  The chain's [7] zero-rebuild
+check then surfaced a make -n artifact: plain `make -n` printed the
+iverilog recipe on a fully quiesced tree, because the
+always-out-of-date FORCE stamp (.cmp_env.args) is assumed rebuilt
+under -n (probe: `make -n -o .cmp_env.args` prints zero iverilog
+lines, plain -n two).  The attempted fix - order-only stamp
+prerequisite plus rm-the-netlist on a real config change - was
+PROVEN BROKEN by its own config-change test: GNU make snapshots the
+target mtime before prerequisite recipes run, so the stamp recipe
+deleted the netlist and make exited 0 without rebuilding
+(validate_r4_s7.log; its GREEN line is retracted).  Reverted.  The
+R2 normal-prereq stamp is kept and documented in the Makefile, and
+[7] was restated to what a zero-rebuild check must actually prove -
+all PASS (validate_r4_s7b.log):
+
+- (a) a REAL make on a quiesced tree compiles nothing (rc=0, no
+  iverilog line)
+- (b) `make -n -o .cmp_env.args` is clean: the FORCE stamp is the
+  only rebuild edge
+- (c) a config change (EXTRA_DEFS) rewrites the stamp and rebuilds
+  the netlist in the SAME make (iverilog ran, netlist mtime moved,
+  stamp probe hits=1)
+
+### R4 acceptance
+
+| check                                    | result                             |
+|------------------------------------------|------------------------------------|
+| fpu_smoke, 4 threads, real FPU           | FPU SMOKE PASS; "DIAG PASS: good   |
+|                                          | trap, thread_status=...000f"       |
+| fp_ldd ldd->std->ldx->cmp round-trip     | FPU SMOKE PASS; same verdict,      |
+|                                          | per-thread statuses 1/2/4/8        |
+| fp-diag PAs untruncated                  | g6/sllx/set/or idiom; VA           |
+|                                          | 0x000000FFF0010xxx (RED window)    |
+| wedged run fails loudly (P0-2)           | +scb_drain=1: "DRAIN TIMEOUT ...   |
+|                                          | run is RED" + "[TBPROTO] ERROR     |
+|                                          | census did not close"; exit 2      |
+| finish at true quiescence                | +scb_quiet=512 consecutive quiet   |
+|                                          | cycles; every chain run drained    |
+| legacy RED-load lane (q_mk_load)         | both 16B lanes filled; zero        |
+|                                          | baseline movement                  |
+| build cache                              | (a) real zero-rebuild, (b) stamp   |
+|                                          | is the only rebuild edge, (c)      |
+|                                          | config change rebuilds same-make   |
+
+### R4 validation evidence
+
+Serial chain, one make at a time (phase record:
+port/build/sparc-smt4-fpu1/validate_r4.log; per-run logs in
+port/build/sparc-smt4-fpu1/regress/):
+
+- [0a] fpu-smoke gate (4-thread FPU end-to-end): FPU SMOKE PASS
+- [0b] fp_ldd load-path isolate: FPU SMOKE PASS
+- [1] cmp-diag DRAIN-TIMEOUT negative check: the +scb_drain=1 run
+  FAILS loudly exactly as designed (quotes above), exit 2
+- [2] regress-store: 10/10 st_* diags
+- [3] regress-store-negative: st_badchk expected-DIAG-FAIL caught
+- [4] regress-ccx: proto-unit + l2mem-unit + mem_2st proto /
+  tx-stall / legacy + mt_mem + mt_uncached plain / tx-stall
+- [5] regress-memif: L2 model unit + mem_dump + mem_evict + mem_pat
+- [6] regress-memif-legacy: the same three, frozen legacy responder
+- [7] build-cache criteria (a)/(b)/(c) PASS (validate_r4_s7b.log;
+  the order-only experiment, its retraction, and the resolution are
+  retold at the end of validate_r4.log)
+
+Every R1-R3.5 baseline holds except the three finish pins re-pinned
+below.  All 19 proto-mode census lines are bit-identical to the
+R3.5 pins: mt_uncached 2150 = 256+4+1890 in both legs (fifo_hw 2/8
+plain, 5/8 +proto_tx_stall=8), mem_2st 69 = 0+1+68, mem_dump 166,
+mem_evict 358 (SCB 16/16 write-backs in both modes), mem_pat 1470,
+mt_mem 412, st_* 71-83; proto-unit 28/28/28 with ld 21 / st 1 /
+ifill 6, fifo_hw 8/8, tripwires 1/1/1; l2mem unit finish 3025000.
+The four legacy runs carry no coverage line (R2-P0-2 gate intact).
+
+The only movement - re-pinned this round, old values preserved
+here.  The quiescence-based drain replaces the fixed 512-cycle
+window and lands ~10 cycles later:
+
+| run       | R3.5 pin (fixed window) | R4 (quiescence) | delta  |
+|-----------|-------------------------|-----------------|--------|
+| mem_dump  | 7980500                 | 8030500         | +50000 |
+| mem_evict | 12000500                | 12050500        | +50000 |
+| mem_pat   | 29668500                | 29718500        | +50000 |
+
+Each is the round-1 no-drain baseline + 562000 ps (was +512000;
+1ps units).
+
+Latent-bug ledger: both R3.5 entries are CLOSED - the fp-diag `set`
+truncation by (1), the bench q_mk_load lane bug by (2) (pulled
+ahead of the IOB-endpoint round; bench-only).  One new entry:
+fp_one.s still builds its data pointer with the truncating 32-bit
+`set` (`set fp_data, %o0` against a .text symbol at PA
+0xfffff001xxxx - the exact R3.5 P0-1 class): its stx/ldd pair
+round-trips through the truncated PA 0x00000000f001xxxx (L2), not
+the linked location, so apply the (1) idiom before trusting
+fp_one's data path.  The standing mem_img/mem_line default-mode
+hang (Known-red section above) is unchanged: still excluded from
+the chain, no new evidence this round.
