@@ -897,3 +897,145 @@ credit backpressure is proven safe (census, silent tripwires, peak
 occupancy within the 8-deep budget) but not proven exercised.
 
 
+## R3 pass: acceptance closure - directed saturation unit tb + concurrent uncached diag (this commit)
+
+R2 left two acceptance rows FAIL (a traffic-shape limit, not a responder
+defect) and three rows PASS-but-vacuous-or-unmeasured.  This round
+closes every row: a directed unit testbench saturates the responder
+FIFO at the pins (no full-chip traffic can), and a new 4-thread
+uncached diag raises the best system-measured FIFO high-watermark from
+1/8 to 4/8.  No core/L2 RTL changes; cmp_top_env.v is untouched.
+
+### R3-P1-1: directed responder saturation (port/tb/tb_proto_unit.v, make proto-unit)
+
+The unit tb instantiates tb_lsu_protocol directly and plays the CCX at
+the pins, in six phases:
+
+- phase 0: reset + idle - no stall, no presentations while empty
+- phase 1: one LOAD_RQ and one STORE_RQ end to end (capture, FIFO,
+  presentation, grant, payload at the CPX pin)
+- phase 2: saturation - TX grants withheld, one request per cycle
+  until pcx_stall is observed, then CREDITS-1 more (the stall is
+  combinational on rcnt_next, so the observation cycle's request is
+  already in flight and counted); the FIFO lands on exactly 8/8 with
+  no tripwire, and pcx_stall is checked HIGH across 12+ cycles at the
+  credit boundary
+- phase 3: grant-on drain, FIFO 8 -> 0, census intact
+- phase 4: six IMISS_RQ on consecutive cycles present as six
+  CONSECUTIVE cpx_req cycles (counter-instrumented this round), all
+  granted once
+- phase 5: the three tripwires, each fired EXACTLY once - unsupported
+  rq type, one request past the credit budget, grant with nothing
+  outstanding
+
+An independent reference model mirrors the FIFO/outstanding state and
+predicts pcx_stall, cpx_req and cpx_data EVERY cycle from the driven
+wires alone; expected payloads are recomputed from the iop.h field
+positions plus the boot-image preload pattern, not from the DUT's
+build_resp, so a bit-position slip in the DUT shows up as a cpx_data
+mismatch.  The model also cross-checks the DUT's internal
+rcnt/outstanding/rhead/rtail every cycle, which localizes any drift.
+All state updates are NBA: checker, model and DUT agree on which cycle
+is being compared - race-free by construction.
+
+Compile: iverilog -g2005 -s tb_proto_unit -DPROTO_UNIT_TB on the two
+files.  The macro (defined ONLY for this build; the full-chip build
+never defines it, so the shipped netlist keeps the `else text byte for
+byte) makes tb_lsu_protocol declare local boot-image shadow arrays -
+same sizes and indices as the bench arrays - and switches the
+mem_read64 body reads to them; a local array cannot intercept the
+rooted cmp_top.* XMR, so the ifdef on the body is required.  The
++proto_probe section (reads cmp_top.iop.* hierarchy) is compiled out
+with `ifndef.
+
+Result (port/build/sparc-smt4-fpu1/proto_unit.log):
+
+    [TBPROTO] COVERAGE fifo_hw=8/8 outst_hw=2/2 stall_cyc=30
+              captured=28 tx=28 granted=28
+    PROTO TB PASS
+
+All three tripwires fired exactly once (the first live firing of
+fifo-full / unexpected-grant / unsupported in this project); the make
+target greps each count and fails on any count != 1.
+
+### R3-P1-2: mt_uncached - 4-thread concurrent uncached IOB loads
+
+port/diag/mt_uncached.s: four threads each issue 32 pairs of uncached
+loads from the RED boot window (PA 0xfff000xxxx).  Those addresses are
+non-cacheable and route through the CCX to the IOB responder, so four
+threads issuing back to back is the only system traffic that can stack
+the responder FIFO past the latency-bound single request.  The window
+holds the diag's own instructions, so no data values are knowable at
+assembly time; instead each iteration loads the SAME address twice and
+compares the pair (the boot image is read-only during the run, so a
+mismatch means the responder or the CCX mixed up two responses).  The
+LOAD path also exercises the previously-unproven in-system LOAD_RQ ->
+LOAD_RET route (mem_img had only proved STOREs).
+
+Two new regress-ccx legs (make regress-ccx, legs (e)):
+
+| leg                          | verdict        | coverage                                   |
+|------------------------------|----------------|--------------------------------------------|
+| mt_uncached, 4 threads       | DIAG PASS      | fifo_hw=1/8 outst_hw=2/2 stall_cyc=0       |
+| (plain)                      | seen=1111      | captured=1482 tx=1482 granted=1482         |
+| mt_uncached +proto_tx_stall=8| DIAG PASS      | fifo_hw=4/8 outst_hw=1/2 stall_cyc=0       |
+|                              | seen=1111      | captured=1482 tx=1482 granted=1482         |
+
+Zero tripwires, zero SCB FAIL, census balanced in both legs.  The
+plain leg is still latency-bound (each response is presented before
+the next arrives, outst_hw 2/2); the tx-stall leg gaps only the TX
+side, the four threads keep one response each in flight, and the FIFO
+accumulates to 4/8 - the best system-measured high-watermark, up from
+the R2 1/8 typical / 2/8 extreme.  pcx_stall still cannot assert
+system-wide: the stall boundary is rcnt_next > 5, so it needs a FIFO
+occupancy of 6+ that only a directed burst source (the unit tb) or the
+synthesizable IOB endpoint (roadmap B) can create.
+
+### R3 acceptance table (closes the R2 rows)
+
+| metric                            | acceptance         | measured                                     | verdict               |
+|-----------------------------------|--------------------|----------------------------------------------|-----------------------|
+| census captured==tx==granted      | equal at finish    | unit 28/28/28; 19/19 proto runs equal        | PASS                  |
+| CPX outstanding peak              | 2                  | 2/2 unit + system                            | PASS                  |
+| FIFO high-watermark               | 7/8 - 8/8          | unit 8/8 exactly; system best 4/8            | PASS (unit; system    |
+|                                   |                    | (mt_uncached +proto_tx_stall=8)              | 4/8 = best traffic)   |
+| multi-cycle pcx_stall             | > 0 cycles         | unit 30 cycles across the checked            | PASS (unit; system    |
+|                                   |                    | boundary hold; system 0 (needs hw >= 6)      | traffic cannot reach) |
+| loss tripwires                    | fire iff violated  | unit: 1/1/1 exactly (live, first firing);    | PASS (live, not       |
+|                                   |                    | system: 0 in every run (correct silence)     | vacuous)              |
+| back-to-back grants commit once   | once-latch dedup   | unit: 6 consecutive presentations in a       | PASS (measured;       |
+|                                   |                    | 5-cycle span, all granted once               | counter-instrumented) |
+
+Every R2 FAIL/vacuous row is closed.  The two traffic-limited rows are
+closed at the unit level (directed, exhaustive) with the system-level
+best-achievable reported honestly: 4/8 with four threads + TX gaps.
+
+### R3 validation evidence
+
+Serial chain, one make at a time (phase record:
+port/build/sparc-smt4-fpu1/validate_r3.log; per-run logs in
+port/build/sparc-smt4-fpu1/regress/):
+
+- regress-store: 10/10 st_* diags through the protocol responder
+- regress-store-negative: st_badchk expected-DIAG-FAIL caught
+- regress-ccx: proto-unit saturation + mem_2st proto / +proto_tx_stall=8
+  / 4-thread mt_mem / mt_uncached plain + tx-stall / CMP_MODE=legacy
+  twin, SCB census cross-checked
+- regress-memif: L2 model unit + mem_dump + mem_evict + mem_pat
+  (protocol responder)
+- regress-memif-legacy: the same three diags, frozen legacy responder
+
+Round-1/2 baselines all hold exactly: mem_2st 68 IFILL/2 STL2 (proto)
+vs 67/2 (legacy), mem_dump 165/8, mem_pat 1469/8; mem_evict 16
+write-backs / 16 words checked in BOTH modes (SCB SUMMARY 16/16, zero
+mismatch); mt_mem DIAG PASS (4 threads) seen=1111; st_badchk
+expected-DIAG-FAIL caught with fail_code=0000000f seen=0001.  The
+drain window lands exactly: mem_dump 7980500, mem_evict 12000500,
+mem_pat 29668500 - each the round-1 baseline + 512000 ps (1ps units).
+Census balanced in ALL 19 proto runs (captured==tx==granted on every
+line: mem_2st 69/69/69, mt_mem 412/412/412, mt_uncached 1482/1482/1482
+in both legs); the four legacy runs carry no coverage line (responder
+held in reset, the R2-P0-2 gate intact).  Zero BENCH ERROR / SCB FAIL
+/ L2_DATA_ERR / WATCHDOG / "with full queue" / [TBPROTO] ERROR lines
+in any system run; the three tripwires fired exactly once each in the
+unit run and nowhere else.

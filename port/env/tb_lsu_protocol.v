@@ -90,14 +90,34 @@ module tb_lsu_protocol (
    // Read the SAME boot image the bench loaded.  These mirror the bench
    // (module cmp_top) boot_mem_read / boot_prog_word functions; the
    // hierarchical reg reads are the proven pattern from the old code.
+   //
+   // PROTO_UNIT_TB (defined ONLY for the port/tb/tb_proto_unit.v build):
+   // the unit tb elaborates this module without the full chip, so the
+   // cmp_top.* XMRs below cannot resolve.  Read local shadow arrays
+   // instead - same sizes and indices as the bench arrays (BOOT_RED_WORDS
+   // = 1<<14, BOOT_LOW_WORDS = 1<<20); the unit tb preloads them
+   // hierarchically.  The full-chip build never defines the macro, so
+   // the shipped netlist keeps the `else text byte for byte.
    // ------------------------------------------------------------------
+`ifdef PROTO_UNIT_TB
+   reg [63:0] boot_mem_red [0:(1<<14)-1];
+   reg [63:0] boot_mem_low [0:(1<<20)-1];
+`endif
    function [63:0] mem_read64;
       input [39:0] pa;
       begin
          if (pa[39:28] == 12'hfff)
+`ifdef PROTO_UNIT_TB
+           mem_read64 = boot_mem_red[pa[16:3]];
+`else
            mem_read64 = cmp_top.boot_mem_red[pa[16:3]];
+`endif
          else if (pa[39:23] == 17'h0_0000)   // shadow covers PA < 8 MB
+`ifdef PROTO_UNIT_TB
+           mem_read64 = boot_mem_low[pa[22:3]];
+`else
            mem_read64 = cmp_top.boot_mem_low[pa[22:3]];
+`endif
          else
            mem_read64 = 64'b0;
       end
@@ -354,7 +374,12 @@ module tb_lsu_protocol (
    //       -> sparc0 CPX input.
    // thr_state decode (ifu.h): 00=IDLE 01=WAIT 02=HALT 05=RUN
    //                           07=SPEC_RUN 13=SPEC_RDY 19=RDY
+   //
+   // PROTO_UNIT_TB: this whole section reads cmp_top.iop.* hierarchy
+   // that only exists in the full-chip build - compiled out for the
+   // unit tb (see port/tb/tb_proto_unit.v).
    // ------------------------------------------------------------------
+`ifndef PROTO_UNIT_TB
    reg proto_probe;
    initial proto_probe = $test$plusargs("proto_probe") ? 1'b1 : 1'b0;
 
@@ -432,5 +457,6 @@ module tb_lsu_protocol (
       pp_thr0_d  <= pp_thr0;
       pp_src_d   <= pp_src[PCX_VLD];
    end
+`endif // PROTO_UNIT_TB
 
 endmodule

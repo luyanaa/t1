@@ -62,7 +62,7 @@ FPGA_PNR_FLAGS ?= --placer heap --no-tmdriv --freq 50 --timing-allow-fail
 FPGA_BUILD := $(BUILD)/fpga
 ASIC_DIR := $(ROOT)/port/asic
 
-.PHONY: all icarus verilator yosys smoke smoke-verilator diag-smoke fpu-smoke fpu-unit regress clean filelist-force \
+.PHONY: all icarus verilator yosys smoke smoke-verilator diag-smoke fpu-smoke fpu-unit proto-unit regress clean filelist-force \
 	cmp-env-build cmp-env-run cmp-diag cmp-diag-neg regress-core regress-memif regress-cmp regress-axi regress-all \
 	regress-store regress-store-negative regress-ccx regress-memif-legacy \
 	regress-modern regress-legacy regress-system \
@@ -250,6 +250,44 @@ l2mem-unit: $(BUILD)/tb_l2mem.vvp
 		{ cat $(BUILD)/l2mem_unit.log; exit 1; }
 	@tail -2 $(BUILD)/l2mem_unit.log
 
+# -----------------------------------------------------------------------
+# R3-P1-1: directed saturation unit test for the protocol responder
+# (port/env/tb_lsu_protocol.v).  Plays the CCX side at the pins: burst
+# captures with TX grants withheld drive the response FIFO to exactly
+# 8/8, pcx_stall is checked HIGH across 12+ cycles at the credit
+# boundary, then a grant-on drain must empty the FIFO with the census
+# intact (captured == tx == granted).  A second burst plus one extra
+# packet fires each tripwire EXACTLY once (unsupported rq, fifo full,
+# unexpected grant) - none of them has ever fired in a system run, so
+# this is the only place they are proven live.  Compiles
+# tb_lsu_protocol.v with -DPROTO_UNIT_TB: local boot-image shadow
+# arrays instead of the cmp_top.* XMRs, +proto_probe section compiled
+# out.  The full-chip build never defines the macro, so the shipped
+# netlist is unchanged.
+# -----------------------------------------------------------------------
+$(BUILD)/tb_proto_unit.vvp: $(ROOT)/port/tb/tb_proto_unit.v \
+		$(ROOT)/port/env/tb_lsu_protocol.v
+	@mkdir -p $(BUILD)
+	cd $(ROOT) && $(IVERILOG) -g2005 -s tb_proto_unit -DPROTO_UNIT_TB \
+		-o $@ port/tb/tb_proto_unit.v port/env/tb_lsu_protocol.v
+
+proto-unit: $(BUILD)/tb_proto_unit.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_proto_unit.vvp > $(BUILD)/proto_unit.log 2>&1 || \
+		{ cat $(BUILD)/proto_unit.log; exit 1; }
+	@grep -q "PROTO TB PASS" $(BUILD)/proto_unit.log || \
+		{ cat $(BUILD)/proto_unit.log; exit 1; }
+	@test $$(grep -c 'ERROR fifo full' $(BUILD)/proto_unit.log) -eq 1 || \
+		{ echo "proto-unit: fifo-full tripwire must fire exactly once"; \
+		  cat $(BUILD)/proto_unit.log; exit 1; }
+	@test $$(grep -c 'ERROR unexpected grant' $(BUILD)/proto_unit.log) -eq 1 || \
+		{ echo "proto-unit: unexpected-grant tripwire must fire exactly once"; \
+		  cat $(BUILD)/proto_unit.log; exit 1; }
+	@test $$(grep -c 'ERROR unsupported' $(BUILD)/proto_unit.log) -eq 1 || \
+		{ echo "proto-unit: unsupported-rq tripwire must fire exactly once"; \
+		  cat $(BUILD)/proto_unit.log; exit 1; }
+	@grep "\[TBPROTO\] COVERAGE" $(BUILD)/proto_unit.log
+	@tail -2 $(BUILD)/proto_unit.log
+
 # ---------------------------------------------------------------
 # Regression suites.  Every target greps for its own PASS marker and fails
 # loudly, so a green regression means the check ran - not that nothing
@@ -398,21 +436,30 @@ regress-store-negative: $(BUILD)/cmp_top_env.vvp \
 	@echo "REGRESSION PASS (store-negative: st_badchk DIAG FAIL caught by the runner)"
 
 # ---------------------------------------------------------------
-# CCX/PCX arbitration regression (P0-1/P0-2):
-#   (a) mem_2st through the protocol responder (cmp-diag default), plain
+# CCX/PCX arbitration regression (P0-1/P0-2, R3 acceptance closure):
+#   (a) proto-unit - directed responder saturation: response FIFO to
+#       exactly 8/8, pcx_stall held high at the credit boundary, drain
+#       census, and every tripwire fired exactly once (the only place
+#       they fire - no system run has ever hit one)
+#   (b) mem_2st through the protocol responder (cmp-diag default), plain
 #       - continuous PCX requests arbitrated against the L2 by the real CCX
-#   (b) mem_2st +proto_tx_stall=8 - a slow IOB fills the response FIFO;
+#   (c) mem_2st +proto_tx_stall=8 - a slow IOB fills the response FIFO;
 #       the P0-1 credit backpressure must hold the PCX grants without
 #       losing a request ("fifo full" / "unexpected grant" are errors)
-#   (c) mt_mem, 4 threads, protocol responder - concurrent PCX requesters
-#   (d) mem_2st CMP_MODE=legacy - the frozen legacy responder must stay
+#   (d) mt_mem, 4 threads, protocol responder - concurrent PCX requesters
+#   (e) mt_uncached, 4 threads, plain and +proto_tx_stall=8 - concurrent
+#       uncached IOB loads, the only system traffic that can stack the
+#       responder FIFO past the latency-bound single request; backpressure
+#       coverage re-measured in DIAG_STATUS.md
+#   (f) mem_2st CMP_MODE=legacy - the frozen legacy responder must stay
 #       green
-#   (e) SCB census cross-check - (a) and (d) must agree: the P0-2
+#   (g) SCB census cross-check - (b) and (f) must agree: the P0-2
 #       observation/responder split must not change what the bench records
 # ---------------------------------------------------------------
-regress-ccx: l2mem-unit \
+regress-ccx: l2mem-unit proto-unit \
 		$(BUILD)/diag/mem_2st/mem_2st.mem \
-		$(BUILD)/diag/mt_mem/mt_mem.mem
+		$(BUILD)/diag/mt_mem/mt_mem.mem \
+		$(BUILD)/diag/mt_uncached/mt_uncached.mem
 	@mkdir -p $(BUILD)/regress
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_2st/mem_2st.mem \
@@ -429,6 +476,17 @@ regress-ccx: l2mem-unit \
 		CMP_THREADS=4 \
 		CMP_MAXCYCLE=120000 CMP_TIMEOUT=3600
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mt_uncached/mt_uncached.mem \
+		CMP_LOG=$(BUILD)/regress/mt_uncached_proto.log \
+		CMP_THREADS=4 \
+		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mt_uncached/mt_uncached.mem \
+		CMP_LOG=$(BUILD)/regress/mt_uncached_txstall.log \
+		CMP_THREADS=4 \
+		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700 \
+		EXTRA_PLUSARGS=+proto_tx_stall=8
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_2st/mem_2st.mem \
 		CMP_LOG=$(BUILD)/regress/mem_2st_legacy.log \
 		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700 \
@@ -438,7 +496,7 @@ regress-ccx: l2mem-unit \
 	@if [ "$$(grep -h 'SCB SUMMARY' $(BUILD)/regress/mem_2st_proto.log | sed 's/.*SUMMARY //')" != \
 	      "$$(grep -h 'SCB SUMMARY' $(BUILD)/regress/mem_2st_legacy.log | sed 's/.*SUMMARY //')" ]; then \
 		echo "REGRESS-CCX FAIL: SCB SUMMARY differs between protocol and legacy modes"; exit 1; fi
-	@echo "REGRESSION PASS (ccx: proto + tx-stall + 4-thread + legacy mem_2st, SCB census cross-checked)"
+	@echo "REGRESSION PASS (ccx: proto-unit saturation + proto + tx-stall + 4-thread + uncached-mt x2 + legacy mem_2st, SCB census cross-checked)"
 
 regress-all: regress-core regress-memif regress-store regress-store-negative regress-ccx regress-cmp
 	@echo "REGRESSION PASS (all)"
