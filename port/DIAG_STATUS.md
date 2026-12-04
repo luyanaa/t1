@@ -832,14 +832,14 @@ C. Reset/SRAM contract (develop with AXI): reset -> control state and
    regress-cmp way-select X flood, item 5, is the standing
    counterexample of relying on simulation init.)
 D. Feature completion: ifill_l2 (cross-line, repeated), FPU
-   (fpu_smoke + fp_ldd landed R4: 4-thread faddd/fsubd/fmuld/fmovd
-   and fp load/store round-trips through the real FPU, both DIAG
-   PASS thread_status=0xf; fp_one remains - still uses the
-   truncating `set` idiom), atomics (CAS/CASX/SWAP/LDSTUB), SMT4
-   memory litmus, MMU (ASI/TLB/demap/page fault), SMP dual-core
-   coherence, RAS (CE/UE -> L2 CSR/CPX/trap), interrupts
-   (timer/IPI/external).  Note: a 4-SMT-thread mt_mem pass is NOT a
-   two-core coherence pass.
+   (complete: fpu_smoke + fp_ldd landed R4, fp_one R5 - 4-thread
+   faddd/fsubd/fmuld/fmovd and fp load/store round-trips through
+   the real FPU, all DIAG PASS thread_status=0xf), atomics
+   (CAS/CASX/SWAP/LDSTUB), SMT4 memory litmus, MMU
+   (ASI/TLB/demap/page fault), SMP dual-core coherence, RAS
+   (CE/UE -> L2 CSR/CPX/trap), interrupts (timer/IPI/external).
+   Note: a 4-SMT-thread mt_mem pass is NOT a two-core coherence
+   pass.
 
 ### R2 validation evidence
 
@@ -1421,6 +1421,75 @@ fp_one.s still builds its data pointer with the truncating 32-bit
 0xfffff001xxxx - the exact R3.5 P0-1 class): its stx/ldd pair
 round-trips through the truncated PA 0x00000000f001xxxx (L2), not
 the linked location, so apply the (1) idiom before trusting
-fp_one's data path.  The standing mem_img/mem_line default-mode
-hang (Known-red section above) is unchanged: still excluded from
-the chain, no new evidence this round.
+fp_one's data path (closed in R5 - see the R5 section below).
+The standing mem_img/mem_line default-mode hang (Known-red
+section above) is unchanged: still excluded from the chain, no
+new evidence this round.
+
+## R5 pass: fp_one closed - the last truncating `set` in the diag tree (this commit)
+
+R5 closes the sole R4 ledger entry.  fp_one.s - the minimal FP
+bring-up diag (THREAD_MASK 0x1; the TB still boots 4 threads on
+it: enable FP, stx 3.0/2.0/5.0 to memory, ldd them
+back, faddd, fcmpd/fbne against 5.0) - still built its data
+pointer with the truncating 32-bit `set`.  The before-run,
+captured before the edit, proves the green was vacuous: FPU SMOKE
+PASS, "DIAG PASS: good trap, thread_status=000000000000000f",
+all four threads reporting 1/2/4/8 - but through the truncated
+pointer.  The before .lst assembles `set fp_data, %o0` as `sethi
+%hi(0xf0010000), %o0; or %o0, 0x70, %o0` = 0x00000000f0010070
+(PA[39]=0, L2) while fp_data is linked at 0xfffff0010070, and
+the before vvp log routes the three stx/ldd pairs at
+addr=00f0010070/78/80.  stx and ldd use the same wrong %o0, so
+the round-trip is self-consistent through L2: the trap proves
+L2-backed FP arithmetic, not the declared .text data path.
+
+The fix mirrors the R4 (1) idiom exactly as fp_ldd.s:15-18
+spells it (mov 0xff,%g6; sllx %g6,32,%g6; set fp_data,%o0; or
+%o0,%g6,%o0).  The same run is then green through the real
+location: FPU SMOKE PASS, "DIAG PASS: good trap,
+thread_status=000000000000000f", threads reporting 1/2/4/8; the
+after .lst shows the full idiom with fp_data at 0xfffff0010078
+(.text grew 0x88 -> 0x90 from the two extra instructions) and
+the constructed pointer 0x000000FFF0010078 - the RED window
+(PA[39]=1), the same proven path as fpu_smoke/fp_ldd; the after
+vvp log routes the same three pairs at addr=fff0010078/80/88,
+the linked location, not L2.
+
+Zero baseline impact, by construction and by check: fp_one.s is
+not an input to any other make target (grep-verified in R4), and
+the shared env stays quiesced - `make cmp_top_env.vvp` on the
+fixed tree recompiles nothing (no rule fired, exit 0).
+
+### R5 acceptance
+
+| check                                   | result                             |
+|-----------------------------------------|------------------------------------|
+| fp_one 4 threads, real FPU              | FPU SMOKE PASS; "DIAG PASS: good   |
+|                                         | trap, thread_status=...000f";      |
+|                                         | statuses 1/2/4/8                   |
+| fp_one PA untruncated                   | g6/sllx/set/or idiom; VA           |
+|                                         | 0x000000FFF0010078 (RED window),   |
+|                                         | = linked fp_data 0xfffff0010078    |
+| stx/ldd routing (before -> after)       | addr=00f001007x (L2) ->            |
+|                                         | addr=fff001007x (RED window)       |
+| baseline quiescence                     | cmp_top_env.vvp: no rebuild; only  |
+|                                         | fp_one.s modified                  |
+
+### R5 validation evidence
+
+- fp_one before-run (vacuous pass, pre-edit capture): FPU SMOKE
+  PASS; DIAG PASS thread_status=...000f; .lst pointer truncated
+  to 0x00000000f0010070; vvp data pairs at 00f0010070/78/80
+- fp_one after-run (fixed): FPU SMOKE PASS; DIAG PASS
+  thread_status=...000f; .lst idiom complete; vvp data pairs at
+  fff0010078/80/88
+- quiescence: `make cmp_top_env.vvp` compiles nothing; git tree
+  shows only port/diag/fp_one.s modified
+
+Latent-bug ledger: the one R4 entry is CLOSED - fp_one's
+truncating `set`, by the (1) idiom, with the before/after
+address evidence above.  No new entries this round.  The standing
+mem_img/mem_line default-mode hang (Known-red section above) is
+unchanged: still excluded from the chain, no new evidence this
+round.

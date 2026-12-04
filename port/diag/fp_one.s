@@ -12,7 +12,10 @@ main:
 	or	%g1, 0x10, %g1
 	wrpr	%g1, 0, %pstate			! PSTATE.PEF = 1
 
-	set	fp_data, %o0
+	mov	0xff, %g6			! R5: fp_data lives at PA 0xff_f001xxxx;
+	sllx	%g6, 32, %g6			! `set' alone truncates the symbol to
+	set	fp_data, %o0			! 0xf001xxxx (an L2 PA) - the pre-fix run
+	or	%o0, %g6, %o0			! passed vacuously; rebuild PA[39:32]
 
 	sethi	%hi(0x40080000), %g2		! 3.0
 	sllx	%g2, 32, %g2
