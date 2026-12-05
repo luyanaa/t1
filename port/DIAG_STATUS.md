@@ -575,7 +575,8 @@ matrix in tb mode.
    flood, section above; unchanged by this pass; do not gate P0 work on it.
 2. Image-driven cmp-diag flows (mem_*/st_*/mt_mem, both modes): the primary
    verification profile; green across the matrix below (single documented
-   exception: mem_img/mem_line default-mode = pre-existing known-red).
+   exception: mem_img/mem_line default-mode = pre-existing known-red,
+   CLOSED in R6 - see the R6 section).
 3. Unit testbenches (l2mem-unit, dimm-unit): green.
 
 ### Validation matrix (this pass, vs locked baselines)
@@ -585,8 +586,8 @@ matrix in tb mode.
 | mem_sub   | PASS, 314/315 = baseline, SCB 16wb/20w    | PASS, 313/48/32 = def_fix exact          |
 | mem_evict | PASS, 16 WB + 16 SCB, SCB 16/16 = baseline| PASS, same; rebuilt-image +65 IFILL delta benign |
 | mem_dump  | PASS, 8 per-dw compares, stepping exact   | PASS via regress-memif (make path)      |
-| mem_img   | PASS, SCB 0                               | HANG -> see known-red below             |
-| mem_line  | PASS, SCB 0                               | HANG -> see known-red below             |
+| mem_img   | PASS, SCB 0                               | HANG -> see known-red below (CLOSED R6) |
+| mem_line  | PASS, SCB 0                               | HANG -> see known-red below (CLOSED R6) |
 | mem_pat   | PASS (first protocol-mode run, 1469 IFILL/8 STL2) | PASS (first def run, 1468 IFILL/8 STL2, SCB 0) |
 | st_* (10) | PASS 10/10 via regress-store              | n/a (protocol-mode suite)               |
 | st_badchk | expected-DIAG-FAIL caught by cmp-diag-neg | (negative control)                      |
@@ -596,12 +597,14 @@ Rebuilt diag images (mem_evict/mem_dump/mem_pat source edits) shift Q_IFILL
 by the added compare instructions (+65 in mem_evict, +32 in mem_sub-era
 rebuilds) - benign, firmware-size effect, not a capture defect.
 
-### Known-red: mem_img / mem_line DEFAULT-mode hang (PRE-EXISTING at 540cf44)
+### Known-red CLOSED in R6: mem_img / mem_line DEFAULT-mode hang (was PRE-EXISTING at 540cf44)
 Protocol-mode (tb) is green for both.  The DEFAULT-mode (legacy q_pkt
 responder) wedge is pre-existing - proven against the committed
 pre-rework bench, NOT introduced by this pass - so default-mode coverage
-for these two diags is waived until the legacy responder is fixed or
-retired (T1.x decision).
+for these two diags was waived until the legacy responder is fixed or
+retired (T1.x decision).  [R6: fixed, not retired - the waiver is
+lifted and the two diags joined regress-memif-legacy; see the R6
+section.]
 
 Wedge signature (identical in both diags, both benches): first IO store
 observed + forced-acked by the legacy responder (Q RESP rq=0100); the
@@ -627,13 +630,26 @@ refs, so the same images run):
 Lane E reworked observation (capture-on-grant) and added the protocol
 responder; neither touches the legacy forced-ack path that wedges.
 
-Root-cause characterization (for T1.x, not fixed here): the legacy q_pkt
-responder's forced-ST_ACK path services ONE IO store and never a second
-consecutive one; the core waits forever for that ack.  mem_img/mem_line
-are the only diags whose default-mode firmware issues consecutive IO
-stores - every green default-mode diag issues at most the trap handler's
-single IO store.  No default-mode baseline ever existed for these two
-diags (this pass ran them default-mode for the first time).
+Root-cause characterization (corrected in R6 with the probe-verified
+mechanism; full evidence in the R6 section): the legacy q_pkt responder
+held every forced CPX packet on cpx_spc_data_cx2 for FOUR cycles
+(q_hold <= 4'd4 at the drain deliver site) while the real L2 streams
+each packet for exactly one - and for an ST_ACK that difference is not
+absorbed.  lsu_qctl2.v's dfq_wr_en admits a dispatch-FIFO write EVERY
+cycle an ST_ACK sits on the bus (the unconditional cpx_st_ack_type
+term), and every written entry later pulses one STB dequeue
+(dfq_st_cmplt -> lsu_st_ack_dq_stb): four cycles of one forced ST_ACK
+= four DFQ entries = four dequeues for one store.  The first store
+still completes - its completion is the FIRST DFQ entry - which is why
+every single-IO-store diag stayed green; the corrupted STB accounting
+only bites the NEXT store, which never entered the STB: mem_img/
+mem_line, the only consecutive-IO-store firmware, wedged on the second
+store with the core stalled and no trap.  This paragraph previously
+said the core "waits forever for that ack" - wrong: the ack was
+delivered (four times over); what never came was the second store's
+STB admission.  No default-mode baseline ever existed for these two
+diags (the P0 pass ran them default-mode for the first time; R6
+created the first green default-mode runs for them).
 
 ### Operational constraints (measured - respect these)
 - REBUILD-STORM ROOT CAUSE FIXED THIS PASS: `filelist` used to be .PHONY, so
@@ -772,8 +788,9 @@ validation evidence below.
 ### R2 item 4: +tb_lsu_protocol is the modern CMP default
 
 mem_img/mem_line hang in legacy force mode (pre-existing at 540cf44,
-documented above) and pass in protocol mode - sufficient grounds to
-promote the protocol responder to the CMP default:
+documented above; closed in R6 - see the R6 section) and pass in
+protocol mode - sufficient grounds to promote the protocol responder
+to the CMP default:
 
 - cmp-diag / cmp-diag-neg take `CMP_MODE ?= proto` and add
   `+tb_lsu_protocol` unless `CMP_MODE=legacy`.  st_badchk (negative)
@@ -793,7 +810,9 @@ promote the protocol responder to the CMP default:
 - regress-memif-legacy keeps the frozen path exercised
   (mem_dump/mem_evict/mem_pat, *_legacy.log).  mem_img/mem_line stay
   out of both memif profiles (legacy = documented known-red; they move
-  into the modern profile when it owns the diag set).
+  into the modern profile when it owns the diag set).  [R6: the
+  known-red closed - they joined the LEGACY profile, the only one that
+  owns their diag set so far; see the R6 section.]
 
 ### R2-P1-2 (notes, no code this pass): transaction ordering for the AXI backend
 
@@ -1424,7 +1443,7 @@ the linked location, so apply the (1) idiom before trusting
 fp_one's data path (closed in R5 - see the R5 section below).
 The standing mem_img/mem_line default-mode hang (Known-red
 section above) is unchanged: still excluded from the chain, no
-new evidence this round.
+new evidence this round.  [Closed in R6 - see the R6 section.]
 
 ## R5 pass: fp_one closed - the last truncating `set` in the diag tree (this commit)
 
@@ -1492,4 +1511,163 @@ truncating `set`, by the (1) idiom, with the before/after
 address evidence above.  No new entries this round.  The standing
 mem_img/mem_line default-mode hang (Known-red section above) is
 unchanged: still excluded from the chain, no new evidence this
-round.
+round.  [Closed in R6 - see the R6 section.]
+
+## R6 pass: mem_img/mem_line default-mode hang closed - the forced-ST_ACK four-cycle hold (this commit)
+
+The last Known-red is closed, and closing it removed the bug's own
+footprint from the green legacy baselines.  The legacy q_pkt responder
+held every forced CPX packet on cpx_spc_data_cx2 for four cycles
+(q_hold <= 4'd4 at the drain deliver site) while the real L2 streams
+each packet for exactly one.  For most packet types the duplication is
+absorbed (ifill/load by the DFQ bypass's conditional admission, evict
+by idempotent invalidates); for an ST_ACK it is not.  lsu_qctl2.v's
+dfq_wr_en admits a dispatch-FIFO write EVERY cycle an ST_ACK sits on
+the bus (the unconditional cpx_st_ack_type term), and every written
+entry later pulses one STB dequeue (dfq_st_cmplt ->
+lsu_st_ack_dq_stb): four cycles of one forced ST_ACK = four DFQ
+entries = four dequeues for one store.
+
+### R6 mechanism proof (the committed L2_STB_TRACE probe)
+
+The probe (cmp_top_env.v, under the ifdef, compiled out of the
+canonical build; 20 signals across the qctl2/stb_ctl acceptance path,
+window 5.15-5.60M ps) ran on mem_img CMP_MODE=legacy before and after
+the fix - same window, same wedge point.
+
+Before (r6_memimg_legacy_trace2.log), the run wedges.  The first IO
+store (t=5242500, pa=fff0020008, data=5566778855667788, sz=2) is
+captured and its forced ST_ACK delivered at t=5249500; the probe shows
+the packet decoded cleanly (dcd=1 loc=1 tid0=1, ackv=1) and held four
+cycles with wr=1 at t=5250500/5251500/5252500/5253500 (the 5252500
+cycle prints no line because nothing changed) - four DFQ writes, and
+the acceptance path pays for all four: cmplt/stdq/dq0 pulse at
+t=5253500/5254500/5255500/5256500 (four completions, four STB
+dequeues for the one store), the one-hot dequeue state walking entries
+0-3 (rst 00000001 at t=5255500 -> 00000010 at t=5256500 with svld
+dropping to 00000000 -> 00000100 -> 00001000 -> 00000000), and
+svld=00000000 from t=5256500 through the last probe line (t=5274500):
+no store ever entered the STB again.  The second IO store
+(pa=fff002000c) never issued; the core stalled with no trap; the run
+died at max_cycle=6000 ($finish 6534510, "CMP-DIAG FAIL (no DIAG PASS
+verdict for 1 thread(s) ...)", make Error 1).  The first store itself
+completed normally - its completion is the FIRST DFQ entry - which is
+exactly why every single-IO-store diag stayed green.
+
+After (r6_memimg_legacy_fixed_trace.log) the same probe shows the same
+ST_ACK presented for ONE cycle: wr=1 once (t=5250500; by t=5251500 the
+packet is already gone, dcd=0 wr=0), ONE completion (cmplt/stdq/dq0 at
+t=5253500 only), rst walking to 00000001 (t=5255500) and svld clearing
+at t=5256500 - one entry in, one retired.  The second store enters the
+STB cleanly (t=5265500 svld=00000010 io=00000010, aptr 00000001 ->
+00000010 at t=5266500) and is acked the same way (wr=1 once at
+t=5276500, one completion at t=5279500, rst=00000010 at t=5281500,
+svld clears at t=5282500); the trap store takes entry 2 (t=5480500
+svld=00000100, aptr 00000100) and its ack is one cycle too (wr=1 once
+at t=5489500, one completion at t=5492500, svld clears at t=5495500)
+- one entry per store, all three acks 1:1 end to end.  All three IO
+stores issue (fff0020008, fff002000c, the trap's fff0020000) with
+three forced ST_ACKs 1:1, and the run ends "DIAG PASS (1 thread(s)):
+seen=0001", $finish 6132500.
+
+### R6 fix and the T1.x decision
+
+Bench-only, one line at the drain deliver site (cmp_top_env.v): a
+forced ST_ACK is presented for ONE cycle - q_hold <= 4'd1 when the
+packet just delivered is type 4'b0100; every other packet type keeps
+the historical four-cycle hold, so the frozen legacy ifill/evict
+timing is untouched.  The deliver site is gated on !tb_lsu_on, so the
+change is unreachable in protocol mode - confirmed empirically below:
+the mem_2st proto canary is byte-identical to its R4 log.
+
+The decision the Known-red deferred to "T1.x" is made: the responder
+is fixed, not retired; the default-mode coverage waiver for mem_img/
+mem_line is lifted; the two diags join regress-memif-legacy (now five
+legs: mem_img, mem_line, then the frozen trio) and stay out of the
+modern profile until it owns the diag set.
+
+### R6: the +8000 ps legacy finish re-pin (the bug's own footprint, removed)
+
+Every frozen legacy run moved its $finish by EXACTLY +8000 ps, with an
+identical decomposition in all four.  The verdict store, the DIAG PASS
+print and the forced ST_ACK delivery are byte-identical in time
+(verdict store / forced ack: mem_dump 6658500/6665500, mem_evict
+10006500/10013500, mem_pat 22396500/22403500, mem_2st 5470500/
+5477500), and no BOOT store line differs in any diff.  After the
+ST_ACK, the fixed responder delivers the handler's remaining fetch
+data 3000 ps sooner (the removed hold cycles), and the handler then
+runs ONE fetch line further than it ever could before: the fixed
+runs' last delivered packet is the fff00040e8 line's response
+(mem_dump t=6693500, mem_evict 10041500, mem_pat 22431500, mem_2st
+5505500) while every pre-R6 run stops after fff00040e4's (6685500 /
+10033500 / 22423500 / 5497500); delivered-packet counts (Q IFILL +
+Q RESP) 329->331, 713->715, 2937->2939, 135->137.  In all eight runs
+the finish is the last delivered packet + 616000 ps (the quiescence
+drain), so the finish delta is exactly the last-delivery delta:
++8000.
+
+The pre-R6 cores stop issuing fetches one handler line short of the
+fixed runs' - the over-delivered ack's footprint on the post-verdict
+run.  The verdict was already latched, so no check saw it; a stopped
+core reads as quiet to the R4 quiescence drain.  The green legacy
+finishes were therefore partly the bug's own silence; +8000 is that
+artifact being removed, with every checkable quantity (verdict, SCB
+summary, store captures, ack times) unchanged.
+
+| run       | pre-R6 finish | R6 finish | delta |
+|-----------|---------------|-----------|-------|
+| mem_2st   | 6113500       | 6121500   | +8000 |
+| mem_dump  | 7301500       | 7309500   | +8000 |
+| mem_evict | 10649500      | 10657500  | +8000 |
+| mem_pat   | 23039500      | 23047500  | +8000 |
+
+(1ps units.  The pre-R6 values are the R4 validation [6]-step legacy
+runs - the last runs of the committed R4/R5 tree, preserved as
+r6_before_*.log.  The R4 finish-pin table further up is the PROTOCOL
+legs - mem_dump 8030500, mem_evict 12050500, mem_pat 29718500 -
+which R6 does not touch.  New legs: mem_img 6132500, mem_line
+7031500 - the first green default-mode finishes for these two diags.)
+
+### R6 acceptance
+
+| check                                 | result                                                                                                                                                             |
+|---------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| mem_img legacy (fixed)                | DIAG PASS (1 thread(s)); 3 IO stores + 3 forced ST_ACKs 1:1; SCB wb=0; finish 6132500                                                                              |
+| mem_line legacy (fixed)               | DIAG PASS (1 thread(s)); 16 consecutive IO stores (fff0020010-004c) + trap store, 17 forced ST_ACKs 1:1; SCB wb=0; finish 7031500                                  |
+| frozen trio + ccx mem_2st legacy      | DIAG PASS x4; byte-identical through the forced ST_ACK delivery; SCB summaries identical (mem_evict 16/16 wb/words, others 0); finish +8000 each (re-pinned above) |
+| mem_2st proto canary                  | BYTE-IDENTICAL to its R4 log: census captured=69 tx=69 granted=69 ld_rq=0 st_rq=1 ifill_rq=68, finish 6436500, SCB SUMMARY wb=0                                    |
+| probe compiled out of canonical build | 0 STB2 lines in all 7 logs; canonical netlist 224512707 bytes, stamp extradefs=                                                                                    |
+
+### R6 validation evidence
+
+- before-state wedge re-reproduced on the R5 tree first (canonical
+  netlist, max_cycle=20000): r6_memimg_legacy_before.log - first IO
+  store t=5242500 pa=fff0020008 data=5566778855667788, forced ack
+  t=5249500, second store never issued, no trap, "terminated by
+  reaching max cycles = 20000" ($finish 20534510; 46584 lines; MON
+  cycle 20000 active=0000000f good=00000000; make: "CMP-DIAG FAIL (no
+  DIAG PASS verdict for 1 thread(s) ...)", Error 1 -
+  r6_memimg_legacy_make.log)
+- instrumented before (EXTRA_DEFS=-DL2_STB_TRACE riding on the
+  cmp-diag make itself - the stamp records extradefs=, so a plain
+  make silently reverts the netlist to canonical by design):
+  r6_memimg_legacy_trace2.log - the four wr cycles, the four
+  cmplt/stdq/dq0 pulses, the rst 0-3 walk, svld=0 forever, quoted
+  above (max_cycle=6000, $finish 6534510, make Error 1 -
+  r6_memimg_trace_make2.log)
+- instrumented after (fix + probe): r6_memimg_legacy_fixed_trace.log
+  - the 1:1 acceptance, the clean entry-0/1/2 STB walk, DIAG PASS,
+  $finish 6132500 (make log r6_memimg_fixed_trace_make.log:
+  "CMP-DIAG PASS: mem_img.mem  write-backs=0")
+- canonical after (plain make, netlist reverted to 224512707 bytes
+  with the fix compiled in, probe compiled out):
+  regress-memif-legacy 5/5 legs + the ccx mem_2st legacy twin + the
+  mem_2st proto canary, all DIAG PASS; per-leg logs r6_after_*.log,
+  preserved pre-R6 pairs r6_before_*.log, diffs r6_diff_*.txt (all
+  in /tmp/opencode/)
+- proto canary byte-diff: empty (r6_before_mem_2st_proto.log ==
+  r6_after_mem_2st_proto.log, 888191 bytes each)
+
+Latent-bug ledger: no new entries this round.  The standing
+mem_img/mem_line default-mode hang - the last Known-red - is CLOSED
+(mechanism, fix and before/after evidence above).

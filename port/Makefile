@@ -341,10 +341,12 @@ regress-cmp: cmp-env-run
 	@echo "REGRESSION PASS (cmp: full chip + DDR + SJM 4/5 + POR)"
 
 # R2 item 4: memif now runs the protocol responder (the cmp-diag
-# default).  mem_img/mem_line stay OUT of both memif profiles: they hang
-# in legacy force mode (pre-existing at 540cf44, see DIAG_STATUS.md) and
-# pass in protocol mode - they move into the modern profile when it owns
-# the diag set.
+# default).  mem_img/mem_line stay OUT of the modern profile until it
+# owns the diag set.  R6 moved them INTO the legacy profile: their
+# default-mode wedge (the four-cycle forced-ST_ACK hold delivered four
+# duplicate DFQ acks for one store) is closed this round, and they are
+# the only consecutive-IO-store firmware - the legacy responder's
+# ST_ACK path has no other coverage (see DIAG_STATUS.md R6).
 regress-memif: l2mem-unit \
 		$(BUILD)/diag/mem_dump/mem_dump.mem \
 		$(BUILD)/diag/mem_evict/mem_evict.mem \
@@ -367,12 +369,26 @@ regress-memif: l2mem-unit \
 # Frozen-legacy twin of regress-memif (R2 item 4): the same diags with
 # CMP_MODE=legacy keep the original force-based boot responder exercised
 # and comparable - drift between the two modes is caught by the ccx SCB
-# census cross-check.
+# census cross-check.  R6 adds mem_img/mem_line (legacy-only until the
+# modern profile owns the diag set): the only consecutive-IO-store
+# firmware, pinning the fixed one-cycle ST_ACK presentation.
 regress-memif-legacy: l2mem-unit \
+		$(BUILD)/diag/mem_img/mem_img.mem \
+		$(BUILD)/diag/mem_line/mem_line.mem \
 		$(BUILD)/diag/mem_dump/mem_dump.mem \
 		$(BUILD)/diag/mem_evict/mem_evict.mem \
 		$(BUILD)/diag/mem_pat/mem_pat.mem
 	@mkdir -p $(BUILD)/regress
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mem_img/mem_img.mem \
+		CMP_LOG=$(BUILD)/regress/mem_img_legacy.log \
+		CMP_MAXCYCLE=20000 CMP_TIMEOUT=1200 \
+		CMP_MODE=legacy
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mem_line/mem_line.mem \
+		CMP_LOG=$(BUILD)/regress/mem_line_legacy.log \
+		CMP_MAXCYCLE=20000 CMP_TIMEOUT=1200 \
+		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_dump/mem_dump.mem \
 		CMP_LOG=$(BUILD)/regress/mem_dump_legacy.log \
@@ -388,7 +404,7 @@ regress-memif-legacy: l2mem-unit \
 		CMP_LOG=$(BUILD)/regress/mem_pat_legacy.log \
 		CMP_MAXCYCLE=40000 CMP_TIMEOUT=2700 \
 		CMP_MODE=legacy
-	@echo "REGRESSION PASS (memif-legacy: mem_dump + mem_evict + mem_pat through the frozen legacy responder)"
+	@echo "REGRESSION PASS (memif-legacy: mem_img + mem_line + mem_dump + mem_evict + mem_pat through the frozen legacy responder)"
 
 regress-modern: regress-core regress-memif regress-store regress-store-negative regress-ccx
 	@echo "REGRESSION PASS (modern: core + protocol-mode memif + store + store-negative + ccx)"

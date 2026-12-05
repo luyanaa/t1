@@ -2279,6 +2279,86 @@ always @(posedge cmp_top.iop.cmp_gclk) begin
 end
 `endif
 
+// R6 (mem_img/mem_line known-red): trace the forced-ST_ACK acceptance
+// path end to end - qctl2's combinational decode (type, cpuid match,
+// squash), the DFQ admission/completion pulses (an ST_ACK reaches the
+// STB dequeue only after traversing the DFQ: dfq_st_cmplt), the tid0
+// ack pulse, and stb_ctl0's ack pointer / entry states / PCX-issue
+// pointer.  Same window as the STB probe above.
+`ifdef L2_STB_TRACE
+integer stb2_n;
+reg [79:0] stb2_prev;
+initial begin stb2_n = 0; stb2_prev = 80'hx; end
+always @(posedge cmp_top.iop.cmp_gclk) begin
+   if ($time >= 5150000 && $time <= 5600000) begin
+     if (({cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_st_ack_type,
+           cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_local_st_ack_type,
+           cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.squash_ack,
+           cmp_top.iop.sparc0.lsu.cpx_st_ack_tid0,
+           cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_pkt_thrd_sel,
+           cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_wr_en,
+           cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.vld_dfq_pkt,
+           cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_st_cmplt,
+           cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.stdq_active_e,
+           cmp_top.iop.sparc0.lsu.lsu_st_ack_dq_stb[0],
+           cmp_top.iop.sparc0.lsu.stb_ctl0.ack_vld,
+           cmp_top.iop.sparc0.lsu.stb_ctl0.dec_ackptr,
+           cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_vld,
+           cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_ack,
+           cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_io,
+           cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_ced,
+           cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_rst,
+           cmp_top.iop.sparc0.lsu.stb_ctl0.stb_rd_for_pcx,
+           cmp_top.iop.sparc0.lsu.stb_ctl0.stb_pcx_rptr,
+           cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.const_cpuid} !== stb2_prev) && (stb2_n < 240)) begin
+        stb2_prev = {cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_st_ack_type,
+                     cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_local_st_ack_type,
+                     cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.squash_ack,
+                     cmp_top.iop.sparc0.lsu.cpx_st_ack_tid0,
+                     cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_pkt_thrd_sel,
+                     cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_wr_en,
+                     cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.vld_dfq_pkt,
+                     cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_st_cmplt,
+                     cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.stdq_active_e,
+                     cmp_top.iop.sparc0.lsu.lsu_st_ack_dq_stb[0],
+                     cmp_top.iop.sparc0.lsu.stb_ctl0.ack_vld,
+                     cmp_top.iop.sparc0.lsu.stb_ctl0.dec_ackptr,
+                     cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_vld,
+                     cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_ack,
+                     cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_io,
+                     cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_ced,
+                     cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_rst,
+                     cmp_top.iop.sparc0.lsu.stb_ctl0.stb_rd_for_pcx,
+                     cmp_top.iop.sparc0.lsu.stb_ctl0.stb_pcx_rptr,
+                     cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.const_cpuid};
+        stb2_n = stb2_n + 1;
+        $display("STB2 t=%0t dcd=%b loc=%b sq=%b tid0=%b tsel=%b wr=%b vldp=%b cmplt=%b stdq=%b dq0=%b ackv=%b aptr=%b svld=%b sack=%b io=%b ced=%b rst=%b rdfpcx=%b rptr=%b cpuid=%b",
+                 $time,
+                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_st_ack_type,
+                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_local_st_ack_type,
+                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.squash_ack,
+                 cmp_top.iop.sparc0.lsu.cpx_st_ack_tid0,
+                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_pkt_thrd_sel,
+                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_wr_en,
+                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.vld_dfq_pkt,
+                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_st_cmplt,
+                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.stdq_active_e,
+                 cmp_top.iop.sparc0.lsu.lsu_st_ack_dq_stb[0],
+                 cmp_top.iop.sparc0.lsu.stb_ctl0.ack_vld,
+                 cmp_top.iop.sparc0.lsu.stb_ctl0.dec_ackptr,
+                 cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_vld,
+                 cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_ack,
+                 cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_io,
+                 cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_ced,
+                 cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_rst,
+                 cmp_top.iop.sparc0.lsu.stb_ctl0.stb_rd_for_pcx,
+                 cmp_top.iop.sparc0.lsu.stb_ctl0.stb_pcx_rptr,
+                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.const_cpuid);
+     end
+   end
+end
+`endif
+
 
 `ifdef L2_STB_TRACE
 integer pcx_n;
@@ -2646,7 +2726,25 @@ end
         force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b1;
         q_head = q_head + 3'd1;
         q_cnt  = q_cnt - 4'd1;
-        q_hold <= 4'd4;
+        // R6: present a forced ST_ACK for ONE cycle, not the historical
+        // four.  qctl2 writes EVERY cycle an ST_ACK sits on
+        // cpx_spc_data_cx2 into its dispatch FIFO unconditionally
+        // (lsu_qctl2.v dfq_wr_en: "(cpx_st_ack_type) | ..."), and each
+        // written entry later pulses one STB dequeue (dfq_st_cmplt ->
+        // lsu_st_ack_dq_stb).  The real L2 streams each CPX packet for
+        // exactly one cycle; the four-cycle hold delivered FOUR
+        // duplicate acks for ONE store (STB2 probe: wr/cmplt/dq0
+        // pulsed 4x, the dequeue pointer walked entries 0-3 for a
+        // single entry-0 store, then no store ever entered the STB
+        // again).  mem_img/mem_line - the only firmware with
+        // consecutive IO stores - wedged on the second store;
+        // single-IO-store diags stayed green only because nothing
+        // followed the phantom dequeues.  Other packet types keep the
+        // historical four-cycle hold: their duplication is absorbed
+        // (ifill/load by the DFQ bypass's conditional admission,
+        // evict by idempotent invalidates) and that timing is part of
+        // the frozen legacy baselines.
+        q_hold <= (q_pkt[q_head - 3'd1][143:140] == 4'b0100) ? 4'd1 : 4'd4;
         $display("[cmp_top_env] Q RESP   t=%0t rq=%b vld=%b",
                  $time, q_pkt[q_head-3'd1][143:140], q_pkt[q_head-3'd1][`CPX_VLD]);
       end
