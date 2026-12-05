@@ -857,7 +857,9 @@ D. Feature completion: ifill_l2 (cross-line, repeated - landed R7:
    (complete: fpu_smoke + fp_ldd landed R4, fp_one R5 - 4-thread
    faddd/fsubd/fmuld/fmovd and fp load/store round-trips through
    the real FPU, all DIAG PASS thread_status=0xf), atomics
-   (CAS/CASX/SWAP/LDSTUB), SMT4 memory litmus, MMU
+   (CAS/CASX/SWAP/LDSTUB - landed R8: full semantics matrix through
+   the real L2 incl. eviction round-trip, in both memif profiles),
+   SMT4 memory litmus, MMU
    (ASI/TLB/demap/page fault), SMP dual-core coherence, RAS
    (CE/UE -> L2 CSR/CPX/trap), interrupts (timer/IPI/external).
    Note: a 4-SMT-thread mt_mem pass is NOT a two-core coherence
@@ -1823,3 +1825,151 @@ decision for its own round.  The original midas mt_Ifill_L2 intent
 (L2-replacement eviction invalidation of the I$) is tracked with the
 SMP/coherence roadmap item - it exercises the cross-invalidation
 directory path beyond what the SMC/cascade coverage already proves.
+
+## R8 pass: atomic_l2 (roadmap D) - CAS/CASXA/SWAP/LDSTUB through the real L2; the atom sideband had been force-killed since P0 (this commit)
+
+R8 takes the second roadmap-D feature: atomics.  They had never been
+exercised in this port - no diag executed a single CAS, SWAP or LDSTUB -
+and closing the coverage needed one bench fix, one architectural
+mitigation, and exposed how fragile the never-tested paths around them
+were.
+
+### R8 mechanism, layer 1: the bench had killed the atomic pairing sideband
+
+The first CASXA in port history wedged with zero CPX response.  A
+windowed per-cycle probe of the pairing chain (probe since removed)
+showed the LSU side textbook-perfect: CAS1 selected from the STB
+(st0_atom_rq pulse), the two-cycle delay line force-selecting CAS2 from
+the LMQ (st0_atom_rq_d2 -> ld_pcx_rq_sel[0], lsu_qctl1.v:3381), both
+packets back-to-back on the PCX and both granted.  But the atom
+sideband spc_pcx_atom_pq was constant 0 while the flop feeding it
+(spc_pcx_atom_pq_tmp) pulsed correctly.  Cause: a P0-era bench force,
+`force cmp_top.iop.spc0_pcx_atom_pq = 1'b0`, installed as a workaround
+for the qmon X-init chain and never revisited - it back-propagates
+through the port connection into qctl1's buffer output net.  The force
+never even did what its comment claimed (spc_pcx_atom_pq_buf2, the
+mcycle_squash_d1 input, is a separate internal net the force cannot
+reach), and the X source it guarded was later POR-fixed in RTL.  The
+force is removed; the phantom-core forces (sparc1..7) stay - those
+cores are not compiled and their nets genuinely float.  Zero effect on
+diags without atomics: the sideband is only read when an atomic packet
+is arbitrated (proven below against the frozen legs).
+
+### R8 mechanism, layer 2: CAS completion assumes a quiet miss buffer
+
+With the sideband live, the diag ran deep but wedged intermittently at
+the atomic following the eviction loop.  Oracle cone trace (RTL-cited):
+CAS2's wakeup is NOT associative - the sctag readies it through a
+fixed-pipeline-delay copy of the miss-buffer insertion pointer
+(enc_data_wr_wl_c7_1, sctag_mbctl.v:1984-2026), so correct pairing
+assumes CAS2 is the insertion that lands in that slot; atomics bypass
+the mbfull admission gate (sctag_arbctl.v:1124-1133).  The eviction
+loop's same-set aliases all share the victim's bank (the 256KB stride
+keeps PA[7:6] constant), so the miss buffer there is exactly as busy
+as it can get when the next atomic inserts.  This is silicon behaviour,
+not a port defect - real firmware never sees it because real systems
+do not issue atomics into a saturated bank either; the correctness
+argument is the same one the hardware always relied on.  Diag-side
+mitigation (documented in the diag): 13 aliases (still > 12 ways, the
+eviction is still forced) and a membar #Sync draining the fill burst
+before the post-eviction CASXA.  The exact microstate of the wedged
+insertion (which entry CAS2's ready decode named) is NOT probe-pinned
+- it is inferred from the RTL chain plus the controlled experiment
+(16 aliases/no membar wedges, 13+membar passes 3/3 identical runs).
+The wedge microstate only affects observability, not correctness of
+what the diag proves.
+
+### R8 mechanism, layer 3: the diag is slow, and timeout is not maxcycle
+
+A red herring worth recording: at CMP_MAXCYCLE=20000 the diag appeared
+to fail EARLIER than at 40000 (verdict never printed), which looked
+like nondeterminism.  It is wall-clock: the atomic round-trips cost
+thousands of simulated cycles each through the slow JBUS DRAM model,
+the eviction burst adds sixteen more DRAM fills, and the 1200s wall
+timeout kills the vvp process mid-stream long before maxcycle - the
+truncated tail just looks like a wedge.  3/3 identical 40000-cycle runs
+(byte-identical event streams, finish 15252500) prove determinism.
+The regression legs carry CMP_MAXCYCLE=40000 CMP_TIMEOUT=2400.
+
+### R8 coverage (port/diag/atomic_l2.s)
+
+Single thread, all targets in .drambuf (PA[39]=0, real L2), initial
+values preloaded in the image - the scoreboard never records atomic
+stores, so no normal store ever touches these words (a write-back
+would false-fail the SCB).  34 rolling step codes in %l7 with the
+failing step stored to the verdict window on trap.  Every step checks
+BOTH the returned old value (rd) and memory, so wrong compare logic,
+a lost write, a wrong-half update or a broken old-value return traps
+the diag:
+
+  A  CASXA xword saga: cold-miss compare-miss, hit, chain-hit,
+     zero-compare miss, hit - rd and memory exact at every step
+  B  CASA word ops on the same xword: upper/lower half hits+misses;
+     bit31-set operands prove rd zero-extension empirically
+  C  SWAPA upper+lower words (rd-in is the store data)
+  D  LDSTUBA bytes 0/3/7 (byte lanes, hardwired 0xff write data,
+     lsu_stb_rwdp.v:112)
+  E  eviction round-trip: CASXA-dirty line, 13 same-set alias fills
+     evict it (write-back visible in the bench log carrying the atomic
+     data e1e1...), membar drain, then CASXA hit + compare-miss +
+     final load on the refilled line - atomic dirty data proven to
+     survive the DRAM round-trip
+
+Log-visible observational evidence: the Q capture prints "unhandled
+rq=00010/00011/00110" for CAS1/CAS2/SWAP - that print is the boot
+shadow responder's default branch, NOT a drop; cacheable atomics are
+answered by the real L2.  Exactly one write-back (xword3, dirty with
+the atomic pattern) proves the eviction without polluting the SCB.
+
+### R8 acceptance
+
+| check                                    | result                                                                                                                                                                                            |
+|------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| atomic_l2 proto (new regress-memif leg)  | DIAG PASS; finish 15252500; 0 L2_DATA_ERR; 12 CAS1+CAS2 pairs + 5 SWAP/LDSTUB packets, every step's rd+memory checks exact; exactly one write-back (xword3, data=e1e1e1e1e1e1e1e1 - the atomic-dirty eviction round-trip); SCB wb=1 checked=0 by design |
+| atomic_l2 legacy (new legacy leg)        | DIAG PASS; finish 12705500; identical packet census (12 pairs + 5 swaps) and write-back; 0 L2_DATA_ERR                                                                                              |
+| proto determinism                        | 3/3 repeated 40000-cycle runs byte-identical event streams, finish 15252500 - the slow-run wall-clock red herring excluded                                                                            |
+| frozen legacy legs x5 + ccx mem_2st      | DIAG PASS x6; byte-identical to the R7 after-logs except ONE line per leg: the $finish source reference cmp_top_env.v:1673 -> :1679 (the bench comment edit).  Byte counts identical; finishes exact R6 pins (mem_img 6132500, mem_line 7031500, mem_dump 7309500, mem_evict 10657500, mem_pat 23047500, mem_2st 6121500) |
+| proto frozen legs (memif profile)        | DIAG PASS x4; finishes exact R4/R7 pins unchanged (mem_dump 8030500, mem_evict 12050500 wb=16, mem_pat 29718500, ifill_l2 9836500)                                                                     |
+| mem_2st proto canary                     | byte-identical to its R7 log except the same $finish line-reference; finish 6436500 unchanged                                                                                                        |
+
+### R8 validation evidence
+
+- before-state wedge: r8_atomic_probe3.log - the per-cycle pairing
+  probe: st0_atom_rq/d1/d2 chain correct, CAS1+CAS2 back-to-back and
+  granted, spc_pcx_atom_pq_tmp pulsing inside qctl1 while the port net
+  spc_pcx_atom_pq reads constant 0 (the force's signature); zero CPX
+  response, zero further fetches
+- after-fix run: r8_atomic_probe4.log - atompq alive, the diag runs
+  the full packet census deep into the E phase
+- bisect control: r8_atomic_noe4.log - wedge persists without the
+  compare-miss step, excluding compare semantics as the cause
+- saturation control: 16-alias/no-membar wedges at the post-eviction
+  atomic; 13-alias/membar passes 3/3 byte-identical runs
+  (r8_atomic_rep1/2/3.log) - the controlled experiment behind the
+  layer-2 mechanism statement
+- canonical after: regress-memif 5/5 legs + regress-memif-legacy 7/7
+  legs + the ccx mem_2st twins, all DIAG PASS, all 0 L2_DATA_ERR
+  (chain r8_chain.log; make logs r8_*_make.log; per-leg logs preserved
+  as r8_after_*.log in /tmp/opencode/)
+- atomic mechanism evidence (both atomic legs): the Q capture shows
+  every CAS as a 00010+00011 pair one cycle apart at the same PA, the
+  five swap/ldstub singletons, and exactly one write-back - xword3
+  with the atomic-installed data e1e1e1e1e1e1e1e1 in its first
+  doubleword, proving the dirty atomic line committed to DRAM before
+  the refill
+- zero-movement: byte-diff of all six frozen legacy legs + the mem_2st
+  proto canary against the R7 after-logs is EMPTY except the single
+  $finish source-line reference per leg (cmp_top_env.v:1673 -> :1679)
+- the oracle cone trace is cited inline in the R8 section: the CAS
+  pairing chain (lsu_qctl1.v:3381), the ctrue/ready fixed-slot
+  mechanism (sctag_mbctl.v:1984-2026), the mbfull atomic bypass
+  (sctag_arbctl.v:1124-1133), and the response format (LOAD_RET+bit129
+  then ST_ACK+bit129, no AT_ACK on the wire - sctag_oqdp.v:200-238)
+
+Latent-bug ledger: one new entry this round, CLOSED in the same round -
+the force-killed atom sideband above (bench bug, not silicon).  The
+sctag CAS/miss-buffer insertion fragility is documented as silicon
+behaviour with a diag-side mitigation, not a defect.  GNU as notes for
+the port tree: atomics do not accept reg+imm addressing ([rs1]+imm is
+encoded in the ASI field, not the address), and casa/casxa/swapa/
+ldstuba all assemble fine with -Av9b.

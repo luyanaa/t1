@@ -939,10 +939,16 @@ module cmp_top;
 
     // (4) sparc1..7 are not compiled (iop.v:3595/3684/4129); their PCX
     //     request/atom nets float into the shared arbiter.  HOLD at 0.
-    //     sparc0's atom_pq must be driven too: spc_pcx_atom_pq_buf2 feeds
-    //     mcycle_squash_d1 (lsu_qctl1:3493) which is the most likely X that
-    //     blocks the 2nd+ IMISS request.
-    force cmp_top.iop.spc0_pcx_atom_pq = 1'b0;
+    //     R8: sparc0's atom_pq force is REMOVED - it was a P0 workaround
+    //     for the qmon X-init chain (spc_pcx_atom_pq_buf2 feeding
+    //     mcycle_squash_d1), whose source flops are POR-clean since the
+    //     fix-set modelling noted above.  Keeping it forced 0 kills the
+    //     atomic pairing sideband: CAS1/CAS2 both issue (probe-proven)
+    //     but the CCX never treats them as a pair and the sctag
+    //     miss-buffer dependency never resolves - the first CASXA in
+    //     port history wedged with zero CPX response.  The atom net is
+    //     a real flop-fed wire now; if the squash X ever returns the
+    //     boot fetch stream itself will wedge long before this matters.
     force cmp_top.iop.spc1_pcx_req_pq = 5'b0;  force cmp_top.iop.spc1_pcx_atom_pq = 1'b0;
     force cmp_top.iop.spc2_pcx_req_pq = 5'b0;  force cmp_top.iop.spc2_pcx_atom_pq = 1'b0;
     force cmp_top.iop.spc3_pcx_req_pq = 5'b0;  force cmp_top.iop.spc3_pcx_atom_pq = 1'b0;
