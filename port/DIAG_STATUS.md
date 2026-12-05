@@ -850,7 +850,10 @@ C. Reset/SRAM contract (develop with AXI): reset -> control state and
    co-design with the SRAM generator, not at tapeout time.  (The
    regress-cmp way-select X flood, item 5, is the standing
    counterexample of relying on simulation init.)
-D. Feature completion: ifill_l2 (cross-line, repeated), FPU
+D. Feature completion: ifill_l2 (cross-line, repeated - landed R7:
+   cached fills install now that the icache is enabled; SMC-invalidate
+   refills + self-evicting 4KB cascade pinned in both memif profiles),
+   FPU
    (complete: fpu_smoke + fp_ldd landed R4, fp_one R5 - 4-thread
    faddd/fsubd/fmuld/fmovd and fp load/store round-trips through
    the real FPU, all DIAG PASS thread_status=0xf), atomics
@@ -1671,3 +1674,152 @@ which R6 does not touch.  New legs: mem_img 6132500, mem_line
 Latent-bug ledger: no new entries this round.  The standing
 mem_img/mem_line default-mode hang - the last Known-red - is CLOSED
 (mechanism, fix and before/after evidence above).
+
+## R7 pass: ifill_l2 (roadmap D) - the icache had never been enabled; cached fills install now, SMC/cascade refill coverage (this commit)
+
+R7 takes the first roadmap-D feature: ifill_l2 (cross-line, repeated).
+Closing it exposed a bench-wide fidelity gap that predates the port:
+the icache was NEVER enabled.  Nothing in the boot shim writes
+ASI_LSU_CTL_REG (0x45), the LSU control bits power up 0 (lsu_dctldp.v,
+lsuctl_ctlbits_wr_data & ~lctl_rst) and lsu_ifu_icache_en =
+ctl_reg[0] & ~redmode (lsu_dctl.v:1895) was therefore always 0.  With
+the icache off, the IFU marks every IMISS uncached-type and the fill
+completes WITHOUT installing (ifqctl.v:791/834-835): every 32B line
+re-misses once per word, forever, hit path never taken.  The P0-era
+ifill_l2 smoke passed vacuously in this state - fills routed through
+the real L2 and the data was correct, but nothing was ever cached.
+The repeated same-line re-requests visible in its log (6 captures of
+pa=00f0100000 in the proto smoke) are exactly that non-install
+behaviour, not a bug (oracle cone trace, RTL-cited).
+
+### R7 mechanism: the first cached IMISS hits an uninitialized I$ valid array
+
+Enabling the icache (the diag's own `stxa %g2,[%g0] 0x45`, bit0) made
+the FIRST cached-type IMISS in port history flood L2_DATA_ERR
+"way select error xxx" 60424 times with zero fill grants - same X-init
+family as the CTU flood, different path.  Oracle cone trace: the I$
+valid RAM bw_r_rf16x32.idcv_ary (512 bits, one per set/way) has no
+RTL_L2_POR_INIT initial block, so it powers up X; while the icache is
+disabled the array is never read, but the first lookup after the
+enable reads X-valid: cache_way_hit = (X_tag == pgnum) & X
+(bw_r_tlb.v:517-526) -> itlb_fcl_imiss_s_l = X -> req_valid_d latches
+X self-sustaining (ifqctl.v:1375-1381) -> spc_pcx_req_pq = 5'bxxxxx ->
+every L2 bank way-select X.  The sctag replacement/valid/LRU state is
+NOT the problem: mem_evict's 16 real writebacks through the same
+allocate/evict path were always clean; the LSU fill allocation is
+identical for loads and ifills - the divergence is the IFU-only I$
+array read (fcl_icv_rdreq_bf).  Log evidence:
+r7_ifill_l2_proto_xflood.log (the stxa retires, the fetch stream stops
+at fff0010018, then the flood).
+
+### R7 fix and the diag
+
+Two parts, both bench/diag-only:
+
+1. cmp_top_env.v: zero the I$ valid array at t=0
+   (cmp_top.iop.sparc0.ifu.icv.idcv_ary = 512'b0).  This is power-up
+   state, not a defect: silicon SRAMs power up arbitrary and real
+   firmware invalidates the whole I$ BEFORE setting the enable bit -
+   the zeroed array models exactly that post-invalidate state, the
+   same precedent as RTL_L2_POR_INIT on the L2 arrays.  The tag/data
+   arrays need no init: valid=0 masks their X contents on every
+   lookup.  No effect on diags that never enable the icache - with
+   rdreq never asserted the array is never read (proven below: the
+   frozen legs are byte-identical apart from two textual artifacts).
+2. port/diag/ifill_l2.s rewritten into the roadmap coverage, with the
+   icache enable in its own main (bit0 only - diag-local, no shim
+   change, no other image moves):
+   - cross-line: sequential fall-through across 7 64B-block boundaries
+     (L01-L08), a branch landing mid-line (P2MID at word 4), a `ba` at
+     the last word of a line whose delay slot is the FIRST word of the
+     next line (P3LINE/P3D) - all inside the cached body at
+     PA 0x0f0100000, so every boundary crossing is a real 32B-line
+     fill through the L2
+   - repeated: a 3-pass loop over that body (passes 2-3 are I$ hits:
+     every loop line fills exactly ONCE in the bench log); a
+     self-modifying-store phase (E1-E3): each line's first doubleword
+     is rewritten with IDENTICAL data (checksum-neutral) and the
+     architected `flush` barrier follows - the store hits the L2
+     directory's I$ presence vector, the acknowledgement carries the
+     icache invalidate (invctl.v:474-494), and the re-execution
+     re-misses every line: three refills visible in the log
+   - a six-line 4KB-stride cascade (C0-C5, same I$ set, 4-way), 4
+     passes: the cascade evicts itself, so passes 2-4 re-miss and
+     refill - 37 fills across the 13 cascade lines in the bench log
+     (12 first-pass + 25 refills)
+   - a checksum over per-line add ids (expected 0x11c1) traps any
+     corrupted fill data instead of only looking odd in the log.
+
+### R7 correction: T1 flush is a barrier, not an icache invalidate
+
+The first draft of the diag used `flush` alone as the invalidate
+mechanism.  Wrong for T1 (oracle, doc-cited): OpenSPARCT1_Micro_Arch
+2.4.14 - "A flush instruction does not actually flush the instruction
+memory. It instead acts as a barrier."  flush goes out as an INT_RQ
+broadcast (rq=01001, the "Q unhandled rq=01001" lines in the bench
+log - that print is the bench's IOB shadow responder, not a drop),
+sctag answers an INT_RET (4'b0111) and the IFU's invalidate decode
+(invctl.v:306-331) does not include INT_RET.  No refill ever follows a
+bare flush.  The architected mechanism is store + flush barrier; the
+diag now uses it (and the store is identity, so the checksum math is
+unchanged).  The three flushes in the final diag DO round-trip in this
+bench despite cores 1-7 being tied off (the broadcast does not stall
+the sctag output queue - the E-phase sequence in the log shows the
+interleaving continuing after each flush).
+
+### R7 acceptance
+
+| check                                   | result                                                                                                                                                                            |
+|-----------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| ifill_l2 proto (new regress-memif leg)  | DIAG PASS; finish 9836500; 0 L2_DATA_ERR; checksum exact; loop lines fill exactly once each across 3 passes (I$ hits); E-lines refill exactly 2x each after the SMC invalidations; cascade 37 fills across its 13 lines; 3 identity SMC stores + 3 flush round-trips; SCB wb=0 |
+| ifill_l2 legacy (new legacy leg)        | DIAG PASS; finish 9499500; same census (E-refills 2x each, cascade 37 fills, 3 stores + 3 flushes); 0 L2_DATA_ERR                                                                    |
+| frozen legacy legs x5 + ccx mem_2st     | DIAG PASS x6; masked byte-identical to the R6 after-logs (0 diff lines after masking the two textual artifacts below); finishes exact R6 pins (mem_img 6132500, mem_line 7031500, mem_dump 7309500, mem_evict 10657500, mem_pat 23047500, mem_2st 6121500) |
+| proto frozen trio                       | DIAG PASS x3; finishes exact R4 pins unchanged (mem_dump 8030500, mem_evict 12050500, mem_pat 29718500) - no re-pin needed; mem_evict SCB 16 wb/16 words/0 mismatch in both modes   |
+| mem_2st proto canary                    | byte-identical to its R6 log except the same two textual artifacts; finish 6436500 unchanged                                                                                       |
+| zero-movement artifacts (the only two)  | (1) one added log line: "[cmp_top_env] icache valid array POR-cleared (R7) at 0" (+55 bytes in every log); (2) the $finish source reference moves cmp_top_env.v:1645 -> :1673 (the bench grew) |
+
+### R7 validation evidence
+
+- before-state vacuous smoke: r7_ifill_l2_proto_p0smoke.log /
+  r7_ifill_l2_legacy_p0smoke.log - the unmodified P0-era diag passes
+  both modes (finishes 6452500/6150500) while every cacheable line
+  re-misses repeatedly (6 captures of pa=00f0100000 in proto): the
+  non-install signature of the never-enabled icache
+- before-state X flood: r7_ifill_l2_proto_xflood.log - first cached
+  IMISS after the enable: the stxa retires (uncached fetch stream
+  reaches fff0010018), zero cacheable fill grants, then 60424
+  "L2_DATA_ERR way select error xxx" lines, wedge at max cycles
+- canonical after: regress-memif 4/4 legs + regress-memif-legacy 6/6
+  legs + the ccx mem_2st legacy twin, all DIAG PASS, all 0 L2_DATA_ERR
+  (chain log r7_chain.log; make logs r7_memif_make.log,
+  r7_memif_legacy_make.log, r7_mem2st_legacy_make.log; per-leg logs
+  preserved as r7_after_*.log in /tmp/opencode/)
+- ifill_l2 mechanism evidence (in both ifill logs): the E-phase
+  window shows the identity ldx/stx pairs with the correct big-endian
+  constant data (Q STL2 pa=00f0100380 data=a0042061a0042061 and the
+  0x62/0x63 twins), the flush round-trips (rq=01001), then exactly
+  one refill per invalidated line (second fills at t=7432500/7468500/
+  7504500 proto); the cascade region re-fills its aliases across the
+  4 passes (37 fills/13 lines); every loop line (pa 00f0100000-0340)
+  fills exactly once across all 3 passes - fills install, hits hit
+- zero-movement: masked byte-diff of all six frozen legacy legs
+  against the R6 after-logs is EMPTY (masking only the POR-cleared
+  log line and the cmp_top_env.v line-number prefix); proto trio
+  finishes match the R4 pins exactly; canary byte-diff as tabled
+- the oracle cone traces (both rounds) are cited inline in the R7
+  section: the X chain (bw_r_rf16x32 -> ifqctl -> pcx -> scdata) and
+  the flush semantics (Micro_Arch 2.4.14, invctl.v:306-331/474-494,
+  sctag_oqctl.v:948-956)
+
+Latent-bug ledger: one new entry this round, CLOSED in the same round -
+the icache-never-enabled gap above.  New OPEN entry: the D-cache has
+never been enabled either (ASI_LSU_CTL_REG bit1; the legacy boot writes
+bits 0+1 together).  All memory diags therefore run with D$ disabled -
+store behaviour through the STB is unaffected, but cached-load hits in
+the D$ are another never-exercised path of the same family.  Deferred
+with the shim-enable decision: enabling either cache in t1boot_min.s
+rebuilds every diag image and re-pins every baseline, a roadmap-level
+decision for its own round.  The original midas mt_Ifill_L2 intent
+(L2-replacement eviction invalidation of the I$) is tracked with the
+SMP/coherence roadmap item - it exercises the cross-invalidation
+directory path beyond what the SMC/cascade coverage already proves.

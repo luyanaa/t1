@@ -25,8 +25,11 @@ SECTIONS
      These sit inside the RED IO window (PA[39]=1) rather than down at
      0x10000000: the cmp_top env answers only the uncached IO fetch, and a
      jump to a cacheable DRAM address (PA[39]=0) goes through the L2, whose
-     way-select is still X in this bring-up (L2_DATA_ERR).  Keeping the diag
-     in the IO window lets the boot responder serve it directly.  The
+     way-select was X in early bring-up (L2_DATA_ERR) - the X-init chain is
+     closed since the CTU fix, and the cached-fill path itself is proven in
+     R7 (ifill_l2), but the frozen baselines all execute their text from
+     this window, so it stays.  Keeping the diag in the IO window lets the
+     boot responder serve it directly.  The
      tb_diag path is unaffected - it serves every PA from the same image.
      .text may be large, so .data/.bss follow it; thread_status_mem is
      pinned well clear of the trap table and boot body. */

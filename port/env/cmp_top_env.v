@@ -964,6 +964,34 @@ module cmp_top;
     $display("[cmp_top_env] fix set A+B applied (thrf/qmon/spc/iobdg) at %0t", $time);
   end
 
+  //---------------------------------------------------------------
+  // R7 (ifill_l2): icache valid-array power-up init.  bw_r_rf16x32
+  // (srams/rtl/bw_r_rf16x32.v:138) is the I$ valid RAM - 512 bits, one
+  // per (set,way) - and unlike the L2 arrays it carries no
+  // RTL_L2_POR_INIT initial block, so simulation powers it up X.  While
+  // the icache is disabled this never matters: fcl_icv_rdreq_bf stays 0
+  // and the X is never read.  The first time a diag enables the icache
+  // (ASI_LSU_CTL_REG bit0 - no port diag did before ifill_l2) the very
+  // next I$ lookup reads X-valid: cache_way_hit = (X_tag == pgnum) & X
+  // (bw_r_tlb.v:517-526) -> itlb_fcl_imiss_s_l = X -> icmiss_qual_s = X
+  // -> req_valid_d latches X (ifqctl.v:1375-1381, self-sustaining via
+  // req_pending_d) -> spc_pcx_req_pq = 5'bxxxxx -> every L2 bank prints
+  // L2_DATA_ERR way-select xxx forever (oracle cone trace, R7).
+  // This is power-up state, not a defect: silicon SRAMs power up
+  // arbitrary and real firmware invalidates the whole I$ BEFORE setting
+  // the enable bit.  Zeroing the array here models exactly that
+  // post-invalidate state - the same precedent as RTL_L2_POR_INIT on
+  // the L2 arrays (bw_r_l2t.v:730-770).  The tag/data arrays (bw_r_idct,
+  // bw_r_icd) need no init: valid=0 masks their X contents on every
+  // lookup, and any installed line carries a defined tag+valid+data.
+  // No effect on any diag that never enables the icache - with
+  // rdreq never asserted the array is never read.
+  //---------------------------------------------------------------
+  initial begin
+    cmp_top.iop.sparc0.ifu.icv.idcv_ary = 512'b0;
+    $display("[cmp_top_env] icache valid array POR-cleared (R7) at %0t", $time);
+  end
+
 `ifndef RTL_IOBDG
   //------------------------------------------------------------------
   // Boot image.  Two banks, mirroring port/tb/tb_diag.v:
