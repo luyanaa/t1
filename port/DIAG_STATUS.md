@@ -2212,3 +2212,184 @@ it.  Consequences, stated honestly:
   - M/M2/PC are unaffected by this caveat: exact counts under
     contention and exact publish ordering are deterministic invariants
     that do not rely on the relaxation being reachable.
+
+## R10 pass: mmu_xlate (roadmap D) - sun4u-style translation enablement, VA remapping, DTLB/ITLB software tablewalk, demap; two simulator-semantics bugs bridged in the bench (this commit)
+
+R10 takes the fourth roadmap-D feature: the MMU.  Everything before
+this round ran with translation entirely off (T1 power-up: HPSTATE
+ENB=0/RED=1/PRIV=1, then the boot shim's xor leaves ENB=1/HPRIV=1 -
+and oracle-traced RTL shows translation bypasses wholesale for
+hyperprivileged threads, lsu_dctl.v:1861-1866 term3, fcl.v:1041
+xlate_en).  The diag therefore owns the full lifecycle: insert
+translations, switch to sun4u-style non-split control (constant
+wrhpr clearing HPSTATE.ENB, keeping HPRIV - the original hboot end
+state, hred_reset_handler.s:585-587, where LSU control register bits
+IM/DM genuinely gate translation), prove remapping, then prove the
+no-hardware-tablewalk trap model end to end on both TLBs, then demap.
+
+### R10 architectural facts the diag is built on (recon + oracle, RTL-cited)
+
+  - No hardware tablewalk anywhere: a miss traps IMMEDIATELY
+    (fast_instruction_access_MMU_miss tt 0x64 / fast_data_access_MMU_miss
+    tt 0x68); software inserts through indexed data-access writes.
+    Normal traps keep translation ON (only RED state forces it off).
+  - The tag-access register is auto-written by hardware on miss with
+    the faulting VA+context (tlu_mmu_ctl.v:716-735), so a handler needs
+    no VA reconstruction: one hardwired data-access write picks the
+    correct tag up implicitly.
+  - Insertion must be ordered before enablement (insert while still
+    hyperprivileged/untranslated), and the HPSTATE write must be a
+    CONSTANT (wrhpr %g0, imm) - an RMW propagates the X power-up state
+    of the sim's flops into hpstate.
+  - TTE format here is the sun4u-in-T1 shape: V=bit63, sz[2:0]=bits
+    62:61+48 (8K=000/64K=001/4M=011), PA[39:13] in bits 39:13, W=bit1;
+    512K/256M are NOT the legal sizes (010/100/110/111 trap
+    illegal-page-size, lsu_excpctl.v:885-892).
+  - VA canonicality is enforced at USE: sparc_exu_alu_16eql
+    (sparc_exu_alu.v:184) requires VA[63:47] all-equal; register
+    operands of control transfers (exu_tlu_va_oor_jl_ret_m) and
+    load/store addresses trap tt 0x8/0x30 on violation, while
+    sequential/trap-vector fetches never re-check - so zero-form RED
+    text EXECUTES but is not a legal jump target and not a legal data
+    address.  Every RED-window data access in the diag uses the
+    sign-extended canonical form.
+  - Trap vectoring at TL>0 adds 0x4000 to the trap address - the first
+    nested-fault draft vectored into unmapped space because of it.
+  - The bench DRAM backing store is exactly one 4M window
+    (PA[39:22]==0x3c0, dram_l2mem.v:39-41); PAs outside it read
+    outside-map - the trampoline target page must live inside
+    0x00f0000000-0x00f03fffff.
+
+### R10 coverage (port/diag/mmu_xlate.s, single thread - LSU control register is per-thread)
+
+  P1   enablement + identity + remap aliasing: identity-map RED/DRAM
+       regions (entries 0/1), write LSU CR IM|DM, execute translated
+       text, store/load through the identity, then map VA 0x04400000
+       (8K) onto DRAM PA 0x00f0200000 and prove the SAME physical line
+       is written through one VA and read through the other - plus the
+       adjacent-line negative cross-check.
+  P2   DTLB-miss software tablewalk: the boot trap table's slot 0x68
+       is runtime-patched with ba,a to the diag's own handler (a plain
+       data store into the bench-served RED window - the boot TBA stays
+       authoritative for ta services; the annul bit matters because
+       the slot's second word is the boot table's own SLOT_BAD body).
+       A load to deliberately-unmapped VA 0x04410000 misses, the
+       handler inserts (faulting page)->PA 0x00f0300000 through the
+       indexed data-access interface and retries; data exactness plus
+       the walk counter == 1 prove exactly one walk.
+  P3   ITLB half: a four-instruction trampoline copied as DATA into a
+       DRAM page is called through unmapped VA 0x04420000; the patched
+       slot-0x64 handler inserts the fetch translation; execution
+       proves itself by returning memory-indirect (the miss trap
+       clobbers %o7 with the trap PC - standard SPARC behavior - so a
+       retl trampoline can never return; the blob loads the canonical
+       continuation VA from a prefilled DRAM cell instead).
+  P4   demap lifecycle: DTLB demap-by-page (ASI 0x5f, VA[7:6]=00,
+       tlu_mmu_ctl.v:1477) invalidates the P1 remap; the next load
+       re-misses (counter 1->2) and the handler's hardwired
+       replacement TTE serves the SAME VA with a DIFFERENT physical
+       page than the original remap - proving both the invalidation
+       and the re-walk.
+
+### R10 two simulator-semantics bugs bridged in the bench (silicon truth untouched)
+
+The first translated load wedged after a provably clean TLB hit, on a
+path bypass diags never exercise.  Two independent defects, both
+bench-only:
+
+  1. iverilog/VCS implicit-net scoping divergence.  lsu.v connects
+     lsu_dctl's lsu_dtlb_cam_real_e output inside generate scope
+     g_b4_n (lsu.v:3034) but consumes it in the dtlb cam-key concat at
+     module scope (lsu.v:3600-3601) without ever declaring the wire.
+     VCS resolves such implicit nets at module scope (driver and
+     consumer connect); iverilog creates the consumer's net inside
+     module scope undriven (z) - minimally reproduced outside the
+     tree.  The z lands in cam_data[14:13] (CAM_CTXT_GK/CAM_REAL_V)
+     and x-poisons EVERY DTLB compare.  An oracle audit of all 948
+     implicit-definition warnings across the build found this is the
+     ONLY cross-generate-scope net in the entire design; everything
+     else is same-scope noise where both simulators agree.  Fix: a
+     documented bench force bridging the two scopes - inert for every
+     translation-off diag because bypassed accesses never cam.
+  2. The D-side mirror of the R7 icache X-init gap: dva.idcv_ary (the
+     dcache valid array, same bw_r_rf16x32 macro) is read on every
+     load (lsu.v:2005); its X power-up bits poison cache_way_hit ONLY
+     when a TLB hit feeds the translated tag into the L1 way compare -
+     invisible to all nine prior bypass-mode diags.  Fix: the same
+     POR-clear the R7 icache array got; architecturally exact for a
+     cold cache (all misses).
+
+### R10 diag-side iteration negatives (all reproduced, root-caused, documented in the diag's own comments)
+
+  - ba without the annul bit executes the trap slot's second word as a
+    delay slot - the boot table's SLOT_BAD body.  Fixed to ba,a.
+  - VA-form inconsistency: a bare 0xfff0000d00 is OUTSIDE the 4M RED
+    identity page (bit 44 differs) - the patch store itself missed.
+  - setx with target==scratch register produces a garbage base.
+  - The first ITLB trampoline draft put its target page outside the
+    one backed 4M DRAM window; the blob copy then DMMU-missed
+    mid-setup and the P2 handler faithfully redirected it into ITS
+    hardwired test page - the mechanism biting its own creator.
+  - sethi %hi(const) strips bits [9:0]: the trampoline's materialized
+    constants lost low bits, composing into a jump to the pass-1
+    golden data 0x1122334455667788 - a spectacularly non-canonical
+    target that pinpointed tt 0x8 as the va-oor control-transfer check.
+
+### R10 validation evidence
+
+Validation chain (serial, one make at a time; logs in
+/grid/t1/port/build/sparc-smt4-fpu1/regress/, chain output
+/tmp/opencode/r10_regress.log + r10_legacy.log):
+
+  - mmu_xlate regression legs, both modes:
+      proto  mmu_xlate.log         "DIAG PASS (1 thread(s)): seen=0001"
+             finish@11293500, 0 L2_DATA_ERR
+      legacy mmu_xlate_legacy.log  "DIAG PASS (1 thread(s)): seen=0001"
+             finish@9666500, 0 L2_DATA_ERR
+  - regress-memif exit 0 (now includes mmu_xlate, proto):
+      REGRESSION PASS (memif: L2 model unit + mem_dump + mem_evict +
+      mem_pat + ifill_l2 + atomic_l2 + mmu_xlate through the real L2,
+      protocol responder)
+  - regress-memif-legacy exit 0 (now includes mmu_xlate, legacy):
+      REGRESSION PASS (memif-legacy: mem_img + mem_line + mem_dump +
+      mem_evict + mem_pat + ifill_l2 + atomic_l2 + mmu_xlate through
+      the frozen legacy responder)
+  - regress-core / regress-store / regress-store-negative /
+    regress-ccx all exit 0 in the same chain.
+  - inertness of the two bench fixes, proven by byte-identity rather
+    than argument: EVERY pre-existing regression log is byte-identical
+    to its R9 baseline (snapshot /tmp/opencode/regress_r9_baseline)
+    modulo exactly two cosmetic classes - the time-0 POR-clear $display
+    lines (R7 icache/R10 dcache announcements) and the $finish
+    source-reference artifact R8/R9 already carried.  22/22 proto,
+    store and ccx legs identical; 12/12 legacy legs identical
+    (mem_img, mem_line, mem_dump, mem_evict, mem_pat, ifill_l2,
+    atomic_l2, mem_2st, mt_litmus plus archived r7 pins).  The dva
+    clear and the cam bridge move NOTHING that was frozen, exactly as
+    designed: bypassed accesses never cam, and cache_way_hit was never
+    architecturally consumed in translation-off diags.
+  - regress-cmp remains RED at the documented pre-existing A4-base
+    breakage (cmp-env-run smoke, SJM-bring-up-era wedge that never
+    reaches CPU execution; DIAG_STATUS "Known breakage" section).  Its
+    failure shape is unchanged by this round - no L2 traffic is ever
+    generated, so the bench changes cannot intersect it.  regress-all's
+    chain aborts there as it always has; the legacy lane was run
+    separately (exit 0).
+
+### R10 scope honesty
+
+  - Single-thread only (THREAD_MASK 0x1): the LSU control register is
+    per-thread (lsu_dctl.v:1806-1810) and SMT TLB sharing/competition
+    is unexplored - the roadmap's SMP lane is where cross-thread
+    translation interaction belongs.
+  - Protection-bit semantics (privilege violation, write-to-readonly,
+    NFO) are NOT covered: they need a privilege-level drop mid-diag or
+    deliberately-invalid TTE variants, and the demap + miss-walk loop
+    already exercises the trap machinery those tests would reuse.
+    Negative-page tests are a natural follow-up inside the same diag.
+  - Context switching (nonzero primary/secondary context) is zeroed
+    out, not exercised; the tag-access context field is proven only
+    for ctx 0.
+  - The remaining roadmap-D lanes are unchanged: SMP dual-core
+    coherence, RAS, interrupts.  regress-system therefore still
+    refuses to report a pass, by design.

@@ -998,6 +998,24 @@ module cmp_top;
     $display("[cmp_top_env] icache valid array POR-cleared (R7) at %0t", $time);
   end
 
+  // R10 (mmu_xlate): dcache valid array POR clear, the exact D-side
+  // mirror of the R7 icache clear above.  dva.rd_en = ifu_lsu_ld_inst_e
+  // (lsu.v:2005) reads the valid RAM on EVERY load; with DC=0 the array
+  // is never written, so it is pure X power-up state in the sim (real
+  // silicon powers up random and the valid bits are masked/initialized
+  // by the same cache-enable flows R7 documented).  The X survives
+  // harmlessly only as long as nothing consumes cache_way_hit: a
+  // bypassed access never hits the TLB, but a TRANSLATED hit feeds
+  // the translated tag into the L1 way compare (bw_r_tlb.v cache
+  // port logic), and the X valid bits then poison the load's PCX
+  // formation path - the first translated load wedges without ever
+  // issuing a request.  Clearing to 0 is architecturally exact for a
+  // cold cache (all misses) and inert for translation-off diags.
+  initial begin
+    cmp_top.iop.sparc0.lsu.dva.idcv_ary = 512'b0;
+    $display("[cmp_top_env] dcache valid array POR-cleared (R10) at %0t", $time);
+  end
+
 `ifndef RTL_IOBDG
   //------------------------------------------------------------------
   // Boot image.  Two banks, mirroring port/tb/tb_diag.v:
@@ -3093,4 +3111,24 @@ end
   end
 `endif
 
+// R10 (mmu_xlate): iverilog/VCS divergence bridge.  lsu.v connects
+// lsu_dctl's lsu_dtlb_cam_real_e output inside generate scope g_b4_n
+// (lsu.v:3034) but consumes it in the bw_r_tlb dtlb cam-key concat at
+// module scope (lsu.v:3600-3601) without ever declaring the wire.
+// VCS (the design's signoff simulator) resolves such implicit nets at
+// module scope, connecting driver and consumer; iverilog silently
+// leaves the module-scope consumer at z (minimally reproduced:
+// generate-scope implicit net + module-scope input-port consumer).
+// The z lands in cam_data[14:13] (CAM_CTXT_GK/CAM_REAL_V), x-poisons
+// every DTLB compare, and wedges the first translated load.  This is
+// a pure elaboration-semantics artifact - no silicon behavior is
+// altered - so the bridge is a bench force, mirroring the VCS net
+// topology exactly.  Inert for every translation-off diag: with
+// dtlb bypassed there are no cam lookups at all.
+initial begin
+  force cmp_top.iop.sparc0.lsu.lsu_dtlb_cam_real_e =
+        cmp_top.iop.sparc0.lsu.g_b4_n.dctl.lsu_dtlb_cam_real_e;
+end
+
 endmodule
+
