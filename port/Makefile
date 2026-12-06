@@ -503,13 +503,17 @@ regress-store-negative: $(BUILD)/cmp_top_env.vvp \
 #       coverage re-measured in DIAG_STATUS.md
 #   (f) mem_2st CMP_MODE=legacy - the frozen legacy responder must stay
 #       green
-#   (g) SCB census cross-check - (b) and (f) must agree: the P0-2
+#   (g) mt_litmus CMP_MODE=legacy - 4-thread CAS contention through the
+#       legacy responder; the R9 injection transit shadow (cmp_top_env.v)
+#       is what makes this leg green at all, and it must stay green
+#   (h) SCB census cross-check - (b) and (f) must agree: the P0-2
 #       observation/responder split must not change what the bench records
 # ---------------------------------------------------------------
 regress-ccx: l2mem-unit proto-unit \
 		$(BUILD)/diag/mem_2st/mem_2st.mem \
 		$(BUILD)/diag/mt_mem/mt_mem.mem \
-		$(BUILD)/diag/mt_uncached/mt_uncached.mem
+		$(BUILD)/diag/mt_uncached/mt_uncached.mem \
+		$(BUILD)/diag/mt_litmus/mt_litmus.mem
 	@mkdir -p $(BUILD)/regress
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_2st/mem_2st.mem \
@@ -526,6 +530,11 @@ regress-ccx: l2mem-unit proto-unit \
 		CMP_THREADS=4 \
 		CMP_MAXCYCLE=120000 CMP_TIMEOUT=3600
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mt_litmus/mt_litmus.mem \
+		CMP_LOG=$(BUILD)/regress/mt_litmus_proto.log \
+		CMP_THREADS=4 \
+		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mt_uncached/mt_uncached.mem \
 		CMP_LOG=$(BUILD)/regress/mt_uncached_proto.log \
 		CMP_THREADS=4 \
@@ -541,12 +550,18 @@ regress-ccx: l2mem-unit proto-unit \
 		CMP_LOG=$(BUILD)/regress/mem_2st_legacy.log \
 		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700 \
 		CMP_MODE=legacy
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mt_litmus/mt_litmus.mem \
+		CMP_LOG=$(BUILD)/regress/mt_litmus_legacy.log \
+		CMP_THREADS=4 \
+		CMP_MAXCYCLE=60000 CMP_TIMEOUT=5400 \
+		CMP_MODE=legacy
 	@grep -h "SCB SUMMARY" $(BUILD)/regress/mem_2st_proto.log \
 		$(BUILD)/regress/mem_2st_legacy.log
 	@if [ "$$(grep -h 'SCB SUMMARY' $(BUILD)/regress/mem_2st_proto.log | sed 's/.*SUMMARY //')" != \
 	      "$$(grep -h 'SCB SUMMARY' $(BUILD)/regress/mem_2st_legacy.log | sed 's/.*SUMMARY //')" ]; then \
 		echo "REGRESS-CCX FAIL: SCB SUMMARY differs between protocol and legacy modes"; exit 1; fi
-	@echo "REGRESSION PASS (ccx: proto-unit saturation + proto + tx-stall + 4-thread + uncached-mt x2 + legacy mem_2st, SCB census cross-checked)"
+	@echo "REGRESSION PASS (ccx: proto-unit saturation + proto + tx-stall + mt_mem + mt_litmus + uncached-mt x2 + legacy mem_2st + legacy mt_litmus, SCB census cross-checked)"
 
 regress-all: regress-core regress-memif regress-store regress-store-negative regress-ccx regress-cmp
 	@echo "REGRESSION PASS (all)"

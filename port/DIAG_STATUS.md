@@ -859,7 +859,9 @@ D. Feature completion: ifill_l2 (cross-line, repeated - landed R7:
    the real FPU, all DIAG PASS thread_status=0xf), atomics
    (CAS/CASX/SWAP/LDSTUB - landed R8: full semantics matrix through
    the real L2 incl. eviction round-trip, in both memif profiles),
-   SMT4 memory litmus, MMU
+   SMT4 memory litmus (landed R9: TSO mutex + CAS contention +
+   store-buffer litmus with load-bearing membar + producer/consumer
+   publish order, 4-thread), MMU
    (ASI/TLB/demap/page fault), SMP dual-core coherence, RAS
    (CE/UE -> L2 CSR/CPX/trap), interrupts (timer/IPI/external).
    Note: a 4-SMT-thread mt_mem pass is NOT a two-core coherence
@@ -1973,3 +1975,240 @@ behaviour with a diag-side mitigation, not a defect.  GNU as notes for
 the port tree: atomics do not accept reg+imm addressing ([rs1]+imm is
 encoded in the ASI field, not the address), and casa/casxa/swapa/
 ldstuba all assemble fine with -Av9b.
+
+## R9 pass: mt_litmus (roadmap D) - SMT4 memory-ordering litmus: TSO mutex, CAS contention, store-buffer litmus with a load-bearing membar, producer/consumer publish order (this commit)
+
+R9 takes the third roadmap-D feature: memory ordering across the four
+SMT threads of one core.  Nothing in the port had ever shared a data
+word between threads - mt_mem/mt_uncached use private lines, atomic_l2
+is single-thread - so the TSO enforcement machinery (per-thread
+in-order STB issue, thread-qualified store CAM, the membar drain) had
+never been ordering-tested at all.
+
+### R9 architectural facts the litmus is built on (recon, RTL-cited)
+
+T1 is fixed-TSO: PSTATE.MM is tied to zero in the RTL (tlu_tdp.v:3605),
+so there is nothing to configure.  MEMBAR is a per-thread full drain
+of the requesting thread's store buffer, decoded ONLY when the mask
+carries #StoreLoad/#MemIssue/#Sync (sparc_ifu_dec.v:1392-1398;
+#StoreStore/#LoadLoad/#LoadStore-only masks are not decoded as MEMBAR
+at all and order nothing); the drain is the bsync machinery in
+lsu_dctl.v:3809-3859.  There is NO cross-thread store-to-load
+forwarding: the STB CAM is thread-qualified (stb_rwctl.v:802,
+bw_r_scm.v:296-334), so a peer's buffered store is invisible until it
+reaches the L2.  With the D$ disabled every load is an L2 round-trip.
+Cross-thread visibility is therefore exactly: per-thread in-order STB
+issue (lsu_stb_ctl.v:366-372 - TSO store-store ordering) -> L2 ->
+peer load.  The threads start 16 cycles apart (tb_diag THREAD_GAP),
+so the litmus carries its own one-shot alignment barriers.
+
+### R9 coverage (port/diag/mt_litmus.s)
+
+  B0/B1  one-shot sum barriers (arrival slots written once, spin until
+         they add to 4 - no reset traffic, no atomics)
+  M      CAS-mutex correctness: K=4 rounds/thread of acquire
+         (casa 0->1 retry), plain load-increment-store inside the
+         critical section, release (casa 1->0 with the owned old value
+         checked).  Mutual exclusion proven by the exact final count
+         (16 = 4x4) in EVERY thread after B1; the plain counter
+         increment inside the CS is itself a TSO store-store ordering
+         test.  Contention is real: 104 CAS operations for a 48-op
+         minimum - 56 retries under four-thread pressure.
+  M2     lock-free casxa fetch-add under maximal contention (no mutex,
+         all four threads hammering one xword), exact-count checked.
+  SB     the classic store-buffer litmus, R=8 rounds in two parallel
+         pairs (0<->1, 2<->3) on fresh per-round slots:
+         st own=1; membar #StoreLoad; ld peer.  With the fence, both
+         loads returning 0 is architecturally impossible (drain before
+         read; the later-completing store's peer must observe the
+         earlier one), so (maskX|maskY) must be 0xff - validated
+         per-pair by the X-side after a mask/ready publish that itself
+         relies on TSO store-store order.  This is the first ordering
+         test of the MEMBAR drain path anywhere in the port (mt_mem
+         used it only as a private-line flush).
+  PC     producer/consumer publish order, T0->T1 and T2->T3, Rp=6
+         rounds, NO membar: data[r]=magic+r then flag[r]=r; the
+         consumer spins on the exact flag value and checks the data
+         exactly - a failure means stores became visible out of order.
+
+Scoreboard hygiene (R8 rule carried): lock/counter2 are atomic-only
+xwords, everything else is plain-only, so no word is ever written by
+both kinds and a write-back can never false-fail the SCB.  Iteration
+counts are small on purpose: every access is an L2 round-trip with the
+D$ off, and the verdict is exactness, not stress volume.  Contention
+stress at volume remains the roadmap's per-mode item.
+
+### R9 the litmus caught a real bug - in the bench, not the silicon: the legacy-mode CPX injection transit hole
+
+The first 4-thread legacy-mode run of this diag failed deterministically
+(byte-identical across repeats), and the failure survived every
+diag-side variation thrown at it.  The root cause is not in the RTL at
+all: it is the legacy responder's force-injection of synthesized CPX
+response packets onto sparc0.cpx_spc_data_cx2, and it is a genuine
+bench bug that predates the port's multi-thread coverage.
+
+The injection gate holds off while a packet validly occupies the wire
+and while the request vector sctagN_cpx_req_cq is nonzero - but the
+request vector drops one to two cycles BEFORE the packet finishes
+crossing the CCX onto the core input.  Type-4 ST_ACKs were historically
+shadowed across that transit window (st_ack_busy); data returns
+(LOAD_RET / IFILL_RET, including atom-tagged CAS1 returns) crossed
+unprotected.  A forced four-cycle type-1 IFILL injection landing in the
+window replaces the return on the wire: the core either never completes
+the load (thread parks forever) or completes it with whatever the
+injected packet left behind.
+
+The failure chronology, in order:
+
+  - deterministic FAIL, reproduced byte-identical twice
+    (r9_litmus_legacy_repro.log):
+      [cmp_top_env] DIAG FAIL: thread_status_mem=0000000f00000008 (seen=1000)
+      [cmp_top_env] DIAG FAIL (4 thread(s)): fail_code=0000000f seen=1000
+    thread 3's mutex-release CAS completing with rd=0 instead of the
+    owned value it had just verified it held.
+  - sentinel variant (lock xword's lower half preloaded with
+    0x5a5a5a5a, never written by any thread): the wedge manifestation -
+    threads 1/2 parked inside the casxa retry loop, thread 0 spinning at
+    the barrier, watchdog at 40M ps.
+  - oracle falsified the obvious theories in sequence: the sctag
+    completion chain is correct under contention (probe run1: every
+    atom-tagged CAS pair completes compare+write, counter exact);
+    cross-thread CAS pairing is safe by design (LSU per-thread
+    adjacency + CCX per-dest arbiter hold); no timing race exists at
+    the fill (consumption +4 cycles after wire arrival, restart +34).
+    27 atom-tagged LOAD_RETs reached the sparc0 wire in the probe
+    window - corruption was downstream of the CCX boundary, i.e. inside
+    the core or in the bench's injection path.
+  - probe v3 (r9_probe_run3.log, the RP/RW probes temporary, never
+    committed) pinned it exactly: 14 CAS1 completions observed at the
+    L2 pipeline C9 stage, only 13 fill-consumed LOAD_RETs.  Every
+    healthy completion appears on the wire exactly one cycle after its
+    C9 hit; the missing one - thread 3's release CAS1 - never arrived,
+    and the run log carries its clobberer at the exact loss cycle:
+      [cmp_top_env] Q RESP   t=15321500 rq=0001 vld=1
+      [cmp_top_env] BOOT store at 15502500 pa=00f0020020 data=0000000000000000 thr=11 sz=3
+    a forced type-1 IFILL injection (fetch pressure from the other
+    threads) whose four-cycle hold covers exactly the crossing cycle.
+    The healthy comparison case has zero injections anywhere in its
+    transit window.
+
+Why completion-with-zero and why the wedge are the same hole: a CAS
+thread does not wait for the CAS1 return - it restarts on the CAS2
+store-ack (shadow-protected, survives) and re-executes the compare.
+For a SUCCESSFUL CAS the re-executed compare reads the never-written
+rd, which still holds the pre-CAS swap operand 0 - exactly the T3
+trapping value.  For a FAILED CAS the restart comes from the LOAD_RET
+fill itself, so losing it parks the thread forever - exactly the
+sentinel-variant m2 wedge, the only phase with failed CASs in volume.
+
+Why nothing ever caught this before: proto mode has no force-injection
+at all.  Single-thread legacy diags are structurally immune - the CAS
+thread parks with nothing else running, so there is no concurrent
+instruction-fetch pressure, no type-1 IFILLs are ever synthesized, and
+no injection can land in a transit window.  R8's atomic_l2 is
+single-thread; every pre-R9 legacy leg is single-thread or
+private-line.  The hole needs concurrent fetch pressure overlapping
+another thread's data-return crossings - exactly and only what
+4-thread shared-memory CAS traffic creates.
+
+The fix (cmp_top_env.v, bench-only, committed this round): the ST_ACK
+transit shadow is generalized to ALL sparc0-bound CPX packets - while
+either sctagN_cpx_req_cq[0] is asserted or its six-cycle shadow is
+nonzero, no injection is launched.  A separate +cpx_inject1c plusarg
+(one-cycle presentation of every forced packet, matching real CPX
+streaming) is kept as an experiment, off by default: the four-cycle
+hold is part of the frozen legacy baselines and its duplication is
+absorbed by the consumers (R6 finding, unchanged).
+
+Controlled inversion, same vvp binary, plusarg-only difference:
+shadow OFF reproduces the deterministic failure (14 CAS1 hits at C9,
+13 wire arrivals; the injection logged at the exact loss cycle);
+shadow ON passes 4/4 threads with every one of the 22 CAS1 completions
+arriving on the wire (r9_litmus_legacy_safeinj.log), and the default-on
+committed bench repeats the PASS byte-exactly (finish 31923500,
+r9_litmus_legacy_default.log).
+
+### R9 acceptance
+
+  - mt_litmus green in BOTH modes, 4 threads, through the real L2:
+    proto since the first regression wiring; legacy after the transit
+    shadow fix - and both wired into regress-ccx so they stay green.
+  - the legacy failure root-caused to mechanism with probe-pinned
+    evidence (not merely fixed-then-forgotten), documented above;
+    silicon truth untouched - the defect was bench-only and the fix is
+    bench-only.
+  - the negative control (membar-stripped variant also passing)
+    documented with its consequence: the SB assertion is a tripwire,
+    not a falsifiable proof of the drain, on this implementation.
+  - regress-memif-legacy revalidated end-to-end through the changed
+    injection timing: all seven frozen-baseline diags green.
+
+### R9 validation evidence
+
+Validation (serial chain, one make at a time, 09:54-11:21 on the
+committed tree; logs in /tmp/opencode, r9_regress_*.log, status
+r9_chain_status.log):
+
+  - regress-memif-legacy exit 0:
+      REGRESSION PASS (memif-legacy: mem_img + mem_line + mem_dump +
+      mem_evict + mem_pat + ifill_l2 + atomic_l2 through the frozen
+      legacy responder)
+  - regress-ccx exit 0, including both new mt_litmus legs:
+      REGRESSION PASS (ccx: proto-unit saturation + proto + tx-stall +
+      mt_mem + mt_litmus + uncached-mt x2 + legacy mem_2st + legacy
+      mt_litmus, SCB census cross-checked)
+  - the injection-timing fix moves NOTHING that was frozen: every
+    single-thread legacy leg is byte-identical to its pre-fix R7/R8
+    baseline log except the one $finish source-reference line
+    (cmp_top_env.v:1673 -> :1679, a comment-edit artifact carried since
+    R8).  Finish pins unchanged: mem_img 6132500, mem_line 7031500,
+    mem_dump 7309500, mem_evict 10657500, mem_pat 23047500,
+    ifill_l2 9499500; atomic_l2 12705500 matches its R8 pin exactly.
+    (Byte-identity, not a timing argument, is the evidence: in these
+    diags an injection attempt never coincides with a sparc0-bound
+    packet in transit.)
+  - mt_litmus legs in the chain: proto finish 19089500, legacy finish
+    31923500, both "DIAG PASS (4 thread(s)): seen=1111".
+  - the legacy green is the fix, not luck: controlled inversion on the
+    same vvp binary (plusarg-only difference, documented in the
+    mechanism section) - shadow OFF reproduces the deterministic
+    failure, shadow ON passes; the committed default-on bench passes
+    byte-exactly at finish 31923500 across the experiment, the
+    default-on validation run and the regression leg.
+
+### R9 negative control: the TSO relaxation is not reachable here
+
+House rules require the fence to be proven load-bearing, so the same
+litmus was run with membar stripped (scratch variant mt_litmus_nomb,
+never committed).  Result: it PASSES all rounds too - no reordering
+was observed even unguarded.  This matches the recon's caution: TSO's
+only relaxation is store-buffer bypass (a load passing the thread's
+own older store to a different address), and on this single-core
+in-order-PCX implementation the window for it does not open in
+practice - stores leave the STB in order and quickly enough that a
+peer store reaches the L2 before the observing load can arrive behind
+it.  Consequences, stated honestly:
+
+  - The SB phase's (maskX|maskY)==0xff assertion is a regression
+    tripwire, not an independently falsifiable proof of the membar
+    drain: if a future RTL or bench change DID open the bypass window,
+    a broken drain would show up here first.
+  - The effective cross-thread ordering on this bench is
+    indistinguishable from sequential consistency.  Oracle RTL trace
+    sharpens why: a membar completes only when every earlier store of
+    the thread has been ACKED by the L2 (bsync reset needs
+    lsu_stb_empty, and stb_state_vld clears two cycles after the
+    ST_ACK dequeues at the DFQ head - lsu_stb_ctl.v:474-484,880-884,
+    lsu_dctl.v:3844-3846), but the drain feeds only completion /
+    thread-switch readiness (lsu_ifu_ldst_cmplt ->
+    sparc_ifu_thrcmpl.v:160), never instruction issue - there is no
+    IFU interlock for membar at all.  Whether the following load's
+    memory request can already be in flight during the drain is
+    therefore implementation-subtle (the legacy verif/env monitor
+    tso_mon.v:6646-6662 treats any w-stage instruction overlap as a
+    "membar violation"); in this configuration the question is moot
+    because the bypass window does not open anyway.  The drain path
+    itself IS exercised every SB round.
+  - M/M2/PC are unaffected by this caveat: exact counts under
+    contention and exact publish ordering are deterministic invariants
+    that do not rely on the relaxation being reachable.

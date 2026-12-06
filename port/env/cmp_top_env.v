@@ -2710,6 +2710,56 @@ end
   // cycles after the L2 emits a ST_ACK (type=4) ONLY: the L2 drives idle
   // CPX packets almost every cycle, so gating on generic CPX activity
   // starves every boot IFILL response.  X is treated as inactive (===).
+  // CPX transit shadow for sparc0-bound packets of ANY type.  The
+  // request vector sctagN_cpx_req_cq[0] marks a packet destined to
+  // sparc0 entering the crossbar; it drops before the packet finishes
+  // crossing the CCX onto sparc0.cpx_spc_data_cx2.  Only ST_ACK was
+  // shadowed historically (st_ack_busy above); data returns (LOAD_RET /
+  // IFILL_RET, including atom-tagged CAS1 returns) crossed unprotected,
+  // and a forced injection landing in that hole clobbered them: the
+  // core then either never completes the load (wedge) or completes it
+  // with the injected packet's data (corrupt rd).  Multi-thread CAS
+  // traffic hits the hole constantly; single-thread cannot (the parked
+  // thread generates no concurrent fetch pressure).
+  reg [5:0] spc0_xit_busy;
+  initial spc0_xit_busy = 6'b0;
+  wire l2_to_spc0 =
+        (cmp_top.iop.sctag0_cpx_req_cq[0] === 1'b1) ||
+        (cmp_top.iop.sctag1_cpx_req_cq[0] === 1'b1);
+  always @(posedge cmp_top.iop.cmp_gclk)
+     spc0_xit_busy <= {spc0_xit_busy[4:0], l2_to_spc0};
+  wire spc0_xit_gate = l2_to_spc0 || (spc0_xit_busy !== 6'b0);
+
+  // The transit shadow is ALWAYS ON: R9 proved the hole it closes is
+  // not theoretical.  A 4-thread legacy mt_litmus run lost exactly one
+  // CAS1 LOAD_RET this way: of 14 CAS1 completions observed at the L2
+  // pipeline C9 stage, only 13 fill-consumed returns ever reached the
+  // core - the missing one (thread 3, its mutex release) was replaced
+  // on the wire by the forced IFILL injection the responder launched at
+  // t=15321500, whose four-cycle type-1 hold covers exactly the cycle
+  // the LOAD_RET crossed onto cpx_spc_data_cx2 (all 13 healthy
+  // completions appear on the wire one cycle after C9; the injection
+  // is in the run log at the exact loss cycle).  The thread still
+  // restarted on the shadow-protected CAS2 store-ack and re-executed
+  // the compare against the never-written %l2, trapping with the
+  // pre-CAS swap operand 0.  With the shadow on, the same run passes
+  // 4/4 threads and every one of the 22 CAS1 completions arrives on
+  // the wire one cycle after its C9 hit.
+  // Single-thread diags were structurally immune - a parked CAS thread
+  // generates no concurrent fetch pressure, so no injection ever lands
+  // in the transit window - which is why every pre-R9 legacy diag
+  // stayed green.  Full mechanism analysis in DIAG_STATUS.md (R9).
+  // +cpx_inject1c: present EVERY forced packet for exactly one cycle
+  // - the core captures on every rdy cycle (lsu_qctl2 dfq_wr_en), so a
+  // single-cycle pulse is the only duplication-free injection,
+  // matching real CPX streaming.  Off by default: the 4-cycle hold is
+  // part of the frozen legacy baselines and its duplication is
+  // absorbed by the consumers (R6 finding, unchanged).
+  reg cpx_inject1c;
+  initial begin
+    cpx_inject1c = $test$plusargs("cpx_inject1c") ? 1'b1 : 1'b0;
+  end
+
   reg [3:0] st_ack_busy;
   initial st_ack_busy = 4'b0;
   wire l2_st_ack =
@@ -2751,7 +2801,8 @@ end
                  cmp_top.iop.sparc0.cpx_spc_data_cx2[`CPX_VLD] !== 1'b1 &&
                  cmp_top.iop.sctag0_cpx_req_cq === 8'b0 &&
                  cmp_top.iop.sctag1_cpx_req_cq === 8'b0 &&
-                 st_ack_gate === 1'b0) begin
+                 st_ack_gate === 1'b0 &&
+                 spc0_xit_gate === 1'b0) begin
         // Give real CPX traffic priority: while the L2 (or anything else)
         // drives a packet the bench must not force its own, otherwise the
         // forced rdy=1 makes the real sender believe its packet was
@@ -2778,7 +2829,8 @@ end
         // (ifill/load by the DFQ bypass's conditional admission,
         // evict by idempotent invalidates) and that timing is part of
         // the frozen legacy baselines.
-        q_hold <= (q_pkt[q_head - 3'd1][143:140] == 4'b0100) ? 4'd1 : 4'd4;
+        q_hold <= (cpx_inject1c ||
+                   (q_pkt[q_head - 3'd1][143:140] == 4'b0100)) ? 4'd1 : 4'd4;
         $display("[cmp_top_env] Q RESP   t=%0t rq=%b vld=%b",
                  $time, q_pkt[q_head-3'd1][143:140], q_pkt[q_head-3'd1][`CPX_VLD]);
       end
