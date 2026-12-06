@@ -66,7 +66,8 @@ module tb_proto_unit;
       .pcx_stall  (pcx_stall),
       .cpx_req    (cpx_req),
       .cpx_data   (cpx_data),
-      .cpx_grant  (cpx_grant)
+      .cpx_grant  (cpx_grant),
+      .por_pend   (8'b0)   // R11: no POR injection in the unit bench
    );
 
    initial clk = 1'b0;

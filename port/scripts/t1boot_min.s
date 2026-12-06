@@ -278,7 +278,7 @@ Power_On_Reset:
 	! ---- tt 0x12e : T_RD_THID (N=0x2e) --------------------------------
 	rd	%asr26, %o1
 	 srl	%o1, 0x8, %o1
-	 and	%o1, 0x3, %o1
+	 and	%o1, 0x1f, %o1	! R11: full {cpuid[2:0],tid[1:0]} global id
 	 done
 	 nop
 	 nop
@@ -384,7 +384,7 @@ boot_main:
 proc_good_trap:
 	rd %asr26, %g1
 	srl %g1, 0x8, %g1	! Shift & Mask
-	and %g1, 0x3, %g1	! Thread ID
+	and %g1, 0x1f, %g1	! Thread ID (R11: global)
 	or %g0, 0x1, %g3
 	sll %g3, %g1, %g3	! One-hot Thread
 
@@ -406,7 +406,7 @@ proc_good_trap:
 proc_bad_trap:
 	rd %asr26, %g1
 	srl %g1, 0x8, %g1	! Shift & Mask
-	and %g1, 0x3, %g1	! Thread ID
+	and %g1, 0x1f, %g1	! Thread ID (R11: global)
 	or %g0, 0x1, %g3
 	sll %g3, %g1, %g3	! One-hot Thread
 

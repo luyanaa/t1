@@ -2,6 +2,11 @@ ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/..)
 TOP ?= sparc
 SMT ?= 4
 FPU ?= 1
+# R11: core count.  CORES=1 is the frozen default (RTL_SPARC0 only, every
+# pre-R11 build artifact bit-identical); CORES=2 compiles sparc1 into a
+# SEPARATE build tree (BUILD_ID gains -c2) so the coherence lane can never
+# perturb the single-core baselines.
+CORES ?= 1
 
 # R2-P0-1: build-cache configuration isolation.  BUILD used to be one
 # flat port/build, so back-to-back `make SMT=4 FPU=1` then
@@ -13,7 +18,7 @@ FPU ?= 1
 # (DIMM/IOBDG/L2MEM/EXTRA_*/ENV_SRC/tool version) is covered by the
 # .cmp_env.args fingerprint stamp on the vvp rule: coexistence from the
 # directory, correctness from the stamp.
-BUILD_ID ?= $(TOP)-smt$(SMT)-fpu$(FPU)
+BUILD_ID ?= $(TOP)-smt$(SMT)-fpu$(FPU)$(if $(filter 2,$(CORES)),-c2,)
 BUILD := $(ROOT)/port/build/$(BUILD_ID)
 
 ifneq ($(filter-out 1 2 4,$(SMT)),)
@@ -29,8 +34,9 @@ endif
 # FPGA_SYN_1THREAD path; FPU=0 disables the shared FPU (FP instructions
 # trap FP_DISABLED).  TID stays 2 bits for PCX/CPX compatibility.
 SMT_DEFS := $(if $(filter 1,$(SMT)),-DSPARC_1THREAD,$(if $(filter 2,$(SMT)),-DSPARC_2THREAD,))
+CORES_DEFS := $(if $(filter 2,$(CORES)),-DRTL_SPARC1,)
 FPU_DEFS := $(if $(filter 0,$(FPU)),-DSPARC_NO_FPU,)
-CONFIG_DEFS := $(SMT_DEFS) $(FPU_DEFS)
+CONFIG_DEFS := $(SMT_DEFS) $(FPU_DEFS) $(CORES_DEFS)
 CONFIG_NAMES := $(patsubst -D%,%,$(CONFIG_DEFS))
 # Simulation-only: flops model a defined power-up state (RTL_FF_POR_INIT in
 # swrvr_clib.v) so benches no longer need to force unreset thread-state
@@ -577,6 +583,30 @@ regress-ccx: l2mem-unit proto-unit \
 regress-all: regress-core regress-memif regress-store regress-store-negative regress-ccx regress-cmp
 	@echo "REGRESSION PASS (all)"
 
+# ---------------------------------------------------------------------------
+# R11 regress-smp: dual-core coherence lane.  Runs in the SEPARATE -c2 build
+# tree (BUILD_ID suffix, see the CORES knob): the sparc1-compiled netlist can
+# never perturb the frozen single-core baselines.  8 threads = 2 cores x 4;
+# smp_xcore uses global thread ids 0 (writer, core0) and 4 (observer, core1).
+# ---------------------------------------------------------------------------
+SMPBUILD := $(ROOT)/port/build/$(TOP)-smt$(SMT)-fpu$(FPU)-c2
+
+.PHONY: regress-smp regress-smp-legacy
+regress-smp: $(BUILD)/diag/smp_xcore/smp_xcore.mem
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_xcore/smp_xcore.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_xcore.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+	@echo "REGRESSION PASS (smp: dual-core coherence proto)"
+
+regress-smp-legacy: $(BUILD)/diag/smp_xcore/smp_xcore.mem
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_xcore/smp_xcore.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_xcore_legacy.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy
+	@echo "REGRESSION PASS (smp: dual-core coherence legacy)"
+
 regress: regress-all
 
 # ---------------------------------------------------------------
@@ -874,7 +904,7 @@ $(ROOT)/port/pli/dispmon.vpi: $(ROOT)/port/pli/dispmon_vpi.c
 # greps for iverilog, plus make -n -o .cmp_env.args to prove no other
 # rebuild edge exists.
 IVERILOG_VER := $(shell $(IVERILOG) -V 2>/dev/null | head -1)
-CMP_ENV_ARGS := top=$(TOP) smt=$(SMT) fpu=$(FPU) \
+CMP_ENV_ARGS := top=$(TOP) smt=$(SMT) fpu=$(FPU) cores=$(CORES) \
 	dimm=$(DIMM_DEFS) iobdg=$(IOBDG_DEFS) l2mem=$(L2MEM_DEF) \
 	extradefs=$(EXTRA_DEFS) extratop=$(EXTRA_TOP) rtlinc=$(RTL_INC) \
 	env=$(ENV_SRC) cmpdram=$(CMP_DRAM_F) sjm=$(SJM_RTL) \

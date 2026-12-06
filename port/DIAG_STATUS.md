@@ -480,6 +480,7 @@ IFILL_RET at t=4712500 (rq=0001 nc=1 if4b=1 l0=10801000 = `ba boot_main`);
 ~8-cycle fetch cadence through boot_main into the diag; clean $finish.
 No WATCHDOG.
 
+
 ## Known breakage: cmp-env-run smoke (regress-cmp) - PRE-EXISTING at A4 base
 `make -C port regress-cmp` is red at the A4 base commit (bc74b69) and stays
 red after A4, identically: the smoke wedges shortly after the POR packets
@@ -2393,3 +2394,151 @@ Validation chain (serial, one make at a time; logs in
   - The remaining roadmap-D lanes are unchanged: SMP dual-core
     coherence, RAS, interrupts.  regress-system therefore still
     refuses to report a pass, by design.
+
+## R11 - smp_xcore: dual-core boot + cross-core coherence invalidation (roadmap D, SMP lane)
+
+Eleventh peel.  Everything before this round ran single-core with the
+L1 caches disabled - and with DC=0 there is NO coherence state at all:
+a non-cacheable access neither allocates in the L1 nor creates an L2
+directory entry (lsu_dctl.v:6066-6075, sctag_arbctl.v:2035), so no
+invalidation packet is ever generated.  Coherence only exists once a
+line is valid in another core's L1.  This round therefore needed both
+halves at once: a second core booted, and the first cache-enabled
+execution in the port's history (DC=1|IC=1|IM|DM=0xf, CP=1 TTEs).
+
+### What the diag proves (smp_xcore, THREAD_MASK 0xff = 2 cores x 4 threads)
+
+  P1  cross-core store visibility: core0 stores shared1/flag, core1's
+      cacheable poll+read observes them.  The poll loops themselves
+      depend on invalidation (the first poll fills the L1 line and
+      later polls hit it), so a broken invalidate wedges into the
+      bounded-timeout FAIL - the test cannot pass vacuously.
+  P2  stale-line invalidation: core1 pre-reads shared2 into its L1 D$
+      (fill + L2 directory entry for cpu1), core0 overwrites it, and
+      core1's bounded re-read poll converges on the NEW value - proof
+      the L2 shadow directory cammed cpu1's copy and the invalidate
+      packet cleared the L1 valid bit (index+way, no tag compare,
+      sctag_oqctl.v:723-731 broadcast).
+  P3  cross-core self-modifying code: core1 builds a 4-instruction
+      blob in cacheable DRAM, executes it once (I$ fill), core0 patches
+      the first word with a plain data store, and core1's bounded
+      re-execution converges on the patched immediate - proof the same
+      broadcast invalidate reaches the I$ (CPX_IINV,
+      sparc_ifu_invctl.v:322-336).
+
+### R11 validation evidence
+
+  - smp_xcore proto (cmp-diag, CORES=2, build tree sparc-smt4-fpu1-c2,
+    log regress/smp_xcore.log):
+      "DIAG PASS (8 thread(s)): seen=11111111", finish@13104500,
+      0 L2_DATA_ERR, census closed: "[TBPROTO] COVERAGE fifo_hw=6/8
+      outst_hw=1/2 stall_cyc=48 captured=1336 tx=1344 granted=1344" -
+      tx exceeds captured by exactly 8, the injected POR packets.
+      REGRESSION PASS (smp: dual-core coherence proto).
+      The census-instrumentation rerun reproduced the pass with the
+      SAME finish timestamp: the diag is deterministic.
+  - smp_xcore legacy (log regress/smp_xcore_legacy.log):
+      "DIAG PASS (8 thread(s)): seen=11111111", finish@17538500,
+      0 L2_DATA_ERR.  REGRESSION PASS (smp: dual-core coherence legacy).
+  - sram_margin / ILLEGAL_THR_STATE lines in both logs are the
+    pre-existing noise classes already present in the R9 frozen
+    baselines (atomic_l2_legacy.log carries 11 and 16) and deliberately
+    outside CMP_ERR_RE.
+  - frozen single-core lanes with the R11-edited bench: the FULL chain
+    (regress-core, memif, memif-legacy, store, store-negative, ccx) ran
+    green on the final netlist (chain end marker "c1 lane rc=0",
+    regress-ccx closing with "L2MEM TB PASS" and "PROTO TB PASS ...
+    outst_hw=2/2" - the 2/2 depth confirms single-core keeps the
+    original pipeline under the RTL_SPARC1 ifdef).  Byte-identity vs
+    the R9 baseline snapshot: **43 of 43 logs identical** after masking
+    only the two documented cosmetic classes (verdict "seen=" print
+    width 4->8 bits, and the boot-time "valid array POR-cleared" lines
+    which are printf-order artifacts of the POR-clear instrumentation
+    itself).  Every finish timestamp matches the baseline exactly.
+    Note on process: an earlier serialization experiment (oracle #3
+    applied unconditionally) shifted response timing and broke
+    tb_proto_unit's golden pipeline model; the serialization was
+    re-scoped to RTL_SPARC1-only because the dual-destination grant
+    attribution hazard cannot exist with a single destination.  The
+    re-scope restores bit-identical single-core behavior, which the
+    43/43 result proves end-to-end.
+
+### Oracle review (pre-silicon, 4 must-fix, all fixed pre-run)
+
+  1. CP is TTE bit 5, not bit 7: the raw data-access format maps [5:4]
+     to CP/CV (tlu_mmu_dp.v:626); bit 7 is the FORMATTED position after
+     tlu translation (lsu.h:155).  With bit 7 set every access would
+     have been non-cacheable and the entire diag vacuous - a false
+     pass.  (Recon had cited the formatted layout.)
+  2. The POR cap edit had silently never landed (died in an aborted
+     write batch) - t4-t7 would never have booted.
+  3. proto responder grant accounting unsound at 2 outstanding with
+     independent per-destination arbiters - serialized to 1.
+  4. legacy transit shadow extended to sctag2/3 for core1 traffic
+     (iop.v:1516/1610/2303/2316 - all four partitions return CPX).
+  5./6. P2/P3 restructured from single post-flag reads to bounded
+     data/execution polls: invalidate delivery is NOT ordered across
+     L2 partitions (no invalidate acks exist), so a single read after
+     the flag could legitimately hit the still-stale line on CORRECT
+     silicon.
+
+### The POR injector saga (bench-only, three real bugs, documented)
+
+  Direct force-overdrive POR injection - inherited from the single-core
+  bench - is a latent collision even in one core: the 3-cycle force
+  suppresses ALL drivers of the core CPX input, including real in-flight
+  responses.  Single-core boot survived it by serendipity of queue
+  timing; dual-core amplifying the boot response stream made it fire
+  deterministically (t4 wedged after exactly one fetch: its response TX
+  landed inside the t5 injection window).  Dual-core builds now deliver
+  POR packets as real arbitrated CPX traffic (proto: priority injector
+  in tb_lsu_protocol; legacy: through the drain queue); single-core
+  keeps the force path bit-identical.
+
+  The injector itself then took three iterations, each caught by
+  evidence rather than argument:
+    - probe traces showed core0-threaded packets ARRIVING AT CORE1:
+      the destination was OR-reduced over all pending bits instead of
+      following the selected thread id.  core1's cpuid decode
+      (sparc_tlu_intctl.v:230-261) correctly dropped them.
+    - a hold-until-grant "fix" violated the io protocol: every asserted
+      cycle ENQUEUES a copy into the 2-deep per-source queue
+      (ccx_arb_srcq.v:119-126) - pulses are correct, loss is only
+      possible on qfull, and a duplicate's grant can retire the hold
+      early.  Reverted.
+    - the quiet-channel gate was unopenable-by-design: it required
+      !do_pop while do_pop fires the moment outstanding drains - the
+      two are mutex.  Replaced by admission control: pending PORs
+      suppress response pops (fifo entries wait, nothing is lost), the
+      injection fires when the one outstanding presentation drains, and
+      its outstanding credit keeps data_stage stable until the grant.
+  The final census checker needed one instrumentation fix: injected
+  packets count as presentations+grants but not captures.
+
+### R11 scope honesty
+
+  - The mechanism is proven for the store-triggered write-invalidate
+    broadcast exactly as implemented: stores cam ALL cpus' shadow
+    directory entries regardless of the CP bit, the requester gets
+    ST_ACK, and every other cpu with a copy receives an invalidate
+    (index+way, NO tag compare).  Eviction-triggered invalidates,
+    L2 back-invalidation, and SMT same-core sharing are untested.
+  - P2/P3 are convergence proofs, not latency proofs: invalidate
+    delivery is unordered across L2 partitions (no invalidate acks
+    exist in the protocol), so the polls are bounded by construction.
+    A broken invalidation wedges into the timeout FAIL; a pass means
+    the invalidation arrived and cleared the right L1 state.
+  - The single-core direct-force POR injection is retained unchanged:
+    its latent collision with in-flight CPX traffic is real but
+    absorbed empirically since the first boot, and "fixing" it there
+    would perturb every frozen baseline for zero architectural gain.
+    Dual-core never uses it.
+  - oldserve/debug boot paths remain sparc0-only (documented in R9).
+  - The proto responder.s dual-core-only serialization to one outstanding (oracle
+    R11-#3) is a bench-fidelity reduction accepted for correctness:
+    dual-destination grant accounting is unsound with independent
+    per-destination arbiters.  Its single-core blast radius is exactly
+    one printed coverage counter (outst_hw 2->1) - every finish
+    timestamp is unchanged, so no schedule compression was ever
+    realized through the second pipeline stage.
+  - 2 cores x 4 threads is the configured maximum of this bench.

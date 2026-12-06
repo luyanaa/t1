@@ -854,6 +854,12 @@ module cmp_top;
     // spc_hdr bw_u1_syncff_4x samples a defined cluster_cken and sync_enable
     // resolves (else sparc0.grst_l sticks and thrfsm stays in IDLE).
     force cmp_top.iop.sparc0.cluster_cken  = 1'b1;
+`ifdef RTL_SPARC1
+    // R11: sparc1's own cluster clock-enable net (iop.v:3662).  Same X-fix
+    // rationale as sparc0; without it sparc1's reset synchronizer never
+    // fires.  Guarded so single-core builds do not XMR a missing instance.
+    force cmp_top.iop.sparc1.cluster_cken  = 1'b1;
+`endif
     force cmp_top.iop.sctag0.cluster_cken  = 1'b1;
     force cmp_top.iop.sctag1.cluster_cken  = 1'b1;
     force cmp_top.iop.sctag2.cluster_cken  = 1'b1;
@@ -949,7 +955,12 @@ module cmp_top;
     //     port history wedged with zero CPX response.  The atom net is
     //     a real flop-fed wire now; if the squash X ever returns the
     //     boot fetch stream itself will wedge long before this matters.
+`ifndef RTL_SPARC1
+    // R11: when sparc1 IS compiled these forces must NOT exist - they would
+    // pin the core's PCX request lines to zero forever.  spc2..7 stay
+    // pinned in every build (no RTL_SPARC2..7 anywhere in the port).
     force cmp_top.iop.spc1_pcx_req_pq = 5'b0;  force cmp_top.iop.spc1_pcx_atom_pq = 1'b0;
+`endif
     force cmp_top.iop.spc2_pcx_req_pq = 5'b0;  force cmp_top.iop.spc2_pcx_atom_pq = 1'b0;
     force cmp_top.iop.spc3_pcx_req_pq = 5'b0;  force cmp_top.iop.spc3_pcx_atom_pq = 1'b0;
     force cmp_top.iop.spc4_pcx_req_pq = 5'b0;  force cmp_top.iop.spc4_pcx_atom_pq = 1'b0;
@@ -995,6 +1006,11 @@ module cmp_top;
   //---------------------------------------------------------------
   initial begin
     cmp_top.iop.sparc0.ifu.icv.idcv_ary = 512'b0;
+`ifdef RTL_SPARC1
+    // R11: sparc1 twin of the R7 icache POR clear (same X-init mechanism,
+    // same architectural exactness - cold cache, all misses).
+    cmp_top.iop.sparc1.ifu.icv.idcv_ary = 512'b0;
+`endif
     $display("[cmp_top_env] icache valid array POR-cleared (R7) at %0t", $time);
   end
 
@@ -1013,6 +1029,10 @@ module cmp_top;
   // cold cache (all misses) and inert for translation-off diags.
   initial begin
     cmp_top.iop.sparc0.lsu.dva.idcv_ary = 512'b0;
+`ifdef RTL_SPARC1
+    // R11: sparc1 twin of the R10 dcache POR clear.
+    cmp_top.iop.sparc1.lsu.dva.idcv_ary = 512'b0;
+`endif
     $display("[cmp_top_env] dcache valid array POR-cleared (R10) at %0t", $time);
   end
 
@@ -1227,9 +1247,19 @@ module cmp_top;
   // this gate: in legacy mode it still captured iob-dest requests, its TX
   // side never saw a grant, and it spammed "[TBPROTO] ERROR fifo full"
   // 58-304 times per default-mode run.)
+  // R11: POR packets for the proto responder's priority injector.
+  // Bit gth set = thread gth needs its POR reset packet delivered as real
+  // arbitrated CPX traffic.  Never set in single-core runs (the injector
+  // is dormant and timing-identical); dual-core uses it because the
+  // direct force-overdrive injection provably kills in-flight responses
+  // on a core whose earlier threads are already fetching.
+  reg [7:0] por_pend_proto;
+  initial por_pend_proto = 8'b0;
+
   tb_lsu_protocol u_tb_lsu_protocol (
     .clk        (cmp_top.iop.cmp_gclk),
     .rst_l      (tb_lsu_on ? cmp_top.iop.cmp_grst_out_l : 1'b0),
+    .por_pend   (por_pend_proto),
     .pcx_req    (cmp_top.iop.pcx_iob_data_px2[123:0]),
     .pcx_req_rdy(cmp_top.iop.pcx_iob_data_rdy_px2),
     .pcx_stall  (proto_pcx_stall),
@@ -1310,11 +1340,15 @@ module cmp_top;
 
   // Verdict accumulator: each thread's good-trap store is a one-hot TID in
   // the low word, so OR the stores instead of letting the last writer win.
-  reg [3:0]  seen_thr_mask;
+  // R11: 8 bits wide - one per global thread {cpuid[2:0],tid[1:0]}.  The
+  // boot shim's verdict store now carries the full 5-bit one-hot; for
+  // single-core diags the upper nibble simply stays zero and the verdict
+  // comparison is bitwise-identical to the old 4-bit one.
+  reg [7:0]  seen_thr_mask;
   reg [31:0] fail_code;
   reg        diag_done;
   initial begin
-    seen_thr_mask = 4'b0; fail_code = 32'b0; diag_done = 1'b0;
+    seen_thr_mask = 8'b0; fail_code = 32'b0; diag_done = 1'b0;
   end
 
   // L2-owned stores: snoop the sctag px2 packet and hand it to the main
@@ -1424,7 +1458,12 @@ module cmp_top;
   initial begin
     por_threads = 1;
     if ($value$plusargs("threads=%d", por_threads)) ;
+`ifdef RTL_SPARC1
+    // R11: 8 global threads over 2 cores (t0-3 core0, t4-7 core1).
+    if (por_threads > 8) por_threads = 8;
+`else
     if (por_threads > 4) por_threads = 4;
+`endif
     if (por_threads < 1) por_threads = 1;
   end
 
@@ -1435,28 +1474,62 @@ module cmp_top;
   initial por_busy = 1'b1;
 
   task por_reset_one;
-    input [1:0] thr;
+    input [4:0] gth;        // R11: global thread id {cpuid[2:0],tid[1:0]};
+                            // bit2 selects the core (0/1), low bits the strand
     reg [144:0] pkt;
     begin
       pkt = POR_RST_PKT_T0;
       // The reset/interrupt packet carries its target thread in the INT
       // packet field thr[4:0] = cpx[12:8] ({cpuid[2:0], tid[1:0]}), not in
       // CPX_TH: see tlu.h INT_THR_HI/LO and sparc_tlu_intdp.v:239-243.
-      pkt[12:8] = {3'b000, thr};
-      force cmp_top.iop.sparc0.cpx_spc_data_cx2     = pkt;
-      force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b1;
-      repeat (3) @(posedge cmp_top.iop.cmp_gclk);
-      // Park the core CPX input so it does not see a stale packet.
-      // In tb_lsu_protocol mode the force must be RELEASED (like +real_cpx):
-      // the tb responder drives the CCX IOB source-4 port, and a parked force
-      // here permanently disconnects the real ccx_spc_rpt0 driver from the
-      // core CPX input, so no post-POR packet can ever reach sparc0.
-      if ($test$plusargs("real_cpx") || tb_lsu_on) release cmp_top.iop.sparc0.cpx_spc_data_cx2;
-      else force cmp_top.iop.sparc0.cpx_spc_data_cx2     = 145'b0;
-      if ($test$plusargs("real_cpx") || tb_lsu_on) release cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2;
-      else force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b0;
+      pkt[12:8] = gth[4:0];
+`ifdef RTL_SPARC1
+      if (tb_lsu_on) begin
+        // Dual-core proto: hand the packet to the responder's priority
+        // injector (real arbitrated CPX traffic).  Fire-and-forget: the
+        // CCX muxing can never overlap two packets on the core input, so
+        // the delivery ordering against in-flight boot responses is
+        // exactly what real hardware would do.  The force path below is
+        // the documented collision: an injection window overlapping the
+        // response TX of an ALREADY-FETCHING thread of the same core
+        // suppresses that response at the core input and wedges the
+        // thread forever (t4 wedged at t=4752500 in the first dual-core
+        // boot: its response TX landed inside the t5 force window).
+        por_pend_proto[gth[2:0]] = 1'b1;
+      end else if (!tb_lsu_on) begin
+        // Dual-core legacy: the queue drain is the legacy responder's
+        // equivalent of arbitrated traffic - it forces ONLY onto an idle
+        // core input (q_idle_ct >= 4 consecutive idle cycles) clear of
+        // the L2/shadow gates, so queued POR packets inherit that safety.
+        // Depth accounting: 8 POR pushes fit the depth-8 ring and threads
+        // cannot produce responder traffic before their own delivery.
+        q_push2(pkt, gth[2]);
+      end else if (gth[2]) begin
+        force cmp_top.iop.sparc1.cpx_spc_data_cx2     = pkt;
+        force cmp_top.iop.sparc1.cpx_spc_data_rdy_cx2 = 1'b1;
+        repeat (3) @(posedge cmp_top.iop.cmp_gclk);
+        if ($test$plusargs("real_cpx") || tb_lsu_on) release cmp_top.iop.sparc1.cpx_spc_data_cx2;
+        else force cmp_top.iop.sparc1.cpx_spc_data_cx2     = 145'b0;
+        if ($test$plusargs("real_cpx") || tb_lsu_on) release cmp_top.iop.sparc1.cpx_spc_data_rdy_cx2;
+        else force cmp_top.iop.sparc1.cpx_spc_data_rdy_cx2 = 1'b0;
+      end else
+`endif
+      begin
+        force cmp_top.iop.sparc0.cpx_spc_data_cx2     = pkt;
+        force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b1;
+        repeat (3) @(posedge cmp_top.iop.cmp_gclk);
+        // Park the core CPX input so it does not see a stale packet.
+        // In tb_lsu_protocol mode the force must be RELEASED (like +real_cpx):
+        // the tb responder drives the CCX IOB source-4 port, and a parked force
+        // here permanently disconnects the real ccx_spc_rpt0 driver from the
+        // core CPX input, so no post-POR packet can ever reach sparc0.
+        if ($test$plusargs("real_cpx") || tb_lsu_on) release cmp_top.iop.sparc0.cpx_spc_data_cx2;
+        else force cmp_top.iop.sparc0.cpx_spc_data_cx2     = 145'b0;
+        if ($test$plusargs("real_cpx") || tb_lsu_on) release cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2;
+        else force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b0;
+      end
       $display("[cmp_top_env] POR reset packet injected for thread %0d at %0t",
-               thr, $time);
+               gth, $time);
       repeat (8) @(posedge cmp_top.iop.cmp_gclk);         // keep packets apart
     end
   endtask
@@ -1585,7 +1658,7 @@ module cmp_top;
   // Multi-thread verdict: PASS once every started thread has reported a
   // good trap (one-hot OR'ed in seen_thr_mask); FAIL as soon as any thread
   // reports a fail code.
-  wire [3:0] exp_thr_mask = (4'd1 << por_threads) - 4'd1;
+  wire [7:0] exp_thr_mask = (8'd1 << por_threads) - 8'd1;
   reg  finish_on_diag;
   reg  finish_done = 1'b0;
   reg  scb_summed  = 1'b0;
@@ -1623,9 +1696,18 @@ module cmp_top;
   // matching the rest of this bench.  A PCX packet held on the bus
   // without a grant (wedged arbiter) keeps pk_bus_vld high, so it
   // blocks quiescence too.
-  wire pk_bus_vld = (cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD] === 1'b1);
+  wire pk_bus_vld = (cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD] === 1'b1)
+`ifdef RTL_SPARC1
+                 || (cmp_top.iop.spc1_pcx_data_pa[`PCX_VLD] === 1'b1)
+`endif
+                 ;
   wire pk_commit  = (((|cmp_top.iop.pcx_spc0_grant_px) === 1'b1) &&
-                     (pk_vld_hold === 1'b1));
+                     (pk_vld_hold === 1'b1))
+`ifdef RTL_SPARC1
+                 || (((|cmp_top.iop.pcx_spc1_grant_px) === 1'b1) &&
+                     (pk1_vld_hold === 1'b1))
+`endif
+                 ;
   wire sys_quiet  = !pk_bus_vld && !pk_commit &&
                     ((|be_wb_vld) !== 1'b1) &&
                     (st_ack_busy === 4'd0) &&
@@ -2532,13 +2614,22 @@ end
   //   STORE, other         -> recorded only: the L2 acks it
   //================================================================
   reg [144:0] q_pkt [0:7];
+  // R11: per-entry CPX destination core.  CPX packets carry no cpuid field
+  // (iop.h:120-121: only a 2-bit thread id) - core identity is implicit in
+  // the physical CPX port, so the responder must remember WHICH core each
+  // queued response belongs to.  The bit comes from PCX_CP[0] (cpuid bit 0)
+  // of the request; single-core builds never set it, making the fifo
+  // constant-0 and every behavior below bit-identical.
+  reg         q_dest [0:7];
   reg [2:0]   q_head, q_tail;
   reg [3:0]   q_cnt;
   reg [3:0]   q_hold;
+  reg         q_hold_core;   // core whose CPX input the current hold occupies
 
   initial begin
     q_head = 3'd0; q_tail = 3'd0; q_cnt = 4'd0;
     q_hold = 4'd0;
+    q_hold_core = 1'b0;
   end
 
   // R2-P0-2: the grant-based capture block calls q_push in BOTH modes,
@@ -2548,11 +2639,13 @@ end
   // Gate the write on the legacy mode; trace, SCB, MMIO shadow and the
   // verdict all live outside q_push, so protocol mode keeps every
   // observation it had.
-  task q_push;
+  task q_push2;
     input [144:0] pkt;
+    input         dest;
     begin
       if (!tb_lsu_on) begin
-        q_pkt[q_tail] = pkt;
+        q_pkt[q_tail]  = pkt;
+        q_dest[q_tail] = dest;
         q_tail = q_tail + 3'd1;
         q_cnt  = q_cnt + 4'd1;
       end
@@ -2672,14 +2765,16 @@ end
                    $time, pk_hold[`PCX_AD_HI:`PCX_AD_LO],
                    pk_hold[`PCX_TH_HI:`PCX_TH_LO]);
           if (!realmem_mode || (pk_hold[`PCX_AD_HI] === 1'b1))
-            q_push(q_mk_ifill(pk_hold[`PCX_AD_HI:`PCX_AD_LO],
-                              pk_hold[`PCX_TH_HI:`PCX_TH_LO]));
+            q_push2(q_mk_ifill(pk_hold[`PCX_AD_HI:`PCX_AD_LO],
+                              pk_hold[`PCX_TH_HI:`PCX_TH_LO]),
+                    pk_hold[`PCX_CP_LO]);
         end else if (pk_hold[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00000) begin
           if (pk_hold[`PCX_AD_HI] === 1'b1) begin
             $display("[cmp_top_env] Q LOAD   t=%0t pa=%h (PROM, bench answers)",
                      $time, pk_hold[`PCX_AD_HI:`PCX_AD_LO]);
-            q_push(q_mk_load(pk_hold[`PCX_AD_HI:`PCX_AD_LO],
-                             pk_hold[`PCX_TH_HI:`PCX_TH_LO]));
+            q_push2(q_mk_load(pk_hold[`PCX_AD_HI:`PCX_AD_LO],
+                             pk_hold[`PCX_TH_HI:`PCX_TH_LO]),
+                    pk_hold[`PCX_CP_LO]);
           end else begin
             $display("[cmp_top_env] Q LOAD   t=%0t pa=%h -> left to L2",
                      $time, pk_hold[`PCX_AD_HI:`PCX_AD_LO]);
@@ -2691,8 +2786,9 @@ end
                             pk_hold[`PCX_TH_HI:`PCX_TH_LO],
                             pk_hold[`PCX_SZ_HI:`PCX_SZ_LO]);
           if (pk_hold[`PCX_AD_HI] === 1'b1) begin
-            q_push(q_mk_stack(pk_hold[`PCX_TH_HI:`PCX_TH_LO],
-                              pk_hold[108:107]));
+            q_push2(q_mk_stack(pk_hold[`PCX_TH_HI:`PCX_TH_LO],
+                              pk_hold[108:107]),
+                    pk_hold[`PCX_CP_LO]);
           end else begin
             $display("[cmp_top_env] Q STL2  t=%0t pa=%h data=%h thr=%b",
                      $time, pk_hold[`PCX_AD_HI:`PCX_AD_LO],
@@ -2711,6 +2807,74 @@ end
         pk_vld_hold <= 1'b0;
     end
   end
+
+`ifdef RTL_SPARC1
+  // R11: exact core1 twin of the capture/commit block above.  sparc1 owns
+  // its PCX output port (spc1_pcx_data_pa) and its grant return
+  // (pcx_spc1_grant_px); the two ports are independent, so both cores can
+  // have a packet in flight at once and each needs its own hold.  Queue
+  // ordering across cores is irrelevant: per-core FIFO order is preserved
+  // and coherence/ordering semantics live entirely in the L2.
+  reg [`PCX_WIDTH-1:0] pk1_hold;
+  reg                  pk1_vld_hold;
+  initial begin
+    pk1_hold     = {`PCX_WIDTH{1'b0}};
+    pk1_vld_hold = 1'b0;
+  end
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (cmp_top.iop.spc1_pcx_data_pa[`PCX_VLD] === 1'b1) begin
+      pk1_hold     <= cmp_top.iop.spc1_pcx_data_pa;
+      pk1_vld_hold <= 1'b1;
+    end
+    if (((|cmp_top.iop.pcx_spc1_grant_px) === 1'b1) &&
+        (pk1_vld_hold === 1'b1)) begin
+      if (!$test$plusargs("oldserve")) begin
+        if (pk1_hold[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b10000) begin
+          $display("[cmp_top_env] Q IFILL  t=%0t pa=%h thr=%b core=1",
+                   $time, pk1_hold[`PCX_AD_HI:`PCX_AD_LO],
+                   pk1_hold[`PCX_TH_HI:`PCX_TH_LO]);
+          if (!realmem_mode || (pk1_hold[`PCX_AD_HI] === 1'b1))
+            q_push2(q_mk_ifill(pk1_hold[`PCX_AD_HI:`PCX_AD_LO],
+                              pk1_hold[`PCX_TH_HI:`PCX_TH_LO]),
+                    pk1_hold[`PCX_CP_LO]);
+        end else if (pk1_hold[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00000) begin
+          if (pk1_hold[`PCX_AD_HI] === 1'b1) begin
+            $display("[cmp_top_env] Q LOAD   t=%0t pa=%h (PROM, bench answers) core=1",
+                     $time, pk1_hold[`PCX_AD_HI:`PCX_AD_LO]);
+            q_push2(q_mk_load(pk1_hold[`PCX_AD_HI:`PCX_AD_LO],
+                             pk1_hold[`PCX_TH_HI:`PCX_TH_LO]),
+                    pk1_hold[`PCX_CP_LO]);
+          end else begin
+            $display("[cmp_top_env] Q LOAD   t=%0t pa=%h -> left to L2 core=1",
+                     $time, pk1_hold[`PCX_AD_HI:`PCX_AD_LO]);
+          end
+        end else if ((pk1_hold[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00001) ||
+                     (pk1_hold[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00111)) begin
+          boot_store_record(pk1_hold[`PCX_AD_HI:`PCX_AD_LO],
+                            pk1_hold[63:0],
+                            pk1_hold[`PCX_TH_HI:`PCX_TH_LO],
+                            pk1_hold[`PCX_SZ_HI:`PCX_SZ_LO]);
+          if (pk1_hold[`PCX_AD_HI] === 1'b1) begin
+            q_push2(q_mk_stack(pk1_hold[`PCX_TH_HI:`PCX_TH_LO],
+                              pk1_hold[108:107]),
+                    pk1_hold[`PCX_CP_LO]);
+          end else begin
+            $display("[cmp_top_env] Q STL2  t=%0t pa=%h data=%h thr=%b core=1",
+                     $time, pk1_hold[`PCX_AD_HI:`PCX_AD_LO],
+                     pk1_hold[63:0],
+                     pk1_hold[`CPX_TH_HI:`CPX_TH_LO]);
+          end
+        end else begin
+          $display("[cmp_top_env] Q unhandled rq=%b pa=%h t=%0t core=1",
+                   pk1_hold[`PCX_RQ_HI:`PCX_RQ_LO],
+                   pk1_hold[`PCX_AD_HI:`PCX_AD_LO], $time);
+        end
+      end
+      if (cmp_top.iop.spc1_pcx_data_pa[`PCX_VLD] !== 1'b1)
+        pk1_vld_hold <= 1'b0;
+    end
+  end
+`endif
 
   // ---- responder -------------------------------------------------
   // q_idle_ct: consecutive cycles the real CPX data bus looked idle.
@@ -2747,6 +2911,46 @@ end
   always @(posedge cmp_top.iop.cmp_gclk)
      spc0_xit_busy <= {spc0_xit_busy[4:0], l2_to_spc0};
   wire spc0_xit_gate = l2_to_spc0 || (spc0_xit_busy !== 6'b0);
+
+`ifdef RTL_SPARC1
+  // R11: same shadow for core1-bound CPX traffic.  CRITICAL for coherence:
+  // the cross-core invalidation packets R11 exists to observe ARE
+  // core1-bound ST_ACK-type CPX traffic (sctag broadcasts the store ack to
+  // every other cpu whose directory bit is set, sctag_oqctl.v:723-731), so
+  // a bench injection colliding with one would silently destroy exactly the
+  // phenomenon under test.
+  // Oracle R11-#4: extended to sctag2/3 as well - all four partitions
+  // connect their CPX ports to the CCX in this build (iop.v:1516/1610/
+  // 2303/2316), so the core1 shadow covers every possible source.  The
+  // core0 shadow above is left at its frozen sctag0/1-only form: changing
+  // it would perturb every single-core legacy baseline for a hole that
+  // has never fired there; documented residual risk.
+  reg [5:0] spc1_xit_busy;
+  initial spc1_xit_busy = 6'b0;
+  wire l2_to_spc1 =
+        (cmp_top.iop.sctag0_cpx_req_cq[1] === 1'b1) ||
+        (cmp_top.iop.sctag1_cpx_req_cq[1] === 1'b1) ||
+        (cmp_top.iop.sctag2_cpx_req_cq[1] === 1'b1) ||
+        (cmp_top.iop.sctag3_cpx_req_cq[1] === 1'b1);
+  always @(posedge cmp_top.iop.cmp_gclk)
+     spc1_xit_busy <= {spc1_xit_busy[4:0], l2_to_spc1};
+  wire spc1_xit_gate = l2_to_spc1 || (spc1_xit_busy !== 6'b0);
+`else
+  // single-core build: constant 0, every gate below reduces to the frozen
+  // single-core expression bit-for-bit.
+  wire spc1_xit_gate = 1'b0;
+`endif
+
+`ifdef RTL_SPARC1
+  wire spc1_core_cpx_idle = (cmp_top.iop.sparc1.cpx_spc_data_cx2[`CPX_VLD] !== 1'b1);
+  // oracle R11-#4: dual-core legacy injection must also stay clear of
+  // sctag2/3 CPX activity (they DO return packets to cores in this build).
+  wire sctag23_cpx_idle = (cmp_top.iop.sctag2_cpx_req_cq === 8'b0) &&
+                          (cmp_top.iop.sctag3_cpx_req_cq === 8'b0);
+`else
+  wire spc1_core_cpx_idle = 1'b1;
+  wire sctag23_cpx_idle = 1'b1;
+`endif
 
   // The transit shadow is ALWAYS ON: R9 proved the hole it closes is
   // not theoretical.  A 4-thread legacy mt_litmus run lost exactly one
@@ -2808,8 +3012,16 @@ end
         // POR packets own the core CPX input until all threads are released.
       end else if (q_hold != 4'd0) begin
         if (q_hold == 4'd1) begin
-          release cmp_top.iop.sparc0.cpx_spc_data_cx2;
-          release cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2;
+`ifdef RTL_SPARC1
+          if (q_hold_core) begin
+            release cmp_top.iop.sparc1.cpx_spc_data_cx2;
+            release cmp_top.iop.sparc1.cpx_spc_data_rdy_cx2;
+          end else
+`endif
+          begin
+            release cmp_top.iop.sparc0.cpx_spc_data_cx2;
+            release cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2;
+          end
           q_hold <= 4'd0;
         end else begin
           q_hold <= q_hold - 4'd1;
@@ -2817,16 +3029,28 @@ end
       end else if (!tb_lsu_on &&
                  q_cnt != 4'd0 && q_idle_ct >= 5'd4 &&
                  cmp_top.iop.sparc0.cpx_spc_data_cx2[`CPX_VLD] !== 1'b1 &&
+                 spc1_core_cpx_idle &&
                  cmp_top.iop.sctag0_cpx_req_cq === 8'b0 &&
                  cmp_top.iop.sctag1_cpx_req_cq === 8'b0 &&
+                 sctag23_cpx_idle &&
                  st_ack_gate === 1'b0 &&
-                 spc0_xit_gate === 1'b0) begin
+                 spc0_xit_gate === 1'b0 &&
+                 spc1_xit_gate === 1'b0) begin
         // Give real CPX traffic priority: while the L2 (or anything else)
         // drives a packet the bench must not force its own, otherwise the
         // forced rdy=1 makes the real sender believe its packet was
         // consumed and it is silently lost.
-        force cmp_top.iop.sparc0.cpx_spc_data_cx2 = q_pkt[q_head];
-        force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b1;
+`ifdef RTL_SPARC1
+        if (q_dest[q_head]) begin
+          force cmp_top.iop.sparc1.cpx_spc_data_cx2 = q_pkt[q_head];
+          force cmp_top.iop.sparc1.cpx_spc_data_rdy_cx2 = 1'b1;
+        end else
+`endif
+        begin
+          force cmp_top.iop.sparc0.cpx_spc_data_cx2 = q_pkt[q_head];
+          force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b1;
+        end
+        q_hold_core = q_dest[q_head];
         q_head = q_head + 3'd1;
         q_cnt  = q_cnt - 4'd1;
         // R6: present a forced ST_ACK for ONE cycle, not the historical
@@ -2854,6 +3078,59 @@ end
       end
     end
   end
+
+  // R12 debug: tick/softint/trap-entry tracer (oracle group-1/2/3).
+  // Runtime-gated: compiled in, prints only with +intr_trace.
+  reg intr_trace;
+  initial intr_trace = $test$plusargs("intr_trace") ? 1'b1 : 1'b0;
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (intr_trace && ($time > 7200000) && ($time < 8300000)) begin
+        $display("[INTRTR] t=%0t tick=%h cmp0=%h match=%b sft0=%b sftid=%h pil0=%h sftvld=%b ifum=%b thrd0traps=%b tl0=%h st0=%h si3=%b supven=%b anyif=%b force=%b ivlds=%b ivldd=%b ivlde=%b ivldm=%b killf=%b killd=%b kille=%b act=%b vlds=%b rbsd=%b rbse=%b",
+          $time,
+          cmp_top.iop.sparc0.tlu.tdp.true_tick[12:0],
+          cmp_top.iop.sparc0.tlu.tdp.true_tickcmp0[12:0],
+          cmp_top.iop.sparc0.tlu.tdp.tick_match,
+          cmp_top.iop.sparc0.tlu.tdp.sftint0[0],
+          cmp_top.iop.sparc0.tlu.tcl.sftint0_id,
+          cmp_top.iop.sparc0.tlu.tcl.true_pil0,
+          cmp_top.iop.sparc0.tlu.tcl.tlu_sftint_vld[0],
+          cmp_top.iop.sparc0.ifu.fcl.ifu_tlu_sftint_m,
+          cmp_top.iop.sparc0.tlu.tcl.thrd0_traps,
+          cmp_top.iop.sparc0.tlu.tcl.trp_lvl0,
+          cmp_top.iop.sparc0.ifu.swl.thrfsm0.thr_state,
+          cmp_top.iop.sparc0.ifu.fcl.sftint_i3[0],
+          cmp_top.iop.sparc0.ifu.fcl.supv_int_en_d1[0],
+          cmp_top.iop.sparc0.ifu.fcl.any_intr_vec_f[0],
+          cmp_top.iop.sparc0.ifu.fcl.force_intr_s,
+          cmp_top.iop.sparc0.ifu.fcl.intr_vld_s,
+          cmp_top.iop.sparc0.ifu.fcl.intr_vld_d,
+          cmp_top.iop.sparc0.ifu.fcl.intr_vld_e,
+          cmp_top.iop.sparc0.ifu.fcl.intr_vld_m,
+          cmp_top.iop.sparc0.ifu.fcl.kill_intr_f,
+          cmp_top.iop.sparc0.ifu.fcl.kill_intr_d,
+          cmp_top.iop.sparc0.ifu.fcl.kill_intr_e,
+          cmp_top.iop.sparc0.ifu.fcl.dtu_fcl_thr_active[0],
+          cmp_top.iop.sparc0.ifu.fcl.valid_s,
+          cmp_top.iop.sparc0.ifu.fcl.rb_stg_d,
+          cmp_top.iop.sparc0.ifu.fcl.rb_stg_e);
+    end
+  end
+
+`ifdef POR_TRACE
+  // R11 debug: sample what actually arrives at each core's CPX input.
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (cmp_top.iop.sparc0.cpx_spc_data_cx2[`CPX_VLD] === 1'b1)
+      $display("[PORTR] t=%0t C0 cpx vld rq=%b thr12_8=%b",
+               $time, cmp_top.iop.sparc0.cpx_spc_data_cx2[143:140],
+               cmp_top.iop.sparc0.cpx_spc_data_cx2[12:8]);
+`ifdef RTL_SPARC1
+    if (cmp_top.iop.sparc1.cpx_spc_data_cx2[`CPX_VLD] === 1'b1)
+      $display("[PORTR] t=%0t C1 cpx vld rq=%b thr12_8=%b",
+               $time, cmp_top.iop.sparc1.cpx_spc_data_cx2[143:140],
+               cmp_top.iop.sparc1.cpx_spc_data_cx2[12:8]);
+`endif
+  end
+`endif
 
 `ifdef L2_FILL_TRACE
   // Fill-path probes: does the DRAM data reach sctag0 and does tagctl
@@ -3128,6 +3405,12 @@ end
 initial begin
   force cmp_top.iop.sparc0.lsu.lsu_dtlb_cam_real_e =
         cmp_top.iop.sparc0.lsu.g_b4_n.dctl.lsu_dtlb_cam_real_e;
+`ifdef RTL_SPARC1
+  // R11: sparc1 twin - same iverilog elaboration artifact in the second
+  // instance, same one-way bridge.
+  force cmp_top.iop.sparc1.lsu.lsu_dtlb_cam_real_e =
+        cmp_top.iop.sparc1.lsu.g_b4_n.dctl.lsu_dtlb_cam_real_e;
+`endif
 end
 
 endmodule

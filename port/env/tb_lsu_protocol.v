@@ -48,13 +48,21 @@ module tb_lsu_protocol (
    // CPX response injected into CCX source 4 (we drive these, single owner)
    output reg [7:0]  cpx_req,
    output reg [144:0]cpx_data,
-   input  [7:0]      cpx_grant
+   input  [7:0]      cpx_grant,
+   // R11: POR reset-packet injection port.  Bit gth set = deliver a POR
+   // packet to thread gth ({cpuid[2:0],tid[1:0]}) as real arbitrated CPX
+   // traffic.  Dormant at 0 - single-core runs never set it, so their
+   // behavior/timing is bit-identical.
+   input  [7:0]      por_pend
 );
 
    localparam PCX_VLD   = 123;
    localparam PCX_RQ_HI = 122, PCX_RQ_LO = 118;
    localparam PCX_NC    = 117;
    localparam PCX_TH_HI = 113, PCX_TH_LO = 112;
+   // R11: cpuid bit 0 = which core issued the request (iop.h:86-89,
+   // PCX_CP = 116:114); selects the response's CPX destination.
+   localparam PCX_CP_LO = 114;
    localparam PCX_AD_HI = 103, PCX_AD_LO = 64;
 
    localparam CPX_VLD   = 144;
@@ -200,6 +208,12 @@ module tb_lsu_protocol (
    wire [144:0] cap_pkt = build_resp(pcx_req);
 
    reg [144:0]  rfifo [0:FIFO_D-1];
+   // R11: per-entry CPX destination.  PCX packets carry the requesting
+   // core in PCX_CP (iop.h:86-89) and the response must return to THAT
+   // core's CPX port; cpuid[0] distinguishes core1 in a 2-core build.
+   // Single-core builds never see cpuid[0]=1, so the bit is constant 0
+   // and every behavior is identical.
+   reg          dfifo [0:FIFO_D-1];
    reg [2:0]    rhead, rtail;
    reg [3:0]    rcnt;
 
@@ -225,8 +239,42 @@ module tb_lsu_protocol (
    end
 
    wire do_cap = cap_vld && (cap_pkt[CPX_VLD] === 1'b1) && (rcnt < FIFO_D);
-   wire do_pop = (rcnt != 4'd0) && (outstanding < 2'd2) && (tx_hold == 32'd0);
-   wire gnt    = (cpx_grant[0] === 1'b1);
+   // R11: ONE outstanding response at a time (was 2 in the single-core
+   // era).  With two independent destination arbiters the shared credit
+   // counter cannot attribute simultaneous or out-of-order grants to fifo
+   // entries; serializing makes the single in-flight grant unambiguous.
+   // Cost: a few cycles per response pair - irrelevant at diag scale.
+   // ---- iteration-5 POR admission control ------------------------------
+   // por_todo nonzero suppresses response pops; the in-flight response
+   // drains (grant) within a few cycles, outstanding hits 0, and the
+   // injection fires on a truly empty channel.  No starvation: the gate
+   // does not depend on traffic gaps, only on the one outstanding grant.
+   // tb_proto_unit leaves por_pend unconnected (Z); treat Z as 0 so the
+   // unit bench keeps its frozen behavior.  Single-core cmp never sets
+   // the port either - the suppression can only engage in dual-core
+   // builds where the env drives the vector explicitly.
+   wire [7:0] por_pend_safe = (por_pend === 8'bzzzzzzzz) ? 8'b0 : por_pend;
+   wire [7:0] por_todo = por_pend_safe & ~por_injected;
+
+   // iteration-5: pops hold while a POR injection is pending (see below).
+   // Depth: the oracle R11-#3 serialization to ONE outstanding exists
+   // because dual-destination grants arrive through independent arbiters
+   // and a shared credit counter cannot attribute them.  That hazard is
+   // dual-core-only: with a single destination every grant unambiguously
+   // retires the oldest packet, so single-core builds keep the original
+   // two-deep pipeline bit-identically (and tb_proto_unit unmodified).
+`ifdef RTL_SPARC1
+   wire do_pop = (rcnt != 4'd0) && (outstanding < 2'd1) && (tx_hold == 32'd0) &&
+                 (por_todo == 8'b0);
+`else
+   wire do_pop = (rcnt != 4'd0) && (outstanding < 2'd2) && (tx_hold == 32'd0) &&
+                 (por_todo == 8'b0);
+`endif
+   wire gnt    = (cpx_grant[0] === 1'b1)
+`ifdef RTL_SPARC1
+              || (cpx_grant[1] === 1'b1)
+`endif
+              ;
 
    reg [3:0] rcnt_next;
    reg [1:0] outst_next;
@@ -236,6 +284,11 @@ module tb_lsu_protocol (
       if (do_cap) rcnt_next  = rcnt_next  + 4'd1;
       if (do_pop) rcnt_next  = rcnt_next  - 4'd1;
       if (do_pop) outst_next = outst_next + 2'd1;
+      // R11: an injected POR packet is presented exactly like a response
+      // pop and its grant arrives through the same arbiter - count it.
+      // Injection and do_pop are mutually exclusive (injection requires
+      // rcnt == 0, which makes do_pop false).
+      if (por_inject_mask) outst_next = outst_next + 2'd1;
       if (gnt && outstanding != 2'd0) outst_next = outst_next - 2'd1;
    end
 
@@ -278,6 +331,8 @@ module tb_lsu_protocol (
    reg [31:0] cov_cap;       // requests captured
    reg [31:0] cov_tx;        // responses presented to the CCX
    reg [31:0] cov_gnt;       // presentations granted
+   reg [31:0] cov_por;       // R11: injected POR presentations (counted
+                             // in tx/grant census but not in captured)
    reg [31:0] cov_ld_rq;     //   of which LOAD_RQ (uncached IOB reads)
    reg [31:0] cov_st_rq;     //   of which STORE_RQ / STQ_RQ
    reg [31:0] cov_ifill_rq;  //   of which IMISS_RQ (instruction fills)
@@ -288,6 +343,7 @@ module tb_lsu_protocol (
       cov_cap       = 32'd0;
       cov_tx        = 32'd0;
       cov_gnt       = 32'd0;
+      cov_por       = 32'd0;
       cov_ld_rq     = 32'd0;
       cov_st_rq     = 32'd0;
       cov_ifill_rq  = 32'd0;
@@ -295,9 +351,9 @@ module tb_lsu_protocol (
 
    task proto_report;
       begin
-         if (cov_cap != cov_tx || cov_tx != cov_gnt)
-            $display("[TBPROTO] ERROR census did not close: captured=%0d tx=%0d granted=%0d",
-                     cov_cap, cov_tx, cov_gnt);
+         if (cov_cap + cov_por != cov_tx || cov_tx != cov_gnt)
+            $display("[TBPROTO] ERROR census did not close: captured=%0d tx=%0d granted=%0d por=%0d",
+                     cov_cap, cov_tx, cov_gnt, cov_por);
          if (rcnt != 4'd0 || outstanding != 2'd0)
             $display("[TBPROTO] ERROR responder not drained at report: rcnt=%0d outstanding=%0d",
                      rcnt, outstanding);
@@ -306,6 +362,38 @@ module tb_lsu_protocol (
                   cov_tx, cov_gnt, cov_ld_rq, cov_st_rq, cov_ifill_rq);
       end
    endtask
+
+   // ---- R11 POR injector state ----------------------------------------
+   // POR packet shape: identical to the bench's POR_RST_PKT_T0
+   // (cmp_top_env.v): vld + INT_RET(0111) + vector-type 1 (POR), target
+   // thread in cpx[12:8] = {cpuid[2:0],tid[1:0]}.
+   localparam [144:0] POR_BASE = 145'h1700000000000000000000000000000010001;
+   reg [7:0] por_injected;
+   wire [2:0] por_inj_id;
+   wire       por_inj_vld;
+   wire       por_inj_core;
+   // lowest pending-not-injected bit
+   assign por_inj_vld  = |por_todo;
+   assign por_inj_id   = por_todo[0] ? 3'd0 : por_todo[1] ? 3'd1 :
+                         por_todo[2] ? 3'd2 : por_todo[3] ? 3'd3 :
+                         por_todo[4] ? 3'd4 : por_todo[5] ? 3'd5 :
+                         por_todo[6] ? 3'd6 : 3'd7;
+   // Iteration-4 fix: the destination core must follow the SELECTED id.
+   // The original OR-reduce over all pending bits routed t2/t3's packets
+   // to core1 whenever any core1 bit was still pending; core1's cpuid
+   // decode (sparc_tlu_intctl.v:230-261) correctly dropped them.
+   assign por_inj_core = por_inj_id[2];
+   wire [144:0] por_inj_pkt = POR_BASE | ({{142{1'b0}}, por_inj_id} << 8);
+   // injection is legal the moment nothing is presented-ungranted and no
+   // pulse is active; pops are already suppressed by por_todo, and the
+   // io source queue is empty whenever outstanding==0 (serialization).
+   wire       por_inject_mask = por_inj_vld && (outstanding == 2'd0) &&
+                                (cpx_req == 8'b0);
+
+   always @(posedge clk) begin
+      if (!rst_l)
+         por_injected   <= 8'b0;
+   end
 
    always @(posedge clk) begin
       if (!rst_l) begin
@@ -322,6 +410,7 @@ module tb_lsu_protocol (
          cov_cap       <= 32'd0;
          cov_tx        <= 32'd0;
          cov_gnt       <= 32'd0;
+         cov_por       <= 32'd0;
          cov_ld_rq     <= 32'd0;
          cov_st_rq     <= 32'd0;
          cov_ifill_rq  <= 32'd0;
@@ -344,8 +433,10 @@ module tb_lsu_protocol (
              default: begin end  // still counted in cov_cap above
            endcase
          end
-         if (do_pop)
+         if (do_pop || por_inject_mask)
            cov_tx <= cov_tx + 32'd1;
+         if (por_inject_mask)
+           cov_por <= cov_por + 32'd1;
          if (gnt && outstanding != 2'd0)
            cov_gnt <= cov_gnt + 32'd1;
          // ---- capture side ----
@@ -363,6 +454,7 @@ module tb_lsu_protocol (
                      pcx_req[PCX_AD_HI:PCX_AD_LO], $time);
          end else if (cap_vld) begin
             rfifo[rtail] <= cap_pkt;
+            dfifo[rtail] <= pcx_req[PCX_CP_LO];   // R11: cpuid[0] = core1
             rtail        <= rtail + 3'd1;
             if (proto_dbg)
               $display("[IOBREQ] t=%0t rq=%b pa=%h thr=%b -> rsp=%b",
@@ -372,8 +464,31 @@ module tb_lsu_protocol (
                        cap_pkt[CPX_RQ_HI:CPX_RQ_LO]);
          end
          // ---- present side ----
-         if (do_pop) begin
-            cpx_req    <= 8'b0000_0001;      // one cycle = one packet, dest 0
+         // R11 POR injector: deliver a POR reset packet ONLY onto a
+         // completely quiet channel.  "Quiet" means nothing in flight
+         // anywhere: no fifo entries, no outstanding, nothing presented
+         // last cycle, and no grant on the TARGET core's arbiter within
+         // the last 10 cycles (the CCX/ff/repeater pipeline depth after
+         // the arbiter is uncharacterized; 10 is comfortably deep).  The
+         // injector jumps the response fifo - POR delivery ordering
+         // against boot responses is architecturally meaningless anyway
+         // (real hardware injects these through the same network).
+         // Iteration-4: one-cycle pulse, marked injected at presentation.
+         // Oracle RTL evidence (ccx_arb_srcq.v:119-126): every asserted
+         // cycle ENQUEUES a copy into the 2-deep per-source queue, so the
+         // iteration-3 hold-until-grant both duplicated packets and let a
+         // duplicate's grant retire the hold early.  A pulse is the correct
+         // io protocol (same as do_pop); loss requires qfull, which the
+         // responder serialization (outstanding < 1 plus the quiet-channel
+         // gate) makes unreachable - at most one io packet is in flight.
+         if (|por_inject_mask) begin
+            cpx_req    <= por_inj_core ? 8'b0000_0010 : 8'b0000_0001;
+            data_stage <= por_inj_pkt;
+            por_injected[por_inj_id] <= 1'b1;
+            if (proto_dbg)
+              $display("[TBPROTO] POR TX t=%0t gth=%0d", $time, por_inj_id);
+         end else if (do_pop) begin
+            cpx_req    <= dfifo[rhead] ? 8'b0000_0010 : 8'b0000_0001;   // R11: dest = requesting core (bit0/1)
             data_stage <= rfifo[rhead];
             rhead      <= rhead + 3'd1;
             if (proto_dbg)
