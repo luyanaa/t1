@@ -2534,11 +2534,116 @@ execution in the port's history (DC=1|IC=1|IM|DM=0xf, CP=1 TTEs).
     would perturb every frozen baseline for zero architectural gain.
     Dual-core never uses it.
   - oldserve/debug boot paths remain sparc0-only (documented in R9).
-  - The proto responder.s dual-core-only serialization to one outstanding (oracle
-    R11-#3) is a bench-fidelity reduction accepted for correctness:
+  - The proto responder's serialization to one outstanding (oracle
+    R11-#3) applies ONLY in dual-core builds (`ifdef RTL_SPARC1):
     dual-destination grant accounting is unsound with independent
-    per-destination arbiters.  Its single-core blast radius is exactly
-    one printed coverage counter (outst_hw 2->1) - every finish
-    timestamp is unchanged, so no schedule compression was ever
-    realized through the second pipeline stage.
+    per-destination arbiters, while single-destination attribution is
+    unambiguous at depth two.  Single-core therefore keeps the original
+    two-deep pipeline bit-identically - proven by the 43/43 byte-
+    identical frozen logs (an earlier unconditional-serialization
+    experiment was caught by tb_proto_unit's golden pipeline model and
+    re-scoped before the final validation).
   - 2 cores x 4 threads is the configured maximum of this bench.
+
+## R12 - intr_timer_sftint: the first hardware interrupt delivery (roadmap D, interrupt lane)
+
+The first diag in this port in which a hardware interrupt actually
+fires.  Everything before it either never enabled delivery or ran with
+delivery architecturally impossible: after boot_main all threads are in
+hypervisor mode (hpstate ENB|PRIV), which masks ALL supervisor-class
+interrupts in the IFU (sparc_ifu_fcl.v:2362-2377 supv_int_en =
+(~priv|~enb) & ie & thr_active).  This round delivers and verifies, end
+to end:
+
+  P1   tick_cmpr match -> softint bit 0 -> level 14 -> tt 0x4e, exactly
+       once, with softint bit0 observed set inside the handler.
+  P1b  IE gate: armed with PSTATE.IE=0 nothing fires; re-enabling IE
+       delivers the STICKY pending level-14 without re-arming.
+  P1c  PIL gate: level 14 does not fire at pil=14, fires at pil=13
+       (sftint_id > pil, tlu_tcl.v:5233-5236).
+  P2   self-softint: wr %set_softint bit 1 with pil=15 masked; dropping
+       pil to 0 delivers tt 0x41 exactly once; the handler's
+       %clear_softint prevents level re-trigger.
+  P4   cpu-mondo queue: head != tail raises tt 0x7c (level compare,
+       tlu_hyperv.v:3283-3300); the handler restores head==tail and the
+       trap must not recur.  Local queue-compare path only - no external
+       device mondo exists in this port (IOB/JBI uncompiled).
+
+Delivery proof is by trap-vector fetch, an artifact-level observation
+any wedge would prevent: 3x pa=fff00009c0 (tt 0x4e: P1, P1b sticky
+re-delivery, P1c), 1x pa=fff0000820 (tt 0x41), 1x pa=fff0000f80
+(tt 0x7c), each followed by the handler's text fetches and a retry back
+into the poll loop.  Non-vacuous by construction: every positive pass
+check reads a DRAM counter only the handler can increment, so a masked
+or misdelivered interrupt wedges into the bounded-timeout FAIL.
+
+### Bugs found - all in the diag/bench, none in the RTL (frozen silicon)
+
+  1. X-tick wedge (the hard one).  The tick counter is pure X in this
+     build (dffe_s_por0, POR init uncovered) and its X poisons the
+     drain-completion handshake of ANY tick_cmpr write: the thread
+     parks in THRFSM_WAIT forever with zero PCX traffic - no fetches,
+     no trap vector, nothing.  Silent because the X never reaches an
+     instruction issue.  Caught by a runtime-gated hierarchical tracer
+     (+intr_trace, dormant without the plusarg): tick=xxxx, match=x.
+     Fixed architecturally in the diag: wrpr %g0,%g0,%tick BEFORE the
+     first arm.  Not a shim fix - no frozen baseline moves.
+  2. Mondo head value encoding.  The ASI 0x25 queue value is rs3 data
+     bits [13:6] (tlu.v:1647 TLU_ASI_QUE_HI:LO), not [7:0]: writing 1
+     wrote zero.  The tracer showed write strobes firing with the value
+     never changing (cpu_mondo0_head stayed 00).  head=1 is 0x40.
+  3. Delivery-vs-spin starvation analysis.  Interrupt injection is a
+     pipelined pseudo-instruction (intr_vld_s..w, sparc_ifu_fcl.v:2386-
+     2460) that needs a valid fetch window; the dense trace showed
+     force_intr_s=1 stalled briefly while the thread was in WAIT, then
+     completing - no live-lock even in a 3-instruction spin, but the
+     evidence only exists because the poll loops were sized generously.
+  4. Loop-window sizing.  Uncached fetch cost is ~130k time units per
+     poll iteration, not the naive estimate: negative windows of 0x800+
+     iterations blow the 40M-time-unit hardcoded bench watchdog.  The
+     windows are 0x10 iterations (~2M t each, ~4x the measured ~500-
+     cycle delivery latency).  The watchdog itself was raised to
+     #80000000 - provably inert for every frozen lane (no R9 baseline
+     log ever printed WATCHDOG; the longest frozen finish is 19089500).
+  5. Compare-alignment semantics: the tracer observed tick_match at
+     tick == cmpr>>2, consistent with the low-2-bits-hardwired
+     datapath.  The diag uses the legacy-idiom constant arm (zero tick,
+     cmpr=0x200) which is immune to the exact alignment.
+
+### Vacuous-pass documentation: tlu_multi_intl_00
+
+The legacy TLU diag arms tick_cmpr, spins, and PASSES - but it runs in
+hypervisor mode, where every supervisor-class interrupt is masked.  Its
+pass is vacuous: it never fetched slot 0x4e.  This round's IE/PIL
+negative gates are exactly what a vacuous implementation cannot pass,
+and the per-vector DRAM counters make non-delivery indistinguishable
+from a hang only by timeout FAIL, never by pass.
+
+### Deferred
+
+  - P3 cross-thread/cross-core IPI (ASI 0x73 INT_RQ write -> CPX
+    INT_RET -> tt 0x60): the only interrupt class whose failure mode is
+    a system hang rather than a timeout, and it needs responder-side
+    INT_RQ support.  Deferred to its own round with the SMP vehicle.
+  - stick_cmpr (tt 0x5f class), the resumable/nonresumable error
+    queues (0x7d/0x7e): same mechanism, additional state - not needed
+    to prove the delivery architecture.
+
+### Evidence
+
+  - proto (log regress/intr_timer_sftint.log):
+      "DIAG PASS: thread_status_mem=0000000000000001 (seen=00000001)"
+      "DIAG PASS (1 thread(s)): seen=00000001"
+      finish@26353500, coverage captured=1275 tx=1276 granted=1276.
+      Vector deliveries: 3x fff00009c0 (tt 0x4e), 1x fff0000820
+      (tt 0x41), 1x fff0000f80 (tt 0x7c).
+  - legacy (log regress/intr_timer_sftint_legacy.log):
+      "DIAG PASS: thread_status_mem=0000000000000001 (seen=00000001)"
+      "DIAG PASS (1 thread(s)): seen=00000001"
+      finish@20780500.  Identical vector delivery sequence:
+      3x fff00009c0, 1x fff0000820, 1x fff0000f80.
+      REGRESSION PASS banners for both modes; the regression shell
+      chain end marker is rc=0.
+  - The tracer (+intr_trace) remains compiled inert in both trees; the
+    R12 probe series (probe4/5/7 dense traces) is logged in
+    .slim/deepwork/head.md.

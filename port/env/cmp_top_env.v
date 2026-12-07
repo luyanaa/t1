@@ -1795,7 +1795,11 @@ module cmp_top;
 
   // Watchdog
   initial begin
-    #40000000;
+    // R12: raised from #40000000 - interrupt diags poll uncached DRAM at
+    // ~130k time units per loop iteration and need multi-window negative
+    // margins.  Provably inert for every frozen lane: no R9 baseline log
+    // ever printed WATCHDOG and the longest finish is 19089500.
+    #80000000;
     $display("[cmp_top_env] WATCHDOG timeout");
     if (tb_lsu_on) u_tb_lsu_protocol.proto_report;
     $finish;
@@ -3084,7 +3088,7 @@ end
   reg intr_trace;
   initial intr_trace = $test$plusargs("intr_trace") ? 1'b1 : 1'b0;
   always @(posedge cmp_top.iop.cmp_gclk) begin
-    if (intr_trace && ($time > 7200000) && ($time < 8300000)) begin
+    if (intr_trace && (($time > 7200000) && ($time < 8300000) || ($time > 32000000) && ($time < 38000000))) begin
         $display("[INTRTR] t=%0t tick=%h cmp0=%h match=%b sft0=%b sftid=%h pil0=%h sftvld=%b ifum=%b thrd0traps=%b tl0=%h st0=%h si3=%b supven=%b anyif=%b force=%b ivlds=%b ivldd=%b ivlde=%b ivldm=%b killf=%b killd=%b kille=%b act=%b vlds=%b rbsd=%b rbse=%b",
           $time,
           cmp_top.iop.sparc0.tlu.tdp.true_tick[12:0],
@@ -3113,6 +3117,21 @@ end
           cmp_top.iop.sparc0.ifu.fcl.valid_s,
           cmp_top.iop.sparc0.ifu.fcl.rb_stg_d,
           cmp_top.iop.sparc0.ifu.fcl.rb_stg_e);
+      $display("[MONDO] t=%0t cmh0=%h cmt0=%h cmp0=%b mtrap0=%b hw0=%b tw0=%b sftvld0=%b qwe=%b qwm=%b qwg=%b rwm=%b rwg=%b flsh=%b",
+          $time,
+          cmp_top.iop.sparc0.tlu.tlu_hyperv.cpu_mondo0_head,
+          cmp_top.iop.sparc0.tlu.tlu_hyperv.cpu_mondo0_tail,
+          cmp_top.iop.sparc0.tlu.tlu_hyperv.tlu_cpu_mondo_cmp[0],
+          cmp_top.iop.sparc0.tlu.tcl.tlu_cpu_mondo_trap[0],
+          cmp_top.iop.sparc0.tlu.tlu_hyperv.cpu_mondo_head_wr_g[0],
+          cmp_top.iop.sparc0.tlu.tlu_hyperv.cpu_mondo_tail_wr_g[0],
+          cmp_top.iop.sparc0.tlu.tcl.tlu_sftint_vld[0],
+          cmp_top.iop.sparc0.tlu.tlu_hyperv.asi_queue_write_pq_m,
+          cmp_top.iop.sparc0.tlu.tlu_hyperv.asi_queue_write_m,
+          cmp_top.iop.sparc0.tlu.tlu_hyperv.asi_queue_write_g,
+          cmp_top.iop.sparc0.tlu.tlu_hyperv.asi_queue_rw_m,
+          cmp_top.iop.sparc0.tlu.tlu_hyperv.asi_queue_rw_g,
+          cmp_top.iop.sparc0.tlu.tlu_hyperv.local_flush_all_w);
     end
   end
 

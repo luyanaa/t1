@@ -607,6 +607,21 @@ regress-smp-legacy: $(BUILD)/diag/smp_xcore/smp_xcore.mem
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (smp: dual-core coherence legacy)"
 
+regress-intr: $(BUILD)/diag/intr_timer_sftint/intr_timer_sftint.mem
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/intr_timer_sftint/intr_timer_sftint.mem \
+		CMP_LOG=$(SMPBUILD)/regress/intr_timer_sftint.log \
+		CMP_THREADS=1 CMP_MAXCYCLE=52000 CMP_TIMEOUT=2100
+	@echo "REGRESSION PASS (intr: timer/softint/mondo delivery proto)"
+
+regress-intr-legacy: $(BUILD)/diag/intr_timer_sftint/intr_timer_sftint.mem
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/intr_timer_sftint/intr_timer_sftint.mem \
+		CMP_LOG=$(SMPBUILD)/regress/intr_timer_sftint_legacy.log \
+		CMP_THREADS=1 CMP_MAXCYCLE=52000 CMP_TIMEOUT=2100 \
+		CMP_MODE=legacy
+	@echo "REGRESSION PASS (intr: timer/softint/mondo delivery legacy)"
+
 regress: regress-all
 
 # ---------------------------------------------------------------
