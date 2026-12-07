@@ -2647,3 +2647,125 @@ from a hang only by timeout FAIL, never by pass.
   - The tracer (+intr_trace) remains compiled inert in both trees; the
     R12 probe series (probe4/5/7 dense traces) is logged in
     .slim/deepwork/head.md.
+
+## R13 - ipi_xcore: cross-thread/cross-core interrupt dispatch (roadmap D, interrupt lane completion)
+
+Second interrupt peel.  The diag itself is transport-agnostic - the
+ASI 0x73 INDR write produces a PCX INT_RQ that is L2-steered (never
+IOB-destined), the real sctag acks it with no tag lookup
+(sctag_tagctl.v:1827-1838) and returns a CPX INT_RET echoing the
+vector payload (sctag_arbdatadp.v:336) to the core named in the
+request's PCX_CP (sctag_oqctl.v:410-417), and the target core's TLU
+one-hot-sets the vector bit in the per-thread INRR bitmap
+(sparc_tlu_intdp.v:320-324).  Everything downstream is the
+hypervisor-class hwint pipeline: hypv_int_en (NOT pil-sensitive,
+sparc_ifu_fcl.v:2362-2385) -> tt 0x60 (hardwired HWINT_INT, tlu.h:281),
+and the handler acks by READING ASI 0x74 INVR, which returns the
+highest pending vector and clears exactly that bit
+(sparc_tlu_intdp.v:549-560).
+
+The round's real work turned out to be the legacy-mode transport.  The
+force-override drain injector - the original bench architecture - is
+unfixably racy by construction, and this diag's traffic (8 polling
+threads on two cores) is the first heavy enough to prove it:
+
+  - ingestion at the core CPX input is LEVEL-based
+    (ccx_spc_rpt registers every cycle; lsu_qctl2 dfq_wr_en is a level
+    enable), so a 4-cycle force hold duplicates packets (R6 already
+    knew this for ST_ACK) while a 1-cycle hold can miss conditional
+    IFILL/LOAD admission entirely;
+  - the force window collides with real L2 packets already inside the
+    cx/cx2/rpt-buf pipe, which admission gates cannot see (witnessed
+    live: a core0 LOAD_RET overwritten at t=13819500);
+  - tightening the admission gates to cover every pipe stage merely
+    converts packet loss into admission starvation: all 8 threads
+    froze in the same instant once the pipe never went empty.
+
+Both failure modes were observed experimentally (4-cycle holds: global
+freeze; +cpx_inject1c: partial progress then receiver wedge).  The
+rewrite retires the force path for steady state: the legacy drain
+queue now transmits through the REAL CCX arbiter via the IOB CPX port
+(io_cpx_req_cq/io_cpx_data_ca), mirroring the proto responder's
+handshake discipline exactly (per-cycle req strobe - never held to
+grant -, data lagging req by one cycle, cpx_iob_grant_cx2 pulses
+decrementing an outstanding counter).  Two further bench truths fell
+out of the rewrite:
+
+  - the single-core legacy POR path had always left a PERMANENT
+    force-zero on the core CPX input that only the old force injector
+    overwrote; with force injection gone the input clamped forever.
+    All legacy POR packets now travel the same queued/arbitrated path
+    (mem_img_legacy wedged on its first fetch before this fix);
+  - the mechanism that ACTUALLY killed every legacy run was none of
+    the transport hypotheses.  Probing through three wrong layers -
+    an apparent injection/INT_RET window collision, then apparent IFU
+    acceptance failure (INRR bit set, hwint presented, no trap), then
+    a PCX-stall backpressure experiment that itself dropped IFILL
+    requests (the core does not hold a request across a stalled
+    grant: it is presented once, displaced by any competing packet,
+    never re-presented) - the root cause surfaced: the legacy drain
+    ring was 8 entries deep with no full check, and the receiver
+    exit-store burst pushed it to 9.  The tail wrapped onto the head
+    and the receivers' outstanding IFILL_RETs were overwritten before
+    they could pop (probe: the fill word never appeared at the core).
+    The receivers then parked in THRFSM_WAIT with wm_imiss, which
+    architecturally masks the hypervisor-interrupt wake
+    (sparc_ifu_swl.v:946) - INRR set correctly in every single run,
+    the interrupt transport was never broken.  The fix is ring depth
+    (8 -> 32, measured peak occupancy 9) plus a tripwire ERROR on any
+    residual full condition.  No stall, no window guards: the proto
+    responder injects through the same arbiter with zero guards and
+    the final legacy transport does the same.
+
+Phases (THREAD_MASK 0xff, dual-core, hypervisor-lite as in R12):
+  P1  same-core cross-thread IPI:  t0 -> t1, vector 0x11
+  P2  cross-core IPI:              t0 (core0) -> t5 (core1), vec 0x22
+  P3  self-IPI:                    t0 -> t0, vector 0x33
+each verified for exact delivery (the vector value the handler acked
+must match) and exactly-once semantics.  All observation through DRAM
+counters only the shared handler increments; vector-indexed dispatch
+means the handler never needs a thread identity.  Receivers publish
+ready flags before the master sends; every poll is bounded so a
+missing or misdelivered INT_RET is a timeout FAIL, never a hang.
+
+Delivery proof is again artifact-level: trap-vector fetches at
+pa=fff0000c00 (tt 0x60 slot) for thread 01 (core0 t1), thread 01
+core=1 (core1 t5) and thread 00 (core0 t0), each followed by handler
+fetches and retry.
+
+Documented semantics not tested here:
+  - INRR is a bitmap: two sends of the same vector collapse into one
+    pending bit (sparc_tlu_intdp.v:324).  Every vector in this diag is
+    sent exactly once.
+  - A halted target WAKES on int_activate (sparc_ifu_thrfsm.v:88-96);
+    a DEAD/never-started thread ignores it and the INRR bit pends
+    forever.  No halted targets are exercised.
+  - Type bits [17:16] 01/10/11 are reset/idle/resume, not interrupts;
+    a wrong encoding silently nukes the target thread (intctl decode).
+  - tt 0x60 vectors through HTBA in hypervisor-lite mode;
+    t1boot_min.s:359 initialises %htba == %tba, so the R12 slot-patch
+    idiom covers it with zero shim changes.
+  - Sender-side ordering is architectural: the INT_RQ cannot issue
+    until the source thread's store buffer drains (lsu_qctl1.v:2678-
+    2684), so a store-then-IPI publishes in order with no membar
+    heroics beyond the R12-idiom #Sync.
+  - The failure mode for a dropped INT_RET is software-only: the
+    sender retires on the PCX grant and never waits for an ack; the
+    receiver simply never pends.  No credit deadlock exists on this
+    path (sctag has its own 2-deep per-destination credit,
+    sctag_oqctl.v:1489-1545).
+
+### Evidence
+
+  - proto (smoke log r13_smoke1.log, threads=8 CMP_MAXCYCLE=60000):
+      "DIAG PASS (8 thread(s)): seen=11111111", finish@17093500.
+      Vector deliveries: pa=fff0000c00 fetched by thr=01 (t=10229500),
+      thr=01 core=1 (t=11027500), thr=00 (t=11801500).
+  - legacy (smoke log ipi_xcore_legacy.log, regress-ipi-legacy):
+      "DIAG PASS (8 thread(s)): seen=11111111", finish@16781500.
+      Vector deliveries: pa=fff0000c00 fetched by thr=01 (t=10290500),
+      thr=01 core=1 (t=11059500), thr=00 (t=11760500) - within 100k of
+      the proto timings on all three phases.
+  - Proto passed first-round; the recon uncertainty
+    flagged in the R13 design notes ("does the real sctag INT path
+    complete in this build?") is answered: YES, in proto mode.

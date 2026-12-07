@@ -1166,6 +1166,8 @@ module cmp_top;
     u_dram_be.clear_all();
     if ($value$plusargs("boot_mem=%s", boot_mem_path))
       boot_load_image(boot_mem_path);
+
+
     u_dram_be.read64(2'd0, 40'h0f0000000, chk64);
     $display("[cmp_top_env] preload check ram[0f0000000] = %h", chk64);
     if (boot_image_words == 0) begin
@@ -1223,13 +1225,19 @@ module cmp_top;
   wire [7:0]   proto_cpx_req;
   wire [144:0] proto_cpx_data;
   wire         proto_pcx_stall;
+  reg [7:0]   lcpx_req;
+  reg [144:0] lcpx_data;
+  reg [144:0] lcpx_stage;
+  reg [1:0]   lcpx_outst;
   initial begin
-    if (!tb_lsu_on) begin
-      force cmp_top.iop.iob_cpx_req_cq        = 8'b0;
-      force cmp_top.iop.iob_cpx_data_ca       = 145'b0;
-      force cmp_top.iop.ccx.cpx.io_cpx_req_cq  = 8'b0;
-      force cmp_top.iop.ccx.cpx.io_cpx_data_ca = 145'b0;
-    end
+    lcpx_req   = 8'b0;
+    lcpx_data  = 145'b0;
+    lcpx_stage = 145'b0;
+    lcpx_outst = 2'd0;
+  end
+
+  initial begin
+
   end
   // P0-1: PCX backpressure for the IOB destination.  iob_pcx_stall_pq has
   // no driver in this build (v_m_help sits inside `ifdef
@@ -1239,6 +1247,24 @@ module cmp_top;
   // value freezes at execution - measured), so the responder's computed
   // stall crosses this plain assign; the old unconditional force is gone
   // because a force would override the assign and pin the stall low.
+  // R13 root fix: the legacy drain ring is only 8 entries deep and
+  // q_push2 has no full check.  The first heavy legacy traffic (R13:
+  // 8 polling threads + exit-store burst) overran it - q_cnt reached
+  // 9, the tail wrapped onto the head, and the receivers' outstanding
+  // IFILL_RETs were overwritten before they could pop (probe v17:
+  // fill word 80a52000 never presented at the core).  The threads then
+  // parked in THRFSM_WAIT with wm_imiss, which architecturally masks
+  // the hypervisor-interrupt wake (sparc_ifu_swl.v:946) - the reason
+  // no amount of transport/guard tuning ever produced a tt 0x60 trap.
+  // The proto responder never hits this because it credit-stalls the
+  // PCX; legacy now does the same.  Threshold 4 leaves four slots:
+  // two for the CCX stall latency and two for a same-cycle double
+  // grant from both cores' PCX ports.
+  // NOTE: deliberately NO legacy PCX stall.  Probe v18 proved the
+  // core does not hold an IFILL request across a stalled grant: the
+  // request is presented once, displaced by any competing packet, and
+  // never re-presented - a permanent wm_imiss wedge.  Overflow safety
+  // comes from ring depth below, not backpressure.
   assign cmp_top.iop.iob_pcx_stall_pq = tb_lsu_on ? proto_pcx_stall : 1'b0;
 
   // P0-2 responder split: the protocol responder runs ONLY in
@@ -1272,8 +1298,8 @@ module cmp_top;
   // Drive the CCX arbiter IOB source directly.  Driving iop.iob_cpx_*
   // oscillates (v_m_help repeater co-drives it), so use the downstream
   // ccx.cpx.io_cpx_* ports which have a single owner in this mode.
-  assign cmp_top.iop.ccx.cpx.io_cpx_req_cq  = tb_lsu_on ? proto_cpx_req  : 8'b0;
-  assign cmp_top.iop.ccx.cpx.io_cpx_data_ca = tb_lsu_on ? proto_cpx_data : 145'b0;
+  assign cmp_top.iop.ccx.cpx.io_cpx_req_cq  = tb_lsu_on ? proto_cpx_req  : lcpx_req;
+  assign cmp_top.iop.ccx.cpx.io_cpx_data_ca = tb_lsu_on ? proto_cpx_data : lcpx_data;
 
   //======================================================================
   // ROOT X-FIX for pcx_io_data_rdy_px2 = X after the first boot fetch.
@@ -1514,6 +1540,19 @@ module cmp_top;
         else force cmp_top.iop.sparc1.cpx_spc_data_rdy_cx2 = 1'b0;
       end else
 `endif
+`ifndef RTL_SPARC1
+      // R13 rewrite: single-core LEGACY POR goes through the drain
+      // queue (IOB TX engine) like dual-core.  The historical force
+      // path below left a PERMANENT force-zero on the core CPX input
+      // that only the old drain force-injector overwrote; with force
+      // injection removed the input would clamp to 0 forever
+      // (mem_img_legacy wedged on the first fetch this way).  Proto
+      // single-core keeps the force+release path untouched: those
+      // lanes are frozen byte-exact baselines.
+      if (!tb_lsu_on) begin
+        q_push2(pkt, 1'b0);
+      end else
+`endif
       begin
         force cmp_top.iop.sparc0.cpx_spc_data_cx2     = pkt;
         force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b1;
@@ -1713,7 +1752,8 @@ module cmp_top;
                     (st_ack_busy === 4'd0) &&
                     (u_tb_lsu_protocol.rcnt === 4'd0) &&
                     (u_tb_lsu_protocol.outstanding === 2'd0) &&
-                    (q_cnt === 4'd0) && (q_hold === 4'd0);
+                    (q_cnt === 4'd0) && (q_hold === 4'd0) &&
+                    (lcpx_outst === 2'd0) && (lcpx_req === 8'b0);
   always @(posedge cmp_top.iop.cmp_gclk) begin
     if (!diag_done && fail_code != 32'h0) begin
       diag_done = 1'b1;
@@ -2617,16 +2657,16 @@ end
   //   STORE, pa[39:32]==ff -> recorded, IO store, synthesise ST_ACK
   //   STORE, other         -> recorded only: the L2 acks it
   //================================================================
-  reg [144:0] q_pkt [0:7];
+  reg [144:0] q_pkt [0:31];
   // R11: per-entry CPX destination core.  CPX packets carry no cpuid field
   // (iop.h:120-121: only a 2-bit thread id) - core identity is implicit in
   // the physical CPX port, so the responder must remember WHICH core each
   // queued response belongs to.  The bit comes from PCX_CP[0] (cpuid bit 0)
   // of the request; single-core builds never set it, making the fifo
   // constant-0 and every behavior below bit-identical.
-  reg         q_dest [0:7];
-  reg [2:0]   q_head, q_tail;
-  reg [3:0]   q_cnt;
+  reg         q_dest [0:31];
+  reg [4:0]   q_head, q_tail;
+  reg [5:0]   q_cnt;
   reg [3:0]   q_hold;
   reg         q_hold_core;   // core whose CPX input the current hold occupies
 
@@ -2648,10 +2688,12 @@ end
     input         dest;
     begin
       if (!tb_lsu_on) begin
+        if (q_cnt >= 6'd32)
+          $display("[cmp_top_env] ERROR legacy drain FIFO full q_cnt=%0d t=%0t (overflow: oldest entries overwritten)", q_cnt, $time);
         q_pkt[q_tail]  = pkt;
         q_dest[q_tail] = dest;
-        q_tail = q_tail + 3'd1;
-        q_cnt  = q_cnt + 4'd1;
+        q_tail = q_tail + 5'd1;
+        q_cnt  = q_cnt + 6'd1;
       end
     end
   endtask
@@ -2748,6 +2790,7 @@ end
     pk_hold     = {`PCX_WIDTH{1'b0}};
     pk_vld_hold = 1'b0;
   end
+
   always @(posedge cmp_top.iop.cmp_gclk) begin
     // hold the packet while it is on the bus
     if (cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD] === 1'b1) begin
@@ -2881,9 +2924,6 @@ end
 `endif
 
   // ---- responder -------------------------------------------------
-  // q_idle_ct: consecutive cycles the real CPX data bus looked idle.
-  reg [4:0] q_idle_ct;
-  initial q_idle_ct = 5'd0;
 
   // ST_ACK in-flight shadow.  The L2 request vector (sctagN_cpx_req_cq)
   // drops one cycle BEFORE its ST_ACK has crossed the CCX into
@@ -3001,90 +3041,91 @@ end
   // forces its IFILL_RET on exactly that cycle; include the combinational
   // current-cycle value as well, otherwise that packet is still clobbered.
   wire st_ack_gate = l2_st_ack || (st_ack_busy !== 4'b0);
+  // R13 (rewrite): the drain queue no longer force-overrides the core
+  // CPX input.  Force injection was unfixably racy by construction:
+  //   - a 4-cycle hold duplicates level-ingested packets (lsu_qctl2
+  //     dfq_wr_en is level-based; R6 proved 4x duplicate ST_ACKs corrupt
+  //     the store buffer);
+  //   - a 1-cycle hold can miss conditional ingestion entirely
+  //     (+cpx_inject1c experiment: receivers wedged in recv_poll);
+  //   - either way the force window collides with real L2 packets in
+  //     the cx/cx2/rpt-buf pipe (witnessed: CPX COLLISION core0
+  //     rq=LOAD_RET, master wedged), and admission gates cannot cover
+  //     the in-flight pipe without starving it.
+  // The drain queue now transmits through the REAL CCX arbiter via the
+  // IOB CPX port (io_cpx_req_cq / io_cpx_data_ca), exactly like the
+  // proto responder (tb_lsu_protocol.v) whose handshake discipline is
+  // mirrored here:
+  //   * lcpx_req is a PER-CYCLE packet strobe, never held to grant
+  //     (ccx_arb_srcq increments its queue every req cycle);
+  //   * data lags req by exactly one cycle at the pin;
+  //   * cpx_iob_grant_cx2 pulses once per granted packet.
+  // Everything upstream is unchanged: q_push2 capture/fabrication of
+  // PROM-window responses, queue order, por_busy POR sequencing.
+`ifdef RTL_SPARC1
+  localparam LCPX_OUTST_MAX = 2'd1;
+`else
+  localparam LCPX_OUTST_MAX = 2'd2;
+`endif
+
+  wire lcpx_gnt = (cmp_top.iop.cpx_iob_grant_cx2[0] === 1'b1)
+`ifdef RTL_SPARC1
+               || (cmp_top.iop.cpx_iob_grant_cx2[1] === 1'b1)
+`endif
+               ;
+  // R13: the force injector's in-flight guards were not decorative.
+  // The first legacy IPI run proved it: the sctag INT_RET for the
+  // master's P1 interrupt was generated and GRANTED by the CCX arbiter
+  // at t=10316500, and the unguarded lcpx engine injected the next
+  // drain response at t=10317500 - the exact CPX destination window
+  // the INT_RET was crossing.  The interrupt never reached the core
+  // (zero tt-0x60 vector fetches, machine otherwise healthy).  The
+  // real IOB streams with the same restraint the RTL masters have; the
+  // bench must restore it here: never present a drain packet while any
+  // sctag CPX request/grant or core-destined transit is in flight, and
+  // hold off a few cycles afterwards for the cx/cx2/rpt-buf drain.
+  // R13, final admission discipline: flow control only.  The INT_RET
+  // window guard and hold-off were removed after probe evidence showed
+  // they were never the mechanism (the receivers were dead before any
+  // interrupt was sent in every run; the proto responder injects
+  // through the same arbiter with zero guards and delivers cleanly).
+  wire lcpx_do_pop = !tb_lsu_on && !$test$plusargs("oldserve") &&
+                     (por_busy == 1'b0) && (q_cnt != 4'd0) &&
+                     (lcpx_outst < LCPX_OUTST_MAX) &&
+                     (cmp_top.iop.cpx_spc0_data_rdy_cx2_buf1 !== 1'b1)
+`ifdef RTL_SPARC1
+                  && (cmp_top.iop.cpx_spc1_data_rdy_cx2_buf1 !== 1'b1)
+`endif
+                     ;
+
   always @(posedge cmp_top.iop.cmp_gclk) begin
     if (!$test$plusargs("oldserve")) begin
-      if (q_hold == 4'd0 && por_busy == 1'b0 &&
-          cmp_top.iop.sparc0.cpx_spc_data_cx2[`CPX_VLD] !== 1'b1)
-        q_idle_ct <= (q_idle_ct == 5'd4) ? 5'd4 : (q_idle_ct + 5'd1);
-      else
-        q_idle_ct <= 5'd0;
-    end
-  end
-  always @(posedge cmp_top.iop.cmp_gclk) begin
-    if (!$test$plusargs("oldserve")) begin
-      if (por_busy) begin
-        // POR packets own the core CPX input until all threads are released.
-      end else if (q_hold != 4'd0) begin
-        if (q_hold == 4'd1) begin
+      if (lcpx_do_pop) begin
 `ifdef RTL_SPARC1
-          if (q_hold_core) begin
-            release cmp_top.iop.sparc1.cpx_spc_data_cx2;
-            release cmp_top.iop.sparc1.cpx_spc_data_rdy_cx2;
-          end else
+        lcpx_req   <= q_dest[q_head] ? 8'b0000_0010 : 8'b0000_0001;
+`else
+        lcpx_req   <= 8'b0000_0001;
 `endif
-          begin
-            release cmp_top.iop.sparc0.cpx_spc_data_cx2;
-            release cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2;
-          end
-          q_hold <= 4'd0;
-        end else begin
-          q_hold <= q_hold - 4'd1;
-        end
-      end else if (!tb_lsu_on &&
-                 q_cnt != 4'd0 && q_idle_ct >= 5'd4 &&
-                 cmp_top.iop.sparc0.cpx_spc_data_cx2[`CPX_VLD] !== 1'b1 &&
-                 spc1_core_cpx_idle &&
-                 cmp_top.iop.sctag0_cpx_req_cq === 8'b0 &&
-                 cmp_top.iop.sctag1_cpx_req_cq === 8'b0 &&
-                 sctag23_cpx_idle &&
-                 st_ack_gate === 1'b0 &&
-                 spc0_xit_gate === 1'b0 &&
-                 spc1_xit_gate === 1'b0) begin
-        // Give real CPX traffic priority: while the L2 (or anything else)
-        // drives a packet the bench must not force its own, otherwise the
-        // forced rdy=1 makes the real sender believe its packet was
-        // consumed and it is silently lost.
-`ifdef RTL_SPARC1
-        if (q_dest[q_head]) begin
-          force cmp_top.iop.sparc1.cpx_spc_data_cx2 = q_pkt[q_head];
-          force cmp_top.iop.sparc1.cpx_spc_data_rdy_cx2 = 1'b1;
-        end else
-`endif
-        begin
-          force cmp_top.iop.sparc0.cpx_spc_data_cx2 = q_pkt[q_head];
-          force cmp_top.iop.sparc0.cpx_spc_data_rdy_cx2 = 1'b1;
-        end
-        q_hold_core = q_dest[q_head];
-        q_head = q_head + 3'd1;
-        q_cnt  = q_cnt - 4'd1;
-        // R6: present a forced ST_ACK for ONE cycle, not the historical
-        // four.  qctl2 writes EVERY cycle an ST_ACK sits on
-        // cpx_spc_data_cx2 into its dispatch FIFO unconditionally
-        // (lsu_qctl2.v dfq_wr_en: "(cpx_st_ack_type) | ..."), and each
-        // written entry later pulses one STB dequeue (dfq_st_cmplt ->
-        // lsu_st_ack_dq_stb).  The real L2 streams each CPX packet for
-        // exactly one cycle; the four-cycle hold delivered FOUR
-        // duplicate acks for ONE store (STB2 probe: wr/cmplt/dq0
-        // pulsed 4x, the dequeue pointer walked entries 0-3 for a
-        // single entry-0 store, then no store ever entered the STB
-        // again).  mem_img/mem_line - the only firmware with
-        // consecutive IO stores - wedged on the second store;
-        // single-IO-store diags stayed green only because nothing
-        // followed the phantom dequeues.  Other packet types keep the
-        // historical four-cycle hold: their duplication is absorbed
-        // (ifill/load by the DFQ bypass's conditional admission,
-        // evict by idempotent invalidates) and that timing is part of
-        // the frozen legacy baselines.
-        q_hold <= (cpx_inject1c ||
-                   (q_pkt[q_head - 3'd1][143:140] == 4'b0100)) ? 4'd1 : 4'd4;
+        lcpx_stage <= q_pkt[q_head];
+        q_head = q_head + 5'd1;
+        q_cnt  = q_cnt - 6'd1;
         $display("[cmp_top_env] Q RESP   t=%0t rq=%b vld=%b",
-                 $time, q_pkt[q_head-3'd1][143:140], q_pkt[q_head-3'd1][`CPX_VLD]);
+                 $time, q_pkt[q_head-5'd1][143:140], q_pkt[q_head-5'd1][`CPX_VLD]);
+      end else begin
+        lcpx_req <= 8'b0;
+      end
+      lcpx_data <= lcpx_stage;
+      if (lcpx_do_pop) begin
+        if (lcpx_gnt && lcpx_outst != 2'd0)
+          lcpx_outst <= lcpx_outst;
+        else
+          lcpx_outst <= lcpx_outst + 2'd1;
+      end else if (lcpx_gnt && lcpx_outst != 2'd0) begin
+        lcpx_outst <= lcpx_outst - 2'd1;
       end
     end
   end
 
-  // R12 debug: tick/softint/trap-entry tracer (oracle group-1/2/3).
-  // Runtime-gated: compiled in, prints only with +intr_trace.
   reg intr_trace;
   initial intr_trace = $test$plusargs("intr_trace") ? 1'b1 : 1'b0;
   always @(posedge cmp_top.iop.cmp_gclk) begin

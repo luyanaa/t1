@@ -607,6 +607,21 @@ regress-smp-legacy: $(BUILD)/diag/smp_xcore/smp_xcore.mem
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (smp: dual-core coherence legacy)"
 
+regress-ipi: $(BUILD)/diag/ipi_xcore/ipi_xcore.mem
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/ipi_xcore/ipi_xcore.mem \
+		CMP_LOG=$(SMPBUILD)/regress/ipi_xcore.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+	@echo "REGRESSION PASS (ipi: cross-thread/core INT_RQ/INT_RET proto)"
+
+regress-ipi-legacy: $(BUILD)/diag/ipi_xcore/ipi_xcore.mem
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/ipi_xcore/ipi_xcore.mem \
+		CMP_LOG=$(SMPBUILD)/regress/ipi_xcore_legacy.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy
+	@echo "REGRESSION PASS (ipi: cross-thread/core INT_RQ/INT_RET legacy)"
+
 regress-intr: $(BUILD)/diag/intr_timer_sftint/intr_timer_sftint.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/intr_timer_sftint/intr_timer_sftint.mem \
