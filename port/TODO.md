@@ -9,18 +9,69 @@ Legend: [ ] open  [~] in progress  [x] closed (commit referenced)
 
 ## 3. Bugs confirmable from source (P0)
 
-### [ ] P0-1: protocol responder core1 ST_ACK missing CPUID
+### [x] P0-1: protocol responder core1 ST_ACK missing CPUID (closed this commit; validation green both modes, see DIAG_STATUS post-D P0-1)
 R14 fixed the legacy responder (q_push2 stamps pkt[120:118]), but
 tb_lsu_protocol.v build_resp (STORE_RQ/STQ_RQ, ~lines 150-201) still
 leaves the packet CPUID zero.  lsu_qctl2.v:2110 requires
-const_cpuid == cpx cpuid for cpx_local_st_ack_type.  Dual-core tests
-still pass today because the bench records thread PASS at the verdict
-store without requiring the store to retire from that core's STB.
-- fix: stamp full PCX_CP into the protocol ST_ACK (all response types)
-- test: core1 back-to-back MMIO store + load-back + membar #Sync
-- check: both cores' STB empty at end
-- extend tb_proto_unit CPUID / dual-destination matrix
+const_cpuid == cpx cpuid for cpx_local_st_ack_type.  CORRECTION of the
+original review framing: the mismatched ack is NOT silently dropped and
+the store does NOT wedge - DFQ admission is ungated (lsu_qctl2.v:1426)
+and STB retirement is cpuid-independent (lsu_stb_ctl.v:446-455); the
+cpuid gate only feeds the early-issue ordering optimization
+(cpx_st_ack_tid -> stb_state_ack, lsu_stb_ctl.v:947).  Defect is real
+but narrow.
+- fix (DONE): stamp PCX_CP into the ST_ACK in build_resp; data packets
+  overwrite it, correct by construction since CPX[127:0] is the data
+  frame and the echo physically survives only on non-data responses.
+- unit tests (DONE): tb_proto_unit cpuid matrix RED-before/PASS-after;
+  new tb_proto_dual.v 16-entry interleaved cpuid 0/1 matrix PASS.
+- system test st_xcore.s (DONE, acceptance): cacheable store bursts +
+  membar + load-back compare on BOTH cores, disjoint bit-39-clear DRAM
+  lines, caches enabled.
+- system test mmio_xcore.s (DONE, first real IOB traffic in port
+  history): exposed a PRE-EXISTING sim-only pathology in the io-ack
+  IFU forwarding path, decoupled as P0-1b below.  The bw_r_rf32x152b
+  collision artifact found en route (read/write same-address collision
+  drove 152'hx instead of old data) is fixed per the R7 bw_r_rf32x108
+  precedent - correct per se, honestly documented as NOT the flood
+  mechanism.
+- STB-empty drain check added to cmp_top_env.v (STB RESIDUE in the red
+  pattern).
+- legacy responder fabricates io-store acks with the same zero payload
+  (boot_store_ack), faithful to silicon (c2i_sdp.v:138-152), so P0-1b
+  reproduces in both responder modes.
 
+### [ ] P0-1b: io-store-ack IFU forwarding flood (pre-existing, sim-only)
+Found by mmio_xcore (P0-1 system test).  NOT the P0-1 defect: cacheable
+mid-program store traffic on both cores is fully green (st_xcore), and
+the user's original wedge framing was falsified separately.
+Facts established (see DIAG_STATUS P0-1):
+- silicon truth: the real IOB acks io stores with a zero-payload ST_ACK
+  (c2i_sdp.v:138-152, NC=1); the bench fabricates the identical packet,
+  so the bench is faithful and the core genuinely receives this class.
+- zero-payload acks are forwarded to the IFU as store-invalidates
+  (lsu_qctl2.v:1521-1525, stack_dcfill_vld=0 because no inv bits) - the
+  FIRST-ever forwarded store-ack in port history; real L2 cacheable acks
+  carry inv bits and are never forwarded.
+- consequence chain on mmio_xcore: ~3 io stores+acks complete cleanly,
+  then the invctl invalidate state (pend/adv/wren) goes X at the moment
+  the ack's forwarding becomes consumable, the IFU fill stream wedges,
+  all PCX traffic from both cores ceases, and the L2 way-select
+  memory-model check floods (4 banks/cycle, artifact of the wedge).
+  Probed clean through onset: qmon entries, pre_qwr, all STB state,
+  pcx grant, cpx ack decode, dfq control, picker valids, and even the
+  core's packet-valid bit - the birth is NOT in LSU control logic.
+- refuted hypotheses (all with evidence): CAM squash masking, qmon
+  bank-4 X-latch, stb io-dest muxing, ack-cpuid wedge, payload inv-bit
+  suppression (EXPERIMENT-ALPHA: inv-bit injection did not change the
+  outcome), collision-X as sole cause (bw_r_rf32x152b collision fix
+  applied - mechanically correct per R7 precedent but did not cure).
+- remaining suspect class: idle-X inputs inside invctl/ifq consumed for
+  the first time by a forwarded invalidate (e.g. ldinv/ldindex chains
+  or packet bits silicon drives but the bench leaves X through the
+  CCX/DFQ transport), or an X-init element in the i2 stage capture.
+- reproducer: make regress-mmio-xcore CORES=2 (proto or legacy - both
+  flood).  Instrumentation evidence in the P0-1 DIAG_STATUS section.
 ### [ ] P0-2: MMIO shadow subword store semantics wrong
 cmp_top_env.v mmio_shadow_write (~1103-1112) ignores PCX size and byte
 enables: byte/halfword/word stores overwrite the entire 64-bit

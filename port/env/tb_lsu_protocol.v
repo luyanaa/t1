@@ -62,12 +62,18 @@ module tb_lsu_protocol (
    localparam PCX_TH_HI = 113, PCX_TH_LO = 112;
    // R11: cpuid bit 0 = which core issued the request (iop.h:86-89,
    // PCX_CP = 116:114); selects the response's CPX destination.
-   localparam PCX_CP_LO = 114;
+   localparam PCX_CP_HI = 116, PCX_CP_LO = 114;
    localparam PCX_AD_HI = 103, PCX_AD_LO = 64;
 
    localparam CPX_VLD   = 144;
    localparam CPX_RQ_HI = 143, CPX_RQ_LO = 140;
    localparam CPX_TH_HI = 135, CPX_TH_LO = 134;
+   // post-D P0-1: CPX cpu id field (iop.h:147-148).  The cpuid
+   // equality gate cpx_local_st_ack_type (lsu_qctl2.v:2110) feeds the
+   // ack's ordering bookkeeping (cpx_st_ack_tid -> stb_state_ack); a
+   // responder echoing zero here silently disables that bookkeeping
+   // for core1 stores.
+   localparam CPX_CPUID_HI = 120, CPX_CPUID_LO = 118;
 
    localparam IMISS_RQ  = 5'b10000;
    localparam LOAD_RQ   = 5'b00000;
@@ -153,6 +159,22 @@ module tb_lsu_protocol (
          p  = 145'b0;
          p[CPX_VLD] = 1'b1;
          p[CPX_TH_HI:CPX_TH_LO] = pr[PCX_TH_HI:PCX_TH_LO];
+         // post-D P0-1: echo the requesting cpu id.  On LOAD/IFILL
+         // returns the subsequent data-frame writes overlap and
+         // overwrite these bits - CPX[127:0] IS the data frame, so a
+         // data packet physically has no cpuid field.  The echo
+         // survives exactly on non-data responses (ST_ACK), which is
+         // the only acceptance-critical case: the cpuid equality gate
+         // cpx_local_st_ack_type (lsu_qctl2.v:2110) feeds
+         // cpx_st_ack_tid -> stb_state_ack (lsu_stb_ctl.v:947), the
+         // packet-id ordering bookkeeping that lets the PCX picker
+         // issue a dependent next store early.  (Retirement itself is
+         // cpuid-independent - dfq admission is ungated and
+         // st_ack_dq_stb does not check cpuid - so a mismatched ack
+         // degrades ordering, it does not wedge the store; the early
+         // wedge framing in the post-D review was falsified during
+         // the P0-1 hunt, see TODO P0-1 / DIAG_STATUS.)
+         p[CPX_CPUID_HI:CPX_CPUID_LO] = pr[PCX_CP_HI:PCX_CP_LO];
          case (pr[PCX_RQ_HI:PCX_RQ_LO])
            IMISS_RQ: begin
               p[CPX_RQ_HI:CPX_RQ_LO] = IFILL_RET;

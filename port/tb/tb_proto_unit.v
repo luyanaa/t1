@@ -102,11 +102,13 @@ module tb_proto_unit;
       input [39:0] pa;
       input [1:0]  th;
       input [1:0]  pid;
+      input [2:0]  cp;
       reg [123:0]  p;
       begin
          p          = 124'b0;
          p[123]     = 1'b1;              // PCX_VLD
          p[122:118] = rq;                // PCX_RQ
+         p[116:114] = cp;                // PCX_CP (requesting cpu)
          p[113:112] = th;                // PCX_TH
          p[108:107] = pid;               // PCX_P
          p[103:64]  = pa;                // PCX_AD
@@ -128,6 +130,13 @@ module tb_proto_unit;
          p  = 145'b0;
          p[144]     = 1'b1;              // CPX_VLD
          p[135:134] = pr[113:112];       // thread passthrough
+         // P0-1 matrix: CPX cpuid must echo PCX_CP on EVERY response.
+         // The cpuid equality gate cpx_local_st_ack_type
+         // (lsu_qctl2.v:2110) feeds cpx_st_ack_tid -> stb_state_ack,
+         // the ordering bookkeeping (retirement itself is
+         // cpuid-independent); the pre-fix responder left these bits
+         // zero, silently disabling that bookkeeping for core1.
+         p[120:118] = pr[116:114];       // cpuid passthrough
          pw = pa[2] ? {18'b0, pa[16:3]} : 32'hfeed_0000;   // prog word
          case (pr[122:118])
            RQ_IMISS: begin
@@ -336,7 +345,7 @@ module tb_proto_unit;
              rst_cnt <= rst_cnt + 4'd1;
         end
         S_P1A: begin
-           pcx_req     <= mk_pcx(RQ_LOAD, 40'hfff0000010, 2'd0, 2'd0);
+           pcx_req     <= mk_pcx(RQ_LOAD, 40'hfff0000010, 2'd0, 2'd0, 3'd2);
            pcx_req_rdy <= 1'b1;
            state       <= S_P1B;
         end
@@ -349,7 +358,7 @@ module tb_proto_unit;
            end
         end
         S_P1S: begin
-           pcx_req     <= mk_pcx(RQ_STORE, 40'hfff0000018, 2'd1, 2'b01);
+           pcx_req     <= mk_pcx(RQ_STORE, 40'hfff0000018, 2'd1, 2'b01, 3'd4);
            pcx_req_rdy <= 1'b1;
            state       <= S_P1T;
         end
@@ -372,7 +381,7 @@ module tb_proto_unit;
               sat_remaining <= 2'd1;
            end
            if (!sat_counting || sat_remaining != 2'd0) begin
-              pcx_req     <= mk_pcx(RQ_LOAD, sat_pa, 2'd0, 2'd0);
+              pcx_req     <= mk_pcx(RQ_LOAD, sat_pa, 2'd0, 2'd0, 3'd2);
               pcx_req_rdy <= 1'b1;
               sat_pa      <= sat_pa + 40'd8;
               if (sat_counting)
@@ -413,7 +422,7 @@ module tb_proto_unit;
         // presented as 6 CONSECUTIVE cpx_req cycles - the handshake
         // the CCX srcq depends on (N consecutive req cycles = N packets).
         S_B2B: begin
-           pcx_req     <= mk_pcx(RQ_IMISS, b2b_pa, b2b_j[1:0], 2'd0);
+           pcx_req     <= mk_pcx(RQ_IMISS, b2b_pa, b2b_j[1:0], 2'd0, {b2b_j[1:0], 1'b0});
            pcx_req_rdy <= 1'b1;
            b2b_pa      <= b2b_pa + 40'd12;
            b2b_j       <= b2b_j + 4'd1;
@@ -436,7 +445,7 @@ module tb_proto_unit;
         end
         // ---- tripwire (a): unsupported rq type ----
         S_UNSUP: begin
-           pcx_req     <= mk_pcx(5'b11111, 40'hfff000f008, 2'd1, 2'd0);
+           pcx_req     <= mk_pcx(5'b11111, 40'hfff000f008, 2'd1, 2'd0, 3'd0);
            pcx_req_rdy <= 1'b1;
            waitc       <= 4'd3;
            $display("[TBPROTO] UNIT TB: phase 5 tripwire (a) unsupported rq");
@@ -462,7 +471,7 @@ module tb_proto_unit;
               sat_remaining <= 2'd1;
            end
            if (!sat_counting || sat_remaining != 2'd0) begin
-              pcx_req     <= mk_pcx(RQ_LOAD, sat_pa, 2'd0, 2'd0);
+              pcx_req     <= mk_pcx(RQ_LOAD, sat_pa, 2'd0, 2'd0, 3'd2);
               pcx_req_rdy <= 1'b1;
               sat_pa      <= sat_pa + 40'd8;
               if (sat_counting)
@@ -473,7 +482,7 @@ module tb_proto_unit;
         end
         // ---- tripwire (b): one request past the credit budget ----
         S_TRIPF: begin
-           pcx_req     <= mk_pcx(RQ_LOAD, 40'hfff0003800, 2'd0, 2'd0);
+           pcx_req     <= mk_pcx(RQ_LOAD, 40'hfff0003800, 2'd0, 2'd0, 3'd6);
            pcx_req_rdy <= 1'b1;
            waitc       <= 4'd3;
            $display("[TBPROTO] UNIT TB: phase 5 tripwire (b) one past the budget");

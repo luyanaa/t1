@@ -2872,3 +2872,147 @@ without it a fabricated ack routed to core1 is silently ignored).
   changed: dram_l2mem.v, bw_r_rf32x108.v, bw_r_rf16x160.v,
   cmp_top_env.v drain logic): memif 8/8 both modes, smp/intr/ipi both
   modes - all REGRESSION PASS.
+
+## post-D P0-1: protocol responder CPX cpuid echo - core1 ST_ACK ordering bookkeeping restored (this commit)
+
+### The defect
+
+The R14 closeout fixed the LEGACY drain-queue responder; the PROTOCOL
+responder (tb_lsu_protocol.v build_resp) still fabricated every CPX
+response with bits [120:118] - the cpu id echo - zero.  PCX_CP decoding
+existed but only bit 0 was consumed for response routing.  The original
+post-D review framing - "acks silently dropped, STB never drains,
+thread parks in wm_stbwait forever" - is REFUTED by the RTL evidence
+found during this hunt:
+
+  * DFQ admission is UNGATED for ack type (dfq_wr_en uses bare
+    cpx_st_ack_type, lsu_qctl2.v:1426) and STB read-pointer retirement
+    (lsu_st_ack_dq_stb, lsu_qctl2.v:2013-2024 -> stb_rptr_dfq,
+    lsu_stb_ctl.v:446-455) is cpuid-independent.  A cpuid-mismatched
+    ack retires the store fine; no wedge.  (Empirical confirmation:
+    an early mmio_xcore version once ran green on the unfixed
+    responder.)
+  * What the cpuid equality gate cpx_local_st_ack_type
+    (lsu_qctl2.v:2110) actually feeds is cpx_st_ack_tid ->
+    stb_state_ack (lsu_stb_ctl.v:947), the packet-id ordering
+    bookkeeping that lets the PCX picker issue a dependent next store
+    early.  Defect is real but narrow: correctness of the ordering
+    fast-path, silently disabled for any core whose cpuid the
+    responder echoes wrong.
+
+The silicon reference (c2i_sdp.v:138-152) echoes the requesting cpu on
+every IOB ST_ACK; the bench now mirrors it.
+
+### The fix
+
+tb_lsu_protocol.v build_resp: p[CPX_CPUID_HI:CPX_CPUID_LO] =
+pr[PCX_CP_HI:PCX_CP_LO] stamped on EVERY response before the rq-type
+case.  On LOAD/IFILL returns the subsequent data-frame writes overlap
+and overwrite the field - CPX[127:0] IS the data frame, so a data
+packet physically has no cpuid field; the echo survives exactly on
+non-data responses (ST_ACK), the only acceptance-critical case.
+
+### Enforcement and evidence
+
+* tb_proto_unit.v: mk_pcx/exp_resp carry the cp field; the matrix
+  drives cp=2/3/4/5 requesters.  RED before the fix, PROTO TB PASS
+  after.  (Final-binary rerun: PROTO TB PASS.)
+* tb_proto_dual.v (new): interleaved cpuid 0/1 traffic through both
+  response destinations with FIFO-order, serialization and drain
+  checks.  (Final-binary rerun: PROTO DUAL TB PASS.)
+* st_xcore.s (new, acceptance diag): cacheable store bursts +
+  membar #Sync + exact load-back compare on BOTH cores against
+  disjoint bit-39-clear DRAM lines (0x00f0020000/0x00f0028000, the
+  smp_xcore-proven window - linker symbols in the boot-image region
+  are io-routed, PA bit 39 set, and must NOT be used; an early draft
+  learned this the hard way).  Caches enabled (LSU control 0xf,
+  following smp_xcore).  Verdicts on final binaries:
+    proto:  DIAG PASS (8 thread(s)): seen=11111111,
+            finish@12904500, zero L2_DATA_ERR, SCB clean,
+            TBPROTO census captured=1368 tx=1376 granted=1376.
+    legacy: DIAG PASS (8 thread(s)): seen=11111111,
+            finish@12851500, zero L2_DATA_ERR.
+  Both cores' bursts observed at the bench ("BOOT store ... pa=
+  00f0020xxx thr=00" core0 and pa=00f0028xxx core1) - non-vacuity
+  pinned.  Note the diag is an integration proof, not a red/green
+  discriminator: because retirement is cpuid-independent it would
+  have passed pre-fix too; the red/green enforcement lives in the
+  unit matrices.
+* cmp_top_env.v: STB-empty drain check (STB RESIDUE) added to
+  CMP_ERR_RE/CMP_ERR_RE_NEG - the signature of ack-accounting wedge
+  classes like the R14 CSR double-ack.
+* bw_r_rf32x152b.v: collision-returns-old-data (R7 bw_r_rf32x108
+  precedent).  Found during the mmio_xcore hunt; correct per se
+  (real SRAM resolves a collision deterministically; 152'hx was a
+  sim-only artifact) but did NOT cure the io-ack flood - kept as a
+  correctness fix, honestly documented as not-the-mechanism.  (The
+  in-file comment still carries the en-route causal hypothesis;
+  refined wording deferred to the P0-1b round which reopens this
+  file as prime suspect.)
+
+### The mmio_xcore flood - pre-existing sim-only artifact, TODO P0-1b
+
+mmio_xcore.s (io-routed store+load on both cores, the first real IOB
+store traffic in port history) hits a flood+wedge in BOTH proto and
+legacy modes that is NOT the P0-1 defect and NOT silicon-representable:
+
+* silicon truth: the real IOB acks io stores with the identical
+  zero-payload ST_ACK (c2i_sdp.v:138-152, NC=1, cpuid echo); the bench
+  fabricates the same packet.  The core genuinely receives this class
+  on silicon - the wedge is a sim artifact.
+* zero-payload acks are forwarded to the IFU as store-invalidates
+  (lsu_qctl2.v:1521-1525; stack_dcfill_vld=0 with no inv bits) - the
+  FIRST-ever forwarded store-ack in port history; real L2 cacheable
+  acks carry inv bits in their payload and are never forwarded.
+  Verdict stores are io-routed too, but they park the thread, so they
+  never had live fill traffic behind them; mmio_xcore is the first
+  time a forwarded store-ack meets a live fetch stream.
+* IFUP probe (L2_TRACE2-gated, l2trace-c2 tree): the invctl
+  invalidate state (pend/clr/adv/inv2/wren) goes X at t=9609500,
+  BEFORE the ack's invalidate packet even presents at the IFU
+  (creq 00100 -> 10100, stpkt_i1=1, t=9612500).  All LSU-side control
+  logic probed clean through onset (qmon entries, pre_qwr, STB state,
+  pcx grant, ack decode, dfq control, picker valids, packet-valid
+  bit).  The X birth is inside the invctl/ifq input cone - consumed
+  for the first time by a forwarded invalidate.
+* refuted with experiments: payload inv-bit injection (EXPERIMENT-
+  ALPHA, outcome unchanged), DFQ collision-X as sole cause (fix
+  applied, outcome unchanged), CAM squash masking, qmon bank-4
+  X-latch, stb io-muxing, ack-cpuid wedge (the original framing).
+  The IOBREQ stream stays perfectly clean through onset; the wedge
+  is total within ~10k time units and the L2 way-select flood is a
+  downstream artifact of frozen X inputs.
+* reproducer kept: make regress-mmio-xcore[-legacy] CORES=2 - NOT in
+  regress-all.  All L2_TRACE2-gated probes (PCXX/STPB/IFUP) remain in
+  cmp_top_env.v, inert in normal builds, as the next round's
+  instrumentation.
+
+### Process notes
+
+* The early mmio_cachest "control" was invalidated post hoc: VA
+  0x20000 translated to pa=fff0020000 (io-routed verdict window, not
+  cacheable DRAM) and its thread0 compare had actually FAILED - the
+  vacuous idle-thread passes masked it.  Lesson pinned here: verdict
+  census lines must be read per-thread, not by count.
+* Concurrent vvp runs on this 8-core host inflate wall time several-x
+  (memory bandwidth); two lane chains ran in parallel as in previous
+  rounds, and any verdict-less failure was re-proven solo before being
+  treated as real (mmu_xlate 04:20 incident: solo rerun PASS).
+
+### Verdicts (final settled binaries)
+
+- st_xcore proto:  REGRESSION PASS (st-xcore: per-core ST_ACK cpuid
+  acceptance proto) - DIAG PASS (8 thread(s)) seen=11111111,
+  finish@12904500, zero L2_DATA_ERR, SCB clean.
+- st_xcore legacy: REGRESSION PASS (... acceptance legacy) -
+  DIAG PASS (8 thread(s)) seen=11111111, finish@12851500.
+- unit lanes: regress-core PASS (smoke x2 + mt diag + FPU + L2MEM),
+  PROTO TB PASS (proto-unit), PROTO-UNIT-DUAL PASS (cpuid echo +
+  dual-destination matrix).
+- frozen lanes revalidated at the settled state (shared sources
+  changed: tb_lsu_protocol.v, cmp_top_env.v, bw_r_rf32x152b.v,
+  Makefile CMP_ERR_RE): memif proto+legacy 16 lanes PASS,
+  store 10/10 PASS, store-negative PASS, ras proto+legacy PASS,
+  smp/intr/ipi proto+legacy all PASS.  Zero verdict-less failures in
+  the final runs (the two 04:2x/05:0x incidents were wall-clock
+  starvation under concurrent chains, re-proven solo).

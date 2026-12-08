@@ -1719,6 +1719,7 @@ module cmp_top;
   reg  finish_on_diag;
   reg  finish_done = 1'b0;
   reg  scb_summed  = 1'b0;
+  reg  scb_stbchk  = 1'b0;
   // R2-P0-3: the verdict is not the end of the transaction stream -
   // write-backs can still be in flight when the last thread reports.
   // R4-P0-2: a FIXED drain window cannot tell "drained" from
@@ -1804,6 +1805,38 @@ module cmp_top;
                  u_tb_lsu_protocol.rcnt, u_tb_lsu_protocol.outstanding,
                  q_cnt, q_hold);
       end
+    end
+    if (diag_done && scb_drained && !scb_stbchk) begin
+      // post-D P0-1: the external quiescence detector cannot see a
+      // store that was consumed INSIDE the core.  After 512
+      // consecutive quiet cycles every thread's store buffer must be
+      // empty; residue here is a permanently wedged STB entry - the
+      // signature of ack-accounting defect classes like the R14
+      // CSR-window double-ack (over-retire -> stbcnt underflow ->
+      // wm_stbwait).  Checked on the drained path only: the DRAIN
+      // TIMEOUT path never reached quiescence, so non-zero there
+      // carries no additional information.
+      scb_stbchk = 1'b1;
+      if (cmp_top.iop.sparc0.lsu.lsu_ifu_stbcnt0 !== 4'd0 ||
+          cmp_top.iop.sparc0.lsu.lsu_ifu_stbcnt1 !== 4'd0 ||
+          cmp_top.iop.sparc0.lsu.lsu_ifu_stbcnt2 !== 4'd0 ||
+          cmp_top.iop.sparc0.lsu.lsu_ifu_stbcnt3 !== 4'd0)
+        $display("[cmp_top_env] STB RESIDUE: core0 store buffer not empty at quiescent drain (t0=%h t1=%h t2=%h t3=%h)",
+                 cmp_top.iop.sparc0.lsu.lsu_ifu_stbcnt0,
+                 cmp_top.iop.sparc0.lsu.lsu_ifu_stbcnt1,
+                 cmp_top.iop.sparc0.lsu.lsu_ifu_stbcnt2,
+                 cmp_top.iop.sparc0.lsu.lsu_ifu_stbcnt3);
+`ifdef RTL_SPARC1
+      if (cmp_top.iop.sparc1.lsu.lsu_ifu_stbcnt0 !== 4'd0 ||
+          cmp_top.iop.sparc1.lsu.lsu_ifu_stbcnt1 !== 4'd0 ||
+          cmp_top.iop.sparc1.lsu.lsu_ifu_stbcnt2 !== 4'd0 ||
+          cmp_top.iop.sparc1.lsu.lsu_ifu_stbcnt3 !== 4'd0)
+        $display("[cmp_top_env] STB RESIDUE: core1 store buffer not empty at quiescent drain (t0=%h t1=%h t2=%h t3=%h)",
+                 cmp_top.iop.sparc1.lsu.lsu_ifu_stbcnt0,
+                 cmp_top.iop.sparc1.lsu.lsu_ifu_stbcnt1,
+                 cmp_top.iop.sparc1.lsu.lsu_ifu_stbcnt2,
+                 cmp_top.iop.sparc1.lsu.lsu_ifu_stbcnt3);
+`endif
     end
     if (diag_done && (scb_drained || scb_drain_to) && !scb_summed) begin
       scb_summed = 1'b1;
@@ -2292,6 +2325,193 @@ module cmp_top;
   end
   // Catch the first cycles where any bank's data way select goes X, and
   // dump the whole C2 chain of that bank at the same edge.
+  // P0-1 flood hunt: time-unbounded X detector on both cores' PCX
+  // request vectors - the oracle's 4-bank-signature discriminator.
+  // First X anywhere in either vector prints with full context; the
+  // L2X lines below independently capture the first bank way_sel X.
+  integer pcxx_n = 0;
+  always @(posedge iop.cmp_gclk) begin
+    if (pcxx_n < 30 &&
+        (((^cmp_top.iop.spc0_pcx_req_pq[4:0]) === 1'bx) ||
+         ((^cmp_top.iop.spc1_pcx_req_pq[4:0]) === 1'bx))) begin
+      pcxx_n = pcxx_n + 1;
+      $display("PCXX t=%0t req0=%b req1=%b atom0=%b atom1=%b pavld0=%b parq0=%b paad0=%h pavld1=%b parq1=%b paad1=%h",
+        $time,
+        cmp_top.iop.spc0_pcx_req_pq[4:0],
+        cmp_top.iop.spc1_pcx_req_pq[4:0],
+        cmp_top.iop.spc0_pcx_atom_pq,
+        cmp_top.iop.spc1_pcx_atom_pq,
+        cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD],
+        cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO],
+        cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO],
+        cmp_top.iop.spc1_pcx_data_pa[`PCX_VLD],
+        cmp_top.iop.spc1_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO],
+        cmp_top.iop.spc1_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO]);
+    end
+  end
+  // P0-1 flood hunt phase 2 (v3): core0 LSU store-path + qmon bank4 +
+  // grant + DFQ ring trace.  24-deep ring sampling every cycle; the
+  // FIRST X anywhere in the vector dumps the ring, giving exact
+  // X-birth ordering (oracle decision-table row-1 test).  Bit layout
+  // machine-generated, 118 bits.
+  wire [117:0] stpb_vec = {
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.fpiobridge_qmon.entry0_full,
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.fpiobridge_qmon.entry1_full,
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.pre_qwr[4:0],
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.queue_write[4:0],
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.st0_q_wr[4:0],
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.st0_l2bnk_dest[4:0],
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.st0_pcx_rq_vld,
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.st0_pcx_rq_sel,
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.pcx_rq_sel,
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.st0_pkt_vld,
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.stb0_rqtype[2:1],
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.stb0_rqaddr[2:0],
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.stb0_rd_for_pcx,
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.pcx_rq_for_stb[0],
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.all_pcx_rq_pick[3:0],
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.current_pkt_dest[4:0],
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.spc_pcx_req_pq[4:0],
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.pcx_req_squash,
+        cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_vld[7:0],
+        cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_ack[7:0],
+        cmp_top.iop.sparc0.lsu.stb_ctl0.dec_rptr_pcx[7:0],
+        cmp_top.iop.sparc0.lsu.stb_ctl0.stb_rptr_dfq[3:0],
+        cmp_top.iop.sparc0.lsu.stb_ctl0.stb_wptr[3:0],
+        cmp_top.iop.sparc0.lsu.stb_ctl0.cpx_st_ack_tid,
+        cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_io[7:0],
+        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.lsu_st_ack_dq_stb[0],
+        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_local_st_ack_type,
+        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_wr_en,
+        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_st_cmplt,
+        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_st_vld,
+        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_st_ack_type,
+        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_st_ack_tid0,
+        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.squash_ack,
+        cmp_top.iop.pcx_spc0_grant_px[4:0],
+        cmp_top.iop.spc0_pcx_req_pq[4:0],
+        cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD],
+        cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO],
+        cmp_top.iop.spc0_pcx_data_pa[39],
+        cmp_top.iop.spc0_pcx_data_pa[7:0]};
+  // trigger vector: only signals that are POR-clean at boot, so the
+  // first X here IS the fatal birth (the idle request vector carries
+  // continuous X noise and is excluded).
+  wire [52:0] stpb_trv = {
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.fpiobridge_qmon.entry0_full,
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.fpiobridge_qmon.entry1_full,
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.pre_qwr[4:0],
+        cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_vld[7:0],
+        cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_ack[7:0],
+        cmp_top.iop.sparc0.lsu.stb_ctl0.dec_rptr_pcx[7:0],
+        cmp_top.iop.pcx_spc0_grant_px[4:0],
+        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_st_ack_type,
+        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_st_ack_tid0,
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.st0_pcx_rq_vld,
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.st0_pcx_rq_sel,
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.pcx_rq_sel,
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.st0_pkt_vld,
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.stb0_rd_for_pcx,
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.pcx_rq_for_stb[0],
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.all_pcx_rq_pick[3:0],
+        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.pcx_req_squash,
+        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_wr_en,
+        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_st_cmplt,
+        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_st_vld,
+        cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD]};
+  reg [117:0] stpb_ring [0:23];
+  integer stpb_w = 0;
+  integer stpb_dumped = 0;
+  integer stpb_i;
+  always @(posedge iop.cmp_gclk) begin
+    if (!stpb_dumped) begin
+      stpb_ring[stpb_w] = stpb_vec;
+      stpb_w = (stpb_w + 1) % 24;
+      if ((^stpb_trv) === 1'bx && $time > 1000000) begin
+        stpb_dumped = 1;
+        for (stpb_i = 0; stpb_i < 24; stpb_i = stpb_i + 1) begin
+          $display("STPB h%0d e0=%b e1=%b preqwr=%b qwr=%b st0qwr=%b dest=%b rvld=%b rsel=%b rqsel=%b pkt=%b rqt=%b rqa=%b rdfp=%b rqfs=%b pick=%b curdest=%b reqpq=%b sqsh=%b vld8=%b ack8=%b drpcx=%b rdfq=%h wptr=%h acktid=%b io8=%b dq=%b lack=%b dfqwr=%b dfqc=%b dfqv=%b acktype=%b tid0=%b squash=%b grt=%b req0=%b pvld=%b prq=%b pa39=%b pa70=%h",
+            stpb_i,
+            stpb_ring[(stpb_w+stpb_i)%24][117],
+            stpb_ring[(stpb_w+stpb_i)%24][116],
+            stpb_ring[(stpb_w+stpb_i)%24][115:111],
+            stpb_ring[(stpb_w+stpb_i)%24][110:106],
+            stpb_ring[(stpb_w+stpb_i)%24][105:101],
+            stpb_ring[(stpb_w+stpb_i)%24][100:96],
+            stpb_ring[(stpb_w+stpb_i)%24][95],
+            stpb_ring[(stpb_w+stpb_i)%24][94],
+            stpb_ring[(stpb_w+stpb_i)%24][93],
+            stpb_ring[(stpb_w+stpb_i)%24][92],
+            stpb_ring[(stpb_w+stpb_i)%24][91:90],
+            stpb_ring[(stpb_w+stpb_i)%24][89:87],
+            stpb_ring[(stpb_w+stpb_i)%24][86],
+            stpb_ring[(stpb_w+stpb_i)%24][85],
+            stpb_ring[(stpb_w+stpb_i)%24][84:81],
+            stpb_ring[(stpb_w+stpb_i)%24][80:76],
+            stpb_ring[(stpb_w+stpb_i)%24][75:71],
+            stpb_ring[(stpb_w+stpb_i)%24][70],
+            stpb_ring[(stpb_w+stpb_i)%24][69:62],
+            stpb_ring[(stpb_w+stpb_i)%24][61:54],
+            stpb_ring[(stpb_w+stpb_i)%24][53:46],
+            stpb_ring[(stpb_w+stpb_i)%24][45:42],
+            stpb_ring[(stpb_w+stpb_i)%24][41:38],
+            stpb_ring[(stpb_w+stpb_i)%24][37],
+            stpb_ring[(stpb_w+stpb_i)%24][36:29],
+            stpb_ring[(stpb_w+stpb_i)%24][28],
+            stpb_ring[(stpb_w+stpb_i)%24][27],
+            stpb_ring[(stpb_w+stpb_i)%24][26],
+            stpb_ring[(stpb_w+stpb_i)%24][25],
+            stpb_ring[(stpb_w+stpb_i)%24][24],
+            stpb_ring[(stpb_w+stpb_i)%24][23],
+            stpb_ring[(stpb_w+stpb_i)%24][22],
+            stpb_ring[(stpb_w+stpb_i)%24][21],
+            stpb_ring[(stpb_w+stpb_i)%24][20:16],
+            stpb_ring[(stpb_w+stpb_i)%24][15:11],
+            stpb_ring[(stpb_w+stpb_i)%24][10],
+            stpb_ring[(stpb_w+stpb_i)%24][9],
+            stpb_ring[(stpb_w+stpb_i)%24][8],
+            stpb_ring[(stpb_w+stpb_i)%24][7:0]);
+        end
+        $display("STPB DUMP-END t=%0t", $time);
+      end
+    end
+  end
+  // P0-1 flood hunt phase 3: the io-ack IFU-invalidate chain (oracle
+  // final hypothesis, alpha-refuted as payload-dependent but NOT as a
+  // class).  Transition-prints every change in the forwarding/invalidate/
+  // inq state of core0 from first io-ack TX onward.  Machine-generated
+  // layout, 37 bits.
+  reg [36:0] ifup_prev = 38'h0;
+  integer ifup_init = 0;
+  wire [36:0] ifup_vec = {
+    cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.lsu_ifill_pkt_vld,
+    cmp_top.iop.sparc0.ifu.ifqctl.ifd_ifc_cpxreq_i1,
+    cmp_top.iop.sparc0.ifu.ifqctl.stpkt_i1,
+    cmp_top.iop.sparc0.ifu.ifqctl.invalidate_i1,
+    cmp_top.iop.sparc0.ifu.ifqctl.inv_ifc_inv_pending,
+    cmp_top.iop.sparc0.ifu.ifqctl.ifu_lsu_inv_clear,
+    cmp_top.iop.sparc0.ifu.ifqctl.inq_vld,
+    cmp_top.iop.sparc0.ifu.ifqctl.ifu_lsu_ibuf_busy,
+    cmp_top.iop.sparc0.ifu.ifqctl.ifqadv_i1,
+    cmp_top.iop.sparc0.ifu.ifqctl.ic_pkt_i1,
+    cmp_top.iop.sparc0.ifu.invctl.invalidate_i2,
+    cmp_top.iop.sparc0.ifu.invctl.invalidate_f,
+    cmp_top.iop.sparc0.ifu.invctl.stpkt_i2,
+    cmp_top.iop.sparc0.ifu.invctl.w0_dec_way_i2[3:0],
+    cmp_top.iop.sparc0.ifu.invctl.ifq_icv_wren_bf[15:0]};
+  integer ifup_n = 0;
+  always @(posedge iop.cmp_gclk) begin
+    if ($time >= 9560000 && $time <= 9680000 && ifup_n < 400) begin
+      if (ifup_vec !== ifup_prev || !ifup_init) begin
+        ifup_init = 1;
+        ifup_prev = ifup_vec;
+        ifup_n = ifup_n + 1;
+        $display("IFUP t=%0t ifv=%b creq=%b stp1=%b inv1=%b pend=%b clr=%b inq=%b busy=%b adv=%b icp=%b inv2=%b invf=%b stp2=%b w0way=%b wren=%b",
+          $time,
+          ifup_vec[36], ifup_vec[35:31], ifup_vec[30], ifup_vec[29], ifup_vec[28], ifup_vec[27], ifup_vec[26], ifup_vec[25], ifup_vec[24], ifup_vec[23], ifup_vec[22], ifup_vec[21], ifup_vec[20], ifup_vec[19:16], ifup_vec[15:0]);
+      end
+    end
+  end
   integer l2x_n0 = 0, l2x_n1 = 0, l2x_n2 = 0, l2x_n3 = 0;
   always @(posedge iop.cmp_gclk) begin
     if (l2x_n0 < 20 && ((^cmp_top.iop.sctag0.tagctl.scdata_way_sel_c2) === 1'bx)) begin

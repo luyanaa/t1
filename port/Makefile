@@ -287,7 +287,20 @@ $(BUILD)/tb_proto_unit.vvp: $(ROOT)/port/tb/tb_proto_unit.v \
 	cd $(ROOT) && $(IVERILOG) -g2005 -s tb_proto_unit -DPROTO_UNIT_TB \
 		-o $@ port/tb/tb_proto_unit.v port/env/tb_lsu_protocol.v
 
-proto-unit: $(BUILD)/tb_proto_unit.vvp
+$(BUILD)/tb_proto_dual.vvp: $(ROOT)/port/tb/tb_proto_dual.v \
+		$(ROOT)/port/env/tb_lsu_protocol.v
+	@mkdir -p $(BUILD)
+	cd $(ROOT) && $(IVERILOG) -g2005 -s tb_proto_dual -DPROTO_UNIT_TB -DRTL_SPARC1 \
+		-o $@ port/tb/tb_proto_dual.v port/env/tb_lsu_protocol.v
+
+proto-unit-dual: $(BUILD)/tb_proto_dual.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_proto_dual.vvp > $(BUILD)/proto_dual.log 2>&1 || \
+		{ cat $(BUILD)/proto_dual.log; exit 1; }
+	@grep -q "PROTO DUAL TB PASS" $(BUILD)/proto_dual.log || \
+		{ cat $(BUILD)/proto_dual.log; exit 1; }
+	@echo "PROTO-UNIT-DUAL PASS (cpuid echo + dual-destination matrix)"
+
+proto-unit: $(BUILD)/tb_proto_unit.vvp proto-unit-dual
 	cd $(ROOT) && $(VVP) $(BUILD)/tb_proto_unit.vvp > $(BUILD)/proto_unit.log 2>&1 || \
 		{ cat $(BUILD)/proto_unit.log; exit 1; }
 	@grep -q "PROTO TB PASS" $(BUILD)/proto_unit.log || \
@@ -606,6 +619,41 @@ regress-smp-legacy: $(BUILD)/diag/smp_xcore/smp_xcore.mem
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (smp: dual-core coherence legacy)"
+
+# P0-1 acceptance lane: cacheable store bursts + membar ordering +
+# load-back compare on BOTH cores against disjoint DRAM lines - the
+# flow whose CPX ST_ACKs must echo the requesting cpuid.
+regress-st-xcore: $(BUILD)/diag/st_xcore/st_xcore.mem
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/st_xcore/st_xcore.mem \
+		CMP_LOG=$(SMPBUILD)/regress/st_xcore.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+	@echo "REGRESSION PASS (st-xcore: per-core ST_ACK cpuid acceptance proto)"
+
+regress-st-xcore-legacy: $(BUILD)/diag/st_xcore/st_xcore.mem
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/st_xcore/st_xcore.mem \
+		CMP_LOG=$(SMPBUILD)/regress/st_xcore_legacy.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy
+	@echo "REGRESSION PASS (st-xcore: per-core ST_ACK cpuid acceptance legacy)"
+
+# TODO P0-1b reproducer (NOT part of regress-all, currently red by a
+# pre-existing sim-only artifact): io-routed store+load traffic.
+regress-mmio-xcore: $(BUILD)/diag/mmio_xcore/mmio_xcore.mem
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/mmio_xcore/mmio_xcore.mem \
+		CMP_LOG=$(SMPBUILD)/regress/mmio_xcore.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+	@echo "REGRESSION PASS (mmio-xcore: io-routed per-core store/load proto)"
+
+regress-mmio-xcore-legacy: $(BUILD)/diag/mmio_xcore/mmio_xcore.mem
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/mmio_xcore/mmio_xcore.mem \
+		CMP_LOG=$(SMPBUILD)/regress/mmio_xcore_legacy.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy
+	@echo "REGRESSION PASS (mmio-xcore: io-routed per-core store/load legacy)"
 
 regress-ipi: $(BUILD)/diag/ipi_xcore/ipi_xcore.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
@@ -1029,11 +1077,11 @@ CMP_LOG      ?= $(BUILD)/cmp_run.log
 # are the two historically most common failure modes; both must fail any
 # run that shows them, positive or negative - a negative diag must fail
 # on its own verdict, not by hanging or corrupting L2 data.
-CMP_ERR_RE   := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|DIAG FAIL|WB ERROR|SCB FAIL|L2_DATA_ERR|WATCHDOG|TBPROTO] ERROR|DRAIN TIMEOUT
+CMP_ERR_RE   := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|DIAG FAIL|WB ERROR|SCB FAIL|L2_DATA_ERR|WATCHDOG|TBPROTO] ERROR|DRAIN TIMEOUT|STB RESIDUE
 # Negative-runner twin: the DIAG FAIL verdict is the EXPECTED outcome there,
 # so its bench-error grep must exclude it (the explicit verdict greps in
 # cmp-diag-neg pin the outcome instead).
-CMP_ERR_RE_NEG := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|WB ERROR|SCB FAIL|L2_DATA_ERR|WATCHDOG|TBPROTO] ERROR|DRAIN TIMEOUT
+CMP_ERR_RE_NEG := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|WB ERROR|SCB FAIL|L2_DATA_ERR|WATCHDOG|TBPROTO] ERROR|DRAIN TIMEOUT|STB RESIDUE
 # R2 item 4: responder mode for cmp-diag/cmp-diag-neg.  proto (default)
 # runs the modern protocol responder (+tb_lsu_protocol); legacy selects
 # the frozen force-based boot responder (original DDR/JBus/SJM path).

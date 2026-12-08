@@ -222,8 +222,23 @@ always @ ( posedge clk )
                    if (sehold_rd_en)
                       begin 
                       if (wr_vld & (sehold_wr_adr[4:0] == sehold_rd_adr[4:0]) )
-                         local_dout[151:0] <= 152'hx;
-                      else    
+                         // P0-1 collision fix (precedent: bw_r_rf32x108 R7):
+                         // a same-address read/write collision returns OLD
+                         // data, not X.  Real SRAM resolves a collision
+                         // deterministically (the not-yet-overwritten old
+                         // data or the new data); 152'hx was a sim-only
+                         // artifact that poisoned the DFQ output whenever
+                         // the head entry was read in the same cycle its
+                         // slot was rewritten by the continuous fill/ack
+                         // stream - the io-ack forwarding path (first-ever
+                         // exercise of a forwarded store-ack, mmio_xcore)
+                         // then carried X into the IFU invalidate chain.
+                         for (j=0;j<NUMENTRIES;j=j+1)
+                         begin
+                         if (sehold_rd_adr[4:0] == j)
+                            local_dout[151:0] <= dfq_mem[j] ;
+                         end
+                      else
                       for (j=0;j<NUMENTRIES;j=j+1)
                       begin
                       if (sehold_rd_adr[4:0] == j)
