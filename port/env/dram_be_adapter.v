@@ -58,6 +58,22 @@ module dram_be_adapter(
       end
    endtask
 
+   // R14: flip data bits in the RAM window without touching the stored
+   // ECC - the way a failing DDR part would (dram_l2mem mem_flip).
+   // Applied to all four channel arrays: every channel backs the whole
+   // RAM window (identical copies), so the victim line is corrupted no
+   // matter which channel the PA hashes to.
+   task mem_flip_all;
+      input [39:0] pa;
+      input [31:0] mask;
+      begin
+         cmp_top.iop.dram02.l2mem_ch0.mem_flip(pa, mask);
+         cmp_top.iop.dram02.l2mem_ch1.mem_flip(pa, mask);
+         cmp_top.iop.dram13.l2mem_ch0.mem_flip(pa, mask);
+         cmp_top.iop.dram13.l2mem_ch1.mem_flip(pa, mask);
+      end
+   endtask
+
    // Read one 64-bit word.  `ch` is the channel that owns the line -
    // 0..3 = dram02/0, dram02/1, dram13/0, dram13/1.
    task read64;

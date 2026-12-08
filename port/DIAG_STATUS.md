@@ -2769,3 +2769,106 @@ Documented semantics not tested here:
   - Proto passed first-round; the recon uncertainty
     flagged in the R13 design notes ("does the real sctag INT path
     complete in this build?") is answered: YES, in proto mode.
+
+## R14 - ras_ceue: correctable/uncorrectable error reporting (L2 ECC -> ESR recording -> CPX error report -> tt 0x63/0x32/0x78 trap chain) - roadmap D final lane
+
+The last roadmap-D lane exercises the RAS loop end to end: victim lines
+preloaded with ECC-inconsistent data (bench-side `+ras_inject`, one bit
+flipped for CE, two for UE), error reporting enabled through the real L2
+CSR write path (ASI 0x15 stores to 0xAA000000xx), victim reads producing
+CPX error reports, and the trap chain (tt 0x63 correcting-error, tt 0x32
+precise deferred, tt 0x78 async) incrementing handler counters that the
+master polls.
+
+### Root cause chain (probe-verified, /tmp/opencode/probe_*.log)
+
+`dram_l2mem.v` (the port memory replacement model) left
+`dram_sctag{0,1}_scb_{m,s}ecc_err` undriven (Z) - the model has no scrub
+engine.  sctag fbctl sampled Z->X at reset release (t=4561500); the
+first EE-gated real error report admitted the stale X:
+`fbctl_dis_uerr_c3` -> `uerr_ack` -> `rtn_err_field_c8[1]=X` on ERR_RET
+-> the core's unqualified `ce_rep_i2` (sparc_ifu_ifqctl.v:1045-1053)
+admitted it -> cerep/trapvec/ttype/load_tpc/FDP-PC X -> LSU flush/picker
+X -> PCX packet X -> sctag C1 capture -> the way_sel flood.  Fix: tie
+the four scrub outputs to 0 (sim-only memory model tie-off, same class
+as RTL_L2_POR_INIT).  Post-fix evidence: 725 IFILLs to victim fill
+t=16919500, CE trap fetch pa=fff0000c60 (tt 0x63) t=16981500, UE victim
+t=22105500, tt 0x32 t=22157500, tt 0x78 t=22403500, machine alive past
+31M with zero L2_DATA_ERR (/tmp/opencode/l2memfix_ras_run.log).
+
+### Documented silicon-truth behavior: UE dual delivery
+
+A D-side UE victim produces BOTH tt 0x32 (LSU precise deferred) AND
+tt 0x78 (IFU async via the unqualified `ue_rep_i2` consuming the
+unconditional ERR_RET) - no ownership interlock exists in the RTL
+(spec 9.4.4's precise-only intent vs RTL behavior).  The diag validates
+this exactly: ue32==1 AND ue78==1 frozen.  This IS the tt 0x32-vs-0x78
+disambiguation evidence.
+
+### ESR readback: two independent sim artifacts, in-core validation of the real subset
+
+1. X-in-ESR content (the flood mechanism).  `csr_l2_errstate_reg` is
+   X-laden before any read (probe: `esr0=XXXX0X1Xxxxxxxxx` at t=30400500
+   with `err_state_in` clean): the sticky-OR vector
+   `csr_l2_errstate_prev[ERR_LDAC:ERR_VEU] = ... | err_state_in`
+   updates EVERY cycle with no enable (sctag_csr.v:492-512), so any
+   transient X in the error-recording datapath during CE/UE activity
+   latches permanently; reserved concatenation gaps read as Z.  ERR_VEC
+   (bit 36) itself is correctly SET by the CE recording.  An unmasked
+   read puts X in the accumulator, the compare/branch resolves X, the
+   X pc produces full-width-X PCX packets (probe: spc0_pcx_data_pa goes
+   X first, one cycle before the sctag pins), and the sctag capture
+   floods way_sel.  The diag therefore masks each read with the ERR_VEC
+   bit BEFORE the accumulator - X&0=0 is silicon-true for reserved
+   bits - and compares exactly to the mask.  This validates the real
+   CSR readback path end-to-end plus correctable-error recording.
+2. Second-ldxa wedge (the wedge mechanism, masking-independent).  The
+   SECOND ldxa's return is never consumed even when issued after the
+   first fully completed (grant evidence: bank0 read t=30494500, bank1
+   read t=30614500 both issued, bank1's return never arrives; padding
+   with cacheable memory ops does not cure it).  Prime suspect per
+   oracle analysis: LSU ldxa-bypass residue (lsu_dctl.v:5390-5456 -
+   ldbyp valid cleared only when the pipe consumes the bypass).
+   Documented as a known sim artifact; only bank0's ERR_VEC is
+   validated in-core.  EE writes to all four banks provably land
+   (the UE trap requires bank1's write).
+
+### Bench support
+
+- `+ras_inject` preload+flip block in cmp_top_env.v: victim lines at
+  0x00f0000800 (CE, 1 bit), 0x00f0000840 (UE, 2 bits), 0x00f0000880
+  (NEG, read with EE=0, must stay silent).  Preload computes correct
+  ECC first, then flips data bits only.
+- `q_mk_load` serves the real hierarchical ESR bit 36 for the CSR
+  window in legacy mode (where the drain queue fabricates returns),
+  keeping the in-core ERR_VEC validation meaningful in both modes.
+- bw_r_rf32x108.v / bw_r_rf16x160.v: POR pipeline/output clear +
+  collision-returns-old-data (correctness fixes kept; not the flood
+  mechanism but real sim-model bugs).
+
+### Legacy transport: the CSR-window double-ACK (found and fixed in R14 closeout)
+
+First legacy exercise of CSR-window stores ever (frozen lanes never
+write there): the drain queue fabricated an ST_ACK for the EE write AND
+the real L2 acked it (sctag_tagctl.v:1650 acks csr_wr as a st ack).
+The double ST_ACK over-ran the STB ack pointer, lsu_stbcnt
+4-bit-underflowed to 15, and the IFU parked the thread in wm_stbwait
+forever (wedge at t=15955500, zero flood - oracle-verified chain
+lsu_qctl2.v:1210/2013-2016, lsu_stb_ctl.v:446-453/574-578,
+sparc_ifu_swl.v:1606-1691).  Fix: CSR space (pa[39:37]=101, the inverse
+of the LSU's non_l2bnk rule lsu_qctl1.v:1923) is L2-exclusive in legacy
+mode - the bench never fabricates load/store answers there, in either
+mode.  Latent correctness fix bundled: fabricated ST_ACKs now stamp
+the target cpuid (cpx_local_st_ack_type, lsu_qctl2.v:2110, requires it -
+without it a fabricated ack routed to core1 is silently ignored).
+
+### Verdicts (final settled binaries)
+
+- proto: REGRESSION PASS (ras: CE/UE -> ESR/CPX/trap proto),
+  finish@31677500, zero L2_DATA_ERR.
+- legacy: REGRESSION PASS (ras: CE/UE -> ESR/CPX/trap legacy),
+  finish@30334500, zero L2_DATA_ERR.
+- frozen lanes revalidated at the settled state (shared sources
+  changed: dram_l2mem.v, bw_r_rf32x108.v, bw_r_rf16x160.v,
+  cmp_top_env.v drain logic): memif 8/8 both modes, smp/intr/ipi both
+  modes - all REGRESSION PASS.

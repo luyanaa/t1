@@ -1167,6 +1167,24 @@ module cmp_top;
     if ($value$plusargs("boot_mem=%s", boot_mem_path))
       boot_load_image(boot_mem_path);
 
+    // R14 RAS victims, +ras_inject-gated (inert without the plusarg -
+    // no frozen lane passes it).  Order is load-bearing: preload the
+    // victim pattern (which computes correct ECC), THEN corrupt the
+    // data bits without touching ECC.  The lines live in the scratch
+    // DRAM window PA=VA 0x00f0000xxx; the diag image never writes
+    // them, so they reach the core exactly as corrupted.
+    //   0x00f0000800 CE victim, one bit in word lane 0  (mask 0x1)
+    //   0x00f0000840 UE victim, two bits in word lane 0 (mask 0x3)
+    //   0x00f0000880 NEG victim, one bit, read with EE=0 (must be silent)
+    if ($test$plusargs("ras_inject")) begin
+      u_dram_be.preload_write(40'h0_f000_0800, 64'hC0DE_0001_0000_0000);
+      u_dram_be.preload_write(40'h0_f000_0840, 64'hC0DE_0002_0000_0000);
+      u_dram_be.preload_write(40'h0_f000_0880, 64'hC0DE_0003_0000_0000);
+      u_dram_be.mem_flip_all(40'h0_f000_0800, 32'h0000_0001);
+      u_dram_be.mem_flip_all(40'h0_f000_0840, 32'h0000_0003);
+      u_dram_be.mem_flip_all(40'h0_f000_0880, 32'h0000_0001);
+      $display("[cmp_top_env] RAS: victim lines preloaded + ECC-inconsistent bits injected (CE@800 UE@840 NEG@880)");
+    end
 
     u_dram_be.read64(2'd0, 40'h0f0000000, chk64);
     $display("[cmp_top_env] preload check ram[0f0000000] = %h", chk64);
@@ -2227,12 +2245,56 @@ module cmp_top;
         cmp_top.iop.sctag0.mbctl.mb_dram_ready);
     end
   end
+  // CSRX: one-shot ESR/err-state samples just before the first CSR read
+  // (t=30400000) and just after its return (t=30480000) - tests whether
+  // the sticky-OR ESR vector accumulated sim-X from unfired error classes.
+  reg csrx_done = 0;
+  always @(posedge iop.cmp_gclk) begin
+    if (!csrx_done && $time >= 30400000) begin
+      csrx_done = 1;
+      $display("CSRX pre t=%0t esr0=%h ein0=%h esr1=%h ein1=%h rd0=%h",
+        $time,
+        cmp_top.iop.sctag0.csr.csr_l2_errstate_reg,
+        cmp_top.iop.sctag0.csr_ctl.err_state_in,
+        cmp_top.iop.sctag1.csr.csr_l2_errstate_reg,
+        cmp_top.iop.sctag1.csr_ctl.err_state_in,
+        cmp_top.iop.sctag0.csr.csr_rd_data_c8);
+    end
+    if ($time >= 30480000 && $time < 30482000) begin
+      $display("CSRX post t=%0t esr0=%h rd0=%h",
+        $time,
+        cmp_top.iop.sctag0.csr.csr_l2_errstate_reg,
+        cmp_top.iop.sctag0.csr.csr_rd_data_c8);
+    end
+  end
+  // CSRW: window probe around the RAS ESR-readback corruption onset.
+  // Bisects core PA-stage output vs post-repeater vs sctag input pins,
+  // plus CPX return activity at the core boundary.
+  always @(posedge iop.cmp_gclk) begin
+    if ($time >= 30450000 && $time <= 30590000) begin
+      $display("CSRW t=%0t pavld=%b parq=%b paad=%h pareq=%b bufvld=%b bufrq=%b bufad=%h s0vld=%b s0rq=%b s0ad=%h s1vld=%h cpxvld=%b cpxrq=%b cpxrdy=%b",
+        $time,
+        cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD],
+        cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO],
+        cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO],
+        cmp_top.iop.spc0_pcx_req_pq[4:0],
+        cmp_top.iop.spc0_pcx_data_pa_buf[`PCX_VLD],
+        cmp_top.iop.spc0_pcx_data_pa_buf[`PCX_RQ_HI:`PCX_RQ_LO],
+        cmp_top.iop.spc0_pcx_data_pa_buf[`PCX_AD_HI:`PCX_AD_LO],
+        cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_VLD],
+        cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_RQ_HI:`PCX_RQ_LO],
+        cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_AD_HI:`PCX_AD_LO],
+        cmp_top.iop.sctag1.pcx_sctag_data_px2[`PCX_VLD],
+        cmp_top.iop.cpx_spc0_data_cx2[`CPX_VLD],
+        cmp_top.iop.cpx_spc0_data_cx2[143:140],
+        cmp_top.iop.cpx_spc0_data_rdy_cx2);
+    end
+  end
   // Catch the first cycles where any bank's data way select goes X, and
   // dump the whole C2 chain of that bank at the same edge.
   integer l2x_n0 = 0, l2x_n1 = 0, l2x_n2 = 0, l2x_n3 = 0;
   always @(posedge iop.cmp_gclk) begin
-    if (l2x_n0 < 20 && ((^cmp_top.iop.sctag0.tagctl.scdata_way_sel_c2) === 1'bx ||
-        ($time >= 5180000 && $time <= 5189000))) begin
+    if (l2x_n0 < 20 && ((^cmp_top.iop.sctag0.tagctl.scdata_way_sel_c2) === 1'bx)) begin
       l2x_n0 = l2x_n0 + 1;
       $display("L2X b0 t=%0t vld=%b rq=%b ad=%h way=%b unq=%b temp=%b hit=%b lru=%b ev=%b vlddp=%b tagsel=%b ivld=%b mbhit=%b sh=%b rd=%b wr=%b idx=%h ttag=%h wsel=%b ben=%b qws=%b se=%b tws=%b lkt=%b sls=%b m3a=%h adc1=%h prev=%b mul=%b ims=%b scl=%b evv=%b fil=%b inv=%b l2d=%b l2t=%b l2v=%b tecc=%b decc=%b cken=%b rst=%b iv11=%b iv26=%b ivpx=%b st2=%b mbs=%b fbs=%b sns=%b ivb=%b mbv=%b mbc1=%b mbf1=%b wbf=%b",
                $time,
@@ -2690,6 +2752,11 @@ end
       if (!tb_lsu_on) begin
         if (q_cnt >= 6'd32)
           $display("[cmp_top_env] ERROR legacy drain FIFO full q_cnt=%0d t=%0t (overflow: oldest entries overwritten)", q_cnt, $time);
+        // cpx_local_st_ack_type requires the CPX cpuid to match the
+        // target core's const_cpuid (lsu_qctl2.v:2110) - without this a
+        // fabricated ST_ACK routed to core1 is silently ignored.
+        if (pkt[143:140] == 4'b0100)
+          pkt[120:118] = {2'b0, dest};
         q_pkt[q_tail]  = pkt;
         q_dest[q_tail] = dest;
         q_tail = q_tail + 5'd1;
@@ -2816,7 +2883,19 @@ end
                               pk_hold[`PCX_TH_HI:`PCX_TH_LO]),
                     pk_hold[`PCX_CP_LO]);
         end else if (pk_hold[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00000) begin
-          if (pk_hold[`PCX_AD_HI] === 1'b1) begin
+          if (pk_hold[`PCX_AD_HI] === 1'b1 &&
+              ~pk_hold[`PCX_AD_HI-1] & pk_hold[`PCX_AD_HI-2]) begin
+            // R14: L2-routed CSR space (pa[39:37]=101, i.e.
+            // non_l2bnk = pa[39] & ~(~pa[38] & pa[37]) == 0 while
+            // pa[39]=1, lsu_qctl1.v:1923) is served
+            // exclusively by the real L2 in BOTH modes.  Fabricating
+            // here double-answers (bench + real L2 completion): the
+            // double ST_ACK over-runs the STB ack pointer, lsu_stbcnt
+            // 4-bit-underflows to 15, the IFU parks the thread in
+            // wm_stbwait forever (R14 legacy wedge t=15955500).
+            $display("[cmp_top_env] Q LOAD   t=%0t pa=%h (L2 CSR window, left to L2)",
+                     $time, pk_hold[`PCX_AD_HI:`PCX_AD_LO]);
+          end else if (pk_hold[`PCX_AD_HI] === 1'b1) begin
             $display("[cmp_top_env] Q LOAD   t=%0t pa=%h (PROM, bench answers)",
                      $time, pk_hold[`PCX_AD_HI:`PCX_AD_LO]);
             q_push2(q_mk_load(pk_hold[`PCX_AD_HI:`PCX_AD_LO],
@@ -2832,7 +2911,13 @@ end
                             pk_hold[63:0],
                             pk_hold[`PCX_TH_HI:`PCX_TH_LO],
                             pk_hold[`PCX_SZ_HI:`PCX_SZ_LO]);
-          if (pk_hold[`PCX_AD_HI] === 1'b1) begin
+          if (pk_hold[`PCX_AD_HI] === 1'b1 &&
+              ~pk_hold[`PCX_AD_HI-1] & pk_hold[`PCX_AD_HI-2]) begin
+            // R14: CSR window stores are L2-exclusive (see the load case);
+            // sctag_tagctl.v:1650 acks csr_wr as an ST_ACK itself.
+            $display("[cmp_top_env] Q STORE  t=%0t pa=%h (L2 CSR window, left to L2)",
+                     $time, pk_hold[`PCX_AD_HI:`PCX_AD_LO]);
+          end else if (pk_hold[`PCX_AD_HI] === 1'b1) begin
             q_push2(q_mk_stack(pk_hold[`PCX_TH_HI:`PCX_TH_LO],
                               pk_hold[108:107]),
                     pk_hold[`PCX_CP_LO]);
@@ -2885,7 +2970,11 @@ end
                               pk1_hold[`PCX_TH_HI:`PCX_TH_LO]),
                     pk1_hold[`PCX_CP_LO]);
         end else if (pk1_hold[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00000) begin
-          if (pk1_hold[`PCX_AD_HI] === 1'b1) begin
+          if (pk1_hold[`PCX_AD_HI] === 1'b1 &&
+              ~pk1_hold[`PCX_AD_HI-1] & pk1_hold[`PCX_AD_HI-2]) begin
+            $display("[cmp_top_env] Q LOAD   t=%0t pa=%h (L2 CSR window, left to L2) core=1",
+                     $time, pk1_hold[`PCX_AD_HI:`PCX_AD_LO]);
+          end else if (pk1_hold[`PCX_AD_HI] === 1'b1) begin
             $display("[cmp_top_env] Q LOAD   t=%0t pa=%h (PROM, bench answers) core=1",
                      $time, pk1_hold[`PCX_AD_HI:`PCX_AD_LO]);
             q_push2(q_mk_load(pk1_hold[`PCX_AD_HI:`PCX_AD_LO],
@@ -2901,7 +2990,11 @@ end
                             pk1_hold[63:0],
                             pk1_hold[`PCX_TH_HI:`PCX_TH_LO],
                             pk1_hold[`PCX_SZ_HI:`PCX_SZ_LO]);
-          if (pk1_hold[`PCX_AD_HI] === 1'b1) begin
+          if (pk1_hold[`PCX_AD_HI] === 1'b1 &&
+              ~pk1_hold[`PCX_AD_HI-1] & pk1_hold[`PCX_AD_HI-2]) begin
+            $display("[cmp_top_env] Q STORE  t=%0t pa=%h (L2 CSR window, left to L2) core=1",
+                     $time, pk1_hold[`PCX_AD_HI:`PCX_AD_LO]);
+          end else if (pk1_hold[`PCX_AD_HI] === 1'b1) begin
             q_push2(q_mk_stack(pk1_hold[`PCX_TH_HI:`PCX_TH_LO],
                               pk1_hold[108:107]),
                     pk1_hold[`PCX_CP_LO]);
@@ -3472,6 +3565,4 @@ initial begin
         cmp_top.iop.sparc1.lsu.g_b4_n.dctl.lsu_dtlb_cam_real_e;
 `endif
 end
-
 endmodule
-

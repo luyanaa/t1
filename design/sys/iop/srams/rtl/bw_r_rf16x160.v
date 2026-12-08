@@ -83,6 +83,21 @@ module bw_r_rf16x160(/*AUTOARG*/
    initial begin
       for (por_i = 0; por_i < 16; por_i = por_i + 1)
          inq_ary[por_i] = 160'b0;
+      // R14: mirror of the bw_r_rf32x108 fix - the array clear alone
+      // leaves the read pipeline and output flop X at power-up.  This
+      // macro implements the sctag IQ array (and the FPU inq); a stale
+      // X output is captured into the IQ datapath C2 flops even at
+      // idle.  Zero the pipeline and the output so first use starts
+      // defined.
+      dout          = 160'b0;
+      rdptr_d1      = 4'b0;
+      wrptr_d1      = 4'b0;
+      ren_d1        = 1'b0;
+      wr_en_d1      = 1'b0;
+      wrdata_d1     = 160'b0;
+      word_wen_d1   = 4'b0;
+      byte_wen_d1   = 20'b0;
+      rst_tri_en_d1 = 1'b0;
    end
 `endif
 `endif
@@ -574,22 +589,18 @@ bw_r_rf16x2 arr19(
                     begin
                       //dout[i]   = (wr_en_d1 & bit_en_d1[i]) ? 1'bx : tmp_dout[i];
 
-                      dout[i]   = (wr_en_d1 & word_wen_d1[0] & byte_wen_d1[j] & ~rst_tri_en) ?
-                                      1'bx : tmp_dout[i] ;
-                      dout[i+1] = (wr_en_d1 & word_wen_d1[1] & byte_wen_d1[j] & ~rst_tri_en) ?
-                                      1'bx : tmp_dout[i+1] ;
-                      dout[i+2] = (wr_en_d1 & word_wen_d1[2] & byte_wen_d1[j] & ~rst_tri_en) ?
-                                      1'bx : tmp_dout[i+2] ;
-                      dout[i+3] = (wr_en_d1 & word_wen_d1[3] & byte_wen_d1[j] & ~rst_tri_en) ?
-                                      1'bx : tmp_dout[i+3] ;
-                      dout[i+4] = (wr_en_d1 & word_wen_d1[0] & byte_wen_d1[j] & ~rst_tri_en) ?
-                                      1'bx : tmp_dout[i+4] ;
-                      dout[i+5] = (wr_en_d1 & word_wen_d1[1] & byte_wen_d1[j] & ~rst_tri_en) ?
-                                      1'bx : tmp_dout[i+5] ;
-                      dout[i+6] = (wr_en_d1 & word_wen_d1[2] & byte_wen_d1[j] & ~rst_tri_en) ?
-                                      1'bx : tmp_dout[i+6] ;
-                      dout[i+7] = (wr_en_d1 & word_wen_d1[3] & byte_wen_d1[j] & ~rst_tri_en) ?
-                                      1'bx : tmp_dout[i+7] ;
+                      // R14: collision returns OLD data, not X (mirror of
+                      // bw_r_rf32x108): this is a flip-flop array - in
+                      // silicon the write has not landed in the bitcell
+                      // when the colliding read samples it.
+                      dout[i]   = tmp_dout[i] ;
+                      dout[i+1] = tmp_dout[i+1] ;
+                      dout[i+2] = tmp_dout[i+2] ;
+                      dout[i+3] = tmp_dout[i+3] ;
+                      dout[i+4] = tmp_dout[i+4] ;
+                      dout[i+5] = tmp_dout[i+5] ;
+                      dout[i+6] = tmp_dout[i+6] ;
+                      dout[i+7] = tmp_dout[i+7] ;
                       j = j+1;
                     end
                   else

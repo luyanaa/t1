@@ -77,6 +77,20 @@ module bw_r_rf32x108(/*AUTOARG*/
    initial begin
       for (por_i = 0; por_i < 32; por_i = por_i + 1)
          inq_ary[por_i] = 108'b0;
+      // R14: the array clear alone leaves the read pipeline and output
+      // flop X at power-up.  The first L2 VUAD access then captures X
+      // into ff_valid/used/alloc_c2 and writes it back into the array,
+      // poisoning every later lookup (hit_way X -> scdata way select X
+      // -> fill never performed -> core wedge).  The tag macro already
+      // clears its registered outputs (bw_r_l2t.v); do the same here.
+      dout          = 108'b0;
+      rdptr_d1      = 5'b0;
+      wrptr_d1      = 5'b0;
+      ren_d1        = 1'b0;
+      wr_en_d1      = 1'b0;
+      wrdata_d1     = 108'b0;
+      word_wen_d1   = 4'b0;
+      rst_tri_en_d1 = 1'b0;
    end
 `endif
 `endif
@@ -274,14 +288,20 @@ always @(/*AUTOSENSE*/ /*memory or*/ rdptr_d1 or ren_d1 or reset_l
 			for(i=0; i< 108; i=i+4) begin
 				
 				if((rdptr_d1 == wrptr_d1)) begin
-			 		dout[i] =   ( word_wen_d1[0] & wr_en_d1 & ~rst_tri_en )? 
-							1'bx : tmp_dout[i] ;
-			 		dout[i+1] = ( word_wen_d1[1] & wr_en_d1 & ~rst_tri_en )? 
-                                                        1'bx : tmp_dout[i+1] ;
-			 		dout[i+2] = ( word_wen_d1[2] & wr_en_d1 & ~rst_tri_en )? 
-                                                        1'bx : tmp_dout[i+2] ;
-			 		dout[i+3] = ( word_wen_d1[3] & wr_en_d1 & ~rst_tri_en )? 
-                                                        1'bx : tmp_dout[i+3] ;
+			 		// R14: collision returns OLD data, not X.  This is a
+			 		// flip-flop array: in silicon the write has not
+			 		// landed in the bitcell when the colliding read
+			 		// samples it.  The L2 bypass network
+			 		// (vuad_sel_c2/c4) exists because the architecturally
+			 		// correct collision outcome is the old data; the
+			 		// victim-fill writeback collision is deterministic
+			 		// and repeated (ras no-inject smoke floods
+			 		// identically to injected), so the X-injection model
+			 		// of "undefined" is wrong for this array in sim.
+			 		dout[i] =   tmp_dout[i] ;
+			 		dout[i+1] = tmp_dout[i+1] ;
+			 		dout[i+2] = tmp_dout[i+2] ;
+			 		dout[i+3] = tmp_dout[i+3] ;
 				end
 				else begin
 					dout[i] = tmp_dout[i] ;
@@ -293,6 +313,19 @@ always @(/*AUTOSENSE*/ /*memory or*/ rdptr_d1 or ren_d1 or reset_l
 			end // of for
 
                     end
+                    // R14: when no read is active the array output must not
+                    // hold a stale value: the read-during-write branch above
+                    // deliberately injects X bits into dout, and with no
+                    // following read they persist indefinitely.  The VUAD C1
+                    // mux (vuad_sel_rd) defaults to selecting this output
+                    // even while idle, so a stale collision X is captured
+                    // into ff_valid/used/alloc_c2 and written back into the
+                    // array, poisoning every later lookup (hit_way X ->
+                    // scdata way select X -> fill never performed).  In
+                    // silicon the unselected array output is a don't-care;
+                    // zeroing it here preserves the X propagation during
+                    // real reads while closing the idle-hold hole.
+                    else dout = 108'b0 ;
 
 
      	    end // of if reset_l

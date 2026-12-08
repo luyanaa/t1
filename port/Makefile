@@ -637,6 +637,22 @@ regress-intr-legacy: $(BUILD)/diag/intr_timer_sftint/intr_timer_sftint.mem
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (intr: timer/softint/mondo delivery legacy)"
 
+regress-ras: $(BUILD)/diag/ras_ceue/ras_ceue.mem
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=1 \
+		CMP_MEM=$(BUILD)/diag/ras_ceue/ras_ceue.mem \
+		CMP_LOG=$(BUILD)/regress/ras_ceue.log \
+		CMP_THREADS=1 CMP_MAXCYCLE=52000 CMP_TIMEOUT=2400 \
+		EXTRA_PLUSARGS='+ras_inject'
+	@echo "REGRESSION PASS (ras: CE/UE -> ESR/CPX/trap proto)"
+
+regress-ras-legacy: $(BUILD)/diag/ras_ceue/ras_ceue.mem
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/ras_ceue/ras_ceue.mem \
+		CMP_LOG=$(SMPBUILD)/regress/ras_ceue_legacy.log \
+		CMP_THREADS=1 CMP_MAXCYCLE=52000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy EXTRA_PLUSARGS='+ras_inject'
+	@echo "REGRESSION PASS (ras: CE/UE -> ESR/CPX/trap legacy)"
+
 regress: regress-all
 
 # ---------------------------------------------------------------

@@ -764,6 +764,22 @@ input			ctu_tst_short_chain;
    assign dram_clk_tr                  = 1'b0;
    assign dram_so                      = 1'b0;
 
+   // R14: the line model implements no DRAM scrub engine, so these four
+   // legacy dramctl scrub-status outputs must read as "no scrub error".
+   // Left undriven they float Z -> X in the sctag fb_uerr_pend /
+   // fb_cerr_pend flops at reset release, and the first EE-gated victim
+   // fill turns the stale X into a spurious UE bit on the CPX error
+   // field (fbctl_dis_uerr_c3 -> uerr_ack -> rtn_err_field_c8[1]),
+   // which the core's unqualified ce_rep_i2/ue_rep_i2 logic then
+   // propagates into the trap ttype/PC selection and wedges the chip.
+   // (oracle probe chain probe_x/probe_pend: fup=x/fcp=x from
+   // dsm=z/dss=z at t=4561500; verified fix reaches the CE trap at
+   // tt 0x63 with zero L2_DATA_ERR.)
+   assign dram_sctag0_scb_mecc_err     = 1'b0;
+   assign dram_sctag0_scb_secc_err     = 1'b0;
+   assign dram_sctag1_scb_mecc_err     = 1'b0;
+   assign dram_sctag1_scb_secc_err     = 1'b0;
+
    wire l2mem_ch0_addr_err, l2mem_ch0_proto_err;
    wire l2mem_ch1_addr_err, l2mem_ch1_proto_err;
 
