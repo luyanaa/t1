@@ -1046,7 +1046,14 @@ module cmp_top;
   // mini program is planted at the reset PC so the bench still boots.
   //------------------------------------------------------------------
   localparam integer BOOT_LOW_WORDS = 1 << 20;   // PA[22:3], up to 0x800000
-  localparam integer BOOT_RED_WORDS = 1 << 14;   // PA[16:3], 64 KB of RED
+  // P0-2: widened PA[16:3] -> PA[21:3].  The 14-bit index wrapped
+  // every 64 KB, so .tstatus at red offset 0x20000 aliased
+  // trap-vector slot tt0 (offset 0): the image's trailing .tstatus
+  // zero word overwrote the tt0 SLOT_BAD at load time, and any
+  // runtime verdict store would have done the same.  The shadow now
+  // covers the full 4 MB RED page the diags map; red offsets beyond
+  // 4 MB still wrap (see mmio_shadow_write).
+  localparam integer BOOT_RED_WORDS = 1 << 19;   // PA[21:3], 4 MB of RED
   reg [63:0] boot_mem_low [0:BOOT_LOW_WORDS-1];
   reg [63:0] boot_mem_red [0:BOOT_RED_WORDS-1];
   integer    boot_image_words;
@@ -1055,7 +1062,7 @@ module cmp_top;
     input [39:0] pa;
     begin
       if (pa[39:28] == 12'hfff)
-        boot_mem_read = boot_mem_red[pa[16:3]];
+        boot_mem_read = boot_mem_red[pa[21:3]];
       else if (pa[39:23] == 17'h0_0000)      // shadow covers PA < 8 MB only
         boot_mem_read = boot_mem_low[pa[22:3]];
       else
@@ -1087,7 +1094,7 @@ module cmp_top;
                  $time, pa);
       end else begin
         if (pa[39:28] == 12'hfff)
-          boot_mem_red[pa[16:3]] = val;
+          boot_mem_red[pa[21:3]] = val;
         else if (pa[39:23] == 17'h0_0000)    // shadow covers PA < 8 MB only
           boot_mem_low[pa[22:3]] = val;
         // PA 0x0f000000 (the L2 DRAM window) is modelled by the backend
@@ -1100,14 +1107,62 @@ module cmp_top;
 
   // IO device memory (PA[39]=1) is a bench fiction: it must never be
   // mirrored into the cached backing store.
+  // P0-2: size-aware byte merge.  The PCX carries the store size
+  // (iop.h:97-110: 000=1B .. 011=8B) and silicon derives byte enables
+  // from size+address (jbi_ncio_prqq_ctl.v:436-455); the pre-P0-2
+  // whole-word write let a byte store clobber its entire doubleword,
+  // which no memory-like device does.  Merge semantics mirror
+  // scb_record exactly (proven): the LSU replicates subword data
+  // across the 64b lane, so the j-th byte of the store is sourced
+  // from val[8*(nby-1-j) +: 8] and merged into byte lane pa[2:0]+j,
+  // big-endian (lane 0 = [63:56]).  Bytes that would cross the
+  // doubleword boundary are dropped, same as scb_record.
   task mmio_shadow_write;
     input [39:0] pa;
     input [63:0] val;
+    input [2:0]  sz;             // PCX size: 0=1B 1=2B 2=4B 3=8B
+    integer b, nby;
+    reg [63:0] w;
     begin
-      if (pa[39:28] == 12'hfff)
-        boot_mem_red[pa[16:3]] = val;
-      else if (pa[39:23] == 17'h0_0000)
-        boot_mem_low[pa[22:3]] = val;
+      nby = 8;
+      case (sz)
+        3'b000: nby = 1;
+        3'b001: nby = 2;
+        3'b010: nby = 4;
+        default: nby = 8;        // 8B; block stores as the full word
+      endcase
+      if (pa[39:28] == 12'hfff) begin
+        // P0-2 tripwire (oracle recommendation): a runtime store into
+        // the trap-vector space (TL0 table 0x0-0x3fff, TL>0 space
+        // 0x4000-0x7fff per TBA+0x4000+tt*0x20) or the low .text band
+        // silently corrupts the very instructions the cores fetch -
+        // the mmio_xcore residual was exactly this (burst area at red
+        // offset 0x2000 = the tt 0x100 vector, overwritten by worker
+        // stx, cascade dmmu_miss -> illtrap x3 -> RED tt5 -> FAIL).
+        // Loud, non-fatal: the store still lands, since real device
+        // memory is writable and the diag author may mean it - and
+        // sometimes does: intr_timer_sftint / ipi_xcore / ras_ceue /
+        // mmu_xlate deliberately patch interrupt/TLB-miss vectors at
+        // runtime (32-bit branch writes into hw slots 0x820-0xf80),
+        // so a handful of hits in those lanes is expected-benign.
+        // Any hit in a diag that does not patch vectors on purpose
+        // is the bug this tripwire exists for.
+        if (pa[21:3] < (19'h8000 >> 3) ||
+            (pa[21:3] >= (19'h10000 >> 3) && pa[21:3] < (19'h18000 >> 3)))
+          $display("[cmp_top_env] ERROR mmio store into boot image space at %0t pa=%h (red off %h) - vector/text corruption?",
+                   $time, pa, pa[21:0]);
+        w = boot_mem_red[pa[21:3]];
+        for (b = 0; b < nby; b = b + 1)
+          if ((pa[2:0] + b) < 8)
+            w[63 - 8*(pa[2:0]+b) -: 8] = val[8*(nby-1-b) +: 8];
+        boot_mem_red[pa[21:3]] = w;
+      end else if (pa[39:23] == 17'h0_0000) begin
+        w = boot_mem_low[pa[22:3]];
+        for (b = 0; b < nby; b = b + 1)
+          if ((pa[2:0] + b) < 8)
+            w[63 - 8*(pa[2:0]+b) -: 8] = val[8*(nby-1-b) +: 8];
+        boot_mem_low[pa[22:3]] = w;
+      end
     end
   endtask
 
@@ -1480,7 +1535,7 @@ module cmp_top;
       // for that address.  A cacheable store tells the bench nothing about
       // the L2 line, which reaches memory through writeback alone.
       if (!realmem_mode || pa[39])
-        mmio_shadow_write(pa, data);
+        mmio_shadow_write(pa, data, sz);
       else
         scb_record(pa, data, sz);   // observe only: the L2 line is untouched
       // Standard T1 diag verdict word (same convention as port/tb/tb_diag.v):

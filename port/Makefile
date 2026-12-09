@@ -654,6 +654,19 @@ regress-mmio-xcore-legacy: $(BUILD)/diag/mmio_xcore/mmio_xcore.mem
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (mmio-xcore: io-routed per-core store/load legacy)"
+regress-mmio-sub: $(BUILD)/diag/mmio_sub/mmio_sub.mem
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/mmio_sub/mmio_sub.mem \
+		CMP_LOG=$(SMPBUILD)/regress/mmio_sub.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+	@echo "REGRESSION PASS (mmio-sub: io shadow subword store semantics proto)"
+regress-mmio-sub-legacy: $(BUILD)/diag/mmio_sub/mmio_sub.mem
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/mmio_sub/mmio_sub.mem \
+		CMP_LOG=$(SMPBUILD)/regress/mmio_sub_legacy.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy
+	@echo "REGRESSION PASS (mmio-sub: io shadow subword store semantics legacy)"
 
 regress-ipi: $(BUILD)/diag/ipi_xcore/ipi_xcore.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \

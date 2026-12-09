@@ -55,9 +55,18 @@
 !     TBPROTO ld_rq/st_rq census, not assumed.
 !
 ! Memory layout (RED window sign-extended VAs, 8B objects):
-!   0xfffffffff0002000..  core0 burst area (16 x 8B)
-!   0xfffffffff0002100..  core1 burst area (16 x 8B)
-! (PA 0xff_f000_2000+, inside the bench boot_mem_red shadow.)
+!   0xfffffffff0008000..  core0 burst area (16 x 8B)
+!   0xfffffffff0009000..  core1 burst area (16 x 8B)
+! (PA 0xff_f000_8000+, inside the bench boot_mem_red shadow.)
+! P0-2: relocated from 0x2000/0x2100 - red offsets 0x2000-0x3fff ARE
+! the software trap vector slots (tt 0x100+), and 0x2000 is exactly
+! the ta 0x00 good-trap vector.  Pre-relocation the worker bursts
+! overwrote the vector in the bench shadow; every thread that trapped
+! after the first store landed executed store data as instructions
+! (ld [%g0],%g0 -> dmmu_miss at 0x4d00 -> illtrap loop at 0x4200 ->
+! TL5 -> RED tt5 -> SLOT_BAD -> FAIL).  0x8000-0xffff is the only
+! red band free of vectors (0x0-0x7fff incl. the TL>0 space), boot
+! body (0x4000-0x415f), .text/.data (0x10000+) and .iodata (0x18000).
 
 #define THREAD_MASK 0xff
 	.section .text
@@ -125,7 +134,7 @@ mm_label_7:
 ! ---- core0 thread0 ------------------------------------------------
 t0_body:
 	mov	1, %l7
-	setx	0xfffffffff0002000, %l1, %l0
+	setx	0xfffffffff0008000, %l1, %l0
 	setx	0xc000000000000001, %l1, %l2
 	stx	%l2, [%l0]
 	add	%l2, 1, %l2
@@ -198,7 +207,7 @@ t0_lb2:
 ! %l7 step codes are +0x10 so the wedge localizes to this core.
 t4_body:
 	mov	0x11, %l7
-	setx	0xfffffffff0002100, %l1, %l0
+	setx	0xfffffffff0009000, %l1, %l0
 	setx	0xc100000000000001, %l1, %l2
 	stx	%l2, [%l0]
 	add	%l2, 1, %l2

@@ -63,32 +63,47 @@ P0-1b; probe artifacts in /tmp/opencode/r15/):
 - bw_r_rf32x152b collision bypass corrected per oracle review:
   new-data bypass (lookahead pointer reads exactly the entry being
   written, lsu_qctl2.v:1765-1767); documented as NOT the mechanism.
-- RESIDUAL carried into P0-2 (distinct defect class): mmio_xcore
-  completes but idle threads 3/5/6/7 take a hardware trap inside the
-  good-trap/halt flow and fail via proc_bad_trap; gap-region fetches
-  observed in the (lossy) print stream.  This is the io-routed
-  data/control-path verification problem P0-2 exists to isolate.
-- reproducer: make regress-mmio-xcore CORES=2 (still red on the
-  residual; not in regress-all).
+- RESIDUAL closed inside P0-2 (see below): it was a diag address-map
+  bug, not silicon and not the responder - the worker burst area at
+  red 0x2000 overlapped the ta 0x00 trap vector itself.
 
-### [ ] P0-2: MMIO shadow subword store semantics wrong
-cmp_top_env.v mmio_shadow_write (~1103-1112) ignores PCX size and byte
-enables: byte/halfword/word stores overwrite the entire 64-bit
-doubleword.  Affects future UART/MMIO devices AND the current runtime
-trap-vector patch (32-bit branch instruction writes).  Also the whole
-0xfffxxxxxxxx range indexes one 128 KiB shadow via pa[16:3] -
-unintended aliasing.
-- implement: request decode -> range check -> size/alignment ->
-  big-endian byte mask -> device write -> CPX completion
-- tests: 1/2/4/8-byte stores at all legal offsets, unmodified bytes
-  preserved, illegal addresses, cross-core access
-- PRECONDITION inside this round (P0-1b residual): mmio_xcore now
-  completes but fails its verdict census - idle threads take a
-  hardware trap inside the good-trap/halt flow; gap-region fetches
-  seen in the lossy print stream.  Any io-routed system diag hits
-  this path, so the residual must be isolated/fixed (or shown to be
-  a bench artifact and fixed there) before the P0-2 acceptance diag
-  can be trusted.  Full evidence: DIAG_STATUS post-D P0-1b.
+### [x] P0-2: MMIO shadow subword store semantics + io-path residual - CLOSED
+Two defects, one investigation (DIAG_STATUS post-D P0-2 has the full
+evidence chain):
+- RESIDUAL root-caused (oracle escalation, quantitative timing split):
+  mmio_xcore's burst areas at red 0x2000/0x2100 collided with the
+  software trap vectors - 0x2000 IS the ta 0x00 (tt 0x100) slot.  The
+  first worker store (t=9409500) overwrote the vector; threads that
+  trapped before it PASSed (tid1/2), after it FAILed (tid3/5/6/7).
+  The corrupted vector decodes to ld [%g0],%g0 -> dmmu_miss tt0x68 at
+  TL1 -> 0x4d00 -> gap word 0x00000000 is ILLEGAL instruction (NOT a
+  nop - corrects the earlier nop-slide assumption) -> tt0x10 loop at
+  0x4200 -> TL increments to MAXTL-1 -> trap_to_redmode forces tt5
+  through RSTVADDR (not TBA) -> red 0xa0 = SLOT_BAD -> proc_bad_trap.
+  tt5 is the synchronous RED-state exception; no interrupt anywhere.
+  Fixed by relocating the bursts to red 0x8000/0x9000 (the only band
+  free of vectors/boot/.text/.iodata).  mmio_xcore now PASSes 8/8.
+- mmio_shadow_write size-aware byte merge implemented: PCX size field,
+  semantics copied exactly from the proven scb_record (LSU subword
+  lane replication, big-endian byte lanes, boundary-crossing bytes
+  dropped).  Acceptance diag mmio_sub.s (stb/sth/st patterns over
+  fill, exact expected merged values, both cores) PASSes 8/8 in both
+  proto and legacy; permanent regress-mmio-sub lanes added.
+- boot_mem_red index widened pa[16:3] -> pa[21:3]: the 14-bit index
+  wrapped every 64KB so .tstatus (red 0x20000) aliased trap-vector
+  slot tt0 (verified: the image's trailing zero word overwrote the
+  tt0 SLOT_BAD at load time).  Mirrored in tb_lsu_protocol.v.  Red
+  offsets beyond the 4MB page still wrap - documented in-file.
+- boot-image-overwrite tripwire added to mmio_shadow_write: runtime
+  stores into red 0x0-0x7fff / 0x10000-0x17fff print a loud ERROR
+  (non-fatal - device memory is writable; the print exists so the
+  next address-map mistake is caught at the first store).
+- t1boot_min.s comment corrected (comment-only): the reset fetch at
+  0x20 is reset ttype 1 (tlu_tcl.v:3418-3422), not an IFU slot quirk.
+- deferred (documented in DIAG_STATUS): TL>0 vector space
+  (red 0x4000-0x7fff) is unpopulated in the shim - a trap taken at
+  TL>0 vectors into boot/gap memory.  Robustness candidate, not
+  needed by any current diag.
 
 ### [ ] P0-3: legacy FIFO overflow not a hard regression failure
 q_push2 only prints an ERROR line when the 32-entry FIFO is full.

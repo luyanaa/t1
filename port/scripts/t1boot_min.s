@@ -100,10 +100,14 @@
 	SLOT_BAD
 
 	! tt 0x01 (offset 0x20): the cmp_top env's reset fetch lands HERE,
-	! not at tt 0x02.  The TLU reset PC is RSTVADDR_BASE<<13 | {ttype,5'b0}
-	! (tlu_tcl.v) and the IFU consumes it one slot early, so the first
-	! IMISS is PA 0xfff0000020.  Branch to boot_main from this slot too;
-	! the tb_diag path (which fetches 0x40) is unaffected.
+	! not at tt 0x02.  P0-2 correction of the earlier "IFU consumes one
+	! slot early" theory: the TLU forms the reset PC as
+	! RSTVADDR_BASE + ttype*0x20 (assembly in tlu_misctl.v:466-471:
+	! {partial[33:0], offset[8:0], 5'b00000}), and a POR/local reset
+	! carries reset ttype 1, not 2 (tlu_tcl.v:3418-3422: local_rst ?
+	! 3'b001).  tt 1 * 0x20 = 0x20 exactly - the IFU is not early or
+	! late.  Branch to boot_main from this slot too; the tb_diag path
+	! (which fetches 0x40) is unaffected.
 	ba	boot_main
 	 nop
 	 nop

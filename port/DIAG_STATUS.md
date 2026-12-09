@@ -3176,3 +3176,116 @@ bw_r_rf32x152b.v, Makefile cmp-env-run timeout):
 - ras proto+legacy PASS
 Zero verdict-less failures anywhere in the final chain; every lane
 ran solo (serial chain, no concurrent vvp).
+
+## post-D P0-2: MMIO shadow subword semantics + io-path residual closed
+
+The P0-1b residual and the P0-2 shadow defects turned out to be one
+investigation: the residual precondition was ROOT-CAUSED first
+(oracle escalation, quantitative timing evidence), and it is neither
+silicon nor the responder - it is a diag address-map bug exposed by a
+bench-fidelity gap, both fixed in this round.
+
+### Residual root cause (proven, not inferred)
+
+mmio_xcore's worker burst areas were at red offsets 0x2000/0x2100.
+Red offset 0x2000 IS the software trap vector slot for `ta 0x00`
+(tt 0x100): the good-trap vector `ba proc_good_trap` lives at bytes
+0x2000-0x201c.  The bench io shadow (boot_mem_red) is one physical
+array serving BOTH instruction fetch synthesis and MMIO store
+capture, so the first worker store to pa=fff0002000 overwrote the
+vector.  Timing evidence (zerofill_run.log, exact):
+- t=9409500: first store lands, pa=fff0002000 data=c000000000000001
+  thr=00 sz=3 (BOOT store line 30646).
+- tid1/tid2 fetched the vector at t=9215500/9345500 - BEFORE the
+  store; both PASS (vector still intact).
+- tid3/tid5/tid6/tid7 fetched it at 9480500/9782500/9900500/10060500
+  - AFTER the store; all four FAIL.  1:1 causal split, no exceptions.
+The corrupted vector word c0000000_00000001 decodes as
+`ld [%g0],%g0` + illtrap.  Executing it: VA0 load -> dmmu_miss
+(tt 0x68, TL1 vector = TBA+0x4000+0xd00 = 0x4d00 - the exact gap
+fetch observed) -> gap words are 0x00000000 = ILLEGAL INSTRUCTION
+(sparc_ifu_dec.v:1243-1244, NOT a nop - 0x01000000 is the nop; this
+corrects the earlier nop-slide assumption) -> tt 0x10 at TL1 vectors
+to 0x4200 (the exact second gap address) -> each illtrap increments
+TL -> at TL=5 (MAXTL_LESSONE) the next trap sets trap_to_redmode
+(tlu_tcl.v:1093-1107) -> the vector is hard-forced to tt 5 and taken
+through RSTVADDR_BASE (tlu.h:400, tlu_tdp.v:3123-3132) not TBA ->
+PA 0xfff00000a0 = red slot 5 = SLOT_BAD -> proc_bad_trap -> FAIL.
+Every observed fetch in every failing thread's stream is exactly
+TBA + (TL>0 ? 0x4000 : 0) + tt*0x20 - including the previously
+unexplained 0x4d00/0x4200/0xa0 sequence.  tt5 is T1's RED-state
+exception (SPARC v9), raised synchronously by the TLU at
+TL=MAXTL-1, not an interrupt; no async source is involved anywhere.
+
+### What this round changed
+
+1. mmio_xcore.s burst areas relocated 0x2000/0x2100 -> 0x8000/0x9000.
+   0x8000-0xffff is the only red band free of the TL0 trap table
+   (0x0-0x3fff), the TL>0 vector space (0x4000-0x7fff, per the RTL's
+   TBA+0x4000+tt*0x20 rule - mostly unpopulated in the shim), the
+   boot body (0x4000-0x415f), .text/.data (0x10000+) and .iodata
+   (0x18000).  Diag-side fix for a diag-side bug; the bench behavior
+   (writable shadow) is silicon-faithful for real memory-mapped
+   device space and stays.
+2. mmio_shadow_write size-aware byte merge (the original P0-2 item):
+   PCX size field (0=1B..3=8B, silicon byte enables per
+   jbi_ncio_prqq_ctl.v:436-455), merge semantics copied exactly from
+   the proven scb_record - the LSU replicates subword data across the
+   64b lane, byte j sourced from val[8*(nby-1-j) +: 8] merged into
+   big-endian lane pa[2:0]+j; boundary-crossing bytes dropped.
+   Acceptance diag mmio_sub.s (new): stb/sth/st patterns over an
+   0xAA/0xBB fill with exact expected merged values, both cores, own
+   disjoint areas at red 0x8000/0x8100.  PASS 8/8 both proto and
+   legacy pre-widening binaries; revalidated post-widening below.
+3. boot_mem_red index widened pa[16:3] -> pa[21:3] (128KB -> 4MB
+   shadow).  The 14-bit index wrapped every 64KB: .tstatus at red
+   0x20000 aliased trap-vector slot tt0 - the image's own trailing
+   zero word overwrote the tt0 SLOT_BAD at load time (verified in
+   the image: two PAs collide at shadow index 0), and runtime verdict
+   stores would have done the same.  Mirrored in tb_lsu_protocol.v
+   mem_read64 (both PROTO_UNIT_TB local arrays and the XMR path).
+   Red offsets beyond 4MB still wrap (decode window is 256MB) -
+   documented in-file; no diag traffic exists there.
+4. Boot-image-overwrite tripwire in mmio_shadow_write: a runtime
+   store into red 0x0-0x7fff (vector spaces) or 0x10000-0x17fff
+   (.text band) prints a loud ERROR.  Non-fatal by design - the store
+   still lands (device memory is writable silicon behavior); the
+   print exists so the NEXT address-map mistake is caught at the
+   first store instead of after a trap cascade.
+5. t1boot_min.s comment correction (comment-only, images unchanged):
+   the reset fetch at 0x20 is NOT an IFU one-slot-early quirk - POR/
+   local reset carries reset ttype 1 (tlu_tcl.v:3418-3422) and the
+   reset PC is RSTVADDR + tt*0x20 exactly (tlu_misctl.v:466-471).
+   tt1*0x20 = 0x20.  No functional change.
+
+### Deferred (documented, not fixed this round)
+
+- The TL>0 trap vector space (red 0x4000-0x7fff) is unpopulated in
+  the shim: a trap taken at TL>0 vectors into the boot body/gaps.
+  Robustness improvement candidate for t1boot_min.s (populate with
+  SLOT_BAD redirects); not needed for correctness of any current
+  diag now that test areas are collision-free.
+- mmio_sub.s had a self-inflicted typo in its unused DRAM-window TLB
+  data (0xe00000fff0000022 vs correct 0xe0000000f0000022 - the entry
+  is never used by the diag, which passes regardless); fixed.
+
+### Validation (final settled binaries, serial chain, all lanes)
+
+mmio_xcore (relocated): PASS 8/8 proto AND legacy - the lane that was
+perma-red through the entire P0-1/P0-1b era.  finish at t=19.2M,
+zero sentinel hits, zero L2_DATA_ERR.  The worker threads now
+complete their bursts and report; nothing was merely slow.
+mmio_sub (new acceptance): PASS 8/8 proto AND legacy, census
+non-vacuous (TBPROTO st_rq=24 ld_rq=4 - the expected 12 stores x2
+cores and 2 load-backs x2 cores).
+Frozen matrix revalidation, all green both modes where applicable:
+proto-unit, regress-core, st_xcore, store (10/10), store-negative,
+smp, intr, ipi, ras, ccx, memif x2, cmp (CMP-ENV PASS t=20000000).
+Zero verdict-less failures; every lane ran solo.
+Sentinel census (expected-benign, documented in-file): intr_timer_
+sftint x3, ipi_xcore x1, ras_ceue x3, mmu_xlate x2 - all are the
+intentional runtime trap-vector patch idiom (32-bit branch writes
+into hw interrupt/miss slots 0x820-0xf80).  These diags passed
+before and after; post-merge the patched words are byte-exact rather
+than whole-word clobbered, strictly closer to silicon.  No hits in
+any diag that does not patch vectors on purpose.

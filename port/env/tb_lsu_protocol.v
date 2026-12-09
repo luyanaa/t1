@@ -109,12 +109,12 @@ module tb_lsu_protocol (
    // the unit tb elaborates this module without the full chip, so the
    // cmp_top.* XMRs below cannot resolve.  Read local shadow arrays
    // instead - same sizes and indices as the bench arrays (BOOT_RED_WORDS
-   // = 1<<14, BOOT_LOW_WORDS = 1<<20); the unit tb preloads them
-   // hierarchically.  The full-chip build never defines the macro, so
-   // the shipped netlist keeps the `else text byte for byte.
+   // = 1<<19 after P0-2, BOOT_LOW_WORDS = 1<<20); the unit tb preloads
+   // them hierarchically.  The full-chip build never defines the macro,
+   // so the shipped netlist keeps the `else text byte for byte.
    // ------------------------------------------------------------------
 `ifdef PROTO_UNIT_TB
-   reg [63:0] boot_mem_red [0:(1<<14)-1];
+   reg [63:0] boot_mem_red [0:(1<<19)-1];
    reg [63:0] boot_mem_low [0:(1<<20)-1];
 `endif
    function [63:0] mem_read64;
@@ -122,9 +122,9 @@ module tb_lsu_protocol (
       begin
          if (pa[39:28] == 12'hfff)
 `ifdef PROTO_UNIT_TB
-           mem_read64 = boot_mem_red[pa[16:3]];
+           mem_read64 = boot_mem_red[pa[21:3]];
 `else
-           mem_read64 = cmp_top.boot_mem_red[pa[16:3]];
+           mem_read64 = cmp_top.boot_mem_red[pa[21:3]];
 `endif
          else if (pa[39:23] == 17'h0_0000)   // shadow covers PA < 8 MB
 `ifdef PROTO_UNIT_TB
