@@ -222,22 +222,22 @@ always @ ( posedge clk )
                    if (sehold_rd_en)
                       begin 
                       if (wr_vld & (sehold_wr_adr[4:0] == sehold_rd_adr[4:0]) )
-                         // P0-1 collision fix (precedent: bw_r_rf32x108 R7):
-                         // a same-address read/write collision returns OLD
-                         // data, not X.  Real SRAM resolves a collision
-                         // deterministically (the not-yet-overwritten old
-                         // data or the new data); 152'hx was a sim-only
-                         // artifact that poisoned the DFQ output whenever
-                         // the head entry was read in the same cycle its
-                         // slot was rewritten by the continuous fill/ack
-                         // stream - the io-ack forwarding path (first-ever
-                         // exercise of a forwarded store-ack, mmio_xcore)
-                         // then carried X into the IFU invalidate chain.
-                         for (j=0;j<NUMENTRIES;j=j+1)
-                         begin
-                         if (sehold_rd_adr[4:0] == j)
-                            local_dout[151:0] <= dfq_mem[j] ;
-                         end
+                         // P0-1b collision correction (oracle review of the
+                         // P0-1 attempt): bypass the NEW data.  The DFQ read
+                         // address is the lookahead pointer
+                         // (lsu_qctl2.v:1765-1767: rptr advances in the same
+                         // cycle the popped slot is rewritten), so the
+                         // architecturally correct collision outcome is the
+                         // incoming entry, not the overwritten old data and
+                         // never the original 152'hx (a sim-only artifact).
+                         // sehold_din is the flopped write data - stable
+                         // before the edge, race-free (a second array read
+                         // would be a process-ordering lottery since the
+                         // write is blocking-assigned in its own block).
+                         // NOTE: mmio_xcore still floods with this in place,
+                         // so the collision is NOT the P0-1b mechanism; kept
+                         // as a correctness fix.
+                         local_dout[151:0] <= sehold_din[151:0] ;
                       else
                       for (j=0;j<NUMENTRIES;j=j+1)
                       begin

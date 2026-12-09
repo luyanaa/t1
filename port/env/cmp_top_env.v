@@ -1160,8 +1160,31 @@ module cmp_top;
   initial begin : boot_image_init
     reg [256*8-1:0] boot_mem_path;
     reg [63:0]      chk64;
+    integer         por_w;
     boot_image_words = 0;
     bench_armed = 1'b0;
+    // P0-1b EXPERIMENT/MODEL-FIX: zero-fill both shadow arrays before
+    // the sparse image load.  Silicon memory is never X - every
+    // unwritten location is physically defined (nominally zero after
+    // power-on clear or arbitrary-but-determined garbage).  An
+    // uninitialized verilog array instead returns X on read, and the
+    // first sparse-region fetch (idle threads falling off trap slots,
+    // mmio_xcore t=9596000) loads that X into a CPX fill payload.  The
+    // payload is an architectural don't-care when undelivered, but the
+    // io-ack forwarding path (lsu_ifill_pkt_vld guard bits,
+    // lsu_qctl2.v:1521-1525) is the first consumer in port history
+    // consumed downstream: the X-payload ifill entry carries the
+    // inv-carrying decode bit SET, io-ifill lane replication spreads
+    // the X into invctl's inv-vector bit positions, and the capture-
+    // time X in ifqop_i2 wedges the ifq/invctl loop (XCV trap,
+    // t=9609000) - total wedge, L2_DATA_ERR flood downstream
+    // (evidence chain in DIAG_STATUS post-D P0-1b).  Zero-fill
+    // is exact for power-on-cleared memory and inert for every byte
+    // the image actually defines.
+    for (por_w = 0; por_w < BOOT_LOW_WORDS; por_w = por_w + 1)
+      boot_mem_low[por_w] = 64'b0;
+    for (por_w = 0; por_w < BOOT_RED_WORDS; por_w = por_w + 1)
+      boot_mem_red[por_w] = 64'b0;
     // one owner: clear the L2 model and then load it, in this block only
     u_dram_be.clear_all();
     if ($value$plusargs("boot_mem=%s", boot_mem_path))
@@ -2476,14 +2499,11 @@ module cmp_top;
       end
     end
   end
-  // P0-1 flood hunt phase 3: the io-ack IFU-invalidate chain (oracle
-  // final hypothesis, alpha-refuted as payload-dependent but NOT as a
-  // class).  Transition-prints every change in the forwarding/invalidate/
-  // inq state of core0 from first io-ack TX onward.  Machine-generated
-  // layout, 37 bits.
-  reg [36:0] ifup_prev = 38'h0;
+  // P0-1b flood hunt round 2: invalidate chain + i2-capture input cone.
+  // Machine-generated layout, 73 bits.
+  reg [72:0] ifup_prev = 73'h0;
   integer ifup_init = 0;
-  wire [36:0] ifup_vec = {
+  wire [72:0] ifup_vec = {
     cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.lsu_ifill_pkt_vld,
     cmp_top.iop.sparc0.ifu.ifqctl.ifd_ifc_cpxreq_i1,
     cmp_top.iop.sparc0.ifu.ifqctl.stpkt_i1,
@@ -2498,18 +2518,129 @@ module cmp_top;
     cmp_top.iop.sparc0.ifu.invctl.invalidate_f,
     cmp_top.iop.sparc0.ifu.invctl.stpkt_i2,
     cmp_top.iop.sparc0.ifu.invctl.w0_dec_way_i2[3:0],
-    cmp_top.iop.sparc0.ifu.invctl.ifq_icv_wren_bf[15:0]};
+    cmp_top.iop.sparc0.ifu.invctl.ifq_icv_wren_bf[15:0],
+    cmp_top.iop.sparc0.ifu.ifqctl.fwd_stall,
+    cmp_top.iop.sparc0.ifu.ifqctl.ifc_ifd_ifqbyp_sel_fwd_l,
+    cmp_top.iop.sparc0.ifu.ifqctl.ifc_ifd_ifqbyp_sel_inq_l,
+    cmp_top.iop.sparc0.ifu.ifqctl.ifc_ifd_ifqbyp_sel_asi_l,
+    cmp_top.iop.sparc0.ifu.ifqctl.ifc_ifd_ifqbyp_sel_lsu_l,
+    cmp_top.iop.sparc0.ifu.ifqctl.ifc_ifd_ifqbyp_en_l,
+    cmp_top.iop.sparc0.ifu.ifqdp.lsu_ifu_cpxpkt_i1[144:140],
+    cmp_top.iop.sparc0.ifu.ifqdp.inq_cpxpkt_i1[144:140],
+    cmp_top.iop.sparc0.ifu.ifqdp.fwd_data_pkt[144:140],
+    cmp_top.iop.sparc0.ifu.ifqdp.stxa_data_pkt[144:140],
+    cmp_top.iop.sparc0.ifu.ifqdp.ifqop_i1[144:140],
+    cmp_top.iop.sparc0.ifu.ifqdp.ifqop_i2[144:140]};
   integer ifup_n = 0;
   always @(posedge iop.cmp_gclk) begin
-    if ($time >= 9560000 && $time <= 9680000 && ifup_n < 400) begin
+    if ($time >= 9560000 && $time <= 9680000 && ifup_n < 500) begin
       if (ifup_vec !== ifup_prev || !ifup_init) begin
         ifup_init = 1;
         ifup_prev = ifup_vec;
         ifup_n = ifup_n + 1;
-        $display("IFUP t=%0t ifv=%b creq=%b stp1=%b inv1=%b pend=%b clr=%b inq=%b busy=%b adv=%b icp=%b inv2=%b invf=%b stp2=%b w0way=%b wren=%b",
+        $display("IFUP t=%0t ifv=%b creq=%b stp1=%b inv1=%b pend=%b clr=%b inq=%b busy=%b adv=%b icp=%b inv2=%b invf=%b stp2=%b w0way=%b wren=%b fstall=%b self=%b seli=%b sela=%b sell=%b enl=%b lsupkt=%b inqpkt=%b fwdpkt=%b asipkt=%b ifqo1=%b ifqo2=%b",
           $time,
-          ifup_vec[36], ifup_vec[35:31], ifup_vec[30], ifup_vec[29], ifup_vec[28], ifup_vec[27], ifup_vec[26], ifup_vec[25], ifup_vec[24], ifup_vec[23], ifup_vec[22], ifup_vec[21], ifup_vec[20], ifup_vec[19:16], ifup_vec[15:0]);
+          ifup_vec[72], ifup_vec[71:67], ifup_vec[66], ifup_vec[65], ifup_vec[64], ifup_vec[63], ifup_vec[62], ifup_vec[61], ifup_vec[60], ifup_vec[59], ifup_vec[58], ifup_vec[57], ifup_vec[56], ifup_vec[55:52], ifup_vec[51:36], ifup_vec[35], ifup_vec[34], ifup_vec[33], ifup_vec[32], ifup_vec[31], ifup_vec[30], ifup_vec[29:25], ifup_vec[24:20], ifup_vec[19:15], ifup_vec[14:10], ifup_vec[9:5], ifup_vec[4:0]);
       end
+    end
+  end
+  // P0-1b WRITER TRAP: the XCV trap proved dfq_rdata[147/133/130] are a
+  // persistent X reservoir long before the invctl cascade.  This trap
+  // catches the first WRITE into the DFQ carrying X anywhere, printing
+  // the packet type + key payload bits + which exact bit positions are X,
+  // from reset onward (the poisoning may happen thousands of cycles
+  // before the io acks - do not window it).  One-shot plus a count.
+  integer dfqw_n = 0;
+  integer dfqw_xseen = 0;
+  always @(negedge iop.cmp_gclk) begin
+    if (dfqw_n < 12 &&
+        cmp_top.iop.sparc0.lsu.dfq_wptr_vld === 1'b1 &&
+        (^cmp_top.iop.sparc0.lsu.dfq_wdata[151:0]) === 1'bx) begin
+      dfqw_n = dfqw_n + 1;
+      $display("DFQW t=%0t rq=%b tid=%b cp=%b b151=%b b147=%b b133=%b b130=%b b129=%b b128=%b d127_120=%h d79_72=%h d39_32=%h xcount64=%b xcpulow=%h",
+        $time,
+        cmp_top.iop.sparc0.lsu.dfq_wdata[143:140],
+        cmp_top.iop.sparc0.lsu.dfq_wdata[135:134],
+        cmp_top.iop.sparc0.lsu.dfq_wdata[120:118],
+        cmp_top.iop.sparc0.lsu.dfq_wdata[151],
+        cmp_top.iop.sparc0.lsu.dfq_wdata[147],
+        cmp_top.iop.sparc0.lsu.dfq_wdata[133],
+        cmp_top.iop.sparc0.lsu.dfq_wdata[130],
+        cmp_top.iop.sparc0.lsu.dfq_wdata[129],
+        cmp_top.iop.sparc0.lsu.dfq_wdata[128],
+        cmp_top.iop.sparc0.lsu.dfq_wdata[127:120],
+        cmp_top.iop.sparc0.lsu.dfq_wdata[79:72],
+        cmp_top.iop.sparc0.lsu.dfq_wdata[39:32],
+        {(^cmp_top.iop.sparc0.lsu.dfq_wdata[151:96]) === 1'bx,
+         (^cmp_top.iop.sparc0.lsu.dfq_wdata[95:32]) === 1'bx,
+         (^cmp_top.iop.sparc0.lsu.dfq_wdata[31:0]) === 1'bx,
+         5'b0},
+        cmp_top.iop.sparc0.lsu.dfq_wdata[31:0]);
+    end
+  end
+
+  // P0-1b DECISIVE PROBE (oracle-designed): negedge sampler, traps the
+  // first X appearing in ifqop_i2[144:140] - the unqualified header copy
+  // invctl decodes (ifqdp.v:601-611).  Because invctl is combinational,
+  // an X in the i2 register is a CAPTURE event one or more clocks
+  // earlier; sampling at negedge reads the settled post-edge values, so
+  // the trap frame shows exactly what the register captured.  Two frames
+  // of history are kept and both are printed at the trap.
+  //
+  // Field order (61 bits): see XCV format below.
+  wire [60:0] xcv = {
+    cmp_top.iop.sparc0.ifu.ifqdp.ifqop_i2[144:140],          // 60:56 hdr
+    cmp_top.iop.sparc0.ifu.ifqdp.ifqop_i1[144:140],          // 55:51 mux out
+    cmp_top.iop.sparc0.ifu.ifqdp.inq_cpxpkt_i1[144:140],     // 50:46 ibuf
+    cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.lsu_ifill_pkt_vld,   // 45    lsu vld ctl
+    cmp_top.iop.sparc0.lsu.qdp2.dfq_byp_mx_data[143:140],    // 44:41 lsu data hdr
+    cmp_top.iop.sparc0.lsu.qdp2.dfq_rd_vld_d1,               // 40    byp sel
+    cmp_top.iop.sparc0.lsu.qdp2.dfq_byp_ff_en,               // 39
+    1'b0,                                                   // 38 spare
+    cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_rd_advance,      // 37
+    cmp_top.iop.sparc0.lsu.dfq_rdata[147],                   // 36    ram st_ack type
+    cmp_top.iop.sparc0.lsu.dfq_rdata[133],                   // 35    ram wyvld
+    cmp_top.iop.sparc0.lsu.dfq_rdata[130],                   // 34    ram dcfill vld
+    cmp_top.iop.sparc0.ifu.ifqctl.ifqadv_i1,                 // 33
+    cmp_top.iop.sparc0.ifu.ifqctl.ifc_inv_ifqadv_i2,         // 32
+    cmp_top.iop.sparc0.ifu.fcl.fcl_ifq_grant_bf,             // 31
+    cmp_top.iop.sparc0.ifu.ifqctl.fwd_stall,                 // 30
+    cmp_top.iop.sparc0.ifu.ifqctl.inq_vld,                   // 29
+    cmp_top.iop.sparc0.ifu.ifqctl.ifc_ifd_ifqbyp_sel_fwd_l,  // 28
+    cmp_top.iop.sparc0.ifu.ifqctl.ifc_ifd_ifqbyp_sel_inq_l,  // 27
+    cmp_top.iop.sparc0.ifu.ifqctl.ifc_ifd_ifqbyp_sel_asi_l,  // 26
+    cmp_top.iop.sparc0.ifu.ifqctl.ifc_ifd_ifqbyp_sel_lsu_l,  // 25
+    cmp_top.iop.sparc0.ifu.ifqctl.ifc_ifd_ifqbyp_en_l,       // 24
+    cmp_top.iop.sparc0.ifu.ifqctl.ifu_asireq_i1,             // 23
+    cmp_top.iop.sparc0.ifu.invctl.invalidate_i2,             // 22
+    cmp_top.iop.sparc0.ifu.invctl.stpkt_i2,                  // 21
+    21'b0                                                    // 20:0  spare
+    };
+  reg [60:0] xcv_h1 = 61'b0, xcv_h2 = 61'b0;
+  integer xcv_trapped = 0;
+  always @(negedge iop.cmp_gclk) begin
+    if (!xcv_trapped && $time >= 9550000 && $time <= 9640000) begin
+      if ((^cmp_top.iop.sparc0.ifu.ifqdp.ifqop_i2[144:140]) === 1'bx) begin
+        xcv_trapped = 1;
+        $display("XCV-TRAP t=%0t hdr2=%b mux1=%b ibuf=%b lsuvld=%b lsudat=%b rdvld=%b bypen=%b rdadv=%b r147=%b r133=%b r130=%b adv1=%b adv2=%b grt=%b fstl=%b inq=%b sf=%b si=%b sa=%b sl=%b enl=%b asi=%b inv2=%b stp2=%b",
+          $time,
+          xcv[60:56], xcv[55:51], xcv[50:46], xcv[45], xcv[44:41],
+          xcv[40], xcv[39], xcv[37], xcv[36], xcv[35], xcv[34],
+          xcv[33], xcv[32], xcv[31], xcv[30], xcv[29], xcv[28], xcv[27],
+          xcv[26], xcv[25], xcv[24], xcv[23], xcv[22], xcv[21]);
+        $display("XCV-H1  prev-edge: hdr2=%b mux1=%b ibuf=%b lsuvld=%b lsudat=%b rdvld=%b bypen=%b rdadv=%b r147=%b r133=%b r130=%b adv1=%b adv2=%b grt=%b fstl=%b inq=%b sf=%b si=%b sa=%b sl=%b enl=%b asi=%b inv2=%b stp2=%b",
+          xcv_h1[60:56], xcv_h1[55:51], xcv_h1[50:46], xcv_h1[45], xcv_h1[44:41],
+          xcv_h1[40], xcv_h1[39], xcv_h1[37], xcv_h1[36], xcv_h1[35], xcv_h1[34],
+          xcv_h1[33], xcv_h1[32], xcv_h1[31], xcv_h1[30], xcv_h1[29], xcv_h1[28], xcv_h1[27],
+          xcv_h1[26], xcv_h1[25], xcv_h1[24], xcv_h1[23], xcv_h1[22], xcv_h1[21]);
+        $display("XCV-H2  prev-prev: hdr2=%b mux1=%b ibuf=%b lsuvld=%b lsudat=%b rdvld=%b bypen=%b rdadv=%b r147=%b r133=%b r130=%b adv1=%b adv2=%b grt=%b fstl=%b inq=%b sf=%b si=%b sa=%b sl=%b enl=%b asi=%b inv2=%b stp2=%b",
+          xcv_h2[60:56], xcv_h2[55:51], xcv_h2[50:46], xcv_h2[45], xcv_h2[44:41],
+          xcv_h2[40], xcv_h2[39], xcv_h2[37], xcv_h2[36], xcv_h2[35], xcv_h2[34],
+          xcv_h2[33], xcv_h2[32], xcv_h2[31], xcv_h2[30], xcv_h2[29], xcv_h2[28], xcv_h2[27],
+          xcv_h2[26], xcv_h2[25], xcv_h2[24], xcv_h2[23], xcv_h2[22], xcv_h2[21]);
+      end
+      xcv_h2 = xcv_h1;
+      xcv_h1 = xcv;
     end
   end
   integer l2x_n0 = 0, l2x_n1 = 0, l2x_n2 = 0, l2x_n3 = 0;

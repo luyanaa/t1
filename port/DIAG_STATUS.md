@@ -3016,3 +3016,163 @@ legacy modes that is NOT the P0-1 defect and NOT silicon-representable:
   smp/intr/ipi proto+legacy all PASS.  Zero verdict-less failures in
   the final runs (the two 04:2x/05:0x incidents were wall-clock
   starvation under concurrent chains, re-proven solo).
+
+## post-D P0-1b: io-ack IFU forwarding X flood - root-caused and fixed
+
+Item: TODO P0-1b.  The pre-existing sim-only artifact that red-ed
+`mmio_xcore` from its first run: ~3 io stores+acks complete cleanly,
+then at t=9609500 (every run, bit-identical across builds) the IFU
+invalidate chain of core0 goes X - invctl i2 state, the ifq bypass
+mux, fwd_stall, the icv way-install strobes - and within ~10k time
+units all PCX traffic ceases and the L2 way-select model floods
+L2_DATA_ERR forever (the flood is downstream fallout, not the bug).
+
+### The hunt (evidence chain, all probe artifacts in /tmp/opencode/r15/)
+
+1. IFUP round-1/round-2 probes (73-bit input cone, posedge-sampled):
+   the birth is simultaneous X in pend/clr/adv/inv2/stp2/w0way/wren
+   with NO visible new input stimulus - and `sela`/`sell` (asi/lsu
+   bypass mux selects) are X *long before* the birth, masked benignly
+   by the AND-OR mux structure.  Birth time invariant across the
+   bw_r_rf32x152b collision fix - collision X exonerated (the fixed
+   RAM model produces a bit-identical trace).
+2. Oracle escalation (full dossier): collapsed the search onto
+   `ifqop_i2` - invctl decodes an *unqualified* copy of the packet
+   header with different clock enables than the ifqctl copy, so
+   cpxreq probes are structurally blind to it; predicted an X capture
+   from the live LSU i1 bus, and correctly predicted the data-half
+   alternative could only be decided by experiment.
+3. XCV trap (oracle-designed, negedge-sampled, X-trap on
+   ifqop_i2[144:140]): fired t=9609000.  Capture edge one clock
+   before the visible cascade.  LSU-side packet data clean; the
+   guard-bit region of dfq_rdata (147/133/130) reads X in every
+   frame - a raw-output reservoir.  (Caveat documented below: raw
+   dfq_rdata bits are only meaningful for the head entry; the
+   reservoir reading is not proof of consumption.)
+4. DFQW writer trap: exactly ONE X-carrying write into the DFQ in
+   the entire run, t=9596000: an io-routed IFILL_RET frame with X in
+   payload bits [127:~118] (and bit 151 - the inv-carrying decode -
+   SET).  The payload X is a bench memory read of a boot_mem_red
+   location the sparse diag image never wrote: idle-thread io-ifetch
+   streams walk off image-defined regions (independently confirmed
+   post-fix: e.g. 0x4160+ is a gap after proc_bad_trap's halt loop).
+   An uninitialized verilog array returns X where silicon memory is
+   physically defined.
+
+### The mechanism (proven links and inferred links, kept distinct)
+
+PROVEN by experiment:
+- Removing the memory-content X (zero-filling boot_mem_low/red before
+  the sparse image load) eliminates the flood completely: the same
+  diag runs to t=12.7M (past the invariant 9.609M death point) with
+  ZERO L2_DATA_ERR, zero DFQW hits, zero XCV traps, full io traffic
+  completing on both cores, all threads reaching verdict writes.
+- The X carrier is the io-ifill payload (DFQW trap, single write).
+INFERRED (consistent with all evidence, not bit-traced end to end):
+- The X-payload ifill entry carries inv-carrying decode bit 151 SET,
+  so the LSU treats it as invalidate-bearing rather than forwarding
+  it; the 4B-io-ifill lane handling replicates the X payload into the
+  low packet bits where invctl's inv-vector decodes ([1],[3:2],[9],
+  [11:10] per-cpu vectors) read them; invalidate_i2 goes X at the
+  capture edge and the self-sustaining ifq cancer loop (X selects ->
+  X capture -> X cpxreq -> X fwd_stall) wedges the fill stream.
+- The dfq_rdata[147/133/130] raw-X readings are a substituted-bit/
+  non-head-entry artifact: RAM din bits 130/128 come from control
+  decodes (lsu.v:5097-5102), invisible to the dfq_wdata writer trap.
+  They corroborate that X existed in DFQ control-space but are not
+  the proven consumption path.  This detail stays open; it does not
+  affect the fix, which is exact independent of the transfer path.
+- EXPERIMENT-ALPHA's failure (inv-bit forcing didn't change the
+  outcome) is explained: the X was never in the fabricated ack - it
+  rode the ifill stream alongside.
+
+### The fix (sim-only, silicon-exact)
+
+cmp_top_env.v `boot_image_init`: zero-fill boot_mem_low and
+boot_mem_red before the sparse image load.  Silicon memory is never
+X - power-on-cleared or arbitrary-but-determined - so an
+uninitialized verilog array returning X was a simulation-fidelity
+defect, and zero-fill models power-on-cleared memory exactly.  Inert
+for every byte the image defines; no architectural behavior change.
+
+bw_r_rf32x152b.v: the P0-1 collision fix is CORRECTED per oracle
+review - the old identical-branch code was a scheduling lottery and
+the polarity was wrong: the DFQ read address is the lookahead
+pointer (lsu_qctl2.v:1765-1767), so a same-cycle collision must
+bypass the NEW data (sehold_din), not the overwritten old data.
+Documented in-file: NOT the P0-1b mechanism (bit-identical flood
+with either version), kept as a correctness fix.
+
+### Residual (NOT P0-1b - carried to P0-2)
+
+mmio_xcore now runs to completion but its verdict census is wrong:
+idle threads 3/5/6/7 FAIL via proc_bad_trap while 1/2 PASS, and the
+worker threads were still mid-burst when finish_on_diag triggered on
+the partial census.  Evidence already collected (PC trace from the
+io-ifill stream, mmio_xcore.lst + mem image cross-decode):
+- tid3 reached `ta 0x00` (tt0x100 vector at 0x2000) but the very next
+  fetches are 0x4d00/0x4200 - BOTH IMAGE GAPS - instead of
+  proc_good_trap at 0x40a0.  The `ba` at 0x2000 is image-verified
+  correct (10800828 = ba +0x20a0).  PROBE FIDELITY CAVEAT: the Q
+  IFILL/IOBREQ print stream under-counts - tid1 PASSed with no
+  visible good-trap handler execution in its printed stream at all,
+  so absence of 0x40a0 in tid3's stream is not proof it never
+  executed.  What IS hard evidence: tid3 eventually executed
+  proc_bad_trap (0x4100-415c image-verified body, FAIL verdict with
+  its exact one-hot) - a hardware trap hit it somewhere inside the
+  good-trap/halt flow.  Whether the entry into gap memory is
+  wrong-path ifetch, lane-misdelivery, or downstream of the trap
+  itself is unresolved.
+- a tt5 hardware trap (red slot 0xa0, SLOT_BAD) hits the idle thread
+  while sliding/halted in gap memory; zero-filled gaps decode as
+  nop slides in the new sim but the trap vectoring itself is
+  unexplained and may be interrupt/async-driven.
+This is a distinct defect class in the io-routed data/control path -
+exactly what TODO P0-2's verification diag (subword+8B io traffic
+through the RED window) is built to isolate.  mmio_xcore remains out
+of regress-all; its census non-vacuity evidence stands.
+
+### regress-cmp (cmp-env-run smoke lane) post-mortem
+
+This lane was red for the whole P0-1 era and went unnoticed because
+the P0-1 validation matrix did not include it.  Bisect evidence:
+- HEAD (d85d361, pre-fix): rc=2 in ~3 min wall - the sim X-floods
+  with L2_DATA_ERR.  The smoke lane's io-routed boot traffic hits the
+  P0-1b defect itself; the lane was red BECAUSE of the defect.
+- Post-zero-fill: zero L2_DATA_ERR anywhere; the boot thread executes
+  the mini program cleanly (Q IFILL 0x20/24/28/2c exactly once each)
+  into its trap/reset loop at 0x40/44.  But the loop now runs through
+  io-routed ifetch roundtrips instead of sliding X garbage, sim time
+  accumulates ~4x slower, and the lane's `timeout 120` wall cap
+  reached only t=5.1M of the 20M smoke window.
+- With timeout raised to 1200 (Makefile, this round): CMP-ENV SMOKE
+  END at 20000000, rc=0, ~510s wall.  The pre-existing
+  ILLEGAL_THR_STATE x16 burst at reset is present in BOTH HEAD and
+  post-fix runs identically - a separate reset-transient artifact
+  (thrfsm invalid-state print), not introduced or cured here; noted
+  as an open observation, low priority (no functional impact found).
+- Snoop-flood noise (`snoop ... blocked by outstanding read`) is
+  present in all heavy diag logs, not a failure signal.
+
+### Validation (final settled binaries, all lanes serial)
+
+Flood-elimination evidence:
+- mmio_xcore proto: zero L2_DATA_ERR (was a continuous flood pre-fix),
+  run completes to $finish at 12786500 (was wedged at ~9.61M), full io
+  traffic both cores, all 8 threads reach verdict writes.  Red on the
+  residual verdict census only (idle-thread hardware trap, see above).
+- mmio_xcore legacy: zero L2_DATA_ERR, same completion shape.
+- cmp-env-run (regress-cmp): CMP-ENV PASS, CMP-ENV SMOKE END at
+  20000000, zero L2_DATA_ERR (pre-fix HEAD: X flood, rc=2 - this lane
+  was red for the whole P0-1 era precisely because of P0-1b).
+Frozen-lane revalidation (shared sources changed: cmp_top_env.v,
+bw_r_rf32x152b.v, Makefile cmp-env-run timeout):
+- proto-unit PASS (PROTO TB PASS + PROTO-UNIT-DUAL PASS)
+- regress-core PASS, regress-ccx PASS
+- memif proto PASS + memif legacy PASS (all lanes)
+- store 10/10 PASS, store-negative PASS
+- st_xcore proto PASS + legacy PASS (8/8 verdicts both)
+- smp/intr/ipi proto+legacy all PASS
+- ras proto+legacy PASS
+Zero verdict-less failures anywhere in the final chain; every lane
+ran solo (serial chain, no concurrent vvp).

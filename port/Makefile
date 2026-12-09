@@ -1051,7 +1051,13 @@ cmp-env-run: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi $
 	@# also honour explicit +mem.image / +sjm_cmd overrides below
 	@# +sjm_trigger_force forces the SJM start (see cmp_top_env.v: the CTU
 	@# chain that deasserts jbus_grst_l is not exercised yet in bring-up).
-	cd $(SJM_RUNDIR) && timeout 120 $(VVP) -n \
+	@# P0-1b: timeout raised 120 -> 1200.  Post-zero-fill the boot thread
+	@# executes its trap/reset loop through io-routed ifetch roundtrips
+	@# (~2k time units per instruction under SJM noise) instead of sliding
+	@# X garbage; sim time accumulates ~4x slower and 120s wall only
+	@# reached t=5.1M of the 20M smoke window.  Measured: clean PASS at
+	@# t=20000000 in ~510s wall with zero L2_DATA_ERR.
+	cd $(SJM_RUNDIR) && timeout 1200 $(VVP) -n \
 		-M $(ROOT)/port/pli -m dispmon \
 		-M $(ROOT)/port/pli -m init_jbus_model_vpi \
 		$(BUILD)/cmp_top_env.vvp $(SJM_PLUSARGS) +sjm_trigger_force=1200000 \

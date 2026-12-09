@@ -41,37 +41,36 @@ but narrow.
   (boot_store_ack), faithful to silicon (c2i_sdp.v:138-152), so P0-1b
   reproduces in both responder modes.
 
-### [ ] P0-1b: io-store-ack IFU forwarding flood (pre-existing, sim-only)
-Found by mmio_xcore (P0-1 system test).  NOT the P0-1 defect: cacheable
-mid-program store traffic on both cores is fully green (st_xcore), and
-the user's original wedge framing was falsified separately.
-Facts established (see DIAG_STATUS P0-1):
-- silicon truth: the real IOB acks io stores with a zero-payload ST_ACK
-  (c2i_sdp.v:138-152, NC=1); the bench fabricates the identical packet,
-  so the bench is faithful and the core genuinely receives this class.
-- zero-payload acks are forwarded to the IFU as store-invalidates
-  (lsu_qctl2.v:1521-1525, stack_dcfill_vld=0 because no inv bits) - the
-  FIRST-ever forwarded store-ack in port history; real L2 cacheable acks
-  carry inv bits and are never forwarded.
-- consequence chain on mmio_xcore: ~3 io stores+acks complete cleanly,
-  then the invctl invalidate state (pend/adv/wren) goes X at the moment
-  the ack's forwarding becomes consumable, the IFU fill stream wedges,
-  all PCX traffic from both cores ceases, and the L2 way-select
-  memory-model check floods (4 banks/cycle, artifact of the wedge).
-  Probed clean through onset: qmon entries, pre_qwr, all STB state,
-  pcx grant, cpx ack decode, dfq control, picker valids, and even the
-  core's packet-valid bit - the birth is NOT in LSU control logic.
-- refuted hypotheses (all with evidence): CAM squash masking, qmon
-  bank-4 X-latch, stb io-dest muxing, ack-cpuid wedge, payload inv-bit
-  suppression (EXPERIMENT-ALPHA: inv-bit injection did not change the
-  outcome), collision-X as sole cause (bw_r_rf32x152b collision fix
-  applied - mechanically correct per R7 precedent but did not cure).
-- remaining suspect class: idle-X inputs inside invctl/ifq consumed for
-  the first time by a forwarded invalidate (e.g. ldinv/ldindex chains
-  or packet bits silicon drives but the bench leaves X through the
-  CCX/DFQ transport), or an X-init element in the i2 stage capture.
-- reproducer: make regress-mmio-xcore CORES=2 (proto or legacy - both
-  flood).  Instrumentation evidence in the P0-1 DIAG_STATUS section.
+### [x] P0-1b: io-store-ack IFU forwarding flood (pre-existing, sim-only) - CLOSED
+Root cause found and fixed (full evidence chain in DIAG_STATUS post-D
+P0-1b; probe artifacts in /tmp/opencode/r15/):
+- The X carrier is NOT the forwarded store-ack.  Exactly one X-write
+  enters the DFQ per run (DFQW writer trap): an io-routed IFILL_RET
+  whose payload upper bits are X because the bench memory arrays
+  (boot_mem_low/red) are sparse - idle-thread io-ifetch streams walk
+  off image-defined regions and an uninitialized verilog array returns
+  X where silicon memory is physically defined.  The X-payload entry
+  carries inv-carrying decode bit 151 SET; invctl's inv-vector decodes
+  read replicated low packet bits, the invalidate chain goes X at the
+  capture edge (XCV trap t=9609000, oracle-designed negedge sampler),
+  and the self-sustaining ifq cancer loop wedges all PCX traffic -
+  the L2_DATA_ERR flood is downstream fallout.
+- Fix (sim-only, silicon-exact): zero-fill boot_mem_low/red before
+  the sparse image load (cmp_top_env.v boot_image_init) - silicon
+  memory is never X.  Post-fix the reproducer runs past the invariant
+  death point (t=12.7M vs 9.609M) with zero L2_DATA_ERR, zero XCV
+  traps, full io traffic on both cores.
+- bw_r_rf32x152b collision bypass corrected per oracle review:
+  new-data bypass (lookahead pointer reads exactly the entry being
+  written, lsu_qctl2.v:1765-1767); documented as NOT the mechanism.
+- RESIDUAL carried into P0-2 (distinct defect class): mmio_xcore
+  completes but idle threads 3/5/6/7 take a hardware trap inside the
+  good-trap/halt flow and fail via proc_bad_trap; gap-region fetches
+  observed in the (lossy) print stream.  This is the io-routed
+  data/control-path verification problem P0-2 exists to isolate.
+- reproducer: make regress-mmio-xcore CORES=2 (still red on the
+  residual; not in regress-all).
+
 ### [ ] P0-2: MMIO shadow subword store semantics wrong
 cmp_top_env.v mmio_shadow_write (~1103-1112) ignores PCX size and byte
 enables: byte/halfword/word stores overwrite the entire 64-bit
@@ -83,6 +82,13 @@ unintended aliasing.
   big-endian byte mask -> device write -> CPX completion
 - tests: 1/2/4/8-byte stores at all legal offsets, unmodified bytes
   preserved, illegal addresses, cross-core access
+- PRECONDITION inside this round (P0-1b residual): mmio_xcore now
+  completes but fails its verdict census - idle threads take a
+  hardware trap inside the good-trap/halt flow; gap-region fetches
+  seen in the lossy print stream.  Any io-routed system diag hits
+  this path, so the residual must be isolated/fixed (or shown to be
+  a bench artifact and fixed there) before the P0-2 acceptance diag
+  can be trusted.  Full evidence: DIAG_STATUS post-D P0-1b.
 
 ### [ ] P0-3: legacy FIFO overflow not a hard regression failure
 q_push2 only prints an ERROR line when the 32-entry FIFO is full.
