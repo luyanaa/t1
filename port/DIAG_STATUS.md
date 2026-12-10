@@ -3289,3 +3289,46 @@ into hw interrupt/miss slots 0x820-0xf80).  These diags passed
 before and after; post-merge the patched words are byte-exact rather
 than whole-word clobbered, strictly closer to silicon.  No hits in
 any diag that does not patch vectors on purpose.
+
+## post-D P0-3: legacy drain FIFO overflow - mandatory failure closure
+
+Small bench-integrity round.  The legacy responder's 32-entry drain
+ring overflowed silently in exactly one way: q_push2 printed an ERROR
+line that matched nothing in CMP_ERR_RE, so a lane could corrupt its
+response stream and still report green if the diag verdict passed.
+
+Changes:
+- `legacy drain FIFO full` added to CMP_ERR_RE and CMP_ERR_RE_NEG
+  (Makefile) - detection is now mandatory in both positive and
+  negative lanes, same delivery mechanism as the DRAIN TIMEOUT
+  precedent.  Not fed through fail_code deliberately: overflow is a
+  bench-integrity violation, and a fabricated per-thread FAIL verdict
+  would corrupt cmp-diag-neg semantics (there a DIAG FAIL verdict is
+  the GOOD outcome).
+- +legacy_fifo_limit=N test-only hook (clamped 1..32, default 32 =
+  physical depth): detection can now be exercised deterministically.
+- regress-overflow-negative meta-lane: st_xcore legacy traffic with
+  limit=2 must overflow; the inner cmp-diag must FAIL and the log
+  must carry the detection line.  The lane is red on either a green
+  inner run or a wrong failure - end-to-end proof of the gate.
+- stale R13 comment corrected (ring depth is 32, was described as 8).
+
+### Validation (final settled binaries, serial chain4, 23 lanes)
+
+Meta-lane evidence first: regress-overflow-negative ran st_xcore in
+legacy mode with +legacy_fifo_limit=2.  The diag itself reached a
+full PASS census (all 8 threads, seen=11111111) while the bench
+printed 1149 overflow ERROR lines - and the regression correctly
+FAILED.  That is exactly the pre-P0-3 silent-corruption case
+(correct verdict, corrupt transport) now caught by construction.
+The lane's PASS means: inner run red + detection line present.
+Frozen matrix revalidation, all green: proto-unit, regress-core,
+mmio-xcore x2, mmio-sub x2, st_xcore x2, store-negative, store,
+smp x2, intr x2, ipi x2, ras x2, ccx, memif x2, cmp
+(CMP-ENV PASS).  23 lanes total, zero verdict-less failures,
+zero chain aborts.  No legacy lane in the matrix produces a single
+overflow line at the physical limit (the only overflow lines
+anywhere are in the deliberately-forced meta-lane) - current traffic
+never approaches depth 32, so the ring is correctly sized today and
+any future growth past it is now a loud failure instead of silent
+corruption.

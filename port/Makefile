@@ -667,6 +667,26 @@ regress-mmio-sub-legacy: $(BUILD)/diag/mmio_sub/mmio_sub.mem
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (mmio-sub: io shadow subword store semantics legacy)"
+# P0-3 negative meta-lane: the legacy drain FIFO overflow must be a
+# mandatory regression failure.  +legacy_fifo_limit=2 (test hook only,
+# cmp_top_env.v q_limit) forces the overflow path on ordinary st_xcore
+# traffic - the inner cmp-diag MUST FAIL, and the log MUST carry the
+# detection line.  A green inner run or a silent overflow means either
+# the detection or the CMP_ERR_RE wiring is broken and this lane fails.
+regress-overflow-negative: $(BUILD)/cmp_top_env.vvp \
+		$(ROOT)/port/pli/init_jbus_model_vpi.vpi \
+		$(BUILD)/diag/st_xcore/st_xcore.mem
+	@mkdir -p $(BUILD)/regress
+	@if $(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/st_xcore/st_xcore.mem \
+		CMP_LOG=$(BUILD)/regress/overflow_neg.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy \
+		EXTRA_PLUSARGS=+legacy_fifo_limit=2 > $(BUILD)/regress/overflow_neg.make.log 2>&1; then \
+		echo "REGRESSION FAIL (overflow-negative: inner cmp-diag PASSED - overflow detection is not mandatory)"; exit 1; fi
+	@grep -q "legacy drain FIFO full" $(BUILD)/regress/overflow_neg.log || \
+		{ echo "REGRESSION FAIL (overflow-negative: inner run failed WITHOUT the overflow line - wrong failure, log $(BUILD)/regress/overflow_neg.log)"; exit 1; }
+	@echo "REGRESSION PASS (overflow-negative: forced legacy FIFO overflow fails the lane as designed)"
 
 regress-ipi: $(BUILD)/diag/ipi_xcore/ipi_xcore.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
@@ -1096,11 +1116,11 @@ CMP_LOG      ?= $(BUILD)/cmp_run.log
 # are the two historically most common failure modes; both must fail any
 # run that shows them, positive or negative - a negative diag must fail
 # on its own verdict, not by hanging or corrupting L2 data.
-CMP_ERR_RE   := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|DIAG FAIL|WB ERROR|SCB FAIL|L2_DATA_ERR|WATCHDOG|TBPROTO] ERROR|DRAIN TIMEOUT|STB RESIDUE
+CMP_ERR_RE   := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|DIAG FAIL|WB ERROR|SCB FAIL|L2_DATA_ERR|WATCHDOG|TBPROTO] ERROR|DRAIN TIMEOUT|STB RESIDUE|legacy drain FIFO full
 # Negative-runner twin: the DIAG FAIL verdict is the EXPECTED outcome there,
 # so its bench-error grep must exclude it (the explicit verdict greps in
 # cmp-diag-neg pin the outcome instead).
-CMP_ERR_RE_NEG := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|WB ERROR|SCB FAIL|L2_DATA_ERR|WATCHDOG|TBPROTO] ERROR|DRAIN TIMEOUT|STB RESIDUE
+CMP_ERR_RE_NEG := BENCH ERROR|with full queue|writeback busy|writeback abandoned|outside map|WB ERROR|SCB FAIL|L2_DATA_ERR|WATCHDOG|TBPROTO] ERROR|DRAIN TIMEOUT|STB RESIDUE|legacy drain FIFO full
 # R2 item 4: responder mode for cmp-diag/cmp-diag-neg.  proto (default)
 # runs the modern protocol responder (+tb_lsu_protocol); legacy selects
 # the frozen force-based boot responder (original DDR/JBus/SJM path).

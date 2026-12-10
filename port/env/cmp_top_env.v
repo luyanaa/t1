@@ -1343,8 +1343,8 @@ module cmp_top;
   // value freezes at execution - measured), so the responder's computed
   // stall crosses this plain assign; the old unconditional force is gone
   // because a force would override the assign and pin the stall low.
-  // R13 root fix: the legacy drain ring is only 8 entries deep and
-  // q_push2 has no full check.  The first heavy legacy traffic (R13:
+  // R13 history: the legacy drain ring was 8 entries deep then and
+  // q_push2 had no full check.  The first heavy legacy traffic (R13:
   // 8 polling threads + exit-store burst) overran it - q_cnt reached
   // 9, the tail wrapped onto the head, and the receivers' outstanding
   // IFILL_RETs were overwritten before they could pop (probe v17:
@@ -3138,10 +3138,25 @@ end
   reg [3:0]   q_hold;
   reg         q_hold_core;   // core whose CPX input the current hold occupies
 
+  // P0-3: overflow detection limit.  32 is the physical ring depth -
+  // at that point the tail wraps onto unconsumed entries and the run
+  // is corrupt whether or not the verdict says PASS.  The plusarg
+  // exists ONLY so the regression can prove detection end-to-end
+  // (+legacy_fifo_limit=2 forces the overflow path on ordinary
+  // traffic); it never changes the ring or the drain mechanics.
+  integer     q_limit;
   initial begin
     q_head = 3'd0; q_tail = 3'd0; q_cnt = 4'd0;
     q_hold = 4'd0;
     q_hold_core = 1'b0;
+    q_limit = 32;
+    if ($value$plusargs("legacy_fifo_limit=%d", q_limit)) begin
+      if (q_limit < 1 || q_limit > 32) begin
+        $display("[cmp_top_env] ERROR legacy_fifo_limit=%0d outside 1..32 - clamped to 32", q_limit);
+        q_limit = 32;
+      end else
+        $display("[cmp_top_env] legacy_fifo_limit=%0d (test hook: overflow detection trips early)", q_limit);
+    end
   end
 
   // R2-P0-2: the grant-based capture block calls q_push in BOTH modes,
@@ -3156,8 +3171,13 @@ end
     input         dest;
     begin
       if (!tb_lsu_on) begin
-        if (q_cnt >= 6'd32)
-          $display("[cmp_top_env] ERROR legacy drain FIFO full q_cnt=%0d t=%0t (overflow: oldest entries overwritten)", q_cnt, $time);
+        if (q_cnt >= q_limit)
+          // P0-3: mandatory failure - this line is in CMP_ERR_RE/
+          // CMP_ERR_RE_NEG, so any lane that overflows is red even if
+          // the diag verdict itself reads PASS.  At the physical limit
+          // (32) the tail has already wrapped onto unconsumed entries;
+          // with the test hook it trips early on healthy traffic.
+          $display("[cmp_top_env] ERROR legacy drain FIFO full q_cnt=%0d limit=%0d t=%0t (overflow: oldest entries overwritten, run is corrupt)", q_cnt, q_limit, $time);
         // cpx_local_st_ack_type requires the CPX cpuid to match the
         // target core's const_cpuid (lsu_qctl2.v:2110) - without this a
         // fabricated ST_ACK routed to core1 is silently ignored.

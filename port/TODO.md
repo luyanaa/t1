@@ -105,9 +105,27 @@ evidence chain):
   TL>0 vectors into boot/gap memory.  Robustness candidate, not
   needed by any current diag.
 
-### [ ] P0-3: legacy FIFO overflow not a hard regression failure
-q_push2 only prints an ERROR line when the 32-entry FIFO is full.
-- make overflow a mandatory regression failure (feed the verdict path)
+### [x] P0-3: legacy FIFO overflow is a mandatory regression failure - CLOSED
+q_push2 printed a bare ERROR line that no regression gate matched.
+- detection wired: the overflow line is now in CMP_ERR_RE and
+  CMP_ERR_RE_NEG, so any lane that overflows is red even when the
+  diag verdict itself reads PASS.  The line now also prints the
+  active limit (grep string unchanged).
+- +legacy_fifo_limit=N test hook (cmp_top_env.v q_limit, clamped to
+  1..32, default 32 = physical ring depth): lets the regression
+  prove detection end-to-end without needing genuinely pathological
+  traffic.  Documented in-file as test-only; never changes the ring
+  or drain mechanics.
+- negative meta-lane regress-overflow-negative: forces an overflow
+  on ordinary st_xcore legacy traffic with limit=2; the inner
+  cmp-diag MUST fail and the log MUST carry the detection line,
+  otherwise the lane itself is red.  This is the end-to-end proof
+  that overflow can never again pass silently.
+- design choice (documented): failure is delivered through the
+  bench-error grep like the DRAIN TIMEOUT precedent, NOT by feeding
+  fail_code - overflow is a bench-integrity violation, and faking a
+  per-thread verdict would corrupt the negative lanes' semantics
+  (cmp-diag-neg greps for a DIAG FAIL verdict as the GOOD outcome).
 - longer term (user direction): stop maintaining the legacy responder
   as a second transport - both responders already use the real CCX
   arbiter post-R13; share one credit/FIFO engine, keep separate
