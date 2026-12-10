@@ -3332,3 +3332,44 @@ anywhere are in the deliberately-forced meta-lane) - current traffic
 never approaches depth 32, so the ring is correctly sized today and
 any future growth past it is now a loud failure instead of silent
 corruption.
+
+## post-D P0-4: lsu.v implicit-net portability fix in RTL
+
+User-directed class: original RTL stays the golden reference, but
+elaboration portability bugs are fixed on the modernized branch.
+lsu.v connected lsu_dctl's lsu_dtlb_cam_real_e output inside the
+generate scope (g_b4/g_b4_n) while the bw_r_tlb cam-key concat
+consumed it at module scope, with the wire never declared.  VCS
+(the design's signoff simulator) resolves such implicit nets at
+module scope, connecting driver and consumer; Icarus elaborates the
+scopes as separate objects and leaves the module-scope consumer at
+z - z in cam_data[14:13] x-poisons every DTLB compare and wedges the
+first translated load.  The R10/R11 bench force bridge replicated
+the VCS topology from outside.
+
+Fix: `wire lsu_dtlb_cam_real_e;` declared at module scope in lsu.v
+(with the portability rationale in-file), bench force bridge deleted.
+Every elaborator now resolves the same net, no force needed, no
+silicon behavior change (the net existed implicitly in the signoff
+flow).
+
+### Validation (final settled binaries, serial chain5, 24 lanes)
+
+Three-elaborator battery: yosys rc=0, verilator smoke rc=0 (genuine
+recompile - fresh verilate + g++ evidence in the log), icarus builds
+rc=0 both trees.
+Acceptance evidence: mmu_xlate - the only translation-on lane and
+the exact consumer of the fixed net - DIAG PASS in both proto and
+legacy mode WITHOUT the bench force.  Every DTLB compare now reads
+the declared wire; the z-poison elaboration artifact is gone by
+construction, not by bridge.
+Frozen matrix, all green: overflow-negative, proto-unit,
+regress-core (includes the verilator smoke twin), memif x2,
+mmio-xcore x2, mmio-sub x2, st_xcore x2, store-negative, store,
+smp x2, intr x2, ipi x2, ras x2, ccx, cmp.  24 lanes, zero aborts.
+Note: /grid and / both hit 100% capacity from outside-project
+pressure during the late lanes; the chain completed cleanly first.
+Dead probe .vvp binaries from the closed P0-1/P0-1b hunts (1.7GB,
+all evidence extracted into this document and reproducible from
+git) were deleted from /tmp regardless - they were tmpfs-resident
+and did not relieve the disks.

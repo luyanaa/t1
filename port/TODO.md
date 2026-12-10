@@ -131,16 +131,20 @@ q_push2 printed a bare ERROR line that no regression gate matched.
   arbiter post-R13; share one credit/FIFO engine, keep separate
   memory/device backends only
 
-### [ ] P0-4: MMU implicit-net should be fixed in RTL, not bench force
-lsu.v uses lsu_dtlb_cam_real_e at module scope while it is only
-connected inside a generate scope (no explicit wire declaration) -
-an elaboration portability bug.  Currently bridged by bench forces
-(sparc0 + sparc1).
-- declare `wire lsu_dtlb_cam_real_e;` in lsu.v, delete the bench bridge
-- verify Icarus + Verilator + Yosys elaboration
-- note: user direction overrides the "frozen silicon RTL" rule for this
+### [x] P0-4: MMU implicit-net fixed in RTL - CLOSED
+lsu.v used lsu_dtlb_cam_real_e at module scope while it was only
+driven inside a generate scope and never declared - an elaboration
+portability bug (VCS connects the implicit net across scopes, Icarus
+leaves the module-scope consumer at z, x-poisoning cam_data[14:13]
+and every DTLB compare).
+- declared `wire lsu_dtlb_cam_real_e;` at module scope in lsu.v with
+  the portability rationale in-file; bench force bridge (sparc0 +
+  sparc1 twins) deleted from cmp_top_env.v.
+- three-elaborator battery green pre-chain: yosys, verilator smoke
+  (genuine rebuild), icarus c2.
+- user direction overrides the "frozen silicon RTL" rule for this
   class - original RTL stays the golden reference, the modernized
-  branch fixes portability bugs
+  branch fixes portability bugs.
 
 ### [ ] P0-5: drain detector is not a real full-system quiescence detector
 Current coverage: PCX bus active, PCX commit, IOB FIFO/outstanding,

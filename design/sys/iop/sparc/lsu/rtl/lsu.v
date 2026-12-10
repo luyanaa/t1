@@ -619,6 +619,16 @@ wire                    lsu_dtagv_wr_vld_e;     // From dctl of lsu_dctl.v
 wire                    lsu_dtlb_addr_mask_l_e; // From dctl of lsu_dctl.v
 wire                    lsu_dtlb_bypass_e;      // From dctl of lsu_dctl.v
 wire [2:0]              lsu_dtlb_cam_pid_e;     // From dctldp of lsu_dctldp.v
+// Portability fix (post-D P0-4, user-directed class): this wire was
+// never declared - driven by dctl's output port inside generate scope
+// g_b4/g_b4_n (lsu.v:2577/3034) but consumed at module scope in the
+// bw_r_tlb cam-key concat below.  VCS resolves the implicit net at
+// module scope and connects driver to consumer; Icarus elaborates the
+// two scopes as separate objects and leaves the module-scope consumer
+// at z, x-poisoning every DTLB compare (cam_data[14:13]).  Explicit
+// declaration makes all elaborators agree with VCS.  No silicon
+// behavior change: the net existed implicitly in the signoff flow.
+wire                    lsu_dtlb_cam_real_e;    // From dctl of lsu_dctl.v
 wire                    lsu_dtlb_data_rd_e;     // From dctl of lsu_dctl.v
 wire                    lsu_dtlb_dmp_all_e;     // From dctl of lsu_dctl.v
 wire                    lsu_dtlb_dmp_vld_e;     // From dctl of lsu_dctl.v

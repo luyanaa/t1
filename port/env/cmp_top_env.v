@@ -3967,28 +3967,16 @@ end
   end
 `endif
 
-// R10 (mmu_xlate): iverilog/VCS divergence bridge.  lsu.v connects
-// lsu_dctl's lsu_dtlb_cam_real_e output inside generate scope g_b4_n
-// (lsu.v:3034) but consumes it in the bw_r_tlb dtlb cam-key concat at
-// module scope (lsu.v:3600-3601) without ever declaring the wire.
-// VCS (the design's signoff simulator) resolves such implicit nets at
-// module scope, connecting driver and consumer; iverilog silently
-// leaves the module-scope consumer at z (minimally reproduced:
-// generate-scope implicit net + module-scope input-port consumer).
-// The z lands in cam_data[14:13] (CAM_CTXT_GK/CAM_REAL_V), x-poisons
-// every DTLB compare, and wedges the first translated load.  This is
-// a pure elaboration-semantics artifact - no silicon behavior is
-// altered - so the bridge is a bench force, mirroring the VCS net
-// topology exactly.  Inert for every translation-off diag: with
-// dtlb bypassed there are no cam lookups at all.
-initial begin
-  force cmp_top.iop.sparc0.lsu.lsu_dtlb_cam_real_e =
-        cmp_top.iop.sparc0.lsu.g_b4_n.dctl.lsu_dtlb_cam_real_e;
-`ifdef RTL_SPARC1
-  // R11: sparc1 twin - same iverilog elaboration artifact in the second
-  // instance, same one-way bridge.
-  force cmp_top.iop.sparc1.lsu.lsu_dtlb_cam_real_e =
-        cmp_top.iop.sparc1.lsu.g_b4_n.dctl.lsu_dtlb_cam_real_e;
-`endif
-end
+// P0-4: the R10/R11 divergence bridge that used to live here is gone.
+// lsu.v now declares `wire lsu_dtlb_cam_real_e;` at module scope
+// (portability fix, user-directed class), so Icarus, Verilator, Yosys
+// and VCS all resolve the SAME net for the generate-scope driver and
+// the module-scope cam-key consumer.  The historical record: lsu.v
+// connected lsu_dctl's lsu_dtlb_cam_real_e output inside generate
+// scope g_b4_n but consumed it at module scope without declaring the
+// wire; VCS resolved the implicit net at module scope, iverilog left
+// the consumer at z, x-poisoning every DTLB compare
+// (cam_data[14:13]).  The bridge forced the module-scope net from
+// the generate-scope driver.  Any regression of this fix shows up
+// first in mmu_xlate, the only translation-on lane.
 endmodule
