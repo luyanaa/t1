@@ -3373,3 +3373,70 @@ Dead probe .vvp binaries from the closed P0-1/P0-1b hunts (1.7GB,
 all evidence extracted into this document and reproducible from
 git) were deleted from /tmp regardless - they were tmpfs-resident
 and did not relieve the disks.
+
+## post-D P0-5: drain detector upgraded to full-system deep quiescence
+
+Pre-P0-5 sys_quiet covered bus activity and bench responders only.
+A transaction granted on PCX but wedged inside the L2, the CCX or a
+core would let the detector declare quiescence - the class of wedge
+the P0-1 era proved real.  This round adds the missing deep state.
+
+Methodology - instrument first, wire second.  The +scb_census print
+(idle-bit vector at drain time) ran on three representative lanes
+(mmio_sub io-light proto, mem_evict writeback-heavy proto,
+mmio_xcore legacy) BEFORE anything fed sys_quiet.  Result: every
+candidate read idle in healthy passing lanes EXCEPT the dram bits,
+which read 0000 everywhere.  Root cause of that false negative:
+dram_l2mem's wvalid is set when a writeback starts and never cleared
+(nor initialized at reset) - but it is a write-data-valid qualifier
+meaningful only while wr_busy, NOT occupancy.  The write-side idle
+is wr_busy === 0 (data is committed at the clearing edge); the
+fill-side pipeline tail past active dropping is covered transitively
+by the L2 fill-buffer occupancy, which clears only after the fill
+lands in the cache.  The idle condition was corrected and no memory
+model patch was needed.  After wiring, the writeback-heavy mem_evict
+lane still PASSes and its census reads dram=1111 deepq=1 - no false
+red, no perpetual-busy artifacts.
+
+Now in sys_quiet (all verified quiescing in the probe): per-sctag
+miss/fill/writeback+rdmat/output+input queue occupancy across ALL
+FOUR partitions (the pre-recon assumption of two partitions was
+wrong - both cores reach sctag0..3 through the CCX); dram_l2mem
+read-queue/fill/writeback state on all four channels (dram.v is
+compiled out in this RTL_L2MEM_DRAM build - dram_l2mem IS the memory
+controller); core DFQ/STB/MIL/LMQ on both cores; CCX PCX destination
+FIFO valids.  CPX has no occupancy state in the CCX at all (purely
+combinational after grant) - its in-flight window is covered from
+the producer side by the sctag xbar source counters.  The frozen
+silicon RTL is untouched: the occupancy state already existed inside
+the RTL modules - "export idle/pending state" is met by observing
+it, not modifying the design.  The LSU qctl paths required the
+generate scopes (g_b2_n.qctl2, g_qctl_smtn.qctl1) - same structural
+class as the P0-4 net.
+
++scb_census is retained permanently: on the drained path it confirms
+deepq=1; on the DRAIN TIMEOUT path P5CENSUS-TO names the deep
+structure that was still occupied - the first diagnostic you want in
+any future wedge.
+
+### Validation (final settled binaries, serial chain6, 23 lanes)
+
+Pre-chain evidence: with deep quiescence wired into sys_quiet the
+writeback-heavy mem_evict probe still PASSes and its census reads
+mb=1111 fb=1111 wb=1111 oq=1111 iq=1111 dram=1111 core=1111
+core1=1111 ccx=11111 deepq=1 - no false red and the corrected dram
+idle condition confirmed on the heaviest writeback lane.
+
+Frozen matrix, all green, zero aborts, zero DRAIN TIMEOUTs anywhere:
+overflow-negative, proto-unit, regress-core, memif x2, mmio-xcore
+x2, mmio-sub x2, st_xcore x2, store-negative, store, smp x2, intr
+x2, ipi x2, ras x2, ccx, cmp.  23 lanes total.  Every one of those
+passes is itself positive evidence for the new detector: drain
+completes only after sys_quiet - now INCLUDING the deep terms -
+holds for 512 consecutive cycles, so every green lane reached true
+full-system quiescence, and the cross-core lanes the probe did not
+cover (smp/intr/ipi x2 each) confirm the deep state genuinely
+settles in healthy traffic of every shape in the matrix.  The
+detector is now strict where it must be (any wedged deep structure
+is a loud DRAIN TIMEOUT red, with P5CENSUS-TO naming the structure)
+and exactly as permissive as reality allows.

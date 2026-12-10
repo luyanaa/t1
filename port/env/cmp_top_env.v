@@ -1850,7 +1850,100 @@ module cmp_top;
                     (u_tb_lsu_protocol.rcnt === 4'd0) &&
                     (u_tb_lsu_protocol.outstanding === 2'd0) &&
                     (q_cnt === 4'd0) && (q_hold === 4'd0) &&
-                    (lcpx_outst === 2'd0) && (lcpx_req === 8'b0);
+                    (lcpx_outst === 2'd0) && (lcpx_req === 8'b0) &&
+                    p5_deep_quiet;
+  // ------------------------------------------------------------------
+  // P0-5 deep quiescence.  Before this round sys_quiet covered only
+  // bus activity and the bench responders; the state that matters
+  // past the PCX grant is now conjuncted in via p5_deep_quiet:
+  // per-sctag miss/fill/writeback/OQ/IQ counters (ALL FOUR
+  // partitions - both cores reach every partition through the CCX),
+  // the dram_l2mem engines (the real memory controller in this
+  // RTL_L2MEM_DRAM build - dram.v is compiled out), the cores'
+  // DFQ/STB/MIL/LMQ state, and the CCX PCX destination FIFOs
+  // (post-grant in-flight state the bus does not show).  The frozen
+  // silicon RTL is untouched: the occupancy state already exists in
+  // the RTL modules - the direction of "export idle/pending state"
+  // is met by observing it, not by modifying the design.
+  //
+  // Methodology was instrument-first: the +scb_census print at drain
+  // time probed mmio_sub, mem_evict and mmio_xcore-legacy BEFORE
+  // anything was wired in.  Every candidate read idle in healthy
+  // lanes.  One false negative was caught by construction: the
+  // channel's wvalid is set on write start and never cleared (nor
+  // reset) - it is a write-data-valid qualifier while busy, not
+  // occupancy, so it must not participate in the idle condition
+  // (wr_busy === 0 is the correct write-side idle; the fill-side
+  // pipeline tail past active dropping is covered transitively by
+  // the L2 fill-buffer occupancy, which only clears after the fill
+  // lands in the cache).
+  //
+  // +scb_census remains as permanent diagnostics: on the drained
+  // path it confirms deepq=1, on the DRAIN TIMEOUT path it names
+  // which deep structure was still occupied.
+  //
+  // Idle polarity: counts/valids == 0; lsu_stb_empty == 4'b1111.
+  // === keeps X conservative (X reads as NOT idle).
+  // ------------------------------------------------------------------
+  wire [3:0] p5_mb_idle = {
+    (cmp_top.iop.sctag3.mbctl.mb_count_c4 === 5'd0) && (cmp_top.iop.sctag3.mbctl.mb_valid === 16'h0000),
+    (cmp_top.iop.sctag2.mbctl.mb_count_c4 === 5'd0) && (cmp_top.iop.sctag2.mbctl.mb_valid === 16'h0000),
+    (cmp_top.iop.sctag1.mbctl.mb_count_c4 === 5'd0) && (cmp_top.iop.sctag1.mbctl.mb_valid === 16'h0000),
+    (cmp_top.iop.sctag0.mbctl.mb_count_c4 === 5'd0) && (cmp_top.iop.sctag0.mbctl.mb_valid === 16'h0000)};
+  wire [3:0] p5_fb_idle = {
+    (cmp_top.iop.sctag3.fbctl.fb_count === 4'd0),
+    (cmp_top.iop.sctag2.fbctl.fb_count === 4'd0),
+    (cmp_top.iop.sctag1.fbctl.fb_count === 4'd0),
+    (cmp_top.iop.sctag0.fbctl.fb_count === 4'd0)};
+  wire [3:0] p5_wb_idle = {
+    (cmp_top.iop.sctag3.wbctl.wb_count === 4'd0) && (cmp_top.iop.sctag3.wbctl.or_wb_valid === 1'b0) && (cmp_top.iop.sctag3.rdmatctl.rdma_dram_req === 4'h0),
+    (cmp_top.iop.sctag2.wbctl.wb_count === 4'd0) && (cmp_top.iop.sctag2.wbctl.or_wb_valid === 1'b0) && (cmp_top.iop.sctag2.rdmatctl.rdma_dram_req === 4'h0),
+    (cmp_top.iop.sctag1.wbctl.wb_count === 4'd0) && (cmp_top.iop.sctag1.wbctl.or_wb_valid === 1'b0) && (cmp_top.iop.sctag1.rdmatctl.rdma_dram_req === 4'h0),
+    (cmp_top.iop.sctag0.wbctl.wb_count === 4'd0) && (cmp_top.iop.sctag0.wbctl.or_wb_valid === 1'b0) && (cmp_top.iop.sctag0.rdmatctl.rdma_dram_req === 4'h0)};
+  wire [3:0] p5_oq_idle = {
+    (cmp_top.iop.sctag3.oqctl.oq_count_p === 5'd0) && (|{cmp_top.iop.sctag3.oqctl.xbar7_cnt,cmp_top.iop.sctag3.oqctl.xbar6_cnt,cmp_top.iop.sctag3.oqctl.xbar5_cnt,cmp_top.iop.sctag3.oqctl.xbar4_cnt,cmp_top.iop.sctag3.oqctl.xbar3_cnt,cmp_top.iop.sctag3.oqctl.xbar2_cnt,cmp_top.iop.sctag3.oqctl.xbar1_cnt,cmp_top.iop.sctag3.oqctl.xbar0_cnt} === 1'b0),
+    (cmp_top.iop.sctag2.oqctl.oq_count_p === 5'd0) && (|{cmp_top.iop.sctag2.oqctl.xbar7_cnt,cmp_top.iop.sctag2.oqctl.xbar6_cnt,cmp_top.iop.sctag2.oqctl.xbar5_cnt,cmp_top.iop.sctag2.oqctl.xbar4_cnt,cmp_top.iop.sctag2.oqctl.xbar3_cnt,cmp_top.iop.sctag2.oqctl.xbar2_cnt,cmp_top.iop.sctag2.oqctl.xbar1_cnt,cmp_top.iop.sctag2.oqctl.xbar0_cnt} === 1'b0),
+    (cmp_top.iop.sctag1.oqctl.oq_count_p === 5'd0) && (|{cmp_top.iop.sctag1.oqctl.xbar7_cnt,cmp_top.iop.sctag1.oqctl.xbar6_cnt,cmp_top.iop.sctag1.oqctl.xbar5_cnt,cmp_top.iop.sctag1.oqctl.xbar4_cnt,cmp_top.iop.sctag1.oqctl.xbar3_cnt,cmp_top.iop.sctag1.oqctl.xbar2_cnt,cmp_top.iop.sctag1.oqctl.xbar1_cnt,cmp_top.iop.sctag1.oqctl.xbar0_cnt} === 1'b0),
+    (cmp_top.iop.sctag0.oqctl.oq_count_p === 5'd0) && (|{cmp_top.iop.sctag0.oqctl.xbar7_cnt,cmp_top.iop.sctag0.oqctl.xbar6_cnt,cmp_top.iop.sctag0.oqctl.xbar5_cnt,cmp_top.iop.sctag0.oqctl.xbar4_cnt,cmp_top.iop.sctag0.oqctl.xbar3_cnt,cmp_top.iop.sctag0.oqctl.xbar2_cnt,cmp_top.iop.sctag0.oqctl.xbar1_cnt,cmp_top.iop.sctag0.oqctl.xbar0_cnt} === 1'b0)};
+  wire [3:0] p5_iq_idle = {
+    (cmp_top.iop.sctag3.iqctl.que_cnt === 5'd0),
+    (cmp_top.iop.sctag2.iqctl.que_cnt === 5'd0),
+    (cmp_top.iop.sctag1.iqctl.que_cnt === 5'd0),
+    (cmp_top.iop.sctag0.iqctl.que_cnt === 5'd0)};
+  wire [3:0] p5_dram_idle = {
+    (cmp_top.iop.dram13.l2mem_ch1.q_cnt === 4'd0) && (cmp_top.iop.dram13.l2mem_ch1.active === 1'b0) && (cmp_top.iop.dram13.l2mem_ch1.wr_busy === 1'b0),
+    (cmp_top.iop.dram13.l2mem_ch0.q_cnt === 4'd0) && (cmp_top.iop.dram13.l2mem_ch0.active === 1'b0) && (cmp_top.iop.dram13.l2mem_ch0.wr_busy === 1'b0),
+    (cmp_top.iop.dram02.l2mem_ch1.q_cnt === 4'd0) && (cmp_top.iop.dram02.l2mem_ch1.active === 1'b0) && (cmp_top.iop.dram02.l2mem_ch1.wr_busy === 1'b0),
+    (cmp_top.iop.dram02.l2mem_ch0.q_cnt === 4'd0) && (cmp_top.iop.dram02.l2mem_ch0.active === 1'b0) && (cmp_top.iop.dram02.l2mem_ch0.wr_busy === 1'b0)};
+  wire [3:0] p5_core_idle = {
+    (cmp_top.iop.sparc0.ifu.ifqctl.mil_valid_s === 4'b0000),
+    (cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_vld_entry_exists === 1'b0) && (cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.lsu_dfq_vld === 1'b0),
+    (cmp_top.iop.sparc0.lsu.lsu_stb_empty === 4'b1111),
+    (cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.ld0_pkt_vld === 1'b0) && (cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.ld1_pkt_vld === 1'b0) && (cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.ld2_pkt_vld === 1'b0) && (cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.ld3_pkt_vld === 1'b0)};
+`ifdef RTL_SPARC1
+  wire [3:0] p5_core1_idle = {
+    (cmp_top.iop.sparc1.ifu.ifqctl.mil_valid_s === 4'b0000),
+    (cmp_top.iop.sparc1.lsu.g_b2_n.qctl2.dfq_vld_entry_exists === 1'b0) && (cmp_top.iop.sparc1.lsu.g_b2_n.qctl2.lsu_dfq_vld === 1'b0),
+    (cmp_top.iop.sparc1.lsu.lsu_stb_empty === 4'b1111),
+    (cmp_top.iop.sparc1.lsu.g_qctl_smtn.qctl1.ld0_pkt_vld === 1'b0) && (cmp_top.iop.sparc1.lsu.g_qctl_smtn.qctl1.ld1_pkt_vld === 1'b0) && (cmp_top.iop.sparc1.lsu.g_qctl_smtn.qctl1.ld2_pkt_vld === 1'b0) && (cmp_top.iop.sparc1.lsu.g_qctl_smtn.qctl1.ld3_pkt_vld === 1'b0)};
+`else
+  wire [3:0] p5_core1_idle = 4'b1111;
+`endif
+  // CCX PCX destination FIFOs: post-grant in-flight state the bus
+  // does not show.  CPX has no occupancy state at all in the CCX
+  // (purely combinational after grant - covered from the producer
+  // side by the sctag xbar counters above).
+  wire [4:0] p5_ccx_idle = {
+    (cmp_top.iop.ccx.pcx.arb4.arbctl.fifo_valid === 1'b0),
+    (cmp_top.iop.ccx.pcx.arb3.arbctl.fifo_valid === 1'b0),
+    (cmp_top.iop.ccx.pcx.arb2.arbctl.fifo_valid === 1'b0),
+    (cmp_top.iop.ccx.pcx.arb1.arbctl.fifo_valid === 1'b0),
+    (cmp_top.iop.ccx.pcx.arb0.arbctl.fifo_valid === 1'b0)};
+  wire p5_deep_quiet = (&p5_mb_idle) && (&p5_fb_idle) && (&p5_wb_idle) &&
+                       (&p5_oq_idle) && (&p5_iq_idle) && (&p5_dram_idle) &&
+                       (&p5_core_idle) && (&p5_core1_idle) && (&p5_ccx_idle);
+  reg scb_census;
+  initial scb_census = $test$plusargs("scb_census") ? 1'b1 : 1'b0;
   always @(posedge cmp_top.iop.cmp_gclk) begin
     if (!diag_done && fail_code != 32'h0) begin
       diag_done = 1'b1;
@@ -1882,9 +1975,30 @@ module cmp_top;
                  scb_drain_ct, scb_quiet_ct, scb_quiet_n,
                  u_tb_lsu_protocol.rcnt, u_tb_lsu_protocol.outstanding,
                  q_cnt, q_hold);
+        // P0-5: on the timeout path the census is diagnostic gold -
+        // it names which deep structures were still occupied when the
+        // external detector gave up.
+        if (scb_census)
+          $display("[cmp_top_env] P5CENSUS-TO t=%0t mb=%b fb=%b wb=%b oq=%b iq=%b dram=%b core=%b core1=%b ccx=%b deepq=%b",
+                   $time, p5_mb_idle, p5_fb_idle, p5_wb_idle, p5_oq_idle,
+                   p5_iq_idle, p5_dram_idle, p5_core_idle, p5_core1_idle,
+                   p5_ccx_idle, p5_deep_quiet);
       end
     end
     if (diag_done && scb_drained && !scb_stbchk) begin
+      // P0-5 instrument-first census: at the moment the EXTERNAL
+      // detector declares quiescence, dump the deep-state idle bits.
+      // Bit vectors are {partition-or-bit3..0} order per the wire
+      // declarations; 1 = idle.  deepq=1 means every deep structure
+      // also reads empty.  Any bit that is 0 in HEALTHY passing lanes
+      // across the matrix is a candidate for exclusion (perpetual or
+      // X-contaminated); bits that are reliably 1 are the ones that
+      // will join sys_quiet.
+      if (scb_census)
+        $display("[cmp_top_env] P5CENSUS t=%0t mb=%b fb=%b wb=%b oq=%b iq=%b dram=%b core=%b core1=%b ccx=%b deepq=%b",
+                 $time, p5_mb_idle, p5_fb_idle, p5_wb_idle, p5_oq_idle,
+                 p5_iq_idle, p5_dram_idle, p5_core_idle, p5_core1_idle,
+                 p5_ccx_idle, p5_deep_quiet);
       // post-D P0-1: the external quiescence detector cannot see a
       // store that was consumed INSIDE the core.  After 512
       // consecutive quiet cycles every thread's store buffer must be

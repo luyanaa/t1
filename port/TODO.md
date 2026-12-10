@@ -146,18 +146,35 @@ and every DTLB compare).
   class - original RTL stays the golden reference, the modernized
   branch fixes portability bugs.
 
-### [ ] P0-5: drain detector is not a real full-system quiescence detector
-Current coverage: PCX bus active, PCX commit, IOB FIFO/outstanding,
-writeback commit event, legacy CPX outstanding, partial L2 ST_ACK
-activity.  Missing: 4-bank miss buffer occupancy, fill queue
-occupancy, write collector busy, core STB/LMQ outstanding, full CCX
-source queue occupancy, AXI outstanding (future).
-Consequence: a transaction that was ACKed but wedges internally can be
-judged complete once the external bus is quiet (exactly what masks
-P0-1 today).
-- direction: each real RTL module should export idle/pending_count/
-  fatal_error rather than inferring completion from bus activity
-
+### [x] P0-5: drain detector is now a real full-system quiescence detector - CLOSED
+Pre-P0-5 coverage was PCX bus/grant, writeback commit event, the
+bench responders and partial L2 ST_ACK activity - a transaction
+ACKed but wedged inside the L2, the CCX or the core was invisible.
+Instrument-first methodology: the +scb_census probe ran BEFORE any
+wiring and every candidate signal was verified to genuinely quiesce
+in healthy lanes (one false negative caught and corrected by
+construction - see DIAG_STATUS).  Now conjuncted into sys_quiet:
+- all four sctag partitions (both cores reach every partition
+  through the CCX): miss-buffer count+valids, fill-buffer count,
+  writeback count + rdmat write buffer, output-queue count + the
+  eight CPX xbar source counters, PCX input-queue count.
+- the dram_l2mem engines (the real memory controller in this
+  RTL_L2MEM_DRAM build): read-queue count, fill engine active,
+  writeback busy, all four channels.
+- core state both cores: DFQ entry-exists + bypass valid (loads in
+  flight), STB empty, IFU MIL valid (I-fills in flight), LMQ slots.
+- CCX PCX destination FIFOs (post-grant in-flight state the bus
+  never shows).  CPX itself has no occupancy state in the CCX
+  (combinational after grant) - covered from the producer side by
+  the xbar counters.
+- direction from the original item honored without touching frozen
+  silicon RTL: the idle/pending state already exists inside the RTL
+  modules - the bench now observes it instead of inferring
+  completion from bus activity.  AXI outstanding remains future
+  scope (no AXI in this design).
+- +scb_census retained permanently: prints the full idle vector at
+  drain and, on the DRAIN TIMEOUT path, names the deep structure
+  that was still occupied.
 ## 4. Observed but unfixed architectural issues
 
 ### [ ] 4.1 atomic CAS may deadlock under miss-buffer saturation
