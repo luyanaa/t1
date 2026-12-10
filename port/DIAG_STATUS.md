@@ -3440,3 +3440,135 @@ settles in healthy traffic of every shape in the matrix.  The
 detector is now strict where it must be (any wedged deep structure
 is a loud DRAIN TIMEOUT red, with P5CENSUS-TO naming the structure)
 and exactly as permissive as reality allows.
+
+## post-D arch 4.1: "atomic CAS deadlock" refuted - CTU warm-reset artifact at end of boot EFC_RD
+
+TODO 4.1 carried the R8 hypothesis that CASXA pairing deadlocks the
+sctag miss buffer under 16-alias eviction pressure, and mandated:
+do not accept "original silicon behavior" without proof, capture the
+exact microstate before any SCTAG rewrite.  The microstate capture
+refuted the hypothesis completely: the wedge is a chip-global
+warm-reset storm inside the bench, unrelated to atomics, sctags or
+eviction pressure.  No SCTAG rewrite is warranted and no atomic pair
+reservation is needed.  This section is the evidence chain, in the
+order it was proven.
+
+### Exoneration of atomics (control experiment)
+cas_pressure.s (16 CASXA victim pairs + 16-alias burst per round) and
+cas_pressure_ctl.s (byte-identical pressure, plain stx/ldx instead of
+CASXA) both wedge deterministically at the same simulation time
+(final in-flight events t=36572500/36575500 in every independent run).
+Atomics are causally irrelevant to the wedge.
+
+### The lost completion
+At the wedge the sctag issues one final fill request that is never
+acknowledged: `[cmp_top_env] L2RDRQ t=36584500 addr=007810000 id=0`
+(p41_trace1.log), followed by total silence - no DRMRACK, no DRMDAT,
+no further PCX/CPX of any kind.  Accounting for the whole run: 247
+reads, 246 acks, 984 data beats in exactly 246 clean 4-beat bursts.
+
+### The dram_l2mem model never saw the request - and was reset anyway
+The chain probe (qwr/qrd/active/req-flop chain of dram_l2mem, window
+34M-37M, p41_chn1.log) shows a clean one-cycle pulse arriving at the
+model input pin for exactly that request:
+
+    CHN t=36584500 rq_io=1 buf2=1 buf3=1 d1=0 ... qcnt=0000 qwr=000 qrd=000
+    CHN t=36585500 rq_io=0 buf2=0 buf3=0 d1=1 ... qcnt=0000 qwr=000 qrd=000
+
+yet no `[dram_l2mem] REQ` log line and no q_wr increment.  The
+decisive arithmetic: the run had exactly 246 accepted REQs, and 246
+mod 8 = 6 - but q_wr reads 000.  q_cnt reads 0000.  Earlier in the
+same window (t=34000500) qwr=qrd=010, matching 226 pushes mod 8 = 2.
+The queue state was erased between those two observations: the
+model's asynchronous reset fired.  (The apparent wvalid=1 survivor
+in the probe is inert residue: wvalid only qualifies write data
+while wr_busy, which IS in the reset list - the P0-5 census
+documentation already recorded this semantics.  dram_l2mem is fully
+exonerated; a memory model wiping in-flight queue state on a real
+reset is correct behavior.)
+
+### The reset storm (RST/FSM probes, p41_rst1.log / p41_fsm1.log)
+    RST t=36579500 cmp_grst=0 dram_grst=0 cmp_arst=1 l2mem_rst=1 pwron=1 jbus_grst=1
+    RST t=36582500 cmp_grst=0 dram_grst=0 cmp_arst=1 l2mem_rst=0 pwron=1 jbus_grst=0
+    FSM t=34000500 pll_lock=1 wrm_rst=0 frqchg=0 ctrlsm=0040 jrstl=0 startclk=1 agrst=0
+    FSM t=36571500 pll_lock=1 wrm_rst=0 frqchg=0 ctrlsm=0100 jrstl=0 startclk=1 agrst=0
+    FSM t=36575500 pll_lock=1 wrm_rst=0 frqchg=0 ctrlsm=0200 jrstl=0 startclk=1 agrst=1
+    FSM t=36579500 pll_lock=1 wrm_rst=0 frqchg=0 ctrlsm=0800 jrstl=0 startclk=1 agrst=0
+
+ctrlsm decoding (ctu.h one-hot): 0040 = EFC_RD, 0100 = IDLE,
+0200 = A_GRST, 0800 = DIS_CLK.  The boot-time efuse-read countdown
+(EFC_CNT = 8000 jbus cycles, ctu_clsp_ctrl.v:109-110) is STILL
+RUNNING at t=34M - the CTU ctrl FSM reaches IDLE for the first time
+ever at t=36571500.  The IDLE exit condition
+`(jtag_clsp_ignore_wrm_rst_jl | j_rst_l) ? IDLE : A_GRST`
+(ctu_clsp_ctrl.v:536-538) samples ctrl's j_rst_l LOW in steady state
+and re-fires the entire warm-reset sequence two cmp cycles later.
+pll_locked never drops, no warm-reset input fires: the trigger is
+exactly and only the first IDLE arrival, a fixed point in simulation
+time (~36.5us) shared by every diag.  The dram_l2mem reset at
+t=36582500 erased the queue ONE cmp cycle (t=36584500) before the
+final LOAD request arrived - the request pulsed into a just-reset
+model whose push capture missed it (or was captured and wiped
+in-flight; either way the fill never returns).  The sequence then
+stalls in DIS_CLK (clocks are force-driven by the bench and cannot
+sequence down) and the chip never runs again - hence total silence,
+not a boot-loop.
+
+### Why ctrl's j_rst_l reads 0 (honest negative)
+Not root-caused to the leaf pad cell.  Facts: the boot FSM passed
+WAIT_J_RST (j_rst_l high) during bring-up, yet at t=582000 - the
+moment the bench deasserts J_RST_L - io_j_rst_l already reads 0,
+and ctrl's j_rst_l reads 0 throughout steady state.  Whether the
+corruption is specific to the port bench or inherited from the
+legacy pad/jbus wiring (legacy treats j_rst_l as a bus inout the
+SJMs float whenever not driving) is undetermined - no legacy lane
+in this port runs long enough to reach the artifact point, so the
+question has no observable consequence outside this round's long
+pressure diags.  Recorded as an open bench-fidelity item rather
+than silently accepted.
+
+### Repair and proof by intervention
+cmp_top_env.v now forces cmp_top.iop.io_j_rst_l to track the bench
+pin J_RST_L from boot deassertion onward (continuous-eval force,
+same intervention class as the pll_bypass/ctu_sel clocking forces).
+Validation:
+- cas_pressure_ctl (control): FSM reaches IDLE at the IDENTICAL
+  t=36571500, then stays in IDLE (jrstl=1, agrst=0 throughout); the
+  diag runs to completion and prints DIAG PASS
+  (`DIAG PASS (1 thread(s)): seen=00000001`, last traffic t=39902500
+  - proof it ran PAST the artifact point).  p41_fix1.log.
+- cas_pressure (the original CASXA reproducer), dual-core netlist
+  build: same IDLE behavior, DIAG PASS, traffic through t=42144500.
+  p41_fix2_cas.log.
+- cas_pressure exact original config (single-core primary netlist,
+  no probe plusargs): DIAG PASS, last traffic t=42139500 - the
+  original R8 reproducer is green through the artifact point.
+  p41_fix3_exact.log.
+- regress-cmp (full chip + DDR + SJM 4/5 + POR boot): PASS - the
+  force changes nothing before 36.5us, and regression lanes complete
+  well before the artifact point.  p41_regress_cmp.log.
+- regress-smp-legacy (dual-core coherence, legacy responder mode):
+  PASS.  p41_regress_smplegacy.log.
+- mem_evict legacy mode (IO/SJM-heaviest legacy lane, canonical
+  recipe CMP_MAXCYCLE=20000 CMP_TIMEOUT=1800 CMP_MODE=legacy):
+  PASS, write-backs=16.  p41_memevict_legacy.log.
+
+Validation is green in both proto and legacy modes, and in both the
+single-core primary and dual-core secondary build trees.
+
+### Retraction of the R8 atomic narrative
+Every element of the R8 evidence is confounded by diag completion
+time versus the fixed 36.5us artifact point: "16 aliases wedge, 12/8
+pass" measured only that shorter-burst rounds finish before the FSM
+first reaches IDLE; "13 aliases + membar passed 3x" the same; the
+intermittency was wall-time dependent, not traffic dependent.  The
+cas_ctl8/cas_ctl12 experiments of this round are retracted for the
+same reason.  What remains true and useful from the capture work:
+CAS1 inserts into the miss buffer only on miss while CAS2 always
+inserts, CAS pairing assumes fixed 2-stage spacing, mb_count has no
+clamp, atomics bypass parts of the mbfull admission gate - silicon
+facts, now documented as inert under this bench, NOT as defects.
+TODO 4.1's deliverables are met as written: the exact microstate was
+captured (global reset, not a deadlock), no SCTAG rewrite was
+performed, and "original silicon behavior" was neither claimed nor
+needed - the artifact is bench-side end to end.

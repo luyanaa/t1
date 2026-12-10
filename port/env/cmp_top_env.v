@@ -802,6 +802,22 @@ module cmp_top;
       J_RST_L     = 1'b1;
       $display("[cmp_top_env] J_RST_L deasserted at %0t (after clocks up)", $time);
     end
+    // arch-4.1 repair: the jbusr pad input cell corrupts io_j_rst_l in
+    // steady state in this env (ctrl's j_rst_l reads 0 after boot
+    // although the boot FSM passed WAIT_J_RST, so the pad path worked
+    // at boot).  When the CTU ctrl FSM first reaches IDLE - after the
+    // 8000-jbus-cycle EFC_RD, ~36.5us of sim time - the warm-reset
+    // exit condition (ignore_wrm_rst | j_rst_l) sees the stuck-low
+    // j_rst_l and re-fires the entire reset sequence, which never
+    // completes: every diag still running past ~36.5us wedges (the
+    // original "atomic CAS deadlock" symptom).  Track the bench pin
+    // here: a continuous-eval force on the net, applied only after the
+    // boot-time deassertion the FSM depends on, in the same
+    // intervention class as the pll_bypass/ctu_sel forces above.
+    $display("[cmp_top_env] jrst repair: io_j_rst_l=%b ctrl j_rst_l=%b at force time %0t",
+             cmp_top.iop.io_j_rst_l,
+             cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.j_rst_l, $time);
+    force cmp_top.iop.io_j_rst_l = j_rst_l;
   end
 
   //---------------------------------------------------------------
@@ -1813,6 +1829,364 @@ module cmp_top;
   //   +scb_drain=N (default 2048): TIMEOUT on that wait.  A run that
   //     never quiesces prints DRAIN TIMEOUT and fails - CMP_ERR_RE
   //     carries the pattern, so broken runs are red, not summarized.
+  // arch-4.1 microstate capture: per-sctag miss-buffer dump.  The
+  // capture list separates the CAS-deadlock hypotheses (recon,
+  // sctag_mbctl.v / sctag_arbctl.v):
+  //   saturation-skip:  valid=ffff, count>=16, write_ptr=0 (the
+  //     insertion wrote no slot yet mb_count incremented - sim check
+  //     at sctag_mbctl.v:864-874 may also print).
+  //   mispair deadlock: a CAS2 entry valid with l2_ready=0 and
+  //     ctrue=0 forever - the fixed-delay wakeup named the wrong
+  //     slot (sctag_mbctl.v:1944-2026).
+  //   aliased ctrue:    cas_rdy hit a slot that is not the paired
+  //     CAS2 - ctrue set on an unrelated entry.
+  //   wbb backpressure: dram fills pending, dram_ready entries
+  //     waiting on writeback acks.
+  // Called on the DRAIN TIMEOUT path and on the WATCHDOG path (a
+  // hard wedge starves the verdict, so drain never starts there).
+  task mbstate_dump;
+    begin
+      $display("[cmp_top_env] MBSTATE sctag0 t=%0t valid=%h ctrue=%h l2rdy=%h dramrdy=%h count=%0d wptr=%h young=%h idxfull=%b mbfull=%b",
+               $time,
+               cmp_top.iop.sctag0.mbctl.mb_valid, cmp_top.iop.sctag0.mbctl.mb_ctrue,
+               cmp_top.iop.sctag0.mbctl.mb_l2_ready, cmp_top.iop.sctag0.mbctl.mb_dram_ready,
+               cmp_top.iop.sctag0.mbctl.mb_count_c4, cmp_top.iop.sctag0.mbctl.mb_write_ptr_c2,
+               cmp_top.iop.sctag0.mbctl.mb_young, cmp_top.iop.sctag0.mbctl.mb_idx_count_full_c4,
+               cmp_top.iop.sctag0.arbctl.mbfull_px2);
+      $display("[cmp_top_env] MBSTATE sctag1 t=%0t valid=%h ctrue=%h l2rdy=%h dramrdy=%h count=%0d wptr=%h young=%h idxfull=%b mbfull=%b",
+               $time,
+               cmp_top.iop.sctag1.mbctl.mb_valid, cmp_top.iop.sctag1.mbctl.mb_ctrue,
+               cmp_top.iop.sctag1.mbctl.mb_l2_ready, cmp_top.iop.sctag1.mbctl.mb_dram_ready,
+               cmp_top.iop.sctag1.mbctl.mb_count_c4, cmp_top.iop.sctag1.mbctl.mb_write_ptr_c2,
+               cmp_top.iop.sctag1.mbctl.mb_young, cmp_top.iop.sctag1.mbctl.mb_idx_count_full_c4,
+               cmp_top.iop.sctag1.arbctl.mbfull_px2);
+      $display("[cmp_top_env] MBSTATE sctag2 t=%0t valid=%h ctrue=%h l2rdy=%h dramrdy=%h count=%0d wptr=%h young=%h idxfull=%b mbfull=%b",
+               $time,
+               cmp_top.iop.sctag2.mbctl.mb_valid, cmp_top.iop.sctag2.mbctl.mb_ctrue,
+               cmp_top.iop.sctag2.mbctl.mb_l2_ready, cmp_top.iop.sctag2.mbctl.mb_dram_ready,
+               cmp_top.iop.sctag2.mbctl.mb_count_c4, cmp_top.iop.sctag2.mbctl.mb_write_ptr_c2,
+               cmp_top.iop.sctag2.mbctl.mb_young, cmp_top.iop.sctag2.mbctl.mb_idx_count_full_c4,
+               cmp_top.iop.sctag2.arbctl.mbfull_px2);
+      $display("[cmp_top_env] MBSTATE sctag3 t=%0t valid=%h ctrue=%h l2rdy=%h dramrdy=%h count=%0d wptr=%h young=%h idxfull=%b mbfull=%b",
+               $time,
+               cmp_top.iop.sctag3.mbctl.mb_valid, cmp_top.iop.sctag3.mbctl.mb_ctrue,
+               cmp_top.iop.sctag3.mbctl.mb_l2_ready, cmp_top.iop.sctag3.mbctl.mb_dram_ready,
+               cmp_top.iop.sctag3.mbctl.mb_count_c4, cmp_top.iop.sctag3.mbctl.mb_write_ptr_c2,
+               cmp_top.iop.sctag3.mbctl.mb_young, cmp_top.iop.sctag3.mbctl.mb_idx_count_full_c4,
+               cmp_top.iop.sctag3.arbctl.mbfull_px2);
+    end
+  endtask
+
+  // ------------------------------------------------------------------
+  // arch-4.1 PCX/CPX event tap (+pcx_cpx_tap).  Post-mortem occupancy
+  // cannot convict a LOSS mechanism - the microstate at WATCHDOG time
+  // reads fully idle whether the lost completion was a CAS pairing or
+  // a plain fill.  The tap logs every PCX grant (request accepted
+  // onto the crossbar) and every CPX delivery toward each core with
+  // type/thread/address, so the wedge log tail shows the last request
+  // class that never saw its response.  Measured interface facts:
+  //   PCX: the valid line drops ON the grant cycle, so the packet
+  //     must be captured while vld=1 (pk_hold style) and logged when
+  //     the grant arrives.  spc data bus is active-high.
+  //   CPX: cpx_datacx2_ff inverts the latched bus (upstream muxes
+  //     pre-invert), data_rdy_cx2 is the per-packet validity strobe,
+  //     and at rdy=1 the RAW bus carries the true packet positive
+  //     (matches verif/env/cmp/cmp_pcxandcpx.v decoding).  Encoding
+  //     (iop.h): PCX rq 0=LOAD 1=STORE 2=CAS1 3=CAS2 4=STRLOAD
+  //     5=STRST 6=SWAP 7=STQ 10=IFILL(hex); CPX rt 0=LOAD_RET
+  //     1=IFILL_RET 3=INV/EVICT 4=ST_ACK.
+  // ------------------------------------------------------------------
+  reg pcx_cpx_tap;
+  initial pcx_cpx_tap = $test$plusargs("pcx_cpx_tap") ? 1'b1 : 1'b0;
+  // FIFO capture: CAS1/CAS2 valid windows overlap (the atom bit
+  // presents CAS2 immediately after CAS1), so a single capture
+  // register mislabels the pair.  Push on vld, pop on grant - PCX
+  // requests are per-source in-order.  Depth 4 covers the measured
+  // overlap; overflow prints once instead of mislabeling silently.
+  reg [`PCX_WIDTH-1:0] tap_q0 [0:3];
+  reg [`PCX_WIDTH-1:0] tap_q1 [0:3];
+  integer tap_w0, tap_r0, tap_w1, tap_r1;
+  initial begin
+    tap_w0 = 0; tap_r0 = 0; tap_w1 = 0; tap_r1 = 0;
+  end
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD] === 1'b1) begin
+      tap_q0[tap_w0[1:0]] <= cmp_top.iop.spc0_pcx_data_pa;
+      tap_w0 <= tap_w0 + 1;
+    end
+    if ((|cmp_top.iop.pcx_spc0_grant_px) === 1'b1 && tap_w0 != tap_r0)
+      tap_r0 <= tap_r0 + 1;
+`ifdef RTL_SPARC1
+    if (cmp_top.iop.spc1_pcx_data_pa[`PCX_VLD] === 1'b1) begin
+      tap_q1[tap_w1[1:0]] <= cmp_top.iop.spc1_pcx_data_pa;
+      tap_w1 <= tap_w1 + 1;
+    end
+    if ((|cmp_top.iop.pcx_spc1_grant_px) === 1'b1 && tap_w1 != tap_r1)
+      tap_r1 <= tap_r1 + 1;
+`endif
+    if (pcx_cpx_tap) begin
+      // PCX grants: one-hot grant arrives the cycle after the valid
+      // window; the packet content is in the capture register.
+      if ((|cmp_top.iop.pcx_spc0_grant_px) === 1'b1) begin
+        if (tap_w0 == tap_r0)
+          $display("[cmp_top_env] PCX0 t=%0t GRANT-ORPHAN (fifo empty)", $time);
+        else
+          $display("[cmp_top_env] PCX0 t=%0t rq=%h thr=%h nc=%b pa=%h",
+                   $time, tap_q0[tap_r0[1:0]][`PCX_RQ_HI:`PCX_RQ_LO],
+                   tap_q0[tap_r0[1:0]][`PCX_TH_HI:`PCX_TH_LO],
+                   tap_q0[tap_r0[1:0]][`PCX_NC],
+                   tap_q0[tap_r0[1:0]][`PCX_AD_HI:`PCX_AD_LO]);
+      end
+      // CPX deliveries: rdy is the validity strobe, raw bus positive.
+      if (cmp_top.iop.cpx_spc0_data_rdy_cx2 === 1'b1 &&
+          cmp_top.iop.cpx_spc0_data_cx2[`CPX_VLD] === 1'b1)
+        $display("[cmp_top_env] CPX0 t=%0t rt=%h thr=%h pa/way=%h iinv=%b dinv=%b invpa=%b%b invidx=%h",
+                 $time, cmp_top.iop.cpx_spc0_data_cx2[`CPX_RQ_HI:`CPX_RQ_LO],
+                 cmp_top.iop.cpx_spc0_data_cx2[`CPX_TH_HI:`CPX_TH_LO],
+                 cmp_top.iop.cpx_spc0_data_cx2[39:0],
+                 cmp_top.iop.cpx_spc0_data_cx2[`CPX_IINV],
+                 cmp_top.iop.cpx_spc0_data_cx2[`CPX_DINV],
+                 cmp_top.iop.cpx_spc0_data_cx2[`CPX_INVPA5],
+                 cmp_top.iop.cpx_spc0_data_cx2[`CPX_INVPA4],
+                 cmp_top.iop.cpx_spc0_data_cx2[`CPX_INV_IDX_HI:`CPX_INV_IDX_LO]);
+`ifdef RTL_SPARC1
+      if ((|cmp_top.iop.pcx_spc1_grant_px) === 1'b1) begin
+        if (tap_w1 == tap_r1)
+          $display("[cmp_top_env] PCX1 t=%0t GRANT-ORPHAN (fifo empty)", $time);
+        else
+          $display("[cmp_top_env] PCX1 t=%0t rq=%h thr=%h nc=%b pa=%h",
+                   $time, tap_q1[tap_r1[1:0]][`PCX_RQ_HI:`PCX_RQ_LO],
+                   tap_q1[tap_r1[1:0]][`PCX_TH_HI:`PCX_TH_LO],
+                   tap_q1[tap_r1[1:0]][`PCX_NC],
+                   tap_q1[tap_r1[1:0]][`PCX_AD_HI:`PCX_AD_LO]);
+      end
+      if (cmp_top.iop.cpx_spc1_data_rdy_cx2 === 1'b1 &&
+          cmp_top.iop.cpx_spc1_data_cx2[`CPX_VLD] === 1'b1)
+        $display("[cmp_top_env] CPX1 t=%0t rt=%h thr=%h pa/way=%h iinv=%b dinv=%b invpa=%b%b invidx=%h",
+                 $time, cmp_top.iop.cpx_spc1_data_cx2[`CPX_RQ_HI:`CPX_RQ_LO],
+                 cmp_top.iop.cpx_spc1_data_cx2[`CPX_TH_HI:`CPX_TH_LO],
+                 cmp_top.iop.cpx_spc1_data_cx2[39:0],
+                 cmp_top.iop.cpx_spc1_data_cx2[`CPX_IINV],
+                 cmp_top.iop.cpx_spc1_data_cx2[`CPX_DINV],
+                 cmp_top.iop.cpx_spc1_data_cx2[`CPX_INVPA5],
+                 cmp_top.iop.cpx_spc1_data_cx2[`CPX_INVPA4],
+                 cmp_top.iop.cpx_spc1_data_cx2[`CPX_INV_IDX_HI:`CPX_INV_IDX_LO]);
+`endif
+    end
+  end
+
+  // raw interface semantics probe (+pcx_dbg): PCX/CPX timing truth.
+  // Measured facts (cpx_datacx2_ff.v): the cx2 data bus is INVERTED
+  // (active-low repeater chain) and re-latched every cycle with no
+  // enable, so idle reads all-ones; data_rdy_cx2 is the validity
+  // strobe.  Decode = ~bus, valid = rdy.  PCX spc data is active
+  // high (pk_hold/q_push2 in this bench have always decoded it
+  // positive).
+  reg pcx_dbg;
+  integer pcx_dbg_n;
+  initial begin
+    pcx_dbg = $test$plusargs("pcx_dbg") ? 1'b1 : 1'b0;
+    pcx_dbg_n = 0;
+  end
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (pcx_dbg && pcx_dbg_n < 60) begin
+      if ((|cmp_top.iop.pcx_spc0_grant_px) === 1'b1 ||
+          cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD] === 1'b1 ||
+          cmp_top.iop.cpx_spc0_data_rdy_cx2 === 1'b1) begin
+        pcx_dbg_n = pcx_dbg_n + 1;
+        $display("[cmp_top_env] PCXDBG t=%0t grant=%b vld=%b rq=%h rdy=%b rawrt=%h invrt=%h",
+                 $time, cmp_top.iop.pcx_spc0_grant_px,
+                 cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD],
+                 cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO],
+                 cmp_top.iop.cpx_spc0_data_rdy_cx2,
+                 cmp_top.iop.cpx_spc0_data_cx2[`CPX_RQ_HI:`CPX_RQ_LO],
+                 ~cmp_top.iop.cpx_spc0_data_cx2[`CPX_RQ_HI:`CPX_RQ_LO]);
+      end
+    end
+  end
+
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (pcx_cpx_tap) begin
+      if ((|cmp_top.iop.pcx_spc0_grant_px) === 1'b1 &&
+          cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD] === 1'b1)
+        $display("[cmp_top_env] PCX0 t=%0t rq=%h thr=%h nc=%b pa=%h",
+                 $time, cmp_top.iop.spc0_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO],
+                 cmp_top.iop.spc0_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO],
+                 cmp_top.iop.spc0_pcx_data_pa[`PCX_NC],
+                 cmp_top.iop.spc0_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO]);
+      if (cmp_top.iop.cpx_spc0_data_rdy_cx2 === 1'b1 &&
+          (~cmp_top.iop.cpx_spc0_data_cx2[`CPX_VLD]) === 1'b1)
+        $display("[cmp_top_env] CPX0 t=%0t rt=%h thr=%h pa/way=%h",
+                 $time, ~cmp_top.iop.cpx_spc0_data_cx2[`CPX_RQ_HI:`CPX_RQ_LO],
+                 ~cmp_top.iop.cpx_spc0_data_cx2[`CPX_TH_HI:`CPX_TH_LO],
+                 ~cmp_top.iop.cpx_spc0_data_cx2[39:0]);
+`ifdef RTL_SPARC1
+      if ((|cmp_top.iop.pcx_spc1_grant_px) === 1'b1 &&
+          cmp_top.iop.spc1_pcx_data_pa[`PCX_VLD] === 1'b1)
+        $display("[cmp_top_env] PCX1 t=%0t rq=%h thr=%h nc=%b pa=%h",
+                 $time, cmp_top.iop.spc1_pcx_data_pa[`PCX_RQ_HI:`PCX_RQ_LO],
+                 cmp_top.iop.spc1_pcx_data_pa[`PCX_TH_HI:`PCX_TH_LO],
+                 cmp_top.iop.spc1_pcx_data_pa[`PCX_NC],
+                 cmp_top.iop.spc1_pcx_data_pa[`PCX_AD_HI:`PCX_AD_LO]);
+      if (cmp_top.iop.cpx_spc1_data_rdy_cx2 === 1'b1 &&
+          (~cmp_top.iop.cpx_spc1_data_cx2[`CPX_VLD]) === 1'b1)
+        $display("[cmp_top_env] CPX1 t=%0t rt=%h thr=%h pa/way=%h",
+                 $time, ~cmp_top.iop.cpx_spc1_data_cx2[`CPX_RQ_HI:`CPX_RQ_LO],
+                 ~cmp_top.iop.cpx_spc1_data_cx2[`CPX_TH_HI:`CPX_TH_LO],
+                 ~cmp_top.iop.cpx_spc1_data_cx2[39:0]);
+`endif
+    end
+  end
+
+  // arch-4.1 periodic microstate sampler (+scb_census): post-mortem
+  // occupancy reads idle even when the loss was born in a saturated
+  // transient, so sample the miss-buffer/fill/queue dynamics every
+  // 2M timesteps.  The pre-wedge trace either revives the saturation
+  // story as the fill-loss mechanism or kills it for good.
+  integer p5_sample_ct;
+  initial p5_sample_ct = 0;
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (scb_census) begin
+      p5_sample_ct = p5_sample_ct + 1;
+      if (p5_sample_ct == 4000) begin  // 4000 cmp cycles = 2M timesteps
+        p5_sample_ct = 0;
+        $display("[cmp_top_env] P5SAMPLE t=%0t mbcount=%0d/%0d/%0d/%0d mbvalid=%h/%h/%h/%h fb=%0d/%0d/%0d/%0d wb=%0d/%0d/%0d/%0d iq=%0d/%0d/%0d/%0d",
+                 $time,
+                 cmp_top.iop.sctag0.mbctl.mb_count_c4, cmp_top.iop.sctag1.mbctl.mb_count_c4,
+                 cmp_top.iop.sctag2.mbctl.mb_count_c4, cmp_top.iop.sctag3.mbctl.mb_count_c4,
+                 cmp_top.iop.sctag0.mbctl.mb_valid, cmp_top.iop.sctag1.mbctl.mb_valid,
+                 cmp_top.iop.sctag2.mbctl.mb_valid, cmp_top.iop.sctag3.mbctl.mb_valid,
+                 cmp_top.iop.sctag0.fbctl.fb_count, cmp_top.iop.sctag1.fbctl.fb_count,
+                 cmp_top.iop.sctag2.fbctl.fb_count, cmp_top.iop.sctag3.fbctl.fb_count,
+                 cmp_top.iop.sctag0.wbctl.wb_count, cmp_top.iop.sctag1.wbctl.wb_count,
+                 cmp_top.iop.sctag2.wbctl.wb_count, cmp_top.iop.sctag3.wbctl.wb_count,
+                 cmp_top.iop.sctag0.iqctl.que_cnt, cmp_top.iop.sctag1.iqctl.que_cnt,
+                 cmp_top.iop.sctag2.iqctl.que_cnt, cmp_top.iop.sctag3.iqctl.que_cnt);
+      end
+    end
+  end
+
+  // arch-4.1 sctag0/dram02 lifecycle trace (+sctag0_trace).  The
+  // wedge losing a plain LOAD fill with all queues post-mortem idle
+  // means the loss is invisible in occupancy; this traces the fill
+  // handshake: L2->DRAM read req (+wr req writebacks), DRAM ack,
+  // DRAM data-return chunk valids, and miss-buffer insert/free
+  // pulses.  The lost fill's lifecycle then shows exactly which
+  // stage never fired:
+  //   rd_req missing            -> sctag arb/mb never issued the fill
+  //   req+ack, no data_vld      -> dram controller/model dropped it
+  //   data_vld complete, no CPX -> loss inside sctag oq / ccx path
+  reg sctag0_trace;
+  initial sctag0_trace = $test$plusargs("sctag0_trace") ? 1'b1 : 1'b0;
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (sctag0_trace) begin
+      if (cmp_top.iop.sctag0_dram02_rd_req === 1'b1)
+        $display("[cmp_top_env] L2RDRQ t=%0t addr=%h id=%h",
+                 $time, cmp_top.iop.sctag0_dram02_addr,
+                 cmp_top.iop.sctag0_dram02_rd_req_id);
+      if (cmp_top.iop.sctag0_dram02_wr_req === 1'b1)
+        $display("[cmp_top_env] L2WRRQ t=%0t addr=%h",
+                 $time, cmp_top.iop.sctag0_dram02_addr);
+      if (cmp_top.iop.dram02_sctag0_rd_ack === 1'b1)
+        $display("[cmp_top_env] DRMRACK t=%0t", $time);
+      if (cmp_top.iop.dram02_sctag0_data_vld_r0 === 1'b1)
+        $display("[cmp_top_env] DRMDAT t=%0t id=%h chunk=%h",
+                 $time, cmp_top.iop.dram02_sctag0_rd_req_id_r0,
+                 cmp_top.iop.dram02_sctag0_chunk_id_r0);
+      if (cmp_top.iop.sctag0.mbctl.mbf_insert_c2 === 1'b1)
+        $display("[cmp_top_env] MBINS t=%0t count=%0d",
+                 $time, cmp_top.iop.sctag0.mbctl.mb_count_c4);
+      if ((|cmp_top.iop.sctag0.mbctl.reset_valid_bit_c3) === 1'b1)
+        $display("[cmp_top_env] MBFRE t=%0t vec=%h count=%0d",
+                 $time, cmp_top.iop.sctag0.mbctl.reset_valid_bit_c3,
+                 cmp_top.iop.sctag0.mbctl.mb_count_c4);
+    end
+  end
+
+  // arch-4.1 wedge-window chain probe (+scb_census): the fill for the
+  // wedge LOAD is provably lost between the iop-boundary wire
+  // (sctag0_dram02_rd_req = 1 seen) and the dram_l2mem input (no REQ
+  // log).  Sample every stage of the repeater/flop chain plus the
+  // model queue internals each cmp cycle in a tight window around the
+  // deterministic loss point; any-change printing keeps the log small.
+  // X-detection: q_cnt/rd_req shown with %b so X bits are visible.
+  reg [26:0] chn_prev;
+  initial chn_prev = 27'hxxxxxxx;
+  wire [26:0] chn_now = {
+    cmp_top.iop.sctag0_dram02_rd_req,          // [26]
+    cmp_top.iop.sctag0_dram02_rd_req_buf2,     // [25]
+    cmp_top.iop.sctag0_dram02_rd_req_buf3,     // [24]
+    cmp_top.iop.sctag0_dram02_rd_req_d1,       // [23]
+    cmp_top.iop.sctag0_dram02_addr[13:5],      // [22:14]
+    cmp_top.iop.dram02.l2mem_ch0.q_cnt,        // [13:10]
+    cmp_top.iop.dram02.l2mem_ch0.q_wr,         // [9:7]
+    cmp_top.iop.dram02.l2mem_ch0.q_rd,         // [6:4]
+    cmp_top.iop.dram02.l2mem_ch0.active,       // [3]
+    cmp_top.iop.dram02.l2mem_ch0.wr_busy,      // [2]
+    cmp_top.iop.dram02.l2mem_ch0.wvalid,       // [1]
+    cmp_top.iop.dram02.l2mem_ch0.wb_raw};      // [0]
+  reg [5:0] rst_prev;
+  initial rst_prev = 6'bxxxxxx;
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (scb_census && $time > 34000000 && $time < 37000000) begin
+      if (chn_now !== chn_prev) begin
+        $display("[cmp_top_env] CHN t=%0t rq_io=%b buf2=%b buf3=%b d1=%b ad9=%h qcnt=%b qwr=%b qrd=%b act=%b wrb=%b wv=%b raw=%b",
+                 $time, chn_now[26], chn_now[25], chn_now[24], chn_now[23],
+                 chn_now[22:14], chn_now[13:10], chn_now[9:7], chn_now[6:4],
+                 chn_now[3], chn_now[2], chn_now[1], chn_now[0]);
+      end
+      chn_prev <= chn_now;
+      // reset-line watch: the wedge arithmetic (246 pushes mod 8 = 6 but
+      // qwr reads 0 with wvalid surviving, which is absent from the
+      // reset list) proves the dram_l2mem async reset fired around the
+      // loss point.  Trace every ctu reset output + the bench pwrok.
+      if ({cmp_top.iop.cmp_grst_out_l, cmp_top.iop.dram_grst_l,
+           cmp_top.iop.cmp_arst_l, cmp_top.iop.dram02.l2mem_ch0.rst_l,
+           PWRON_RST_L, cmp_top.iop.dram02.cmp_grst_l} !== rst_prev) begin
+        rst_prev <= {cmp_top.iop.cmp_grst_out_l, cmp_top.iop.dram_grst_l,
+                     cmp_top.iop.cmp_arst_l, cmp_top.iop.dram02.l2mem_ch0.rst_l,
+                     PWRON_RST_L, cmp_top.iop.dram02.cmp_grst_l};
+        $display("[cmp_top_env] RST t=%0t cmp_grst=%b dram_grst=%b cmp_arst=%b l2mem_rst=%b pwron=%b jbus_grst=%b",
+                 $time, cmp_top.iop.cmp_grst_out_l, cmp_top.iop.dram_grst_l,
+                 cmp_top.iop.cmp_arst_l, cmp_top.iop.dram02.l2mem_ch0.rst_l,
+                 PWRON_RST_L, cmp_top.iop.dram02.cmp_grst_l);
+      end
+    end
+  end
+  // FSM-trigger discrimination: pll lock, warm-reset outputs, ctrl FSM
+  // state and frequency-change pending.  Printed on ANY change in the
+  // same window, so the first line after t=36.4M names the trigger.
+  reg [22:0] fsm_prev;
+  initial fsm_prev = 23'hxxxxxx;
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (scb_census && $time > 34000000 && $time < 39000000) begin
+      if ({cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_pllcnt.pll_locked_jl,
+           cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.wrm_rst_ref,
+           cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.frq_chng_pending_jl,
+           cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.ctrlsm,
+           cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.j_rst_l,
+           cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_cmpgif.start_clk_cg,
+           cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.a_grst_jl} !== fsm_prev) begin
+        fsm_prev <= {cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_pllcnt.pll_locked_jl,
+                     cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.wrm_rst_ref,
+                     cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.frq_chng_pending_jl,
+                     cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.ctrlsm,
+                     cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.j_rst_l,
+                     cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_cmpgif.start_clk_cg,
+                     cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.a_grst_jl};
+        $display("[cmp_top_env] FSM t=%0t pll_lock=%b wrm_rst=%b frqchg=%b ctrlsm=%h jrstl=%b startclk=%b agrst=%b",
+                 $time,
+                 cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_pllcnt.pll_locked_jl,
+                 cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.wrm_rst_ref,
+                 cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.frq_chng_pending_jl,
+                 cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.ctrlsm,
+                 cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.j_rst_l,
+                 cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_cmpgif.start_clk_cg,
+                 cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.a_grst_jl);
+      end
+    end
+  end
+
   reg  scb_drained  = 1'b0;
   reg  scb_drain_to = 1'b0;
   integer scb_quiet_ct;    // consecutive quiet cycles so far
@@ -1983,6 +2357,9 @@ module cmp_top;
                    $time, p5_mb_idle, p5_fb_idle, p5_wb_idle, p5_oq_idle,
                    p5_iq_idle, p5_dram_idle, p5_core_idle, p5_core1_idle,
                    p5_ccx_idle, p5_deep_quiet);
+        // arch-4.1: miss-buffer microstate dump (task below) - the
+        // capture list that separates the CAS-deadlock hypotheses.
+        if (scb_census) mbstate_dump;
       end
     end
     if (diag_done && scb_drained && !scb_stbchk) begin
@@ -2084,6 +2461,13 @@ module cmp_top;
     // ever printed WATCHDOG and the longest finish is 19089500.
     #80000000;
     $display("[cmp_top_env] WATCHDOG timeout");
+    if (scb_census) begin
+      $display("[cmp_top_env] P5CENSUS-WD t=%0t mb=%b fb=%b wb=%b oq=%b iq=%b dram=%b core=%b core1=%b ccx=%b deepq=%b",
+               $time, p5_mb_idle, p5_fb_idle, p5_wb_idle, p5_oq_idle,
+               p5_iq_idle, p5_dram_idle, p5_core_idle, p5_core1_idle,
+               p5_ccx_idle, p5_deep_quiet);
+      mbstate_dump;
+    end
     if (tb_lsu_on) u_tb_lsu_protocol.proto_report;
     $finish;
   end
@@ -2978,10 +3362,10 @@ module cmp_top;
     end
   end
   integer nsync_n = 0;
-  always @(cmp_top.iop.jbus_grst_l) begin
+  always @(cmp_top.iop.dram02.cmp_grst_l) begin
     if (nsync_n < 600 && $time >= 6100000) begin
       nsync_n = nsync_n + 1;
-      $display("NSYNC t=%0t v=%b", $time, cmp_top.iop.jbus_grst_l);
+      $display("NSYNC t=%0t v=%b", $time, cmp_top.iop.dram02.cmp_grst_l);
     end
   end
 

@@ -177,17 +177,24 @@ construction - see DIAG_STATUS).  Now conjuncted into sys_quiet:
   that was still occupied.
 ## 4. Observed but unfixed architectural issues
 
-### [ ] 4.1 atomic CAS may deadlock under miss-buffer saturation
-R8 evidence: 16 same-set aliases + CASXA wedged intermittently; 13
-aliases + membar passed 3x.  CAS2 wakeup relies on fixed pipeline
-delay of the miss-buffer insertion pointer; atomics bypass parts of
-the mbfull admission gate.  Do NOT accept "original silicon behavior"
-without proof - real software cannot guarantee a quiet bank.
-- build tb_sctag_atomic_pressure: MB occupancy sweep, CAS pair
-  ownership, same-bank contention, cross-core contention, backend
-  latency sweep, writeback pressure
-- capture the exact deadlock microstate before any SCTAG rewrite;
-  consider atomic pair reservation
+### [x] 4.1 atomic CAS may deadlock under miss-buffer saturation - REFUTED: CTU warm-reset artifact (closed in post-D arch 4.1)
+The wedge was never atomic- or sctag-related.  Exact microstate
+captured: the CTU ctrl FSM reaches IDLE for the first time only after
+the boot EFC_RD countdown (8000 jbus cycles, ~36.5us of sim time);
+the IDLE exit condition samples ctrl's j_rst_l STUCK LOW in steady
+state (jbusr pad-input corruption in this bench family) and re-fires
+the entire warm-reset sequence, which stalls in DIS_CLK on the
+force-clocked bench and kills the chip permanently.  Every long-
+running diag wedges at the same fixed sim time; the R8 "16-alias /
+membar / 13-alias" evidence was confounded by diag completion time.
+Control experiment (identical pressure, no CASXA) wedges identically
+pre-fix and passes post-fix; both reproducers now PASS through the
+artifact point.  Repair: cmp_top_env.v forces io_j_rst_l to track the
+bench pin after boot deassertion.  Open bench-fidelity leftover:
+why the pad input cell corrupts io_j_rst_l in steady state is not
+leaf-root-caused.  See DIAG_STATUS.md post-D arch 4.1.
+- REJECTED work items (evidence says moot): tb_sctag_atomic_pressure
+  occupancy sweep, atomic pair reservation, any SCTAG rewrite.
 
 ### [ ] 4.2 back-to-back L2 CSR ldxa may wedge (R14 leftover)
 Confirmed: first ESR ldxa succeeds; second CSR read is granted on PCX
