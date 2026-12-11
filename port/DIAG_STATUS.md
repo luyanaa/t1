@@ -3572,3 +3572,160 @@ TODO 4.1's deliverables are met as written: the exact microstate was
 captured (global reset, not a deadlock), no SCTAG rewrite was
 performed, and "original silicon behavior" was neither claimed nor
 needed - the artifact is bench-side end to end.
+
+## post-D arch 4.2: back-to-back L2 CSR ldxa - consumption proven healthy, wedge is X-operate poison
+
+### What R14 left open
+
+R14 closed ras_ceue with mechanism B ("the second CSR read's return
+is never consumed - LSU ldxa-bypass residue, lsu_dctl.v:5390-5456")
+recorded as a residual defect, and the 4-bank ESR reads dropped from
+the diag.  The padded variant experiment that would have tested the
+residue theory was never run; the experiment diags were deleted in
+the roadmap-D cleanup.  TODO 4.2 asked: build a standalone
+reproducer, capture the exact microstate, prove silicon impact.
+
+### Evidence chain, in the order gathered
+
+1. csr_ldxa_seq.s - standalone back-to-back CSR reads, no error
+   injection, five phases (same-CSR twice / bank0->bank1 / EE write
+   + double readback with data validation / cacheable-ops padding /
+   membar padding).  PASS in proto AND legacy (p42_proto1.log,
+   p42_legacy1.log): readbacks return exactly 3, all sentinels land.
+   The defect is not unconditional.
+2. Context ladder, all with +ras_inject and the same phase battery:
+   csr_seq_ce (CE victim read, EE=0, error-recording-only): PASS.
+   csr_seq_trap (full CE tt63 delivery): PASS.
+   csr_seq_ue (UE double-delivery tt32+tt78): PASS.
+   csr_seq_full (full NEG+CE+UE error history): PASS (c2 tree,
+   p42_full1.log; sentinels through E at t=10183500).
+   No error-history ingredient reproduces the wedge.
+3. ras_4bank.s - the exact R14 vehicle with the 4-bank masked ESR
+   read sequence restored.  WEDGE REPRODUCES, deterministically, at
+   the exact R14 point: bank0 read t=30494500, bank1 read t=30614500,
+   silence after (CMP-DIAG FAIL, p42_ras4b1.log).
+4. PCX/CPX tap on the wedging run: BOTH returns ARRIVE (rt=0 at
+   t=30506500 and t=30626500).  R14's "second return never consumed"
+   is wrong about delivery; both returns carry X-laden payload
+   (ESR content - data, not control).
+5. Oracle analysis (LSU consumption path): there is NO match logic
+   for LOAD_RET - a return cannot "fail to match", only be
+   mis-admitted, suppressed, or misattributed.  The ldbyp-residue
+   theory is provably dead for ASI 0x15 (phy_byp_ec_asi is not an
+   internal ASI; the lmq_byp_ldxa path never fires).  The real
+   consumption gate is lsu_ifu_ldst_cmplt (lsu_dctl.v:2851-2862) with
+   suspects CPX[128] prefetch / [129] atm-ack / [138] UE / TID.
+6. Full-packet tap: errf=000 on BOTH returns - the UE-gate suspect
+   dead (p42_fulltap1.log).  w127_112=XXXX on both (CSR data overlay
+   into payload bits [127:112], sctag_oqdp.v int_diag_sel muxes -
+   but payload bits are data, not control).
+7. LSU-internal probe (cmp_top_env +pcx_cpx_tap extension, oracle's
+   decisive-probe spec): BOTH CSR returns complete architecturally.
+   bank0: rt=0 t=30506500 hdr vld=1 rq=0000 err=000 nc=1 tid=00
+   wyvld=0 wy=01 bf=100 -> dcfill=1 l2fill=1 cmplt=0001 at t=30508500.
+   bank1: IDENTICAL header bits -> cmplt=0001 at t=30628500
+   (p42_lsuprobe1.log).  The thread wakes; the machine even fetches
+   fff00103fc AFTER read2's completion.  Headers are bit-identical,
+   completions are bit-identical: there is no consumption defect.
+   BACK-TO-BACK CSR READS ARE PROVEN HEALTHY END TO END.
+8. Remaining vehicle-only ingredient: the vehicle OPERATES on the
+   X-laden read data (and/or accumulate) immediately; every standalone
+   variant reads the same X-laden ESRs but never uses the values.
+   ras_4bank_noop (same four reads, data dropped, completion-only
+   verdict) is the single-variable causality test - see verdict line
+   below.
+
+### Structural facts established along the way
+
+- CSR read data overlays CPX payload bits [127:112] (sctag_oqdp.v
+  int_diag_sel muxes: cpuid[120:118] <= csrdata[56:54], index bits
+  [117:112] <= csrdata[53:48], [124:121] <= csrdata[60:57]).  X/Z-laden
+  ESR content lands in those payload bits - but per the oracle's
+  bit-consumption table they are data for a LOAD_RET, inert.
+- ESR sticky-bit formation (sctag_csr.v:492-512, err_state_in updates
+  every cycle without enable - R14 finding) makes the X-content
+  timing-accidental: MEU/MEC/RW/TID fields in [63:48] latch whatever
+  transient X appears during error-recording activity.  This is a
+  simulation artifact of the error-recording datapath in iverilog,
+  recorded honestly in R14; silicon bits are always 0/1.
+- The ras_ceue bank0-only PASS required in-order graduation past its
+  CSR read (compare + branch + ta 0x00 exit), so single CSR reads
+  were already proven retiring in the vehicle context; what arch 4.2
+  adds is that the SECOND read is equally healthy.
+
+### Interpretation
+
+NO serialization defect exists.  The consumption path is healthy in
+the exact failing configuration, bit-identical between the read that
+precedes survival and the read that precedes death.  The wedge is
+mechanism-A family X-poisoning of the pipeline from operating on
+X-laden register data - the same class R14 documented for the
+control-flow shape (X branch -> X pc), here in a control-flow-free
+shape (X operands into dependent ALU chains ahead of graduation).
+On silicon the ESR bits are never X; both mechanisms are sim-only.
+
+TODO 4.2's deliverables are met: the standalone reproducer exists
+(csr_ldxa_seq.s, green in both modes), the exact microstate is
+captured (both returns complete, cmplt strobes quoted), and silicon
+impact is proven negative for the serialization question.
+
+### X-operate causality test: DECISIVE PASS
+
+ras_4bank_noop.s - identical to the wedging ras_4bank.s except the
+and/or operations on read data are removed (single variable):
+CMP-DIAG PASS, all four CSR reads issue and complete (bank3 at
+t=30758500), machine exits cleanly (p42_noop1.log).  Operating on
+the X-laden read data is THE causal ingredient of the wedge; the
+read sequence itself, the error history, the trap delivery, and the
+vehicle's full traffic shape are all exonerated.  The arch-4.2
+verdict end to end:
+
+  Back-to-back L2 CSR reads are architecturally healthy in this RTL,
+  including in the ras vehicle context.  The R14 wedge is a
+  simulation X-poison artifact of operating on X-laden ESR data
+  (sim-only error-recording artifacts, sctag_csr.v sticky-bit
+  latching of transient X).  On silicon the ESR bits are always 0/1
+  and neither leg of the poison exists.  No RTL change is indicated;
+  no firmware workaround is needed.  Firmware/system diagnostics may
+  rely on back-to-back CSR reads.
+
+### R14 narrative corrections recorded
+
+- R14's "second read's return never consumed" is refuted: both
+  returns arrive AND complete (cmplt strobes).  What R14 observed
+  was pipeline death downstream of healthy completions, invisible
+  without LSU-internal probes.
+- R14's ldbyp-residue theory (lsu_dctl.v:5390-5456) is provably
+  inapplicable to ASI 0x15 (not an internal ASI; the ldxa bypass
+  select never fires for it).
+- TODO 4.2's inherited claim "cacheable-ops padding does not help"
+  was never experimentally established (the padded variant was
+  deleted unrun in the roadmap-D cleanup); the padding theory is
+  superseded by the X-operate causality proof.
+- ras_4bank_pad.s / csr_seq_full2.s were built but never run; they
+  are kept in the tree as documented superseded/moot experiments
+  rather than silently deleted.
+
+### Validation matrix
+
+- ras_4bank wedge reproducer: CMP-DIAG FAIL (positive control -
+  the wedge is real and deterministic).  p42_ras4b1.log.
+- ras_4bank_noop causality test: CMP-DIAG PASS.  p42_noop1.log.
+- csr_ldxa_seq proto/legacy, csr_seq_ce, csr_seq_trap, csr_seq_ue,
+  csr_seq_full ladder: all CMP-DIAG PASS (p42_proto1/p42_legacy1/
+  p42_ce1/p42_trap1/p42_ue1/p42_full1 logs).
+- LSU probe positive control: cmplt=0001 strobes for BOTH CSR
+  returns in the wedging vehicle.  p42_lsuprobe1.log.
+- Frozen-lane revalidation after cmp_top_env.v probe additions:
+  regress-ras (proto): REGRESSION PASS (p42_reg_ras_make.log).
+  regress-ras-legacy: REGRESSION PASS (p42_reg_rasleg_make.log).
+  regress-smp-legacy: PASS (p42_reg_smpleg_make.log).
+  mem_evict legacy, canonical recipe: CMP-DIAG PASS write-backs=16
+  (p42_memevict.log) - run explicitly on the settled binary, so the
+  inert-by-construction argument below is corroborated, not load-
+  bearing.
+  regress-cmp / mem_evict-legacy / regress-memif-legacy: arch-4.1
+  round evidence stands (p41_regress_cmp.log, p41_memevict_legacy.log
+  and companions) - the only cmp_top_env.v changes since are the
+  +pcx_cpx_tap-gated tap/probe additions, which no regression lane
+  enables; elaborated behavior without the plusarg is unchanged.

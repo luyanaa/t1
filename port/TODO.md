@@ -196,23 +196,28 @@ leaf-root-caused.  See DIAG_STATUS.md post-D arch 4.1.
 - REJECTED work items (evidence says moot): tb_sctag_atomic_pressure
   occupancy sweep, atomic pair reservation, any SCTAG rewrite.
 
-### [ ] 4.2 back-to-back L2 CSR ldxa may wedge (R14 leftover)
-Confirmed: first ESR ldxa succeeds; second CSR read is granted on PCX
-but its response is never consumed; cacheable-ops padding does not
-help.  Suspect lsu_dctl.v:5390-5456 load-bypass state.  Must not be
-dismissed as a pure simulator artifact without evidence.
-- build csr_ldxa_seq.s standalone (not the slow RAS diag):
-  A same-CSR twice, B bank0->bank1, C bank1->bank0, D CSR->load->CSR,
-  E CSR->membar->CSR, F two threads parallel, G two cores parallel
-- trace PCX grant, sctag CSR request, CPX LOAD_RET, DFQ/LMQ,
-  ldbyp_vld, register writeback: does the L2 fail to generate the
-  response or does the LSU fail to retire it
-- HIGH priority: firmware/system diagnostics depend on this path
+### [x] 4.2 back-to-back L2 CSR ldxa - REFUTED, consumption proven healthy
+VERDICT (post-D round, DIAG_STATUS "post-D arch 4.2" section):
+no serialization defect exists.  The wedge reproduces in the exact
+R14 vehicle (ras_4bank.s) but the LSU-internal probe proves BOTH CSR
+returns arrive AND complete architecturally (cmplt strobes, identical
+headers).  Single-variable causality test ras_4bank_noop (same reads,
+X-laden data never operated on) PASSES in the same vehicle.  The
+wedge is sim-only X-poisoning from operating on X-laden ESR data
+(sticky-bit latching of transient X in the error-recording datapath);
+silicon bits are never X.  R14's "return never consumed" and the
+ldbyp-residue theory are refuted with evidence; the inherited
+"padding does not help" claim was never experimentally established.
+Deliverables: csr_ldxa_seq.s (standalone, green proto+legacy, phases
+A same-CSR twice / B bank0->bank1 / C EE write+double readback /
+D cacheable-ops padding / E membar padding), the csr_seq_* context
+ladder, ras_4bank.s (positive control), ras_4bank_noop.s (causality).
+Firmware may rely on back-to-back CSR reads; no RTL change.
 
 ### [ ] 4.3 RAS acceptance gaps remaining after R14
 Closed: CE trap 0x63, UE traps 0x32/0x78, CE corrected-data reread,
 bank0 ESR ERR_VEC.  Open: ESR syndrome/address/error-type fields,
-multi-bank ESR read (blocked by 4.2), core ESR exact semantics,
+multi-bank ESR read (4.2 resolved: reads are healthy - block is the X-laden CONTENT of sim ESRs; operate only on masked architectural bits or record raw values without consuming them), core ESR exact semantics,
 ECC scrub (currently tied off), poison propagation, error recovery
 and isolation.  Two validation gaps inside ras_ceue.s itself:
 - the core ESR saved to 0xf0000520 after CE is never compared

@@ -1909,6 +1909,65 @@ module cmp_top;
   initial begin
     tap_w0 = 0; tap_r0 = 0; tap_w1 = 0; tap_r1 = 0;
   end
+  // arch-4.2 decisive probe: oracle-recommended LSU internal state around
+  // every LOAD_RET delivery.  rt=0 fires the trailing window; the LSU nets
+  // printed are exactly the consumption gates of lsu_dctl.v:2851-2862 plus
+  // DFQ bookkeeping.  Discriminates prefetch-swallow / atm-ack / UE-gate /
+  // TID misattribution with one run.
+  reg [3:0] lsu_probe_win;
+  reg       lsu_probe_seen;
+  initial begin
+    lsu_probe_win = 4'b0;
+    lsu_probe_seen = 1'b0;
+  end
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (pcx_cpx_tap) begin
+      lsu_probe_win <= {lsu_probe_win[2:0],
+        (cmp_top.iop.cpx_spc0_data_rdy_cx2 === 1'b1 &&
+         cmp_top.iop.cpx_spc0_data_cx2[`CPX_VLD] === 1'b1 &&
+         cmp_top.iop.cpx_spc0_data_cx2[`CPX_RQ_HI:`CPX_RQ_LO] === 4'b0000)};
+      if (cmp_top.iop.cpx_spc0_data_rdy_cx2 === 1'b1 &&
+          cmp_top.iop.cpx_spc0_data_cx2[`CPX_VLD] === 1'b1 &&
+          cmp_top.iop.cpx_spc0_data_cx2[`CPX_RQ_HI:`CPX_RQ_LO] === 4'b0000 &&
+          cmp_top.iop.cpx_spc0_data_cx2[39:32] === 8'hxx ) begin end
+      if (cmp_top.iop.cpx_spc0_data_rdy_cx2 === 1'b1 &&
+          cmp_top.iop.cpx_spc0_data_cx2[`CPX_VLD] === 1'b1 &&
+          cmp_top.iop.cpx_spc0_data_cx2[`CPX_RQ_HI:`CPX_RQ_LO] === 4'b0000) begin
+        lsu_probe_seen <= 1'b1;
+        $display("[cmp_top_env] LSU0 t=%0t hdr: vld=%b rq=%b err=%b nc=%b tid=%b wyvld=%b wy=%b bf=%b",
+                 $time,
+                 cmp_top.iop.cpx_spc0_data_cx2[`CPX_VLD],
+                 cmp_top.iop.cpx_spc0_data_cx2[`CPX_RQ_HI:`CPX_RQ_LO],
+                 cmp_top.iop.cpx_spc0_data_cx2[`CPX_ERR_HI:`CPX_ERR_LO],
+                 cmp_top.iop.cpx_spc0_data_cx2[`CPX_NC],
+                 cmp_top.iop.cpx_spc0_data_cx2[`CPX_TH_HI:`CPX_TH_LO],
+                 cmp_top.iop.cpx_spc0_data_cx2[`CPX_WYVLD],
+                 cmp_top.iop.cpx_spc0_data_cx2[`CPX_WY_HI:`CPX_WY_LO],
+                 cmp_top.iop.cpx_spc0_data_cx2[`CPX_BF_HI:`CPX_BF_LO]);
+      end
+      if (lsu_probe_seen && |lsu_probe_win) begin
+        lsu_probe_seen <= 1'b0;
+      end
+      if (|lsu_probe_win) begin
+        $display("[cmp_top_env] LSU1 t=%0t dcfill=%b l2fill=%b cmplt=%b ldmiss=%b dfthr=%b lderr=%b atmst=%b pf2=%b memref=%b ibufb=%b dfqldv=%b dfqbypf=%b dfqadv=%b dfqtid=%b",
+                 $time,
+                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dcfill_active_e,
+                 cmp_top.iop.sparc0.lsu.g_b4_n.dctl.l2fill_vld_e,
+                 cmp_top.iop.sparc0.lsu.g_b4_n.dctl.lsu_ifu_ldst_cmplt,
+                 cmp_top.iop.sparc0.lsu.g_b4_n.dctl.lsu_ifu_ldst_miss_w,
+                 cmp_top.iop.sparc0.lsu.g_b4_n.dctl.dfill_thread0,
+                 cmp_top.iop.sparc0.lsu.qdp2.lsu_cpx_pkt_ld_err,
+                 cmp_top.iop.sparc0.lsu.qdp2.lsu_cpx_pkt_atm_st_cmplt,
+                 cmp_top.iop.sparc0.lsu.g_b4_n.dctl.lsu_cpx_pkt_prefetch2,
+                 cmp_top.iop.sparc0.lsu.g_b4_n.dctl.memref_e,
+                 cmp_top.iop.sparc0.ifu.ifqctl.ifu_lsu_ibuf_busy,
+                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.lsu_dfq_ld_vld,
+                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_byp_full,
+                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_rd_advance,
+                 cmp_top.iop.sparc0.lsu.qdp2.dfq_tid);
+      end
+    end
+  end
   always @(posedge cmp_top.iop.cmp_gclk) begin
     if (cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD] === 1'b1) begin
       tap_q0[tap_w0[1:0]] <= cmp_top.iop.spc0_pcx_data_pa;
@@ -1940,7 +1999,10 @@ module cmp_top;
       // CPX deliveries: rdy is the validity strobe, raw bus positive.
       if (cmp_top.iop.cpx_spc0_data_rdy_cx2 === 1'b1 &&
           cmp_top.iop.cpx_spc0_data_cx2[`CPX_VLD] === 1'b1)
-        $display("[cmp_top_env] CPX0 t=%0t rt=%h thr=%h pa/way=%h iinv=%b dinv=%b invpa=%b%b invidx=%h",
+        // arch-4.2: errf (CPX error field [139:137]) added - CSR read
+        // returns after error-recording activity may carry error tags
+        // that change LSU consumption semantics.
+        $display("[cmp_top_env] CPX0 t=%0t rt=%h thr=%h pa/way=%h iinv=%b dinv=%b invpa=%b%b invidx=%h errf=%h",
                  $time, cmp_top.iop.cpx_spc0_data_cx2[`CPX_RQ_HI:`CPX_RQ_LO],
                  cmp_top.iop.cpx_spc0_data_cx2[`CPX_TH_HI:`CPX_TH_LO],
                  cmp_top.iop.cpx_spc0_data_cx2[39:0],
@@ -1948,7 +2010,20 @@ module cmp_top;
                  cmp_top.iop.cpx_spc0_data_cx2[`CPX_DINV],
                  cmp_top.iop.cpx_spc0_data_cx2[`CPX_INVPA5],
                  cmp_top.iop.cpx_spc0_data_cx2[`CPX_INVPA4],
-                 cmp_top.iop.cpx_spc0_data_cx2[`CPX_INV_IDX_HI:`CPX_INV_IDX_LO]);
+                 cmp_top.iop.cpx_spc0_data_cx2[`CPX_INV_IDX_HI:`CPX_INV_IDX_LO],
+                 cmp_top.iop.cpx_spc0_data_cx2[`CPX_ERR_HI:`CPX_ERR_LO]);
+        // arch-4.2: the CSR-overlay control window [127:112] and data
+        // high bits - csr_rd_data[63:48] overlays payload[127:112]
+        // (sctag_oqdp.v int_diag_sel muxes), so X/Z ESR content lands
+        // in bits the LSU may compare.  Printed for every packet;
+        // volume is acceptable in windowed diag runs.
+        $display("[cmp_top_env] CPX0X t=%0t rt=%h w127_112=%h w111_96=%h w95_64=%h w63_32=%h w31_0=%h",
+                 $time, cmp_top.iop.cpx_spc0_data_cx2[`CPX_RQ_HI:`CPX_RQ_LO],
+                 cmp_top.iop.cpx_spc0_data_cx2[127:112],
+                 cmp_top.iop.cpx_spc0_data_cx2[111:96],
+                 cmp_top.iop.cpx_spc0_data_cx2[95:64],
+                 cmp_top.iop.cpx_spc0_data_cx2[63:32],
+                 cmp_top.iop.cpx_spc0_data_cx2[31:0]);
 `ifdef RTL_SPARC1
       if ((|cmp_top.iop.pcx_spc1_grant_px) === 1'b1) begin
         if (tap_w1 == tap_r1)
