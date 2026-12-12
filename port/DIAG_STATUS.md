@@ -3729,3 +3729,166 @@ verdict end to end:
   and companions) - the only cmp_top_env.v changes since are the
   +pcx_cpx_tap-gated tap/probe additions, which no regression lane
   enables; elaborated behavior without the plusarg is unchanged.
+
+## post-D arch 4.3: RAS acceptance gaps - closed (2026-12-12)
+
+### The X-laden ESR mystery - root cause, end to end
+
+The ESR fields (MEU/MEC/RW/syndrome/TID) that read X since R14 are a
+sim-only artifact with a fully proven mechanism:
+
+1. Mid-reset the error-detector inputs to the sctag recording network
+   are X (the detector pipeline flops are initial-block-only
+   `dff_s_por0` and the dp buses they sample are X in flight).
+2. A transient X in `err_state_in` reaches the sticky ESR recurrence
+   `csr_l2_errstate_reg = (reg & ~wr) | err_state_in` (sctag_csr.v
+   :480-512) - and X in a sticky recurrence can never be flushed.
+   Captured directly: `csr_l2_errstate_reg` bits VEC/VEU/MEC/MEU and
+   syndrome[31:0] flip 0 -> X at t=15500 (reset window) with the
+   write-enable quiet (ESI4 probe, p43clr1/p43clr2 logs).
+3. The poison is invisible while quiet because every `err_status_in`
+   output is `~(priority terms) & new` - with `new=0` the X feedback
+   (`error_status_vec/veu`) is masked.  The first real error records
+   through `~(X | ...) & 1 = X` and the register reads X forever.
+   (Captured: `err_state_new_c9[DAC]=1` clean while
+   `err_status_in[DAC]=X` with every detector input clean - ESI2/ESI3
+   probes; only the feedback bits can produce that X.)
+4. This is the exact analog of silicon power-up randomness: on real
+   hardware the ESR contents after reset are meaningless by design,
+   and production firmware clears them before use.  The silicon-truth
+   diagnostic `err_dram_ld_dacc_in.s:115-125` does exactly this -
+   `clear_all_status_registers` writes `L2_ES_W1C_VALUE =
+   0xc03ffff800000000` (MEU|MEC|LDAC..VEU) to each bank's ESR.
+5. The arch-4.2 wedge mechanism is fully explained as a second-order
+   consumer of this artifact: X-laden ESR content operated on by
+   `and`/`or` poisons control flow (X & 0 = 0 keeps the mask idiom
+   safe; the wedge needed consumption of unmasked/under-masked bits).
+
+### The decisive experiment (ras_4bank_clr, CMP-DIAG PASS)
+
+`ras_4bank_clr.s` = the exact wedging vehicle (ras_4bank) plus ONE
+change: the production-firmware W1C clear of all four banks' ESRs
+after the EE writes.  Result (p43clr2.log):
+
+- CMP-DIAG PASS.  The machine completes the entire program INCLUDING
+  the same `and`/`or` consumption of CSR read data that wedged
+  ras_4bank deterministically.  The wedge is dead under boot hygiene.
+- Raw per-bank ESR captures (STL2 evidence):
+    bank0  0x4000041000000000   = MEC|DAC|VEC, TID=0, syndrome 0
+    bank1  0x8000020800000000   = MEU|DAU|VEU, TID=0, syndrome 0
+    bank2  0x0000000000000000   = nothing recorded
+    bank3  0x0000000000000000   = untouched
+- bank1 matches the legacy silicon-truth expectation for a load UE
+  EXACTLY, including MEU: err_dram_ld_dacc_in.s:216-235 expects
+  LDAU|VEU|MEU|TID for the re-read (DAU for the fill-time recording)
+  and documents MEU as wont-fix bug 5513.  The port reproduces it.
+- bank2 (the NEG victim, read with EE=0) records nothing: error
+  recording, not just trapping, is EE-gated on the fill path
+  (sctag_decc_ctl.v:286-288 `retdp_err_c7` qualified by error_ceen/
+  error_nceen).
+- The victim-line preloads are now full-line (all eight 64-bit lanes
+  defined, cmp_top_env.v): X ECC from uninitialized lanes is no
+  longer a confound for the SECDED datapath.  (The recording-field X
+  was NOT caused by lane-X - proven by ESR fields staying X with
+  clean victim data - but the preload fidelity fix stands on its own.)
+
+### Items closed in this round
+
+- **UE dual-delivery (0x32+0x78) is architecturally correct** - not a
+  deviation.  UltraSPARC T1 Supplement 12.8.3.1 (fill-first rule):
+  the fill error reports disrupting `data_error` (0x78) to the
+  errorsteer strand, and the reissued/reported load takes the precise
+  `data_access_error` (0x32).  Sun's own arch diagnostics install and
+  check BOTH handlers (err_dram_ld_dacc_in.s:24-25,170-176:
+  "a disrupting 0x78 trap will follow a 0x32 precise trap").  The two
+  RTL paths are independent by construction (IFU ue_rep -> 0x78 vs
+  LSU async -> 0x32, no interlock - sparc_ifu_errctl.v:1210-1217,
+  lsu_dctl.v:5728-5806).  sun4v OS handling tolerates both: the
+  hypervisor converts each to resumable/non-resumable error-queue
+  entries; page retirement by PA is idempotent (PRD_DUPLICATE).
+  Documentation correction: the R14 "spec precise-only intent" note
+  was a misreading of the simplified Micro Architecture text; the
+  Supplement is authoritative.
+- **Core ESR exact semantics**: an L2 correctable error sets NO
+  error-type bit in the SPARC ESR - "l2ce's are not logged in sparc"
+  (sparc_ifu_errctl.v:916 comment).  Validated exactly: ras_ceue now
+  compares the core ESR to 0x30000000 (priv + hardwired 3'b100
+  constant, everything else zero; STL2 evidence data=0000000030000000
+  in the passing run).
+- **ras_ceue internal gaps closed**: the CE data compare now covers
+  BOTH the original error-triggering load's data (the actual error
+  path) and the re-read; the core-ESR snapshot is compared, not just
+  recorded.  CMP-DIAG PASS (p43ceue1.log).
+- **Multi-bank ESR read**: restored in ras_ceue with the R14-era
+  omissions removed; all four banks read, captured raw, and
+  validated per-bank (bank0 VEC|DAC+TID0, bank1 MEU|DAU|VEU+TID0 with
+  VEC/DAC clear, bank2/bank3 bits[63:35]==0).  The 4.2 consumption
+  hazard is eliminated by the boot W1C clear, not by masking.
+- **Poison propagation: characterized, implemented-by-design.**
+  T1 has no dedicated poison marker; the poison IS the ECC/parity
+  encoding: (1) DRAM read UE returns raw data + forced-corrupt ECC
+  (dram_l2if.v:1555-1564,1589-1592); the L2 fill stores data+ECC
+  verbatim (scbuf_fbd.v:148-170).  (2) The LSU writes the L1 line
+  with all 16 parity bits inverted on a UE fill (lsu_qdp2.v:926-955,
+  Bug 4125) - a later L1 hit is a DDC parity error that refetches
+  from L2, which re-detects the poisoned ECC.  (3) Eviction writeback
+  XORs poison into regenerated DRAM ECC (dram_dp.v:338-352) - a
+  closed poison loop through DRAM.  (4) UE load data never reaches
+  the architectural register file or bypass (lsu_dctl.v:2559-2572
+  suppresses dfill_vld; completion lsu_ifu_ldst_cmplt is suppressed
+  with NCEEN - lsu_dctl.v:2845-2922).  (5) Every downstream consumer
+  (store-merge bsc_rd, eviction, DMA rdmard, scrub) re-decodes ECC
+  and re-reports via fb_uerr_pend -> disrupting 0x78 at the next
+  fill (sctag_fbctl.v:2060-2073,2116-2120).  Isolation beyond
+  poison+report is delegated to software (hypervisor/OS page retire),
+  matching Supplement Appendix G.7 "Data Poisoning".
+  Caveat documented: with L2 EE=1 but SPARC NCEEN=0, a UE load
+  retires as a silent no-write (destination unwritten, no trap) while
+  still logging LDAU - a real RTL behavior of the NCEEN-gating
+  asymmetry (unc_err_trap not NCEEN-qualified vs completion
+  NCEEN-qualified).
+- **ECC scrub: closed as architectural characterization + bench
+  limitation.**  L2 scrub machinery exists (sctag_csr.v:340-356,
+  interval 1M-4B cycles, fires on next fill after expiry) but is
+  untestable at diag timescales.  DRAM scrub is unimplementable in
+  this bench: dram_l2mem implements no scrub engine and the legacy
+  scrub-status outputs are tied to 0 (dram_l2mem.v:767-781, the R14
+  fix); err_dram_scrub_cecc/uecc.s are not portable here.
+
+### Open precision items (documented, not blocking)
+
+- bank0 records MEC=1 for the single-bit CE victim where post-ECO-6668
+  silicon expects SEC-only (err_dram_ld_cecc_in.s comments).  Likely
+  the fill-path DAC recording vs the access-path LDAC detection
+  interacting with the "multiple correctable" compare, but the exact
+  divergence is unresolved.  MEC is deliberately NOT validated in
+  ras_ceue.
+- Syndrome fields read 0 in both recording banks.  Legacy diagnostics
+  explicitly decline to check the L2 syndrome ("varies with
+  environment timing"); whether the zero is correct for fill-path
+  recordings or a capture-path artifact is unresolved.  Syndrome is
+  deliberately NOT validated in ras_ceue.
+- The bench-level lesson, recorded as a standing rule for all future
+  RAS diags: **clear the L2 ESRs (and, per the legacy idiom, the DRAM
+  and core ESRs) at boot before relying on error-recording content.**
+  This is not a workaround for an RTL bug - it is production firmware
+  practice, and the X behavior it avoids is the sim analog of silicon
+  power-up randomness.
+
+### Validation matrix (this round)
+
+- ras_4bank_clr (proto): CMP-DIAG PASS, wedge dead under consumption,
+  raw captures clean (p43clr2_make.log/p43clr2.log).
+- ras_ceue upgraded (proto): REGRESSION PASS (p43_regras.log); raw
+  captures inside the lane log confirm bank0 0x4000041000000000,
+  bank1 0x8000020800000000, bank2/3 zero.
+- ras_ceue upgraded (legacy): REGRESSION PASS (p43_regrasleg.log);
+  identical raw captures in the legacy lane log.
+- regress-smp-legacy: REGRESSION PASS (smp: dual-core coherence
+  legacy) (p43_smpleg.log).
+- mem_evict legacy, canonical recipe: CMP-DIAG PASS write-backs=16
+  (p43_memevict_make.log).  Both corroboration lanes ran explicitly
+  on the settled binary; the inert-by-construction argument (this
+  round's cmp_top_env.v changes are ras_inject preload content and
+  +pcx_cpx_tap-gated probes, inert without their plusargs) is
+  corroborated, not load-bearing.

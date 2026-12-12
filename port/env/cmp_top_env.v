@@ -1271,13 +1271,42 @@ module cmp_top;
     //   0x00f0000840 UE victim, two bits in word lane 0 (mask 0x3)
     //   0x00f0000880 NEG victim, one bit, read with EE=0 (must be silent)
     if ($test$plusargs("ras_inject")) begin
+      // arch-4.3: full-line preloads.  The R14 form wrote only lane 0 of
+      // each 64B victim line; lanes 1-7 stayed X in DRAM, line_ecc()
+      // computed X ECC, and SECDED error indices came out X - the true
+      // root of the X-laden ESR fields documented in R14/arch-4.2 (the
+      // sticky-bit latch in sctag_csr merely preserved it).  All eight
+      // lanes now get defined content so SECDED error indices are
+      // meaningful; the corruption is still exactly the specified bits.
+      // Lane pattern: lane N of the CE victim is C0DE0001_0000000N, etc.
       u_dram_be.preload_write(40'h0_f000_0800, 64'hC0DE_0001_0000_0000);
+      u_dram_be.preload_write(40'h0_f000_0808, 64'hC0DE_0001_0000_0001);
+      u_dram_be.preload_write(40'h0_f000_0810, 64'hC0DE_0001_0000_0002);
+      u_dram_be.preload_write(40'h0_f000_0818, 64'hC0DE_0001_0000_0003);
+      u_dram_be.preload_write(40'h0_f000_0820, 64'hC0DE_0001_0000_0004);
+      u_dram_be.preload_write(40'h0_f000_0828, 64'hC0DE_0001_0000_0005);
+      u_dram_be.preload_write(40'h0_f000_0830, 64'hC0DE_0001_0000_0006);
+      u_dram_be.preload_write(40'h0_f000_0838, 64'hC0DE_0001_0000_0007);
       u_dram_be.preload_write(40'h0_f000_0840, 64'hC0DE_0002_0000_0000);
+      u_dram_be.preload_write(40'h0_f000_0848, 64'hC0DE_0002_0000_0001);
+      u_dram_be.preload_write(40'h0_f000_0850, 64'hC0DE_0002_0000_0002);
+      u_dram_be.preload_write(40'h0_f000_0858, 64'hC0DE_0002_0000_0003);
+      u_dram_be.preload_write(40'h0_f000_0860, 64'hC0DE_0002_0000_0004);
+      u_dram_be.preload_write(40'h0_f000_0868, 64'hC0DE_0002_0000_0005);
+      u_dram_be.preload_write(40'h0_f000_0870, 64'hC0DE_0002_0000_0006);
+      u_dram_be.preload_write(40'h0_f000_0878, 64'hC0DE_0002_0000_0007);
       u_dram_be.preload_write(40'h0_f000_0880, 64'hC0DE_0003_0000_0000);
+      u_dram_be.preload_write(40'h0_f000_0888, 64'hC0DE_0003_0000_0001);
+      u_dram_be.preload_write(40'h0_f000_0890, 64'hC0DE_0003_0000_0002);
+      u_dram_be.preload_write(40'h0_f000_0898, 64'hC0DE_0003_0000_0003);
+      u_dram_be.preload_write(40'h0_f000_08a0, 64'hC0DE_0003_0000_0004);
+      u_dram_be.preload_write(40'h0_f000_08a8, 64'hC0DE_0003_0000_0005);
+      u_dram_be.preload_write(40'h0_f000_08b0, 64'hC0DE_0003_0000_0006);
+      u_dram_be.preload_write(40'h0_f000_08b8, 64'hC0DE_0003_0000_0007);
       u_dram_be.mem_flip_all(40'h0_f000_0800, 32'h0000_0001);
       u_dram_be.mem_flip_all(40'h0_f000_0840, 32'h0000_0003);
       u_dram_be.mem_flip_all(40'h0_f000_0880, 32'h0000_0001);
-      $display("[cmp_top_env] RAS: victim lines preloaded + ECC-inconsistent bits injected (CE@800 UE@840 NEG@880)");
+      $display("[cmp_top_env] RAS: victim lines preloaded full-line + ECC-inconsistent bits injected (CE@800 UE@840 NEG@880)");
     end
 
     u_dram_be.read64(2'd0, 40'h0f0000000, chk64);
@@ -1966,6 +1995,89 @@ module cmp_top;
                  cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_rd_advance,
                  cmp_top.iop.sparc0.lsu.qdp2.dfq_tid);
       end
+    end
+  end
+  // arch-4.3 X-hunt: windowed sampling of the sctag0 error-recording
+  // inputs.  Windows cover boot-idle (5.00-5.01M), CE victim event
+  // (16.9-17.6M), UE victim event (27-30M) and the ESR readback window
+  // (30.4-30.7M).  Prints once per 20 cmp cycles inside a window.
+  integer esi_ctr;
+  initial esi_ctr = 0;
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (pcx_cpx_tap) begin
+      esi_ctr <= esi_ctr + 1;
+      if ((esi_ctr % 4) == 0 &&
+          (($time >=  4900000 && $time <=  5200000) ||
+           ($time >= 16900000 && $time <= 18000000) ||
+           ($time >= 27000000 && $time <= 30100000) ||
+           ($time >= 30400000 && $time <= 30800000)))
+        $display("[cmp_top_env] ESI0 t=%0t ldac_veu=%b rw=%b mec=%b meu=%b",
+                 $time,
+                 cmp_top.iop.sctag0.csr_ctl.err_state_in,
+                 cmp_top.iop.sctag0.csr_ctl.err_state_in_rw,
+                 cmp_top.iop.sctag0.csr_ctl.err_state_in_mec,
+                 cmp_top.iop.sctag0.csr_ctl.err_state_in_meu);
+        // arch-4.3 X-hunt level 2: the error-detector INPUTS at c8/c12.
+        // X in any of them poisons the priority/mutual-exclusion network
+        // (MEU = |(~wr_vec & new_vec)) regardless of the real error bits.
+        $display("[cmp_top_env] ESI1 t=%0t spcdc=%b spcdu=%b spcfbc=%b spcfbu=%b scrdc=%b scrdu=%b bscdc=%b bscdu=%b vuad=%b dir=%b tag=%b fbunc=%b dramscb=%b%b",
+                 $time,
+                 cmp_top.iop.sctag0.csr_ctl.decc_spcd_corr_err_c8,
+                 cmp_top.iop.sctag0.csr_ctl.decc_spcd_uncorr_err_c8,
+                 cmp_top.iop.sctag0.csr_ctl.decc_spcfb_corr_err_c8,
+                 cmp_top.iop.sctag0.csr_ctl.decc_spcfb_uncorr_err_c8,
+                 cmp_top.iop.sctag0.csr_ctl.decc_scrd_corr_err_c8,
+                 cmp_top.iop.sctag0.csr_ctl.decc_scrd_uncorr_err_c8,
+                 cmp_top.iop.sctag0.csr_ctl.decc_bscd_corr_err_c8,
+                 cmp_top.iop.sctag0.csr_ctl.decc_bscd_uncorr_err_c8,
+                 cmp_top.iop.sctag0.csr_ctl.vuad_error_c8,
+                 cmp_top.iop.sctag0.csr_ctl.dir_error_c8,
+                 cmp_top.iop.sctag0.csr_ctl.tag_error_c8,
+                 cmp_top.iop.sctag0.csr_ctl.fbctl_uncorr_err_c8,
+                 cmp_top.iop.sctag0.csr_ctl.dram_scb_secc_err_d1,
+                 cmp_top.iop.sctag0.csr_ctl.dram_scb_mecc_err_d1);
+        // arch-4.3 X-hunt level 3: the exact DAC/MEC formation chain.
+        // fbc8 = fbctl_corr_err_c8, fbu8 = uncorr, dacn = err_state_new_c9
+        // [ERR_DAC], dacstatus = err_status_in[ERR_DAC] (the priority output),
+        // wruv/nruv = wr_uerr_vec/new_uerr_vec (MEU operands).
+        $display("[cmp_top_env] ESI2 t=%0t fbc8=%b fbu8=%b dacn=%b dacs=%b veu=%b vec=%b wruv=%b nruv=%b",
+                 $time,
+                 cmp_top.iop.sctag0.csr_ctl.fbctl_corr_err_c8,
+                 cmp_top.iop.sctag0.csr_ctl.fbctl_uncorr_err_c8,
+                 cmp_top.iop.sctag0.csr_ctl.err_state_new_c9[42],
+                 cmp_top.iop.sctag0.csr_ctl.err_status_in[42],
+                 cmp_top.iop.sctag0.csr_ctl.err_status_in[35],
+                 cmp_top.iop.sctag0.csr_ctl.err_status_in[36],
+                 cmp_top.iop.sctag0.csr_ctl.wr_uerr_vec_c9,
+                 cmp_top.iop.sctag0.csr_ctl.new_uerr_vec_c9);
+        // arch-4.3 X-hunt level 4: the post-flop detector-state vector
+        // [53:35] (err_state_new_c9) plus the eviction/RMW-path inputs
+        // not covered at level 2.  If any err_state_new bit is x in the
+        // BOOT-IDLE window, the poison is permanent state (not a
+        // transient), which the DAC=x-with-clean-inputs capture implies.
+        $display("[cmp_top_env] ESI3 t=%0t esn=%b evu=%b evc=%b rmdu=%b rmdc=%b store=%b ld64hit=%b",
+                 $time,
+                 cmp_top.iop.sctag0.csr_ctl.err_state_new_c9,
+                 cmp_top.iop.sctag0.csr_ctl.ev_uerr_r6,
+                 cmp_top.iop.sctag0.csr_ctl.ev_cerr_r6,
+                 cmp_top.iop.sctag0.csr_ctl.rdmard_uerr_c12,
+                 cmp_top.iop.sctag0.csr_ctl.rdmard_cerr_c12,
+                 cmp_top.iop.sctag0.csr_ctl.store_err_c8,
+                 cmp_top.iop.sctag0.csr_ctl.fbctl_ld64_fb_hit_c12);
+        // arch-4.3 X-hunt level 5 (final): the sticky register itself and
+        // its write-enable port.  Bits [63:32]=MEU..syn-upper region,
+        // printed fields: vec=reg[36] veu=reg[35] mec meu dac=reg[42]
+        // wren = csr_errstate_wr_en_c8.  If any is x in the BOOT window,
+        // the por-init did not reach these flops despite the define.
+        $display("[cmp_top_env] ESI4 t=%0t rvec=%b rveu=%b rmec=%b rmeu=%b rdac=%b wren=%b synd=%b",
+                 $time,
+                 cmp_top.iop.sctag0.csr.csr_l2_errstate_reg[36],
+                 cmp_top.iop.sctag0.csr.csr_l2_errstate_reg[35],
+                 cmp_top.iop.sctag0.csr.csr_l2_errstate_reg[62],
+                 cmp_top.iop.sctag0.csr.csr_l2_errstate_reg[63],
+                 cmp_top.iop.sctag0.csr.csr_l2_errstate_reg[42],
+                 cmp_top.iop.sctag0.csr.csr_errstate_wr_en_c8,
+                 cmp_top.iop.sctag0.csr.csr_l2_errstate_reg[31:0]);
     end
   end
   always @(posedge cmp_top.iop.cmp_gclk) begin

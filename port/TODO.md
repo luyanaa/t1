@@ -214,18 +214,27 @@ D cacheable-ops padding / E membar padding), the csr_seq_* context
 ladder, ras_4bank.s (positive control), ras_4bank_noop.s (causality).
 Firmware may rely on back-to-back CSR reads; no RTL change.
 
-### [ ] 4.3 RAS acceptance gaps remaining after R14
-Closed: CE trap 0x63, UE traps 0x32/0x78, CE corrected-data reread,
-bank0 ESR ERR_VEC.  Open: ESR syndrome/address/error-type fields,
-multi-bank ESR read (4.2 resolved: reads are healthy - block is the X-laden CONTENT of sim ESRs; operate only on masked architectural bits or record raw values without consuming them), core ESR exact semantics,
-ECC scrub (currently tied off), poison propagation, error recovery
-and isolation.  Two validation gaps inside ras_ceue.s itself:
-- the core ESR saved to 0xf0000520 after CE is never compared
-- the first (demand) CE load's data is saved but the final compare
-  uses the later reread - the original error-triggering load's data
-  correctness is unproven
-- keep UE dual-delivery (0x32+0x78) as an architectural-compatibility
-  investigation: spec vs implementation vs OS handling
+### [x] 4.3 RAS acceptance gaps remaining after R14 - closed (DIAG_STATUS arch-4.3)
+Root cause of the X-laden ESR content proven end to end: reset-window
+detector transients seal into the sticky ESR recurrence (sim analog of
+silicon power-up randomness); production firmware practice is W1C-clear
+at boot (err_dram_ld_dacc_in.s:115), now implemented in ras_ceue.
+Decisive experiment ras_4bank_clr PASSES: wedge dead under the exact
+and/or consumption that killed ras_4bank, all four banks' raw ESRs
+clean and architecturally meaningful (bank0 MEC|DAC|VEC, bank1
+MEU|DAU|VEU matching legacy silicon truth incl. wont-fix bug 5513,
+bank2/3 zero).  Closed items: core ESR exact semantics (exactly
+0x30000000 - "l2ce's are not logged in sparc"), both ras_ceue internal
+validation gaps, multi-bank ESR read with per-bank validation in
+ras_ceue, UE dual-delivery (architecturally correct per T1 Supplement
+12.8.3.1 fill-first rule + Sun arch diag expectations), poison
+propagation (implemented by design - poison IS the ECC/parity
+encoding, closed loop DRAM<->L2<->L1, no dedicated marker; isolation
+delegated to software), ECC scrub (closed as bench limitation -
+dram_l2mem has no scrub engine; L2 scrub untestable at diag
+timescales).  Open precision items documented: MEC=1 vs post-ECO-6668
+SEC-only expectation; syndrome reads zero (both deliberately excluded
+from validation, not blocking).
 
 ## 5. Per-module validation gaps
 

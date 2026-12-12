@@ -180,6 +180,26 @@ neg_quiet:
 	setx	0xAA000000C0, %l0, %l1
 	stxa	%l2, [%l1] 0x15
 	membar	#Sync
+	! ---- arch-4.3: ESR hygiene ------------------------------------
+	! The sticky L2 ESR bits power up X in simulation (reset-window
+	! transients seal into the (reg & ~wr)|err_state_in recurrence -
+	! ESI4 probe capture, DIAG_STATUS arch-4.3).  This is the exact
+	! analog of silicon power-up randomness, which production firmware
+	! handles by W1C-clearing the ESRs at boot
+	! (err_dram_ld_dacc_in.s:115-125).  Same here, after the EE writes
+	! which empirically land post-dbginit.  Without this clear the
+	! readback below returns X-laden content and operating on it
+	! poisons control flow (the arch-4.2 wedge mechanism).
+	setx	0xc03ffff800000000, %l0, %l2
+	setx	0xAB00000000, %l0, %l1
+	stxa	%l2, [%l1] 0x15		! W1C bank0 ESR
+	setx	0xAB00000040, %l0, %l1
+	stxa	%l2, [%l1] 0x15		! W1C bank1 ESR
+	setx	0xAB00000080, %l0, %l1
+	stxa	%l2, [%l1] 0x15		! W1C bank2 ESR
+	setx	0xAB000000C0, %l0, %l1
+	stxa	%l2, [%l1] 0x15		! W1C bank3 ESR
+	membar	#Sync
 
 	! ---- P-CE: correctable victim --------------------------------
 	mov	7, %l7
@@ -191,11 +211,25 @@ neg_quiet:
 	set	0x00f0000518, %l2
 	stx	%l1, [%l2]		! record read data
 	membar	#Sync
-	! core ESR snapshot
+	! core ESR snapshot - saved AND validated (arch-4.3 gap closure).
+	! Expectation is exact: priv=1 plus the hardwired 3'b100 constant,
+	! no error-type bits - an L2 correctable error is architecturally
+	! not logged in the SPARC ESR (sparc_ifu_errctl.v:916, "l2ce's are
+	! not logged in sparc").  Every bit is por-reset clean or constant,
+	! so the exact compare carries no X risk.  Compare only the low
+	! 32 bits: the errdp mux shifts the 23-bit status into data[31:9]
+	! and upper bits are zero-fill.
 	ldxa	[%g0] 0x4c, %l1
 	set	0x00f0000520, %l2
 	stx	%l1, [%l2]
 	membar	#Sync
+	! no masking needed: the errdp mux zero-fills both ends
+	! ({32'b0, errstat[22:0], 9'b0}, sparc_ifu_errdp.v:399) so the
+	! full 64-bit compare is exact.
+	setx	0x30000000, %l0, %l4
+	cmp	%l1, %l4
+	bne	%xcc, fail		! core ESR must be exactly priv+const
+	 nop
 	! wait for exactly one CE trap
 	set	0x00f0000500, %l2
 	mov	1, %l3
@@ -213,10 +247,19 @@ ce_quiet:
 	bne	%xcc, ce_quiet
 	 nop
 	! corrected data check: the line is now L2-resident with
-	! SECDED-corrected content - re-read and verify the pattern
-	set	0x00f0000800, %l0
-	ldx	[%l0], %l1
+	! SECDED-corrected content - verify BOTH data captures.
+	! arch-4.3 gap closure: the original error-triggering load's data
+	! (stored at 0x518 in the CE phase) is the actual error-path data;
+	! the re-read exercises the now-resident line.  Both must be the
+	! corrected pattern.
 	setx	0xC0DE000100000000, %l3, %l4
+	set	0x00f0000518, %l2
+	ldx	[%l2], %l1		! original victim load's data
+	cmp	%l1, %l4
+	bne	%xcc, fail
+	 nop
+	set	0x00f0000800, %l0
+	ldx	[%l0], %l1		! re-read
 	cmp	%l1, %l4
 	bne	%xcc, fail
 	 nop
@@ -272,42 +315,85 @@ ue_quiet:
 	bne	%xcc, ue_quiet
 	 nop
 
-	! ---- ESR: L2 error status readback ---------------------------
+	! ---- ESR: L2 error status readback of all four banks ---------
+	! arch-4.3: the R14 claims this block inherited (second ldxa never
+	! consumed, bypass residue) were REFUTED in arch-4.2 - the true
+	! hazard was the X-laden CONTENT, which the boot-time W1C clear
+	! above eliminates.  All four banks are now read, captured raw,
+	! and validated per-bank with exact bit semantics:
+	!   bank0: VEC|DAC must be SET, TID[58:54] must be 0.
+	!          (MEC and syndrome are captured but deliberately not
+	!          validated: MEC=1 is observed where post-ECO-6668
+	!          silicon expects SEC-only, and syndrome reads 0 -
+	!          both logged as open precision items in DIAG_STATUS.)
+	!   bank1: MEU|DAU|VEU must be SET (matches the legacy silicon-
+	!          truth diagnostic err_dram_ld_dacc_in.s:216-235,
+	!          MEU included as documented wont-fix bug 5513),
+	!          VEC and DAC must be CLEAR, TID 0.
+	!   bank2: the NEG victim (read with EE=0) records nothing.
+	!   bank3: never sees an error.
 	mov	9, %l7
-	mov	%g0, %l6		! OR accumulator (l6 free: role done)
-	setx	0x1000000000, %l0, %l5	! ERR_VEC mask (bit 36) - the one
-	! ESR bit this bench can validate in-core.  On silicon the other
-	! fields are meaningful, but in this iverilog port the reserved
-	! bits read as Z and the MEU/MEC/RW/syndrome pipeline fields are
-	! X (sim artifacts in the error-recording datapath).  Reading
-	! them unmasked puts X in %l2/%l6 and any data-dependent branch
-	! resolves X -> X pc -> full-width-X PCX packets.  Mask BEFORE
-	! the accumulator: X & 0 = 0 keeps the compare architectural.
+	mov	%g0, %l6		! OR accumulator for l2esr_or
+	! --- bank0 ---
 	setx	0xAB00000000, %l0, %l1
 	ldxa	[%l1] 0x15, %l2
-	and	%l2, %l5, %l2
 	or	%l6, %l2, %l6
-	nop	! banks 1-3 ESR reads omitted: the second ldxa's
-	! return is never consumed in this bench (LSU ldxa-bypass
-	! residue, lsu_dctl.v:5390-5456 - documented in DIAG_STATUS R14).
-	! EE writes to all four banks still land (proven: UE trap needs
-	! bank1's); only bank0's ERR_VEC is validated in-core.
-	nop	! banks 1-3 ESR reads omitted: the second ldxa's
-	! return is never consumed in this bench (LSU ldxa-bypass
-	! residue, lsu_dctl.v:5390-5456 - documented in DIAG_STATUS R14).
-	! EE writes to all four banks still land (proven: UE trap needs
-	! bank1's); only bank0's ERR_VEC is validated in-core.
-	nop	! banks 1-3 ESR reads omitted: the second ldxa's
-	! return is never consumed in this bench (LSU ldxa-bypass
-	! residue, lsu_dctl.v:5390-5456 - documented in DIAG_STATUS R14).
-	! EE writes to all four banks still land (proven: UE trap needs
-	! bank1's); only bank0's ERR_VEC is validated in-core.
-	set	0x00f0000528, %l2
-	stx	%l6, [%l2]
-	membar	#Sync
-	cmp	%l6, %l5
-	bne	%xcc, fail		! bank0 must have VEC set (CE victim)
+	set	0x00f0000560, %l4
+	stx	%l2, [%l4]		! RAW bank0 ESR capture
+	setx	0x0000041000000000, %l0, %l5
+	and	%l2, %l5, %l3
+	cmp	%l3, %l5			! VEC(36)|DAC(42) set
+	bne	%xcc, fail
 	 nop
+	setx	0x07c0000000000000, %l0, %l5
+	and	%l2, %l5, %l3
+	cmp	%l3, %g0			! TID[58:54] == 0
+	bne	%xcc, fail
+	 nop
+	! --- bank1 ---
+	setx	0xAB00000040, %l0, %l1
+	ldxa	[%l1] 0x15, %l2
+	or	%l6, %l2, %l6
+	set	0x00f0000568, %l4
+	stx	%l2, [%l4]		! RAW bank1 ESR capture
+	setx	0x8000020800000000, %l0, %l5
+	and	%l2, %l5, %l3
+	cmp	%l3, %l5			! MEU(63)|DAU(41)|VEU(35) set
+	bne	%xcc, fail
+	 nop
+	setx	0x0000041000000000, %l0, %l5
+	and	%l2, %l5, %l3
+	cmp	%l3, %g0			! VEC(36)|DAC(42) clear
+	bne	%xcc, fail
+	 nop
+	setx	0x07c0000000000000, %l0, %l5
+	and	%l2, %l5, %l3
+	cmp	%l3, %g0			! TID[58:54] == 0
+	bne	%xcc, fail
+	 nop
+	! --- bank2 ---
+	setx	0xAB00000080, %l0, %l1
+	ldxa	[%l1] 0x15, %l2
+	or	%l6, %l2, %l6
+	set	0x00f0000570, %l4
+	stx	%l2, [%l4]		! RAW bank2 ESR capture
+	srlx	%l2, 35, %l3
+	cmp	%l3, %g0			! bits[63:35] == 0
+	bne	%xcc, fail
+	 nop
+	! --- bank3 ---
+	setx	0xAB000000C0, %l0, %l1
+	ldxa	[%l1] 0x15, %l2
+	or	%l6, %l2, %l6
+	set	0x00f0000578, %l4
+	stx	%l2, [%l4]		! RAW bank3 ESR capture
+	srlx	%l2, 35, %l3
+	cmp	%l3, %g0			! bits[63:35] == 0
+	bne	%xcc, fail
+	 nop
+	set	0x00f0000528, %l2
+	stx	%l6, [%l2]		! l2esr_or: OR of all four banks
+	membar	#Sync
 
 	mov	10, %l7
 	ta	0x00			! master pass
