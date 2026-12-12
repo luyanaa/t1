@@ -3892,3 +3892,64 @@ after the EE writes.  Result (p43clr2.log):
   round's cmp_top_env.v changes are ras_inject preload content and
   +pcx_cpx_tap-gated probes, inert without their plusargs) is
   corroborated, not load-bearing.
+
+## post-D validation 5.1 round 1: protection / NFO / privilege - closed (2026-12-12)
+
+Three new MMU diags, each validating exact trap semantics end to end
+through real translation, green in BOTH proto and legacy modes.
+
+- **mmu_wprot** (read-only page write protection): a store to a W=0
+  page delivers fast_data_access_protection tt 0x6c exactly once, is
+  architecturally suppressed (golden data intact afterwards, verified
+  by load), and the precise-trap resumption contract holds: the
+  counting handler ends in `done`, which for a precise trap resumes
+  at TNPC = faulting PC + 4 - the same skip idiom the silicon-truth
+  err_dram_ld_dacc_in.s 0x32 handler relies on, now validated for a
+  protection trap.  Negative control: after rewriting the entry W=1
+  the identical store completes silently (trap count unchanged) and
+  the data lands.  CMP-DIAG PASS proto (p51wprot_3make.log) and
+  legacy (p51wprot_legmake.log).
+- **mmu_nfo** (no-fault-only pages): both a normal load AND a normal
+  store to an NFO page deliver data_access_exception tt 0x30
+  (lsu_excpctl.v:521-537), the store has zero memory effect, and ldxa
+  ASI 0x82 (primary-no-fault) to the same page is exempt: no trap,
+  correct golden data - proving both the NF-ASI escape and that the
+  mapping itself is a working translation.  CMP-DIAG PASS proto
+  (p51nfo_2make.log) and legacy (p51nfo_legmake.log).
+- **mmu_priv** (user/supervisor privilege): privileged-mode access to
+  a P=1 page works (control); after dropping privilege - hpstate.HPRIV
+  cleared by a second XOR-write of 0x4 (wrhpr is XOR-semantics; the
+  shim's ta 0x22 deliberately does NOT touch htstate) plus pstate.PRIV
+  via the shim's ta 0x3 - a user load of the P=1 page delivers tt 0x30
+  exactly once, a user load of a P=0 page still works (the trap is the
+  P bit, not user mode), and a user-mode ldxa to DTLB-data-access ASI
+  0x5d delivers privileged_action tt 0x37 exactly once
+  (lsu_excpctl.v:783-786 spv_use_hpv).  Counts verified exactly 1/1.
+  CMP-DIAG PASS proto (p51priv_2make.log) and legacy
+  (p51priv_legmake.log).
+
+Bench-side lessons of record this round:
+- Hex digit-count errors in VA constants are a real bug class (tag
+  0x4400000 vs access 0x440000 cost a full sim cycle).  New
+  port/scripts/check_mmu_diag.py statically cross-checks every
+  remap-range access VA against inserted tag pages and flags
+  duplicate-index TLB writes; proven to catch both observed bug
+  classes retroactively.
+- TLB data-access writes to [%g0] are INDEX 0 writes, not "data-in
+  replacement" writes: consecutive ones overwrite each other.
+- ALL SPARC immediates are simm13 - [reg+0x2000] displacements and
+  add-immediates alike; the assembler hard-errors, so this class is
+  self-catching.
+- Non-altspace ld/st at TL>0 use the NUCLEUS context, not primary
+  (lsu_dctl.v:1469-1483).  Trap handlers access memory in nucleus
+  context; diags with nonzero primary context must map their identity
+  pages in every context the machine may use.
+- A done-skip fast_dmmu_miss handler (tt 0x68) does NOT resume
+  usefully: fast-miss handlers are architecturally retry-return -
+  the correct measurement idiom is fill-scratch-and-retry (the miss
+  count still increments exactly once per miss).
+- After demap-all, even the diag exit path needs its identity
+  mappings restored before any further normal memory access.
+
+All three diags are now in regress-memif / regress-memif-legacy
+behind mmu_xlate.

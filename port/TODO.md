@@ -238,14 +238,20 @@ from validation, not blocking).
 
 ## 5. Per-module validation gaps
 
-### [ ] 5.1 MMU beyond basic translation
-P1: read-only page write protection, user/supervisor privilege,
-invalid TTE / NFO / access exceptions, primary/secondary context,
-context-switch TLB isolation, 8K/64K/512K/4M page sizes, SMT TLB
-contention, cross-core TLB shootdown, sun4v real-address/partition
-semantics.  P2: locked TLB entries, TSB refill acceleration.
-(DTLB generator equivalent refactor may start; no hardware TSB walker
-yet.)
+### [~] 5.1 MMU beyond basic translation - rounds in progress
+Round 1 closed (DIAG_STATUS 5.1-r1): write protection (tt 0x6c,
+suppression, done-skip resumption, W=1 control), NFO (tt 0x30 both
+directions, NF-ASI escape), privilege (P-bit tt 0x30, P=0 control,
+ASI 0x5x tt 0x37) - all green proto+legacy, in regress-memif(-legacy).
+In flight: demap variants + context isolation, 64K/invalid-TTE.
+Corrected scope from RTL recon: 512K is ILLEGAL in this RTL
+(lsu_excpctl.v:884-892) and 256M is broken-by-omission - test as
+unsupported, not as valid sizes; no hardware TSB walker exists (TSB
+ASIs are pointer registers only) so "TSB refill acceleration" is not
+a hardware-testable item; all-locked replacement exception is not
+implemented - locked-entry item = survives-replacement/demap-all.
+Remaining: SMT TLB contention, cross-core TLB shootdown (must be
+software via IPI - no hardware path), sun4v real-address/partition.
 
 ### [ ] 5.2 SMP beyond coherence smoke
 R11 P1/P2/P3 enabled L1 caches but real coherence traffic still comes
