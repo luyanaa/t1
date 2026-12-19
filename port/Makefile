@@ -798,6 +798,80 @@ regress-shoot-legacy: $(BUILD)/diag/mmu_shoot/mmu_shoot.mem
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (shoot: cross-core TLB shootdown sequence legacy)"
 
+# ---------------------------------------------------------------------------
+# R13/validation-5.2: SMP coherence traffic lanes.  Five diags probing the
+# real back-invalidation machinery end to end (see DIAG_STATUS.md round 7):
+#   smp_stinv    - store-ack multicast invalidates a sharer's D$ copy
+#   smp_invgran  - invalidation granularity is victim-exact
+#   smp_crossmod - ST_ACK ICV invalidation: cross-core code patch visible
+#   smp_evictinv - L2 eviction EVICT_REQ invalidates sharers' copies
+#   smp_wrwr     - write-write serialization: converged final value
+# All run 8 threads (2 cores x 4), global tids 0/4.  CMP_MAXCYCLE=60000 is
+# budget only; every diag exits on verdict.
+# ---------------------------------------------------------------------------
+.PHONY: regress-smp52 regress-smp52-legacy
+
+regress-smp52: $(BUILD)/diag/smp_stinv/smp_stinv.mem \
+		$(BUILD)/diag/smp_invgran/smp_invgran.mem \
+		$(BUILD)/diag/smp_crossmod/smp_crossmod.mem \
+		$(BUILD)/diag/smp_evictinv/smp_evictinv.mem \
+		$(BUILD)/diag/smp_wrwr/smp_wrwr.mem
+	@mkdir -p $(SMPBUILD)/regress
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_stinv/smp_stinv.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_stinv.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_invgran/smp_invgran.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_invgran.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_crossmod/smp_crossmod.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_crossmod.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_evictinv/smp_evictinv.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_evictinv.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_wrwr/smp_wrwr.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_wrwr.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+	@echo "REGRESSION PASS (smp52: stinv+invgran+crossmod+evictinv+wrwr proto)"
+
+regress-smp52-legacy: $(BUILD)/diag/smp_stinv/smp_stinv.mem \
+		$(BUILD)/diag/smp_invgran/smp_invgran.mem \
+		$(BUILD)/diag/smp_crossmod/smp_crossmod.mem \
+		$(BUILD)/diag/smp_evictinv/smp_evictinv.mem \
+		$(BUILD)/diag/smp_wrwr/smp_wrwr.mem
+	@mkdir -p $(SMPBUILD)/regress
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_stinv/smp_stinv.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_stinv_legacy.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_invgran/smp_invgran.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_invgran_legacy.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_crossmod/smp_crossmod.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_crossmod_legacy.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_evictinv/smp_evictinv.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_evictinv_legacy.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_wrwr/smp_wrwr.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_wrwr_legacy.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy
+	@echo "REGRESSION PASS (smp52: stinv+invgran+crossmod+evictinv+wrwr legacy)"
+
 # P0-3 negative meta-lane: the legacy drain FIFO overflow must be a
 # mandatory regression failure.  +legacy_fifo_limit=2 (test hook only,
 # cmp_top_env.v q_limit) forces the overflow path on ordinary st_xcore

@@ -4167,7 +4167,10 @@ Bench notes of record this round:
   when the probe is the experiment's own evidence.  Span-probe
   diags must keep probe PAs inside the backed window.
 
-## post-D validation 5.1 round 6: sun4v real-address semantics green; partition-id proven unsupported - 5.1 closed (2026-12-19)
+## post-D validation 5.1 round 6: sun4v real-address semantics green; partition-id proven ENFORCED - 5.1 closed (2026-12-19)
+
+  (title corrected in round 7: the interim 'unsupported' hypothesis was
+  refuted by the positive proof below in this same section)
 
 - **mmu_ra green BOTH modes** (proto p51ra_p4 + legacy p51ra_l1,
   both "CMP-DIAG PASS").  Exact evidence trail in one tap: phase A
@@ -4219,3 +4222,70 @@ privilege, trap-handler environment, page sizes (incl. illegal
 encodings and the 256M refutation), context isolation and demap
 selectivity, cross-core shootdown, SMT fill-under-contention,
 locked entries, real-address semantics, partition-id negative.
+
+## post-D validation 5.2 round 7: SMP coherence traffic - store-ack, granularity, cross-modifying code, eviction, write-write (2026-12-19)
+
+Five new dual-core diags probe the back-invalidation machinery end to
+end (all 8-thread, global tids 0/4, regression lanes regress-smp52 /
+regress-smp52-legacy).  Bench fact discovered en route, now of record:
+the RED-window TTE must carry CV=1 in handler-less SMP diags - with
+CV=0 every loop iteration costs an L2 ifill round trip (~3200tu/iter
+in dual-core runs) and 1024-deep settle spins blew the maxcycle
+budget; the spins were also unnecessary by construction, because the
+patch/eviction stores drain through the same L2 the peer polls, so
+the invalidations are interconnect-ordered ahead of the flag data.
+
+- **smp_stinv green BOTH modes** (proto p52stinv_p1 + legacy
+  p52stinv_l1, both "DIAG PASS (8 thread(s)): seen=11111111").
+  Non-vacuous: core1's shared line 00f0200000 fills at 9602500 and
+  REFILLS at 10499500 after core0's store - the second fill is only
+  possible because the store-ack multicast invalidated core1's D$
+  copy (lsu_qctl2.v:1248-1255 DVA path, exercised end to end).
+- **smp_invgran green BOTH modes** (proto p52gran_p1 + legacy
+  p52gran_l1).  Non-vacuous: victim 00f0200000 refilled at 10795500
+  post-invalidation while the same-set control 00f0200040 and the
+  diff-set control 00f0201000 were NEVER refilled - back-invalidation
+  granularity is victim-exact in both responder modes.  (The round-6
+  stinv-p1 same-set control refill anomaly stays an open note.)
+- **smp_crossmod green BOTH modes** (proto p52xmod_p4 + legacy
+  p52xmod_l1).  The experiment: core1 loops on victim_fn (returns 1),
+  core0 patches the copy in memory mov 1,%l3 -> mov 2,%l3 with a
+  NORMAL translated store (no flush instruction anywhere), core1
+  re-executes and must observe 2.  Tap evidence, exact: core1's
+  victim ifill at 00f0220000 appears at 9927500 (first execution)
+  and again at 13942500 (re-execution after the patch store at
+  10412500) - the second ifill is only possible because the ST_ACK's
+  ICV invalidate cleared core1's I$ copy (sparc_ifu_invctl.v:474-478,
+  exercised end to end); the control line beside the victim was never
+  refilled.  The patch store's data compare passing on the refilled
+  line is the cross-I/D coherence proof of record.
+- **smp_evictinv green BOTH modes** (proto p52evict_p6 + legacy
+  p52evict_l2, both write-backs=1).  Two false starts documented:
+  p3/p4 thrash arithmetic overflowed the 4M DRAM window (V1+13*0x40000
+  > 0x00f03fffff) and core0 died in an unmapped tt 0x68 wandering
+  into shim space, where a stray ta 0 FALSE-PASSED the thread; p5
+  re-read the same 7 congruent lines so passes 2/3 hit the L2 and
+  V1 survived in an 8/12-occupancy set with zero EVICT_REQ packets -
+  a data-trivial PASS honestly flagged.  The final design reads 14
+  DISTINCT congruent lines 0x00f0000000+n*0x40000, n in 1..15 except
+  8 (V1's own class index), all inside the window.  Tap evidence,
+  exact: exactly ONE EVICT_REQ packet rt=3 to core1 at 13370500
+  during the thrash; core1's victim line 00f0200000 fills at 9602500
+  and refills at 16787500 after the thrash - the L2-eviction
+  back-invalidation chain (sctag_oqctl.v:444-525) proven end to end.
+- **smp_wrwr green BOTH modes** (proto p52wrwr_p1 + legacy
+  p52wrwr_l1).  Rendezvoused concurrent stores to the same line:
+  core0's W0=0xcc00000000000000 at 9488500, core1's
+  W1=0xcc11000000000000 at 9693500 - both serialized at the L2 in
+  that order in this run (winner-determinism is a scheduling artifact,
+  not a verdict).  Both cores' post-pass reads converged on W1
+  exactly (no torn data, no stale-copy divergence: core0's recorded
+  observation cell holds cc11000000000000).  Note core0 observed the
+  peer's later value - its own L1 copy was invalidated by core1's
+  store-ack multicast, which is itself the coherence evidence.
+
+With round 7 the 5.2 items store-ack invalidation, invalidation
+granularity, cross-modifying-code visibility, eviction invalidation
+and write-write serialization are CLOSED.  Remaining in 5.2: 16B-
+subline false sharing, 8-thread concurrent CAS/load/store/IPI,
+4-bank directory replacement pressure (STREAM).

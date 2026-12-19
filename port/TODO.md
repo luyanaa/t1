@@ -306,6 +306,15 @@ directed invalidation correctness (dir vector hits only sharers),
 (b) L2-eviction EVICT_REQ sharer invalidation under replacement
 pressure, (c) cross-I/D invalidation both directions, (d) false
 sharing at 16B subline granularity, (e) 8-thread CAS/atomic storm.
+Round-7 progress (dec 19, exact evidence in DIAG_STATUS.md round 7):
+(a) CLOSED via smp_stinv (DVA) + smp_invgran (victim-exact in both
+modes); (c) CLOSED via smp_crossmod (ST_ACK ICV invalidation, cross-
+modifying code visible without any flush); (b) CLOSED via
+smp_evictinv (EVICT_REQ rt=3 to sharer, victim refill non-vacuous);
+plus write-write serialization proven converged via smp_wrwr.
+Remaining open: (d) false sharing, (e) 8-thread CAS/atomic storm,
+4-bank directory replacement pressure.  Regression lanes:
+regress-smp52 / regress-smp52-legacy.
 
 ### [ ] 5.3 memory ordering needs stronger stimulus
 R9 honest negative: removing MEMBAR still passes - the TSO store-
