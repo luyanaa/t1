@@ -238,7 +238,7 @@ from validation, not blocking).
 
 ## 5. Per-module validation gaps
 
-### [~] 5.1 MMU beyond basic translation - rounds in progress
+### [x] 5.1 MMU beyond basic translation - CLOSED in six rounds
 Round 1 closed (DIAG_STATUS 5.1-r1): write protection (tt 0x6c,
 suppression, done-skip resumption, W=1 control), NFO (tt 0x30 both
 directions, NF-ASI escape), privilege (P-bit tt 0x30, P=0 control,
@@ -273,11 +273,15 @@ unsupported, not as valid sizes; no hardware TSB walker exists (TSB
 ASIs are pointer registers only) so "TSB refill acceleration" is not
 a hardware-testable item; all-locked replacement exception is not
 implemented - locked-entry item = survives-replacement/demap-all.
-Remaining: sun4v real-address/partition semantics (round 6 in
-flight: mmu_ra bisecting an insertion-interference miss; recon in
-head.md - R bit via write-address bit 9, real miss is tt 0x3f not
-0x68, HPRIV/ENB/DM mode matrix, phys-ASI is real-translated at
-ENB=1).
+Round 6 closed (5.1-r6): sun4v real-address semantics green both
+modes (mmu_ra: virtual/bypass/real-translated selection exact,
+TTE-driven RA->PA formation, exactly-one real miss tt 0x3f);
+partition-id proven UNSUPPORTED (mmu_pid negative proof: the PID
+register write form is outside the async-supported decode, traps
+tt 0x5 - the pid cam column exists but can never discriminate).
+Overlapping translations forbidden in the behavioral TLB (multi-
+hit X-poisons hitting entries, bw_r_tlb.v:1446-1455) - design rule
+of record.  5.1 CLOSED.
 
 ### [ ] 5.2 SMP beyond coherence smoke
 R11 P1/P2/P3 enabled L1 caches but real coherence traffic still comes

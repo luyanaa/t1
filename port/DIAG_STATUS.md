@@ -4166,3 +4166,56 @@ Bench notes of record this round:
   probing a PA outside the backed DRAM window fails the lane even
   when the probe is the experiment's own evidence.  Span-probe
   diags must keep probe PAs inside the backed window.
+
+## post-D validation 5.1 round 6: sun4v real-address semantics green; partition-id proven unsupported - 5.1 closed (2026-12-19)
+
+- **mmu_ra green BOTH modes** (proto p51ra_p4 + legacy p51ra_l1,
+  both "CMP-DIAG PASS").  Exact evidence trail in one tap: phase A
+  virtual hit reads PA 00f0116000; phase B bypass reads PA
+  00f0130000 DIRECT (RA=PA passthrough at ENB=1 HPRIV=1, no TLB
+  involvement); phase C physical-ASI access real-translates through
+  the R=1 entry to PA 00f0118000 (TTE-driven PA formation, NOT
+  identity); phase D unmapped RA takes exactly ONE real-mode miss -
+  vector pair tt 0x3f at 8572500/8588500, retry refills scratch at
+  00f03e0000; phase E virtual hit again at PA 00f0116000.
+  Mechanisms of record: the TTE R bit is written by ADDRESS BIT 9
+  of the data-write ASI instruction, not by any data bit
+  (tlu_mmu_ctl.v:1680); real-mode misses vector to tt 0x3f not 0x68
+  (lsu_excpctl.v:1004); physical-ASI accesses at ENB=1 are
+  themselves real-translated and need R=1 coverage; trap routing at
+  ENB=1 keeps HPRIV only when already hyperprivileged, so real-
+  translation misses must be provoked through the physical ASI at
+  HPRIV=1 for a fill-capable handler.
+- **Overlapping translations are forbidden in this behavioral TLB**:
+  ra-p2/p3 failed because the test VA overlapped the 4M identity
+  page - every DRAM-window access multi-hit, and bw_r_tlb.v:1446-
+  1455 X-poisons ALL hitting entries on multi-hit (sat>1 writes
+  43'bx into the entries themselves).  The zero-overlap redesign
+  passes first try.  Design rule of record: no two inserted entries
+  may cover the same VA in the same class - and since R=0/R=1
+  entries CAN share a VA (the R-class XOR discriminates), the
+  no-overlap rule applies per class.
+- **mmu_pid POSITIVE proof of partition-id enforcement** (both
+  modes): the pid-register write does NOT trap (it is an LSU-internal
+  ASI completed locally, lsu_dctl.v:2105-2127); the v1/v2 tt-0x5
+  storms were RED-MODE cascades - after the silent pid switch,
+  fetches at pid!=0 missed the pid-0 entries because pid matching is
+  unconditional (bw_r_tlb.v:854/1548), nested to MAXTL, and
+  trap_to_redmode forced tt 5 (tlu_cl.v:1093-1107/3801-3804).  The
+  insertion pid is unconditional too (tlu_mmu_ctl.v:2337-2340:
+  written tags inherit the writing pid), producing a structural
+  consequence of record: with IM=1 in hyper-lite no code can ever
+  execute at pid!=0 (the fill-handler chicken-and-egg).  The proof
+  therefore runs data-side with IM=0 (fetches bypass; transparent in
+  the RED window because PA==VA truncation).  Proven exactly at
+  victim VA 0x4600000 ctx 0: same-VA entries inserted at pid 1
+  (->PA-A) and pid 2 (->PA-B) coexist; pid-1 access reads PA-A data;
+  SAME access at pid 2 reads PA-B data; pid-3 access misses exactly
+  once; pid-1 again exact.  Exit rule of record: restore pid 0
+  before ta 0/1 - the shim's verdict machinery runs translated
+  accesses against pid-0 identity entries.
+With rounds 1-6, item 5.1 is CLOSED: write protection, NFO,
+privilege, trap-handler environment, page sizes (incl. illegal
+encodings and the 256M refutation), context isolation and demap
+selectivity, cross-core shootdown, SMT fill-under-contention,
+locked entries, real-address semantics, partition-id negative.
