@@ -254,22 +254,30 @@ heal-by-rewrite (mmu_pagesz green both modes); 3-context same-VA
 isolation, context-switch resolution, demap-by-page/-context
 selectivity, demap-all (mmu_ctx green both modes) - wired into
 regress-memif(-legacy).
-Round 4 partially closed (5.1-r4): cross-core TLB shootdown software
+Round 4 closed (5.1-r4): cross-core TLB shootdown software
 sequence green end to end in BOTH modes (mmu_shoot 8-thread;
-regress-shoot / regress-shoot-legacy targets added).  mmu_smt proves 4-context per-thread isolation with
-exact data and cross-thread demap propagation, but its post-demap
-fill re-misses under 4-thread contention (artifact vs bw_r_tlb
-multi-hit RTL path undetermined - NOT written off).
+regress-shoot / regress-shoot-legacy targets added).
+Round 5 closed (5.1-r5): the mmu_smt "contention re-miss"
+root-caused as a two-stage DIAG ARTIFACT (scratch-fill data
+mismatch cascade through the demapped control plane), never an RTL
+effect - mmu_smt green 4-thread with the architecturally faithful
+original-translation fill, wired into regress-memif(-legacy);
+fill-under-contention proven exact (count==1) at every density
+(mmu_smtmiss h/p/q); mmu_pgszill green both modes - illegal sizes
+{010,100,110,111} trap tt 0x30 exactly, 256M is NOT broken-by-
+omission (hits across the span, exact PA formation); mmu_lock
+green both modes - demap-all respects L, page demaps do not.
 Corrected scope from RTL recon: 512K is ILLEGAL in this RTL
 (lsu_excpctl.v:884-892) and 256M is broken-by-omission - test as
 unsupported, not as valid sizes; no hardware TSB walker exists (TSB
 ASIs are pointer registers only) so "TSB refill acceleration" is not
 a hardware-testable item; all-locked replacement exception is not
 implemented - locked-entry item = survives-replacement/demap-all.
-Remaining: SMT fill-under-contention focused experiment (2-thread
-simultaneous independent misses) -> finish mmu_smt; illegal-512K
-trap test; locked-entry replacement survival; sun4v
-real-address/partition semantics.
+Remaining: sun4v real-address/partition semantics (round 6 in
+flight: mmu_ra bisecting an insertion-interference miss; recon in
+head.md - R bit via write-address bit 9, real miss is tt 0x3f not
+0x68, HPRIV/ENB/DM mode matrix, phys-ASI is real-translated at
+ENB=1).
 
 ### [ ] 5.2 SMP beyond coherence smoke
 R11 P1/P2/P3 enabled L1 caches but real coherence traffic still comes
@@ -278,6 +286,22 @@ two cores writing the same line, 16B-subline false sharing, 8-thread
 concurrent CAS/load/store/IPI, I$ invalidate+refill concurrency,
 4-bank directory replacement pressure.  Back-invalidation is critical
 for future L2 geometry changes.
+RTL recon (dec 19, explorer, exact citations in head.md): the
+machinery is RICHER than this item assumed - store acks already
+multicast ST_ACK invalidations to directory-sharer cores
+(sctag_tagctl.v:1621-1625, lsu_qctl2.v:1248-1269 clears DVA;
+sparc_ifu_invctl.v:474-478 clears ICV), so two-cores-same-line
+traffic exercises real back-invalidation EVERY store.  L2 eviction
+-> CPX EVICT_REQ to directory sharers (sctag_oqctl.v:444-525).
+Cross-I/D invalidation exists both directions (LOAD_RET CPX_WYVLD
+invalidates I$; IFILL CPX_WYVLD invalidates D$).  No MESI: L1 D$ is
+write-through, dirty state lives only in L2 VUAD; no software
+cache-invalidate PCX type exists; directory is per-core/per-way CAM
+32-panel, directed not broadcast.  Rescoped targets: (a) store-ack
+directed invalidation correctness (dir vector hits only sharers),
+(b) L2-eviction EVICT_REQ sharer invalidation under replacement
+pressure, (c) cross-I/D invalidation both directions, (d) false
+sharing at 16B subline granularity, (e) 8-thread CAS/atomic storm.
 
 ### [ ] 5.3 memory ordering needs stronger stimulus
 R9 honest negative: removing MEMBAR still passes - the TSO store-

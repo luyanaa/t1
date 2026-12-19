@@ -193,7 +193,7 @@ t0_body:
 	! signal setup complete: threads can start verifying
 	set	0x00f0020028, %l0
 	mov	1, %l2
-	stx	%l2, [%l0]
+	stxa	%l2, [%l0] 0x14	! setup flag: physical, demap-immune
 	membar	#Sync
 	! t0: primary = 1
 	mov	0x8, %l1
@@ -222,7 +222,7 @@ t0_body:
 	! post phase flag: t2 may now observe the miss
 	set	0x00f0020030, %l0
 	mov	1, %l2
-	stx	%l2, [%l0]
+	stxa	%l2, [%l0] 0x14	! phase flag: physical
 	membar	#Sync
 	! keep verifying own entry through the demap window
 	setx	0x900d000000000001, %l1, %l6
@@ -238,7 +238,7 @@ t1_body:
 	! wait for setup
 	set	0x00f0020028, %l0
 t1_wait:
-	ldx	[%l0], %l3
+	ldxa	[%l0] 0x14, %l3	! physical control access
 	cmp	%l3, 1
 	bne	%xcc, t1_wait
 	 nop
@@ -259,7 +259,7 @@ t1_wait:
 t2_body:
 	set	0x00f0020028, %l0
 t2_wait:
-	ldx	[%l0], %l3
+	ldxa	[%l0] 0x14, %l3	! physical control access
 	cmp	%l3, 1
 	bne	%xcc, t2_wait
 	 nop
@@ -277,7 +277,7 @@ t2_loop:
 	bne	%xcc, fail		! pre-demap access must hit own data
 	 nop
 	set	0x00f0020030, %l0
-	ldx	[%l0], %l3
+	ldxa	[%l0] 0x14, %l3	! physical control access
 	cmp	%l3, 1
 	bne	%xcc, t2_loop
 	 nop
@@ -288,7 +288,7 @@ t2_loop:
 	nop
 	mov	0x32, %l7
 	set	0x00f0020008, %l0
-	ldx	[%l0], %l3
+	ldxa	[%l0] 0x14, %l3	! physical control access
 	cmp	%l3, 1		! exactly one miss collective, from the demap
 	bne	%xcc, fail
 	 nop
@@ -298,7 +298,7 @@ t2_loop:
 t3_body:
 	set	0x00f0020028, %l0
 t3_wait:
-	ldx	[%l0], %l3
+	ldxa	[%l0] 0x14, %l3	! physical control access
 	cmp	%l3, 1
 	bne	%xcc, t3_wait
 	 nop
@@ -326,16 +326,20 @@ fail:
 ! per-thread register - each thread counts its own misses.
 	.global smtmiss_hdlr
 smtmiss_hdlr:
-	! DRAM-count fill-and-retry.  One SHARED count cell: per-thread
-	! counting is impossible here because a thread id cannot be
-	! obtained inside the handler without a nested trap (ta 0x2e).
-	! The diag's count expectations are therefore collective; the
-	! per-thread data compares remain the primary evidence.
+	! DRAM-count fill-and-retry, filling the ORIGINAL translation -
+	! the architecturally faithful emulation of an OS re-walk after
+	! the demap.  (The scratch-fill variant silently corrupts the
+	! victim's data verification: the retried access returns scratch
+	! data, the compare fails, the fail-path store misses on the
+	! demapped identity, and that cascade is what the "contention
+	! re-miss" investigation was chasing - a diag artifact cascade,
+	! never an RTL effect.  smtmiss h/p/q proved fill-under-
+	! contention exact with count==1 in all variants.)
 	set	0x00f0020008, %g2
 	ldx	[%g2], %g3
 	add	%g3, 1, %g3
 	stx	%g3, [%g2]
-	setx	0x80000000f03e0002, %g1, %g4	! V 8K scratch W
+	setx	0x80000000f0106002, %g1, %g4	! V 8K PA3 W: original translation
 	mov	0x78, %g5			! entry 15
 	stxa	%g4, [%g5] 0x5d
 	retry

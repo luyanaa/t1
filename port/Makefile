@@ -377,7 +377,10 @@ regress-memif: l2mem-unit \
 		$(BUILD)/diag/mmu_nfo/mmu_nfo.mem \
 		$(BUILD)/diag/mmu_priv/mmu_priv.mem \
 		$(BUILD)/diag/mmu_pagesz/mmu_pagesz.mem \
-		$(BUILD)/diag/mmu_ctx/mmu_ctx.mem
+		$(BUILD)/diag/mmu_ctx/mmu_ctx.mem \
+		$(BUILD)/diag/mmu_pgszill/mmu_pgszill.mem \
+		$(BUILD)/diag/mmu_lock/mmu_lock.mem \
+		$(BUILD)/diag/mmu_smt/mmu_smt.mem
 	@mkdir -p $(BUILD)/regress
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_dump/mem_dump.mem \
@@ -423,7 +426,19 @@ regress-memif: l2mem-unit \
 		CMP_MEM=$(BUILD)/diag/mmu_ctx/mmu_ctx.mem \
 		CMP_LOG=$(BUILD)/regress/mmu_ctx.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800
-	@echo "REGRESSION PASS (memif: L2 model unit + mem_dump + mem_evict + mem_pat + ifill_l2 + atomic_l2 + mmu_xlate + mmu_wprot + mmu_nfo + mmu_priv + mmu_pagesz + mmu_ctx through the real L2, protocol responder)"
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mmu_pgszill/mmu_pgszill.mem \
+		CMP_LOG=$(BUILD)/regress/mmu_pgszill.log \
+		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mmu_lock/mmu_lock.mem \
+		CMP_LOG=$(BUILD)/regress/mmu_lock.log \
+		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mmu_smt/mmu_smt.mem \
+		CMP_LOG=$(BUILD)/regress/mmu_smt.log \
+		CMP_THREADS=4 CMP_MAXCYCLE=52000 CMP_TIMEOUT=1800
+	@echo "REGRESSION PASS (memif: L2 model unit + mem_dump + mem_evict + mem_pat + ifill_l2 + atomic_l2 + mmu_xlate + mmu_wprot + mmu_nfo + mmu_priv + mmu_pagesz + mmu_ctx + mmu_pgszill + mmu_lock + mmu_smt through the real L2, protocol responder)"
 
 # Frozen-legacy twin of regress-memif (R2 item 4): the same diags with
 # CMP_MODE=legacy keep the original force-based boot responder exercised
@@ -446,7 +461,10 @@ regress-memif-legacy: l2mem-unit \
 		$(BUILD)/diag/mmu_nfo/mmu_nfo.mem \
 		$(BUILD)/diag/mmu_priv/mmu_priv.mem \
 		$(BUILD)/diag/mmu_pagesz/mmu_pagesz.mem \
-		$(BUILD)/diag/mmu_ctx/mmu_ctx.mem
+		$(BUILD)/diag/mmu_ctx/mmu_ctx.mem \
+		$(BUILD)/diag/mmu_pgszill/mmu_pgszill.mem \
+		$(BUILD)/diag/mmu_lock/mmu_lock.mem \
+		$(BUILD)/diag/mmu_smt/mmu_smt.mem
 	@mkdir -p $(BUILD)/regress
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_img/mem_img.mem \
@@ -513,7 +531,22 @@ regress-memif-legacy: l2mem-unit \
 		CMP_LOG=$(BUILD)/regress/mmu_ctx_legacy.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800 \
 		CMP_MODE=legacy
-	@echo "REGRESSION PASS (memif-legacy: mem_img + mem_line + mem_dump + mem_evict + mem_pat + ifill_l2 + atomic_l2 + mmu_xlate + mmu_wprot + mmu_nfo + mmu_priv + mmu_pagesz + mmu_ctx through the frozen legacy responder)"
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mmu_pgszill/mmu_pgszill.mem \
+		CMP_LOG=$(BUILD)/regress/mmu_pgszill_legacy.log \
+		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800 \
+		CMP_MODE=legacy
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mmu_lock/mmu_lock.mem \
+		CMP_LOG=$(BUILD)/regress/mmu_lock_legacy.log \
+		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800 \
+		CMP_MODE=legacy
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mmu_smt/mmu_smt.mem \
+		CMP_LOG=$(BUILD)/regress/mmu_smt_legacy.log \
+		CMP_THREADS=4 CMP_MAXCYCLE=52000 CMP_TIMEOUT=1800 \
+		CMP_MODE=legacy
+	@echo "REGRESSION PASS (memif-legacy: mem_img + mem_line + mem_dump + mem_evict + mem_pat + ifill_l2 + atomic_l2 + mmu_xlate + mmu_wprot + mmu_nfo + mmu_priv + mmu_pagesz + mmu_ctx + mmu_pgszill + mmu_lock + mmu_smt through the frozen legacy responder)"
 
 regress-modern: regress-core regress-memif regress-store regress-store-negative regress-ccx
 	@echo "REGRESSION PASS (modern: core + protocol-mode memif + store + store-negative + ccx)"

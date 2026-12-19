@@ -4092,3 +4092,77 @@ Bench notes of record this round:
   (per-PID tmp file, single shell line) - up to ~4 parallel
   cmp-diag vvp lanes are now safe, and this round's validation was
   run that way throughout.
+## post-D validation 5.1 round 5: mmu_smt root-caused and closed (diag artifact cascade); illegal/256M page sizes and locked entries green (2026-12-19)
+
+- **mmu_smt re-miss: never an RTL effect.**  Round 4's open item is
+  closed as a two-stage diag artifact, proven by exact traffic
+  evidence: (1) the fill-and-retry handler remapped the test VA to a
+  scratch page, but the victim's verify loop still compared against
+  the ORIGINAL golden - the compare failure drove the fail path;
+  (2) t0's demap-by-context correctly invalidates ALL of ctx3's
+  entries including the victim's identity-window control mappings,
+  so the victim's flag polls/count stores/fail-path stores then
+  missed and were scratch-filled in turn - the "count 2-3 re-miss"
+  was this cascade.  Evidence: p51smt_f3 tap shows post-fill polls
+  hitting 00f03e0030 (scratch+0x30 = 00f0020030 aliased); p51smt_f4
+  (clean control plane) shows count cell = 1 at 11511500 then 2 at
+  11952500 with the second vector following the fail-path store at
+  0x10594 in the disassembly.  The architecturally faithful fill -
+  reinserting the ORIGINAL translation, exactly what an OS re-walk
+  produces - makes the cascade impossible by construction.
+- **mmu_smt green 4-thread BOTH modes** (proto p51smt_f5 and
+  legacy p51smt_l5, both "CMP-DIAG PASS"; proto verdict "DIAG PASS
+  (4 thread(s)): seen=00001111", exactly ONE fast-miss vector pair
+  on thr2, count cell exactly 1 at 11511500).  Proven end to end: 4
+  contexts same-VA isolation exact data; demap-by-context cross-
+  thread propagation; post-demap miss exactly once; fill-and-retry
+  exact data under full SMT contention.  Wired into regress-memif
+  and regress-memif-legacy with CMP_THREADS=4.
+- **Contention experiment closed clean**: mmu_smtmiss_h/p/q (2-
+  thread hammering, 2-thread parked control, 4-thread three-hammer)
+  ALL show exactly-one fill-and-retry miss (count cell
+  data=0000000000000001 in every variant) - fill-under-contention
+  is exact at every contention density the bench can express.
+  Committed as investigation artifacts.
+- **Design rules of record added**: (a) a fill-and-retry scratch
+  fill is a PAGE-granular remap - any control cell in the same VA
+  page is shadowed, and any control cell in a demapped context's
+  identity window misses; control planes must use ASI-physical or
+  VAs outside every affected page.  (b) the architecturally correct
+  miss-handler fill is the ORIGINAL translation; a scratch fill is
+  only valid when the diag explicitly expects scratch data.
+- **mmu_pgszill green BOTH modes** (proto p51pzill_p2 + legacy
+  p51pzill_l2, both "CMP-DIAG PASS").  Proven exactly: all four
+  illegal sun4r size encodings {010,100,110,111} trap tt 0x30 at the
+  insertion stxa (count cell exactly 4, four vector pairs, zero
+  others); legal 8K/4M controls written the same way do NOT trap;
+  256M (101) does NOT trap either.  And the big finding: **256M is
+  NOT broken-by-omission - it works.**  Provisional outside-map
+  evidence (pzill-p1, pa=00f4700000) already showed exact sun4u PA
+  formation PA[39:28]++VA[27:0]; the final diag proves a DIFFERENT
+  VA inside the same 256M page hits with exact data at two probe
+  points (miss count zero, evidence cell zero) - the cam mask is
+  correct across the span.  The earlier recon claim is refuted;
+  only the four truly-illegal encodings are unsupported.  Wired
+  into regress-memif(-legacy).
+- **mmu_lock green BOTH modes** (proto p51lock_p1 + legacy
+  p51lock_l1, both "CMP-DIAG PASS").  Locked semantics exactly as
+  implemented:
+  L=1 entry survives demap-all (exact data, no miss); L=0 control
+  dies in demap-all (exactly one miss); the SAME L=1 entry dies in
+  a matching demap-by-page (exactly one more miss) - demap-all
+  respects the lock bit, page/context demaps do not
+  (bw_r_tlb.v:1555-1575).  Wired into regress-memif(-legacy).
+
+Bench notes of record this round:
+- **Parallel vvp rebuild race**: editing the Makefile or any shared
+  prerequisite invalidates core1_rtl.f/cmp_top_env.vvp; if parallel
+  lanes then start, EACH rebuilds the netlist into the same output
+  path - corrupting all but the last writer.  Rule: after any
+  Makefile/shared-prereq edit, rebuild the netlist with ONE
+  serialized lane first, then launch parallel lanes.  Running lanes
+  are immune (vvp parses the full netlist into memory at startup).
+- cmp-diag treats dram "outside map" prints as fatal (CMP_ERR_RE):
+  probing a PA outside the backed DRAM window fails the lane even
+  when the probe is the experiment's own evidence.  Span-probe
+  diags must keep probe PAs inside the backed window.
