@@ -243,15 +243,33 @@ Round 1 closed (DIAG_STATUS 5.1-r1): write protection (tt 0x6c,
 suppression, done-skip resumption, W=1 control), NFO (tt 0x30 both
 directions, NF-ASI escape), privilege (P-bit tt 0x30, P=0 control,
 ASI 0x5x tt 0x37) - all green proto+legacy, in regress-memif(-legacy).
-In flight: demap variants + context isolation, 64K/invalid-TTE.
+Round 2 closed (5.1-r2): the fast_dmmu_miss wedge root-caused -
+trap-entry alternate-global-bank swap + uninitialized behavioral IRF
+banks means ANY global-register read-before-write inside a trap
+handler freezes the thread through the IRF ECC path (X-latched
+wm_other).  Handler rules of record in DIAG_STATUS.  probej = minimal
+green fill-and-retry witness.
+Round 3 closed (5.1-r3): 64K span + boundary miss, V=0 never-hits,
+heal-by-rewrite (mmu_pagesz green both modes); 3-context same-VA
+isolation, context-switch resolution, demap-by-page/-context
+selectivity, demap-all (mmu_ctx green both modes) - wired into
+regress-memif(-legacy).
+Round 4 partially closed (5.1-r4): cross-core TLB shootdown software
+sequence green end to end in BOTH modes (mmu_shoot 8-thread;
+regress-shoot / regress-shoot-legacy targets added).  mmu_smt proves 4-context per-thread isolation with
+exact data and cross-thread demap propagation, but its post-demap
+fill re-misses under 4-thread contention (artifact vs bw_r_tlb
+multi-hit RTL path undetermined - NOT written off).
 Corrected scope from RTL recon: 512K is ILLEGAL in this RTL
 (lsu_excpctl.v:884-892) and 256M is broken-by-omission - test as
 unsupported, not as valid sizes; no hardware TSB walker exists (TSB
 ASIs are pointer registers only) so "TSB refill acceleration" is not
 a hardware-testable item; all-locked replacement exception is not
 implemented - locked-entry item = survives-replacement/demap-all.
-Remaining: SMT TLB contention, cross-core TLB shootdown (must be
-software via IPI - no hardware path), sun4v real-address/partition.
+Remaining: SMT fill-under-contention focused experiment (2-thread
+simultaneous independent misses) -> finish mmu_smt; illegal-512K
+trap test; locked-entry replacement survival; sun4v
+real-address/partition semantics.
 
 ### [ ] 5.2 SMP beyond coherence smoke
 R11 P1/P2/P3 enabled L1 caches but real coherence traffic still comes

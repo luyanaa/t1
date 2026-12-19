@@ -375,7 +375,9 @@ regress-memif: l2mem-unit \
 		$(BUILD)/diag/mmu_xlate/mmu_xlate.mem \
 		$(BUILD)/diag/mmu_wprot/mmu_wprot.mem \
 		$(BUILD)/diag/mmu_nfo/mmu_nfo.mem \
-		$(BUILD)/diag/mmu_priv/mmu_priv.mem
+		$(BUILD)/diag/mmu_priv/mmu_priv.mem \
+		$(BUILD)/diag/mmu_pagesz/mmu_pagesz.mem \
+		$(BUILD)/diag/mmu_ctx/mmu_ctx.mem
 	@mkdir -p $(BUILD)/regress
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_dump/mem_dump.mem \
@@ -413,7 +415,15 @@ regress-memif: l2mem-unit \
 		CMP_MEM=$(BUILD)/diag/mmu_priv/mmu_priv.mem \
 		CMP_LOG=$(BUILD)/regress/mmu_priv.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800
-	@echo "REGRESSION PASS (memif: L2 model unit + mem_dump + mem_evict + mem_pat + ifill_l2 + atomic_l2 + mmu_xlate + mmu_wprot + mmu_nfo + mmu_priv through the real L2, protocol responder)"
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mmu_pagesz/mmu_pagesz.mem \
+		CMP_LOG=$(BUILD)/regress/mmu_pagesz.log \
+		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mmu_ctx/mmu_ctx.mem \
+		CMP_LOG=$(BUILD)/regress/mmu_ctx.log \
+		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800
+	@echo "REGRESSION PASS (memif: L2 model unit + mem_dump + mem_evict + mem_pat + ifill_l2 + atomic_l2 + mmu_xlate + mmu_wprot + mmu_nfo + mmu_priv + mmu_pagesz + mmu_ctx through the real L2, protocol responder)"
 
 # Frozen-legacy twin of regress-memif (R2 item 4): the same diags with
 # CMP_MODE=legacy keep the original force-based boot responder exercised
@@ -434,7 +444,9 @@ regress-memif-legacy: l2mem-unit \
 		$(BUILD)/diag/mmu_xlate/mmu_xlate.mem \
 		$(BUILD)/diag/mmu_wprot/mmu_wprot.mem \
 		$(BUILD)/diag/mmu_nfo/mmu_nfo.mem \
-		$(BUILD)/diag/mmu_priv/mmu_priv.mem
+		$(BUILD)/diag/mmu_priv/mmu_priv.mem \
+		$(BUILD)/diag/mmu_pagesz/mmu_pagesz.mem \
+		$(BUILD)/diag/mmu_ctx/mmu_ctx.mem
 	@mkdir -p $(BUILD)/regress
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_img/mem_img.mem \
@@ -491,7 +503,17 @@ regress-memif-legacy: l2mem-unit \
 		CMP_LOG=$(BUILD)/regress/mmu_priv_legacy.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800 \
 		CMP_MODE=legacy
-	@echo "REGRESSION PASS (memif-legacy: mem_img + mem_line + mem_dump + mem_evict + mem_pat + ifill_l2 + atomic_l2 + mmu_xlate through the frozen legacy responder)"
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mmu_pagesz/mmu_pagesz.mem \
+		CMP_LOG=$(BUILD)/regress/mmu_pagesz_legacy.log \
+		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800 \
+		CMP_MODE=legacy
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mmu_ctx/mmu_ctx.mem \
+		CMP_LOG=$(BUILD)/regress/mmu_ctx_legacy.log \
+		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800 \
+		CMP_MODE=legacy
+	@echo "REGRESSION PASS (memif-legacy: mem_img + mem_line + mem_dump + mem_evict + mem_pat + ifill_l2 + atomic_l2 + mmu_xlate + mmu_wprot + mmu_nfo + mmu_priv + mmu_pagesz + mmu_ctx through the frozen legacy responder)"
 
 regress-modern: regress-core regress-memif regress-store regress-store-negative regress-ccx
 	@echo "REGRESSION PASS (modern: core + protocol-mode memif + store + store-negative + ccx)"
@@ -637,7 +659,7 @@ regress-all: regress-core regress-memif regress-store regress-store-negative reg
 # ---------------------------------------------------------------------------
 SMPBUILD := $(ROOT)/port/build/$(TOP)-smt$(SMT)-fpu$(FPU)-c2
 
-.PHONY: regress-smp regress-smp-legacy
+.PHONY: regress-smp regress-smp-legacy regress-shoot regress-shoot-legacy
 regress-smp: $(BUILD)/diag/smp_xcore/smp_xcore.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_xcore/smp_xcore.mem \
@@ -700,6 +722,27 @@ regress-mmio-sub-legacy: $(BUILD)/diag/mmio_sub/mmio_sub.mem
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (mmio-sub: io shadow subword store semantics legacy)"
+# R12/validation-5.1-round-4: cross-core TLB shootdown sequence lane.
+# mmu_shoot proves the software-emulation transport chain end to end:
+# stale translation observed on the sharer, INDR IPI delivery core0 ->
+# core1 (tt 0x60), handler demap + INVR ack, post-shootdown miss on the
+# master, refilled NEW translation with exact data.  8 threads (2 cores
+# x 4); the diag uses global tid 0 (master) and 4 (core1 sharer).
+regress-shoot: $(BUILD)/diag/mmu_shoot/mmu_shoot.mem
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/mmu_shoot/mmu_shoot.mem \
+		CMP_LOG=$(SMPBUILD)/regress/mmu_shoot.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+	@echo "REGRESSION PASS (shoot: cross-core TLB shootdown sequence proto)"
+
+regress-shoot-legacy: $(BUILD)/diag/mmu_shoot/mmu_shoot.mem
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/mmu_shoot/mmu_shoot.mem \
+		CMP_LOG=$(SMPBUILD)/regress/mmu_shoot_legacy.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy
+	@echo "REGRESSION PASS (shoot: cross-core TLB shootdown sequence legacy)"
+
 # P0-3 negative meta-lane: the legacy drain FIFO overflow must be a
 # mandatory regression failure.  +legacy_fifo_limit=2 (test hook only,
 # cmp_top_env.v q_limit) forces the overflow path on ordinary st_xcore
@@ -1072,8 +1115,8 @@ CMP_ENV_ARGS := top=$(TOP) smt=$(SMT) fpu=$(FPU) cores=$(CORES) \
 
 $(BUILD)/.cmp_env.args: FORCE
 	@mkdir -p $(BUILD)
-	@printf '%s\n' '$(CMP_ENV_ARGS)' > $@.tmp
-	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
+	@printf '%s\n' '$(CMP_ENV_ARGS)' > $@.tmp.$$$$ ; \
+	if cmp -s $@.tmp.$$$$ $@; then rm -f $@.tmp.$$$$; else mv $@.tmp.$$$$ $@; fi
 
 $(BUILD)/cmp_top_env.vvp: $(BUILD)/.cmp_env.args $(BUILD)/core1_rtl.f $(ROOT)/$(ENV_SRC) $(ROOT)/$(CMP_DRAM_F) \
 		$(ROOT)/$(SJM_RTL) $(ROOT)/port/env/dram_be_adapter.v \

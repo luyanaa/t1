@@ -3953,3 +3953,142 @@ Bench-side lessons of record this round:
 
 All three diags are now in regress-memif / regress-memif-legacy
 behind mmu_xlate.
+
+## post-D validation 5.1 round 2: the fast_dmmu_miss wedge - root-caused and closed (2026-12-19)
+
+Every miss-counting diag written after mmu_xlate wedged identically:
+exactly one fast_dmmu_miss tt 0x68 vector pair, the handler's first
+two fetches, then total bus silence forever.  Round 2 is the
+investigation; the mechanism is now proven end to end.
+
+**Root cause (oracle-confirmed, empirically reproduced and cured):**
+trap entry swaps the thread into the ALTERNATE global register bank
+(tlu_hyperv.v:1464-1530, gl_lvl increment).  The behavioral IRF never
+initializes its banks (bw_r_irf.v:2444-2452 - the init block is
+commented out), so any handler that READS a global register it has
+not itself written (the probes' `add %g7,1,%g7` miss counter) reads
+64 X data bits plus 8 X parity bits.  The X parity reaches the IRF
+ECC correction signals (sparc_exu_ecc.v -> m1.behV zzecc_exu_chkecc2:
+ce/ue = X), X propagates into the IFU flush path
+(sparc_ifu_fcl.v:3374-3424) and self-latches wm_other in the thread
+completion logic (sparc_ifu_thrcmpl.v:135-196); the thread FSM parks
+in THRFSM_WAIT forever (sparc_ifu_thrfsm.v:126-139) because
+completion is X.  This is why the wedge is total and silent: the
+fill write itself is never even executed.
+
+Eliminated as differentiators by dedicated probe variants (each a
+controlled single-variable experiment on the same bench, all wedge):
+entry index (probeb entry5), fault type load vs store (probea/b),
+membar in handler (probec), virgin-VA vs insert-hit-demap lifecycle
+(probed), hit-priming with verified correct data (probef), sim
+settling delay (probeg), trap-entry-to-stxa temporal proximity
+(probeh), handler memory-op structure (probei - mmu_xlate's EXACT
+handler copied into the probe flow still wedges).  Environment
+cleanliness proven: mmu_xlate revalidation PASSes on the same-day
+netlist (p51xlate_checkmake.log, Dec 19 03:12).
+
+Why mmu_xlate always passed: its handler writes every global it uses
+before reading it (setx-then-use, DRAM-scratch counter) - never an X
+read.  Round 1's diags passed for the same reason: their counting
+handlers already use write-before-read DRAM cells.  The register
+counter was doubly wrong anyway: retry swaps the bank back, so a
+handler-side %g increment is architecturally invisible to the body.
+
+**Confirmation experiment:** probej = probeb with the count moved to
+a DRAM scratch cell and the fill unchanged - CMP-DIAG PASS
+(p51probej_r1make.log) with the exact chain visible in the PCX tap:
+miss -> tt 0x68 -> count store 00f0020008 data=1 -> fill stxa ->
+retry -> faulting load completes (pa=00f03e0000) -> body verifies
+count exactly 1 -> ta 0.  The TLB fill/retry machinery was innocent
+all along.
+
+**Handler rules of record (apply to EVERY trap type - the bank swap
+is generic, not fast-miss-specific):**
+1. Write every global register before reading it inside a handler.
+2. Counters live in memory (DRAM scratch), not registers.
+3. In a fill handler, the fill write must precede any other
+   tag-access-register write - the fill's tag comes from the
+   auto-written tag register (faulting VA + access context,
+   tlu_mmu_ctl.v:685-770); a later tag write clobbers it and the
+   fill lands tagged wrong (the mmu_ctx first-loop failure: infinite
+   re-miss, count spiraled past 80).
+4. For counting that must survive demap-all, use ASI 0x14
+   (ASI_PHYS_USE_EC) physical access - translation-bypassing, no
+   identity-mapping dependency at all.
+
+## post-D validation 5.1 round 3: page sizes / V=0 and context isolation / demap - closed (2026-12-19)
+
+- **mmu_pagesz** green BOTH modes (proto p51pagesz_f1make.log,
+  legacy p51pagesz_legmake.log, both "CMP-DIAG PASS: mmu_pagesz.mem").
+  Proven: a 64K entry maps its full span with exact data at both
+  edges and does NOT leak past the boundary (the first access outside
+  misses exactly once); a V=0 entry never hits (every access misses,
+  exact count 2); after rewriting the entry V=1 the same access hits
+  (count unchanged) - the demap/heal path.
+- **mmu_ctx** green BOTH modes (proto p51ctx_f4make.log, legacy
+  p51ctx_leg2make.log).  Proven with exact DRAM-cell miss counts
+  visible in the PCX tap (00f0020008 data=1, then 2, then 3):
+  three contexts carry three independent translations of the same
+  VA range simultaneously with exact distinct data; a primary-
+  context switch re-resolves the same VA (context register value
+  participates, not a hidden PID); demap-by-page primary-select
+  invalidates exactly the primary translation while the secondary
+  (ASI 0x81) survives with correct data; demap-by-context
+  secondary-select kills both ctx2 translations while ctx1's
+  survives; demap-all (VA[7:6]=10) invalidates everything including
+  the survivor (count -> 3).  Diag-side bugs fixed in flight: the
+  tag-access clobber ordering (rule 3 above), a count-check register
+  clobber (%l0 reused as the cell address before the ldxa that still
+  needed the test VA), and the post-demap-all exit path needing its
+  DTLB identity mappings restored even though the verdict logic
+  itself only touches ASI-physical memory (the ta 0 verdict store
+  goes through the RED window by translated access).
+
+Both diags are wired into regress-memif / regress-memif-legacy.
+
+## post-D validation 5.1 round 4: cross-core shootdown closed; SMT fill-under-contention open (2026-12-19)
+
+- **mmu_shoot** green BOTH modes 8-thread dual-core (legacy
+  p51shoot_f1make.log and proto p51shoot_proto2make.log, both
+  "CMP-DIAG PASS: mmu_shoot.mem", the legacy run's verdict line
+  "DIAG PASS (8 thread(s)): seen=11111111").  The full software-
+  emulation shootdown chain validated end to end: core1 sharer reads
+  the OLD translation while it is stale (no hardware coherence of
+  TLB state - documented negative), INDR IPI delivered core0 -> core1
+  (tt 0x60), the IPI handler demaps the page and acks by reading
+  INVR (ASI 0x74 - required, or the level interrupt re-traps
+  forever), the master's post-shootdown access misses exactly once
+  (count cell 00f0020008 PCX-visible), the handler refills the NEW
+  translation, and the retried load returns exact NEW-page data.
+- **mmu_smt** partially validated, NOT yet green as written.
+  Proven: four threads on one core hold four independent same-VA
+  translations in distinct contexts simultaneously - every thread's
+  repeated verify loop returns exact per-context data (t0/t1/t3
+  each DIAG PASS, seen=00001010/…) with ZERO fast-miss traffic
+  during the verify loops.  Also proven: t0's demap-by-context of
+  ctx3 (secondary-select) DOES invalidate t2's translation - t2's
+  next access misses (tt 0x68 on thr2 in the tap).  Open: t2's
+  post-demap fill-and-retry re-misses repeatedly (shared count cell
+  reaches 2-3 instead of the expected 1) where the identical
+  single-threaded fill hits first time.  Undetermined: bench
+  artifact (4-thread CAM contention timing in the behavioral
+  multi-clock TLB model) vs real multi-hit/contention behavior in
+  bw_r_tlb.v:1426-1465 (the sat>1 X-corruption path exists in RTL).
+  NOT written off either way - a focused 2-thread simultaneous-
+  independent-miss experiment is the next round's first item.
+  mmu_smt is therefore not wired into any regression lane yet.
+
+Wedge-investigation probe series (mmu_missprobe, mmu_probea..j) is
+committed as investigation artifacts; mmu_probej is the minimal
+green fill-and-retry witness.
+
+Bench notes of record this round:
+- cmp-diag dual-core runs REQUIRE CORES=2 explicitly (default 1
+  clamps +threads to 4; a misconfigured lane silently runs without
+  core1 - zero PCX1 traffic is the tell).  regress-shoot /
+  regress-shoot-legacy carry CORES=2 inside the target, following
+  the regress-smp pattern.
+- The .cmp_env.args parallel-make race is fixed in the Makefile
+  (per-PID tmp file, single shell line) - up to ~4 parallel
+  cmp-diag vvp lanes are now safe, and this round's validation was
+  run that way throughout.
