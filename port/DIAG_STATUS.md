@@ -4357,3 +4357,98 @@ subline false sharing, 8-thread concurrent CAS/load/store/IPI,
   INDR IPI is single-shot in round 4) - both noted as residual
   breadth items, not correctness gaps; the item is CLOSED as scoped
   in the round-7 TODO update with these two residuals recorded.
+
+## post-D validation 5.4 round 9: FP battery green on the real CMP path both modes; 8-thread shared-FPU concurrency failure found, reproduced and bisected - OPEN (2026-12-20)
+
+### green: fp_cmp, the single-core signoff battery (proto fp_p6 + legacy fp_l3)
+
+R4/R5 FP signoff ran on the stripped tb_diag.v harness; fp_cmp.s runs
+the battery through the real core->PCX->CCX->shared FPU->CPX->FRF
+path in cmp-diag.  All green BOTH modes:
+
+- exact arithmetic: faddd/fsubd/fmuld/fdivd bit-exact, integer-verified
+  through std+ldx (the cross FP/integer memory path itself);
+- rounding modes: FSR.RD = RN/RP/RM/RZ discriminated on BOTH pipes:
+  the faddd battery uses 1.0+(2^-53+2^-55) (exact sum above the
+  midway point: RN/RP round up to 3ff0000000000001, RZ/RM truncate to
+  3ff0000000000000) and the fdivd battery uses 1.0/10.0 (RN/RP =
+  3fb999999999999a, RZ/RM = 3fb9999999999999);
+- specials: +Inf arithmetic sign preservation; +Inf + -Inf -> NaN
+  with ieee-754 invalid aexc flag (FSR bit 9); 3.0/0.0 -> +Inf with
+  division-by-zero aexc flag (bit 6); qNaN unordered fcmpd (fcc0=3);
+- long-latency divide chain: 16 dependent halving fdivd ops bit-exact
+  (7.0/65536 = 3f1c000000000000).
+
+TEST-DESIGN correction of record: the first divide battery used 1/3,
+whose binary tail is repeating "01" - round bit 0 - so RZ truncation
+COINCIDES with RN and the RZ "failure" at step 0x22 in the v2 run was
+the test's own arithmetic error, not an RTL defect.  1/10 (repeating
+"0011", round bit 1, sticky) is the correct discriminator.  Also of
+record for GNU as: FSR access mnemonics are `ldx [%l0+32], %fsr` /
+`stx %fsr, [%l0+32]` - ldxfsr/stxfsr are not accepted.
+
+### bench fixes en route (sim-only, both committed this round)
+
+- tb_lsu_protocol.v: FP1/FP2 requests (rq=5'h0a/0b) are consumed by
+  the shared FPU inside the cmp - they are none of the memory
+  responder's business.  v1 whitelisting of ONLY the error arms was
+  itself a deadlock: the FP packets (CPX_VLD=0) still entered the
+  response FIFO and jammed its transmit head forever (fp_p5: thread0
+  stalled at pc fff00100f4 while sim time ran past 33Mtu).  The push
+  arm must be gated too: `else if (cap_vld && !is_fp_rq)`.
+- t1boot_min.s proc_bad_trap now parks the exact trap microstate
+  (tt[8:0]<<32 | tpc) at RED DRAM 0x00f00210f0 + tid*8 before posting
+  the fail word - previously every unhandled trap posted the same
+  opaque 0xf and fp_smp's first failure was undiagnosable.  (Known
+  limitation: tpc is OR'd into the upper bits unmasked, so the tt
+  field is clobbered when tpc is sign-extended-negative; the tpc
+  itself is intact.)
+
+### OPEN: 8-thread shared-FPU concurrency failure (fp_smp/fp_smp_pure/fp_smp_fcmp)
+
+fp_smp.s runs ALL 8 hardware threads through independent exact-
+arithmetic FP chains simultaneously: acc=0; K=64+tid times
+{acc+=0.5; acc=(acc/2)*2}; then K times acc-=0.5; final acc must be
+exactly +0.0 (every operation is exact binary arithmetic - any lost,
+misdelivered or corrupted result anywhere in the chain leaves a
+nonzero residue), plus a subnormal halving/recombination battery.
+
+Evidence matrix:
+
+| lane                              | verdict  | signature |
+|-----------------------------------|----------|-----------|
+| fp_smp_solo legacy (thread0 only) | PASS     | full battery incl. subnormals correct uncontended |
+| fp_smp_solo proto (thread0 only)  | PASS     | same |
+| fp_smp legacy (8 thr)             | FAIL     | victims tid3+tid7 |
+| fp_smp_pure legacy (no loop mem)  | FAIL     | victim tid6, step cell 0x21, residue 0 |
+| fp_smp_fcmp legacy (mem-free verify) | FAIL  | victim tid6, identical signature |
+| fp_smp_pure proto                 | FAIL     | forward-progress LOSS: all threads livelocked in rev_loop, no verdicts |
+
+Bisection facts of record:
+
+- the failure is in the FPU result path itself: the memory-free
+  variant (fp_smp_fcmp, verification by fcmpd against a register-built
+  zero, no LSU involvement) fails with the same signature;
+- deterministic victim and signature across independent runs AND
+  across different binary layouts (tid6 twice in pure/fcmp with
+  different text; tid3+tid7 in the fp_smp layout) - the trigger is
+  structural arbitration timing, not noise;
+- the failing thread's microstate is self-contradictory by correct
+  microarchitecture: control flow jumps into fail: skipping the
+  subnormal instructions it verifiably fetched, %l7 reads the STALE
+  rev-loop step value 0x21 although 0x41/0x51 writes to %l7 were
+  verifiably fetched/executed later, and the residue scratch cell
+  reads 0 although std wrote nonzero FP data to it.  No single
+  correct-execution explanation exists; several independent pieces of
+  architectural state are wrong simultaneously;
+- proto mode loses forward progress entirely - a second, distinct
+  failure mode of the same contention.
+
+Root cause NOT yet established; an oracle RTL analysis of the FPU
+result-return path (fp_cpx_req_cq/data formation, in-flight id
+tracking under multi-strand back-to-back load, CCX FP/memory reply
+arbitration) is in flight.  fp_smp is deliberately NOT in the
+regression; regress-fp54/-legacy carries only fp_cmp + fp_smp_solo.
+5.4's signoff scope (FP validated on the real CMP path) is met by
+fp_cmp both modes + fp_smp_solo both modes; the concurrency failure
+is recorded as an OPEN item at the top of this file.

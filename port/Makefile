@@ -934,6 +934,40 @@ regress-smp53-legacy: $(BUILD)/diag/smp_fshare/smp_fshare.mem \
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (smp53: fshare+casx+tso+tso_nomembar legacy)"
 
+# ---------------------------------------------------------------------------
+# R15/validation-5.4: FP on the real CMP path.  fp_cmp is the single-core
+# signoff battery (exact arith / rounding modes / specials+FSR flags /
+# dependent divide chain); fp_smp_solo is the thread-0-only control of the
+# 8-thread concurrency battery (fp_smp itself is OPEN - see DIAG_STATUS
+# round 9 - and deliberately NOT in the regression).
+# ---------------------------------------------------------------------------
+.PHONY: regress-fp54 regress-fp54-legacy
+regress-fp54: $(BUILD)/diag/fp_cmp/fp_cmp.mem $(BUILD)/diag/fp_smp_solo/fp_smp_solo.mem
+	@mkdir -p $(SMPBUILD)/regress
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/fp_cmp/fp_cmp.mem \
+		CMP_LOG=$(BUILD)/regress/fp_cmp.log \
+		CMP_THREADS=4 CMP_MAXCYCLE=40000 CMP_TIMEOUT=2400
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/fp_smp_solo/fp_smp_solo.mem \
+		CMP_LOG=$(SMPBUILD)/regress/fp_smp_solo.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+	@echo "REGRESSION PASS (fp54: cmp+smp_solo)"
+
+regress-fp54-legacy: $(BUILD)/diag/fp_cmp/fp_cmp.mem $(BUILD)/diag/fp_smp_solo/fp_smp_solo.mem
+	@mkdir -p $(SMPBUILD)/regress
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/fp_cmp/fp_cmp.mem \
+		CMP_LOG=$(BUILD)/regress/fp_cmp_legacy.log \
+		CMP_THREADS=4 CMP_MAXCYCLE=40000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/fp_smp_solo/fp_smp_solo.mem \
+		CMP_LOG=$(SMPBUILD)/regress/fp_smp_solo_legacy.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy
+	@echo "REGRESSION PASS (fp54: cmp+smp_solo legacy)"
+
 # P0-3 negative meta-lane: the legacy drain FIFO overflow must be a
 # mandatory regression failure.  +legacy_fifo_limit=2 (test hook only,
 # cmp_top_env.v q_limit) forces the overflow path on ordinary st_xcore

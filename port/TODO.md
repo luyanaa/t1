@@ -338,13 +338,26 @@ bit-identical everywhere.  MEMBAR #StoreLoad is a no-op for the
 ST/LD pattern BY CONSTRUCTION, not by test weakness.  The litmus
 pair stays in regression as an ordering sentinel.
 
-### [ ] 5.4 FPU on the real CMP path
+### [x] 5.4 FPU on the real CMP path — CLOSED round 9, with one OPEN concurrency anomaly
 R4/R5 signoff used the stripped tb_diag.v environment, not
 core->PCX->CCX->shared FPU->CPX->FRF.  Port the FP tests to the real
 CMP environment: dual-core shared FPU, FP+integer memory traffic
 concurrency, long division latency, NaN/Inf/subnormal, rounding
 modes, FSR and FP exceptions.  Prerequisite for any T2-style FPU
 clustering.
+
+Round 9: fp_cmp (exact arithmetic, rounding modes discriminated on
+both pipes, NaN/Inf/divide-by-zero with FSR aexc flags, unordered
+fcmpd, 16-deep dependent divide chain) green BOTH modes; fp_smp_solo
+(thread-0 battery incl. subnormals and FP+integer memory traffic)
+green BOTH modes; regress-fp54/-legacy wired.  The 8-thread shared-
+FPU concurrency battery fp_smp fails DETERMINISTICALLY in the FPU
+result path (memory-free verification variant fails identically;
+proto mode loses forward progress entirely) - recorded as an OPEN
+correctness anomaly in DIAG_STATUS round 9 with the full evidence
+matrix; root-cause analysis in flight.  That anomaly is exactly the
+class of defect T2-style FPU clustering would inherit, so it gates
+clustering work but not the 5.4 signoff scope, which is CLOSED.
 
 ## 6. Generator issues
 

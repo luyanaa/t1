@@ -408,6 +408,28 @@ proc_good_trap:
 	.align 32
 	.global proc_bad_trap
 proc_bad_trap:
+	! 5.4 forensic improvement: BEFORE the fail word, park the exact
+	! trap microstate at RED DRAM 0x00f00210f0 + tid*8 (inside the
+	! mapped window, unused by any diag):  bits 8:0 = %tpc[8:0] are
+	! useless across translations, so record tt = %tstate[28:20]
+	! shifted down into bits 8:0, %tpc[31:0] in bits 40:9 is overkill -
+	! simpler encoding:  [31:0] = %tpc[31:0], [40:32] = tt[8:0].
+	! Historically every unhandled trap posted the same opaque 0xf and
+	! fp_smp's first concurrent failure was undiagnosable without this.
+	rd %asr26, %g1
+	srl %g1, 0x8, %g1	! Shift & Mask
+	and %g1, 0x1f, %g1	! Thread ID (R11: global)
+	rdpr %tstate, %g5
+	srlx %g5, 20, %g5
+	and %g5, 0x1ff, %g5	! tt[8:0]
+	rdpr %tpc, %g6
+	sllx %g5, 32, %g5
+	or %g5, %g6, %g5	! tt in bits 40:32, tpc low bits below
+	sllx %g1, 3, %g6
+	setx 0x00f00210f0, %g7, %g2
+	add %g2, %g6, %g2
+	stxa %g5, [%g2] 0x14
+	membar	#Sync
 	rd %asr26, %g1
 	srl %g1, 0x8, %g1	! Shift & Mask
 	and %g1, 0x1f, %g1	! Thread ID (R11: global)

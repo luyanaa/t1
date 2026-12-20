@@ -227,6 +227,10 @@ module tb_lsu_protocol (
    // both be captured or the second one is lost forever.
    // ------------------------------------------------------------------
    wire         cap_vld = (pcx_req_rdy === 1'b1) && (pcx_req[PCX_VLD] === 1'b1);
+   // 5.4: FP1/FP2 request types are consumed by the shared FPU, never
+   // by this memory responder - see the capture-side comment below.
+   wire         is_fp_rq = (pcx_req[PCX_RQ_HI:PCX_RQ_LO] === 5'h0a) ||
+                           (pcx_req[PCX_RQ_HI:PCX_RQ_LO] === 5'h0b);
    wire [144:0] cap_pkt = build_resp(pcx_req);
 
    reg [144:0]  rfifo [0:FIFO_D-1];
@@ -466,15 +470,25 @@ module tb_lsu_protocol (
          // regression runner greps for.  An unsupported rq is NOT a silent
          // drop - the diag would hang waiting for an answer that never
          // comes, which reads as a timeout instead of a protocol defect.
-         if (cap_vld && cap_pkt[CPX_VLD] !== 1'b1) begin
+         // 5.4 fix: FP1/FP2 requests (5'h0a/5'h0b) are consumed by the
+         // SHARED FPU inside the cmp - they never belong to this memory
+         // responder at all, and erroring them blocked every FP-on-CMP
+         // run (fp_p4: the full battery passed but 16 spurious TBPROTO
+         // ERROR lines failed the lane).  Whitelist them here; their end
+         // to end verification is the FPU's own answer path.
+         if (cap_vld && cap_pkt[CPX_VLD] !== 1'b1 && !is_fp_rq) begin
             $display("[TBPROTO] ERROR unsupported rq=%b pa=%h t=%0t (never answered)",
                      pcx_req[PCX_RQ_HI:PCX_RQ_LO],
                      pcx_req[PCX_AD_HI:PCX_AD_LO], $time);
-         end else if (cap_vld && rcnt >= FIFO_D) begin
+         end else if (cap_vld && rcnt >= FIFO_D && !is_fp_rq) begin
             $display("[TBPROTO] ERROR fifo full, dropped rq=%b pa=%h t=%0t",
                      pcx_req[PCX_RQ_HI:PCX_RQ_LO],
                      pcx_req[PCX_AD_HI:PCX_AD_LO], $time);
-         end else if (cap_vld) begin
+         end else if (cap_vld && !is_fp_rq) begin
+            // is_fp_rq must gate the PUSH as well: the v1 whitelist only
+            // suppressed the ERROR arms, so FP packets (CPX_VLD=0) still
+            // entered the FIFO and jammed the transmit side at its head
+            // forever - fp_p5 hung thread0 at pc fff00100f4 behind it.
             rfifo[rtail] <= cap_pkt;
             dfifo[rtail] <= pcx_req[PCX_CP_LO];   // R11: cpuid[0] = core1
             rtail        <= rtail + 3'd1;
