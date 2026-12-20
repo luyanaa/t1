@@ -355,9 +355,15 @@ FPU concurrency battery fp_smp fails DETERMINISTICALLY in the FPU
 result path (memory-free verification variant fails identically;
 proto mode loses forward progress entirely) - recorded as an OPEN
 correctness anomaly in DIAG_STATUS round 9 with the full evidence
-matrix; root-cause analysis in flight.  That anomaly is exactly the
-class of defect T2-style FPU clustering would inherit, so it gates
-clustering work but not the 5.4 signoff scope, which is CLOSED.
+matrix.  Round 11 root-cause progress: H1 (stale FP_RET acceptance)
+and H2 (input beat-pair corruption) REFUTED by census instrumentation
+(zero drops/kills/thread-mismatches/pairing violations in failing
+runs); the int_smp exact integer mirror of fp_smp_pure PASSES on the
+same dual-core 8-thread concurrency while the FP version fails, so FP
+pipeline involvement is load-bearing; leading remaining hypothesis is
+H3, the port-modified bw_r_rf16x160 FRF collision semantics.  The
+anomaly gates T2-style FPU clustering work but not the 5.4 signoff
+scope, which is CLOSED.
 
 ## 6. Generator issues
 

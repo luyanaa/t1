@@ -2017,6 +2017,124 @@ module cmp_top;
       end
     end
   end
+  // ------------------------------------------------------------------
+  // round-11 FPU-anomaly instrumentation (oracle H1/H2 discriminators).
+  // Per-core census of FP traffic through the FFU:
+  //   - fpu_op_e issues (PCX FP request leaving the core)
+  //   - FP_RET arrivals (cpx_req_d1==FP_RET && cpx_vld_d1)
+  //   - arrivals consumed (is_fpu_result) vs DROPPED (fp_pending==0)
+  //   - kill_fp while fp_pending (in-flight op killed by flush/trap)
+  //   - CPX_TH of the return vs the FFU's tid (misdelivery)
+  // Dumped at end of simulation.  +fp_ret_trace plusarg gates all of it.
+  // ------------------------------------------------------------------
+  reg fp_ret_trace;
+  integer fp_iss_cnt [0:1];
+  integer fp_ret_cnt [0:1];
+  integer fp_cns_cnt [0:1];
+  integer fp_drp_cnt [0:1];
+  integer fp_kil_cnt [0:1];
+  integer fp_thm_cnt [0:1];
+  initial begin
+    fp_ret_trace = $test$plusargs("fp_ret_trace");
+    fp_iss_cnt[0] = 0; fp_iss_cnt[1] = 0;
+    fp_ret_cnt[0] = 0; fp_ret_cnt[1] = 0;
+    fp_cns_cnt[0] = 0; fp_cns_cnt[1] = 0;
+    fp_drp_cnt[0] = 0; fp_drp_cnt[1] = 0;
+    fp_kil_cnt[0] = 0; fp_kil_cnt[1] = 0;
+    fp_thm_cnt[0] = 0; fp_thm_cnt[1] = 0;
+  end
+  wire fpvld0 = cmp_top.iop.sparc0.ffu.ctl.cpx_vld_d1 && (cmp_top.iop.sparc0.ffu.ctl.cpx_req_d1[3:0] == 4'b1000);
+  // the FFU's cpx_dff registers vld/req/fcc but NOT the thread bits, so
+  // the raw bus TH field must be flopped in step for a stage-correct
+  // comparison at is_fpu_result time.
+  reg [1:0] fp_cpxth0_d1, fp_cpxth1_d1;
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    fp_cpxth0_d1 <= cmp_top.iop.cpx_spc0_data_cx2[`CPX_TH_HI:`CPX_TH_LO];
+`ifdef RTL_SPARC1
+    fp_cpxth1_d1 <= cmp_top.iop.cpx_spc1_data_cx2[`CPX_TH_HI:`CPX_TH_LO];
+`endif
+  end
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (fp_ret_trace) begin
+      if (cmp_top.iop.sparc0.ffu.ctl.fpu_op_e) fp_iss_cnt[0] = fp_iss_cnt[0] + 1;
+      if (fpvld0) begin
+        fp_ret_cnt[0] = fp_ret_cnt[0] + 1;
+        if (cmp_top.iop.sparc0.ffu.ctl.is_fpu_result) fp_cns_cnt[0] = fp_cns_cnt[0] + 1;
+        else if (!cmp_top.iop.sparc0.ffu.ctl.fp_pending) begin
+          fp_drp_cnt[0] = fp_drp_cnt[0] + 1;
+          $display("[cmp_top_env] FPRET-DROP c0 t=%0t tid=%b", $time, cmp_top.iop.sparc0.ffu.ctl.tid_next);
+        end
+        if (cmp_top.iop.sparc0.ffu.ctl.is_fpu_result &&
+            (fp_cpxth0_d1 !== cmp_top.iop.sparc0.ffu.ctl.tid_next))
+          fp_thm_cnt[0] = fp_thm_cnt[0] + 1;
+      end
+      if (cmp_top.iop.sparc0.ffu.ctl.kill_fp && cmp_top.iop.sparc0.ffu.ctl.fp_pending) begin
+        fp_kil_cnt[0] = fp_kil_cnt[0] + 1;
+        $display("[cmp_top_env] FPRET-KILL c0 t=%0t", $time);
+      end
+`ifdef RTL_SPARC1
+      if (cmp_top.iop.sparc1.ffu.ctl.fpu_op_e) fp_iss_cnt[1] = fp_iss_cnt[1] + 1;
+      if (cmp_top.iop.sparc1.ffu.ctl.cpx_vld_d1 && (cmp_top.iop.sparc1.ffu.ctl.cpx_req_d1[3:0] == 4'b1000)) begin
+        fp_ret_cnt[1] = fp_ret_cnt[1] + 1;
+        if (cmp_top.iop.sparc1.ffu.ctl.is_fpu_result) fp_cns_cnt[1] = fp_cns_cnt[1] + 1;
+        else if (!cmp_top.iop.sparc1.ffu.ctl.fp_pending) begin
+          fp_drp_cnt[1] = fp_drp_cnt[1] + 1;
+          $display("[cmp_top_env] FPRET-DROP c1 t=%0t tid=%b", $time, cmp_top.iop.sparc1.ffu.ctl.tid_next);
+        end
+        if (cmp_top.iop.sparc1.ffu.ctl.is_fpu_result &&
+            (fp_cpxth1_d1 !== cmp_top.iop.sparc1.ffu.ctl.tid_next))
+          fp_thm_cnt[1] = fp_thm_cnt[1] + 1;
+      end
+      if (cmp_top.iop.sparc1.ffu.ctl.kill_fp && cmp_top.iop.sparc1.ffu.ctl.fp_pending) begin
+        fp_kil_cnt[1] = fp_kil_cnt[1] + 1;
+        $display("[cmp_top_env] FPRET-KILL c1 t=%0t", $time);
+      end
+`endif
+    end
+  end
+
+  // FPU input beat-pairing monitor: valid packet = rdy && vld bit123.
+  wire        fpin_rdy  = cmp_top.iop.fpu.fpu_in.pcx_fpio_data_rdy_px2;
+  wire [123:0] fpin_pkt = cmp_top.iop.fpu.fpu_in.pcx_fpio_data_px2;
+  wire        fpin_vld  = fpin_rdy && fpin_pkt[123];
+  wire [4:0]  fpin_rq   = fpin_pkt[122:118];
+  wire [4:0]  fpin_id   = fpin_pkt[116:112];
+  reg         fp_expect_b;
+  reg [4:0]   fp_expect_id;
+  integer     fp_pair_viol, fp_orphan_b;
+  initial begin fp_expect_b = 0; fp_expect_id = 0; fp_pair_viol = 0; fp_orphan_b = 0; end
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (fp_ret_trace && fpin_vld) begin
+      if (fp_expect_b) begin
+        if ((fpin_rq != 5'h0b) || (fpin_id !== fp_expect_id)) begin
+          fp_pair_viol = fp_pair_viol + 1;
+          $display("[cmp_top_env] FPIN-PAIRVIOL t=%0t expectB_id=%b got_rq=%h got_id=%b",
+                   $time, fp_expect_id, fpin_rq, fpin_id);
+        end
+        fp_expect_b <= 1'b0;
+      end else if (fpin_rq == 5'h0a) begin
+        fp_expect_b <= 1'b1;
+        fp_expect_id <= fpin_id;
+      end else if (fpin_rq == 5'h0b) begin
+        fp_orphan_b = fp_orphan_b + 1;
+        $display("[cmp_top_env] FPIN-ORPHANB t=%0t id=%b", $time, fpin_id);
+      end
+    end
+  end
+
+  // verilog-2005 has no final blocks: periodic census instead - the
+  // last line before the verdict/timeout carries the end state.
+  always begin : fp_census_print
+    #5000000;
+    if (fp_ret_trace) begin
+      $display("[cmp_top_env] FPRET-CENSUS t=%0t c0 iss=%0d ret=%0d consumed=%0d dropped=%0d killed=%0d thmm=%0d pairviol=%0d orphanb=%0d c1 iss=%0d ret=%0d consumed=%0d dropped=%0d killed=%0d thmm=%0d",
+               $time,
+               fp_iss_cnt[0], fp_ret_cnt[0], fp_cns_cnt[0], fp_drp_cnt[0], fp_kil_cnt[0], fp_thm_cnt[0],
+               fp_pair_viol, fp_orphan_b,
+               fp_iss_cnt[1], fp_ret_cnt[1], fp_cns_cnt[1], fp_drp_cnt[1], fp_kil_cnt[1], fp_thm_cnt[1]);
+    end
+  end
+
   // arch-4.3 X-hunt: windowed sampling of the sctag0 error-recording
   // inputs.  Windows cover boot-idle (5.00-5.01M), CE victim event
   // (16.9-17.6M), UE victim event (27-30M) and the ESR readback window

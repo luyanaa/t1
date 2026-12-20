@@ -4500,3 +4500,84 @@ is recorded as an OPEN item at the top of this file.
   (that is 7.1).  regress-modern/regress-all untouched for the
   pre-6.2 baselines; all layering is additive, no lane semantics
   changed.
+
+## post-D validation 5.4 round 11: fp_smp anomaly bisected further - FP involvement is LOAD-BEARING; FFU/PCX-CPX hypotheses REFUTED; integer mirror passes (2026-12-20)
+
+Root-cause round on the open 8-thread shared-FPU concurrency anomaly
+(round 9).  Every counter was measured on the instrumented bench
+(+fp_ret_trace +pcx_cpx_tap, port/env/cmp_top_env.v, this commit).
+
+### H1 (untagged stale FP_RET acceptance) - REFUTED
+
+Full census of FFU bookkeeping in the failing run (fp_smp_pure legacy,
+dual-core, /tmp/p55vp_t2.log):
+
+    FPRET-CENSUS t=15000000 c0 iss=94 ret=93 consumed=93 dropped=0
+                  killed=0 thmm=0 pairviol=0 orphanb=0
+                  c1 iss=97 ret=96 consumed=96 dropped=0 killed=0 thmm=0
+
+issue/return/consumed counts consistent per core, ZERO dropped returns,
+ZERO killed in-flight ops, ZERO thread-id mismatches (thmm, with the
+round-10 measurement artifact fixed - the raw CPX_TH bus field is now
+flopped in step with the FFU's cpx_dff before comparison).  The FFU
+never accepts a return it did not issue, never loses one, and never
+misdelivers across strands.  The corruption is upstream of the FFU
+bookkeeping or not in the FP return path at all.
+
+### H2 (FPU input beat-pair corruption) - REFUTED
+
+New FPIN-PAIRVIOL/ORPHANB monitor at cmp_top.iop.fpu.fpu_in checks the
+A-beat of every FP operation is followed by the same-thread B-beat
+(fpu_in.v:140-161 protocol assumptions).  pairviol=0 orphanb=0 across
+the entire failing run: operand pairing into the FPU is perfect.
+
+### The integer mirror control - the decisive discriminator
+
+int_smp.s (new, this commit) is an exact structural mirror of
+fp_smp_pure: same K=64+tid forward/reverse chain shape, same memory
+verify path, same verdict/step/residue cells, exact arithmetic
+throughout - but ZERO floating point (x+=1; x=(x^0x55)^0x55 exact-
+identity pairs mirror the (acc/2)*2 roundtrip).  Verified post-build
+that the binary contains no FP instructions at all (the first version
+of this control silently failed to apply and trapped fp_disabled on a
+residual faddd - recorded here because the fp_disabled trap park at
+fff00100b4 looked exactly like a real failure until disassembly proved
+it was the broken control).
+
+    int_smp legacy dual-core 8 threads: CMP-DIAG PASS
+    (DIAG PASS seen=01111111 / 11111111, /tmp/p55int_l2.log)
+
+The identical concurrency structure with identical memory traffic
+PASSES when the FP pipeline is idle.  Combined with the earlier
+fp_smp_solo single-thread pass and the fp_smp_pure single-core legacy
+PASS (this round, /tmp/p55vp4_t1.log):
+
+    single-core solo + FP:    PASS both modes     (round 9)
+    single-core 4-strand FP:  FAIL/livelock       (round 9)
+    dual-core 8-thread int:   PASS                (round 11)
+    dual-core 8-thread FP:    FAIL deterministic  (round 9)
+    single-core fp_smp_pure:  PASS legacy         (round 11)
+
+=> FP pipeline involvement is LOAD-BEARING: the failure requires FP
+   operations in flight AND multi-strand concurrency.  Multi-core is
+   not required.  Memory traffic is not required (memory-free variant
+   fails identically, round 9).
+
+### Leading remaining hypothesis
+
+H3: the port-modified FP register file bw_r_rf16x160 read/write
+collision semantics (X in silicon replaced with old-data in the port).
+The failure signature fits: exact-arithmetic FP chains drifting with
+stale-but-plausible values (residue inconsistent with any single lost
+update, control-flow microstate incoherent because the parked %l7 was
+sampled after the residue diverged).  Integer registers are immune by
+construction (separate IRF, untouched by the port).  Not yet proven:
+next discriminators are (a) an FP battery with operands forced through
+distinct FRF write/read banks arranged so collisions cannot occur, and
+(b) direct collision-injection instrumentation inside bw_r_rf16x160.
+
+### instrumentation carried forward
+
+cmp_top_env.v now permanently carries the +fp_ret_trace census (gated,
+zero cost when off) and the FPIN pairing monitor.  int_smp.s joins the
+diag battery as the standing integer-mirror control.
