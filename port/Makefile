@@ -274,6 +274,28 @@ l2mem-unit: $(BUILD)/tb_l2mem.vvp
 	@tail -2 $(BUILD)/l2mem_unit.log
 
 # -----------------------------------------------------------------------
+# TODO 7.1 unit test: the AXI memory adapter stack
+# (t1_l2mem_axi_ch + t1_axi_line_master + axi_sram_model).  Same sctag
+# contract as tb_l2mem plus the AXI-specific hard requirements: pending
+# write capture, RAW/WAR ordering, RRESP->mecc, BRESP->sticky wr_err.
+# -----------------------------------------------------------------------
+$(BUILD)/tb_axi_l2mem.vvp: $(ROOT)/port/tb/tb_axi_l2mem.v \
+		$(ROOT)/port/rtl/t1_l2mem_axi_ch.v $(ROOT)/port/rtl/t1_axi_line_master.v \
+		$(ROOT)/port/env/axi_sram_model.v $(ROOT)/lib/m1/m1.behV
+	@mkdir -p $(BUILD)
+	cd $(ROOT) && $(IVERILOG) -g2005 \
+		-o $@ port/tb/tb_axi_l2mem.v port/rtl/t1_l2mem_axi_ch.v \
+		port/rtl/t1_axi_line_master.v port/env/axi_sram_model.v \
+		lib/m1/m1.behV
+
+axi-l2mem-unit: $(BUILD)/tb_axi_l2mem.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_axi_l2mem.vvp > $(BUILD)/axi_l2mem_unit.log 2>&1 || \
+		{ cat $(BUILD)/axi_l2mem_unit.log; exit 1; }
+	@grep -q "TB_AXI_L2MEM PASS" $(BUILD)/axi_l2mem_unit.log || \
+		{ cat $(BUILD)/axi_l2mem_unit.log; exit 1; }
+	@tail -2 $(BUILD)/axi_l2mem_unit.log
+
+# -----------------------------------------------------------------------
 # R3-P1-1: directed saturation unit test for the protocol responder
 # (port/env/tb_lsu_protocol.v).  Plays the CCX side at the pins: burst
 # captures with TX grants withheld drive the response FIFO to exactly

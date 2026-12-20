@@ -4581,3 +4581,53 @@ distinct FRF write/read banks arranged so collisions cannot occur, and
 cmp_top_env.v now permanently carries the +fp_ret_trace census (gated,
 zero cost when off) and the FPIN pairing monitor.  int_smp.s joins the
 diag battery as the standing integer-mirror control.
+
+## uncore 7.1 round 12: AXI memory adapter stack unit-validated - channel adapter + line master + SRAM model green on the contract suite (2026-12-20)
+
+First 7.1 deliverable.  Three new blocks implement the dram_l2mem_ch
+sctag-facing transaction contract over synthesizable AXI4 instead of
+simulation arrays, per the oracle architecture decisions:
+
+- port/rtl/t1_axi_line_master.v - per-channel AXI4 master, 128-bit
+  data, 4-beat INCR per 64B line, AXI ID = FBID (up to 8 reads
+  outstanding, interleaving-safe), single write in flight, explicit
+  WIDLE/WAW/WDATA/WB write FSM.  WUSER/RUSER[27:0] carry the stored-ECC
+  sideband (oracle decision 1a - the only transport preserving the
+  validated RAS mem_flip injection semantics).
+- port/rtl/t1_l2mem_axi_ch.v - per-channel sctag adapter: 8-slot FBID
+  table with full-line buffering, strict acceptance-order emission with
+  critical-chunk-first wrap, read/write hazard scoreboard keyed on
+  PA[39:6] (RAW: reads wait for write BRESP; WAR: write waits only for
+  IN-FLIGHT same-line read bursts - counting ST_WAIT reads would
+  deadlock since the first same-line access is always the writeback
+  itself), pending-write latch (the wr_req pulse is captured even while
+  busy - dropping it deadlocks sctag forever), no write-data timeout,
+  retention until BRESP, RRESP non-OKAY forces mecc per beat, BRESP
+  non-OKAY raises sticky wr_err (fail-stop, no success masquerade).
+- port/env/axi_sram_model.v - simulation endpoint (NOT hardware): 160b
+  per-chunk storage (128 data + 28 ecc + pad), sparse 1024-set 4-way
+  line store, SLVERR injection hooks, backdoor mem_write64/mem_read64/
+  mem_flip/mem_clear matching dram_l2mem semantics for the bench port.
+
+Unit test port/tb/tb_axi_l2mem.v (make axi-l2mem-unit) checks the
+contract essentials plus the AXI-specific requirements: fill ordering
+both PA[5] values, FBID echo, writes with 20-cycle data gaps, dummy
+zero beats, RAW read-of-line-mid-write returns NEW data, pending-write
+capture and independent commit, 8-FBID storm exactly-once, RRESP->mecc
+on all beats, BRESP->sticky wr_err.  ALL GREEN.
+
+Bugs the unit test caught before any chip run (the reason the unit
+test exists): (a) the line master's write datapath initially had no
+terminal state - after the final beat handshake it re-presented beat 3
+forever, so every write after the first transmitted residual garbage;
+(b) the SRAM model merged the final W beat and committed in the same
+edge, losing that beat to the nonblocking-assign race; (c) counting
+ST_WAIT reads as WAR hazards deadlocked exactly the RAW scenario
+(write waits for read, read waits for write); (d) the first tb itself
+sampled data_r2 one cycle early and aliased multi-group captures
+through 4-deep modulo indexing - testbench bugs fixed and kept visible
+in the file history.
+
+Not yet integrated: the dram wrapper replacement, bench adaptation
+(dram_be_adapter commit monitor and preload XMRs), and full-chip
+validation are the next round(s).
