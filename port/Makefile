@@ -872,6 +872,68 @@ regress-smp52-legacy: $(BUILD)/diag/smp_stinv/smp_stinv.mem \
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (smp52: stinv+invgran+crossmod+evictinv+wrwr legacy)"
 
+# ---------------------------------------------------------------------------
+# R14/validation-5.2e+5.3: false sharing, 8-thread CAS storm, TSO litmus.
+#   smp_fshare       - 16B-subline concurrent writes, exact final merge
+#   smp_casx         - 8-thread casxa fetch-add storm, count exactly 256
+#   smp_tso          - store-buffering litmus WITH fence (forbidden
+#                      outcome fails the diag) + smp_tso_nomembar
+#                      mutation control (sensitivity evidence is the
+#                      twin DIVERGENCE, extracted post-pass from the
+#                      result matrix - see DIAG_STATUS round 8)
+# ---------------------------------------------------------------------------
+.PHONY: regress-smp53 regress-smp53-legacy
+
+regress-smp53: $(BUILD)/diag/smp_fshare/smp_fshare.mem \
+		$(BUILD)/diag/smp_casx/smp_casx.mem \
+		$(BUILD)/diag/smp_tso/smp_tso.mem \
+		$(BUILD)/diag/smp_tso_nomembar/smp_tso_nomembar.mem
+	@mkdir -p $(SMPBUILD)/regress
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_fshare/smp_fshare.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_fshare.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_casx/smp_casx.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_casx.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_tso/smp_tso.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_tso.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_tso_nomembar/smp_tso_nomembar.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_tso_nomembar.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+	@echo "REGRESSION PASS (smp53: fshare+casx+tso+tso_nomembar proto)"
+
+regress-smp53-legacy: $(BUILD)/diag/smp_fshare/smp_fshare.mem \
+		$(BUILD)/diag/smp_casx/smp_casx.mem \
+		$(BUILD)/diag/smp_tso/smp_tso.mem \
+		$(BUILD)/diag/smp_tso_nomembar/smp_tso_nomembar.mem
+	@mkdir -p $(SMPBUILD)/regress
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_fshare/smp_fshare.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_fshare_legacy.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_casx/smp_casx.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_casx_legacy.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_tso/smp_tso.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_tso_legacy.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy
+	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
+		CMP_MEM=$(BUILD)/diag/smp_tso_nomembar/smp_tso_nomembar.mem \
+		CMP_LOG=$(SMPBUILD)/regress/smp_tso_nomembar_legacy.log \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_MODE=legacy
+	@echo "REGRESSION PASS (smp53: fshare+casx+tso+tso_nomembar legacy)"
+
 # P0-3 negative meta-lane: the legacy drain FIFO overflow must be a
 # mandatory regression failure.  +legacy_fifo_limit=2 (test hook only,
 # cmp_top_env.v q_limit) forces the overflow path on ordinary st_xcore

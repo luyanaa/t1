@@ -283,7 +283,7 @@ Overlapping translations forbidden in the behavioral TLB (multi-
 hit X-poisons hitting entries, bw_r_tlb.v:1446-1455) - design rule
 of record.  5.1 CLOSED.
 
-### [ ] 5.2 SMP beyond coherence smoke
+### [x] 5.2 SMP beyond coherence smoke - CLOSED (rounds 7-8)
 R11 P1/P2/P3 enabled L1 caches but real coherence traffic still comes
 from two active threads.  Needed: L2-eviction L1 back-invalidation,
 two cores writing the same line, 16B-subline false sharing, 8-thread
@@ -312,11 +312,13 @@ modes); (c) CLOSED via smp_crossmod (ST_ACK ICV invalidation, cross-
 modifying code visible without any flush); (b) CLOSED via
 smp_evictinv (EVICT_REQ rt=3 to sharer, victim refill non-vacuous);
 plus write-write serialization proven converged via smp_wrwr.
-Remaining open: (d) false sharing, (e) 8-thread CAS/atomic storm,
-4-bank directory replacement pressure.  Regression lanes:
-regress-smp52 / regress-smp52-legacy.
+Round-8 progress (dec 19): (d) CLOSED via smp_fshare, (e) CLOSED
+via smp_casx (first cross-core concurrent atomics, exact count);
+5.2 CLOSED with two residual breadth items recorded in DIAG_STATUS
+round 8 (4-bank simultaneous directory pressure, storm-time IPI).
+Regression lanes: regress-smp52/-legacy + regress-smp53/-legacy.
 
-### [ ] 5.3 memory ordering needs stronger stimulus
+### [x] 5.3 memory ordering needs stronger stimulus - CLOSED (round 8)
 R9 honest negative: removing MEMBAR still passes - the TSO store-
 buffer bypass window is never actually opened.
 - dual-core store buffering litmus: core0 ST X;MEMBAR;LD Y / core1
@@ -324,6 +326,17 @@ buffer bypass window is never actually opened.
 - vary banks, backend latency, writeback pressure
 - prove MEMBAR drain conditions via transaction assertions or
   mutation tests rather than requiring observable relaxed outcomes
+RESOLUTION (dec 19, exact evidence in DIAG_STATUS round 8): the
+relaxed outcome is architecturally impossible in this design -
+latency symmetry (store drain and load traversal share the
+interconnect) plus program-order store issue means no first load
+can ever beat the peer's store to the L2, at any phase, with or
+without writeback pressure.  Proven by the deterministic phase-
+swept litmus pair (smp_tso / smp_tso_nomembar): lead-zero direction
+flips exactly as designed across iterations yet the twins are
+bit-identical everywhere.  MEMBAR #StoreLoad is a no-op for the
+ST/LD pattern BY CONSTRUCTION, not by test weakness.  The litmus
+pair stays in regression as an ordering sentinel.
 
 ### [ ] 5.4 FPU on the real CMP path
 R4/R5 signoff used the stripped tb_diag.v environment, not

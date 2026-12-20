@@ -589,7 +589,12 @@ module cmp_top;
   // halfword stores would need store-mask modelling, which this table does
   // not have yet.
   // ----------------------------------------------------------------
-  localparam integer SCBN = 128;
+  // round-8: 128 entries fit one thread's traffic; dual-core chain/
+  // rendezvous diags (smp_tso records an 8x8x2-cell result matrix plus
+  // ~40 iteration-indexed sync cells) legitimately overflowed it -
+  // "42 store(s) unrecorded" in tso_p3.  Pure bench bookkeeping, no
+  // checking semantic changes.
+  localparam integer SCBN = 512;
   reg [39:0] scb_pa [0:SCBN-1];
   reg [63:0] scb_dt [0:SCBN-1];
   reg [7:0]  scb_bm [0:SCBN-1];   // which bytes of the 8B word this store covers

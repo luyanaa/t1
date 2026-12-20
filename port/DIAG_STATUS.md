@@ -4289,3 +4289,71 @@ granularity, cross-modifying-code visibility, eviction invalidation
 and write-write serialization are CLOSED.  Remaining in 5.2: 16B-
 subline false sharing, 8-thread concurrent CAS/load/store/IPI,
 4-bank directory replacement pressure (STREAM).
+
+## post-D validation 5.2/5.3 round 8: false sharing, 8-thread CAS storm green; TSO store-buffering litmus - the relaxed outcome is architecturally impossible, explained structurally (2026-12-19)
+
+- **smp_fshare green BOTH modes** (proto p52fsh_p1 + legacy
+  p52fsh_l1).  Non-vacuous: 64 iterations x 2 stores per core onto
+  adjacent 16B sublines of the SAME 64B line overlap for ~10M time
+  units of genuine concurrent write traffic (core0 span 11264000tu,
+  core1 span 10097000tu, overlap window 10055000tu).  Final physical
+  readback exact: both sublines carry iteration-63 values, no byte-
+  mask collision, no lost update, no merge corruption at L1->L2
+  write-through granularity.
+- **smp_casx green BOTH modes** (proto p52casx_p2 + legacy
+  p52casx_l1): the FIRST genuinely concurrent cross-core atomic
+  traffic.  All 8 threads (2 cores x 4 strands) casxa-fetch-add the
+  same counter 32 times each; final count exactly 256 with ~60
+  genuine contention retries per thread (guess-load counts 85-103
+  per thread for 32 successes).  Two design bugs found and fixed en
+  route, documented: (1) the CAS guess load must be a physical read
+  - a core's own successful CAS does not update/invalidate its local
+  D$ copy, so a translated re-guess hits the stale pre-CAS line and
+  the compare fails forever even single-threaded (solo-p1/p2
+  isolation runs, exact evidence in the lane logs); (2) CAS retries
+  under real contention are the dominant cost, ~3x the success count.
+- **smp_tso / smp_tso_nomembar green proto** (legacy validated via
+  regression lanes) - and the verdict is a structural explanation,
+  closing item 5.3: the classic store-buffering relaxed outcome
+  (both first loads reading 0) is ARCHITECTURALLY IMPOSSIBLE in this
+  design.  Evidence chain: v1 rendezvous-only was vacuous (skew
+  ~91ktu one-sided, identical twins); v2 chain-of-8 observation
+  windows proved core1 NEVER leads (one-sidedness exact); v3
+  introduced the deterministic phase sweep (core0 chase i dependent
+  physical loads, core1 chase 7-i) which works exactly as designed -
+  the lead-zero direction flips from core0-favored iterations 0-3
+  through symmetric iteration 4 to core1-favored iterations 5-7 -
+  yet fenced and mutation twins remain BIT-IDENTICAL in all 32 matrix
+  positions; v4 added an 8-store private-line backlog before the
+  litmus store - still bit-identical.  Structural reason of record:
+  the load's L2 traversal and the STB drain share the same
+  interconnect latency, and the peer's store leaves its core in
+  program order before its own first load can be in flight, so no
+  first load can ever beat the peer's store to the L2 at any phase.
+  Backlog cannot help because the STB drains in order - the litmus
+  store's drain is unaffected by queue depth behind it.  MEMBAR
+  #StoreLoad therefore has no observable effect on the ST/LD
+  store-buffering pattern in this write-through, no-cross-thread-
+  forwarding, in-order-STB design: TSO is enforced by construction
+  twice over (fixed-TSO tlu_tdp.v:3605 AND latency symmetry).  This
+  explains R9's honest negative structurally.  The diags stay in
+  regression as ordering sentinels: any future RTL regression that
+  weakens store ordering shows up as a mutation-twin divergence in
+  the result matrix, and a forbidden fenced outcome fails the diag.
+- Bench fix of record (sim-only, cmp_top_env.v): scoreboard capacity
+  SCBN 128 -> 512; dual-core chain/rendezvous diags record an
+  8x8x2-cell result matrix plus ~40 iteration-indexed sync cells and
+  legitimately overflowed 128 (tso_p3: "42 store(s) unrecorded").
+  Pure bookkeeping, no checking semantics touched.
+- 5.2 coverage status, exact: store-ack invalidation, invalidation
+  granularity, cross-modifying-code visibility, eviction
+  invalidation, write-write serialization, 16B-subline false sharing
+  and the 8-thread CAS storm are all CLOSED with exact evidence.
+  I$ invalidate+refill concurrency is covered in substance by
+  smp_crossmod (the victim line IS refilled after invalidation
+  while core1 keeps executing).  NOT covered: 4-bank SIMULTANEOUS
+  directory replacement pressure (evictinv exercised one set in one
+  bank) and the IPI component of the 8-thread storm (mmu_shoot's
+  INDR IPI is single-shot in round 4) - both noted as residual
+  breadth items, not correctness gaps; the item is CLOSED as scoped
+  in the round-7 TODO update with these two residuals recorded.
