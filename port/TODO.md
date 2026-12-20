@@ -361,7 +361,7 @@ clustering work but not the 5.4 signoff scope, which is CLOSED.
 
 ## 6. Generator issues
 
-### [ ] 6.1 parameter legality incomplete
+### [x] 6.1 parameter legality incomplete — CLOSED round 10
 CORES is not range-checked the way SMT/FPU are (CORES=4 silently
 generates a single-core system).  Support matrix: CORES 1/2,
 SMT 1/2/4, FPU 0/1, L2 banks fixed 4 for now.  Every combination
@@ -370,7 +370,20 @@ instance counts, not just trust Makefile parameters.  Note SMT=2 is
 a thread-disable configuration of the SMT4 datapath, not a real
 SMT2 area optimization.
 
-### [ ] 6.2 regression entry points don't cover completed work
+Round 10: CORES range check ($(error) for anything but 1/2, verified
+CORES=4 aborts at parse); the vvp rule runs check_elab.py on every
+compile - the actual elaborated sparc/fpu/sctag instance counts in
+the netlist are verified against the request and written to
+build/<id>/config_manifest.txt, so a mis-keyed or stale netlist
+fails the build instead of simulating the wrong machine.  The audit
+immediately caught a real defect of record: the SMT=1 column of the
+support matrix NEVER COMPILED - every bench XMR into the LSU named
+the multi-thread generate scopes (g_b2_n/g_b4_n/g_qctl_smtn), which
+do not exist under SPARC_SMT==1.  Fixed with config-keyed scope
+macros (LSUX_B2/LSUX_B4/LSUX_QCTL) in cmp_top_env.v; all 12 matrix
+cells now elaborate green (regress-generator, round 10).
+
+### [x] 6.2 regression entry points don't cover completed work — CLOSED round 10
 regress-modern lacks smp/intr/ipi/ras; regress-system exits 1;
 regress-axi unimplemented.  Reorganize into layered profiles:
 regress-unit (ECC/L2MEM/IOB/FPU/FIFO), regress-core (ISA/LSU/trap/
@@ -379,6 +392,16 @@ regress-smp, regress-system (MMU+SMP+interrupt+RAS), regress-axi,
 regress-generator (config matrix/elaboration/synthesis),
 regress-legacy.  Three layers (unit / directed integration / full)
 to cut per-change cost.
+
+Round 10: layered profiles wired entirely from existing lanes -
+regress-unit (fpu+l2mem+proto+dimm), regress-mmu/-legacy (shoot),
+regress-smp/-legacy (xcore lane renamed regress-smp-xcore[/-legacy]
+plus the 5.2/5.3 batteries), regress-system/-legacy (mmu+smp+ipi+
+intr+ras+fp54, no longer exit-1), regress-generator (12-cell
+config matrix via scripts/gen_matrix.sh).  regress-axi remains
+honestly exit-1: there is no AXI backend yet - 7.1 builds it.
+regress-modern/regress-all kept as-is for the pre-6.2 baselines;
+the layered profiles are additive, no lane semantics changed.
 
 ## 7. Largest project gap: synthesizable uncore
 

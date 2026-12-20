@@ -1,5 +1,20 @@
 `include "iop.h"
 
+// 6.1 config-portable XMR scopes: the LSU generate-block names depend on
+// the thread configuration (SPARC_SMT==1 picks g_b2/g_b4/g_qctl_smt1, the
+// multi-thread datapath picks g_b2_n/g_b4_n/g_qctl_smtn).  Every bench
+// tap into the LSU uses these macros so the env compiles for the full
+// support matrix instead of only the SMT4 layout.
+`ifdef SPARC_1THREAD
+  `define LSUX_B2   g_b2
+  `define LSUX_B4   g_b4
+  `define LSUX_QCTL g_qctl_smt1
+`else
+  `define LSUX_B2   g_b2_n
+  `define LSUX_B4   g_b4_n
+  `define LSUX_QCTL g_qctl_smtn
+`endif
+
 // =====================================================================
 // port/env/cmp_top_env.v - unified full-chip integration testbench.
 //
@@ -1985,19 +2000,19 @@ module cmp_top;
       if (|lsu_probe_win) begin
         $display("[cmp_top_env] LSU1 t=%0t dcfill=%b l2fill=%b cmplt=%b ldmiss=%b dfthr=%b lderr=%b atmst=%b pf2=%b memref=%b ibufb=%b dfqldv=%b dfqbypf=%b dfqadv=%b dfqtid=%b",
                  $time,
-                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dcfill_active_e,
-                 cmp_top.iop.sparc0.lsu.g_b4_n.dctl.l2fill_vld_e,
-                 cmp_top.iop.sparc0.lsu.g_b4_n.dctl.lsu_ifu_ldst_cmplt,
-                 cmp_top.iop.sparc0.lsu.g_b4_n.dctl.lsu_ifu_ldst_miss_w,
-                 cmp_top.iop.sparc0.lsu.g_b4_n.dctl.dfill_thread0,
+                 cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dcfill_active_e,
+                 cmp_top.iop.sparc0.lsu.`LSUX_B4.dctl.l2fill_vld_e,
+                 cmp_top.iop.sparc0.lsu.`LSUX_B4.dctl.lsu_ifu_ldst_cmplt,
+                 cmp_top.iop.sparc0.lsu.`LSUX_B4.dctl.lsu_ifu_ldst_miss_w,
+                 cmp_top.iop.sparc0.lsu.`LSUX_B4.dctl.dfill_thread0,
                  cmp_top.iop.sparc0.lsu.qdp2.lsu_cpx_pkt_ld_err,
                  cmp_top.iop.sparc0.lsu.qdp2.lsu_cpx_pkt_atm_st_cmplt,
-                 cmp_top.iop.sparc0.lsu.g_b4_n.dctl.lsu_cpx_pkt_prefetch2,
-                 cmp_top.iop.sparc0.lsu.g_b4_n.dctl.memref_e,
+                 cmp_top.iop.sparc0.lsu.`LSUX_B4.dctl.lsu_cpx_pkt_prefetch2,
+                 cmp_top.iop.sparc0.lsu.`LSUX_B4.dctl.memref_e,
                  cmp_top.iop.sparc0.ifu.ifqctl.ifu_lsu_ibuf_busy,
-                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.lsu_dfq_ld_vld,
-                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_byp_full,
-                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_rd_advance,
+                 cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.lsu_dfq_ld_vld,
+                 cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dfq_byp_full,
+                 cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dfq_rd_advance,
                  cmp_top.iop.sparc0.lsu.qdp2.dfq_tid);
       end
     end
@@ -2483,15 +2498,15 @@ module cmp_top;
     (cmp_top.iop.dram02.l2mem_ch0.q_cnt === 4'd0) && (cmp_top.iop.dram02.l2mem_ch0.active === 1'b0) && (cmp_top.iop.dram02.l2mem_ch0.wr_busy === 1'b0)};
   wire [3:0] p5_core_idle = {
     (cmp_top.iop.sparc0.ifu.ifqctl.mil_valid_s === 4'b0000),
-    (cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_vld_entry_exists === 1'b0) && (cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.lsu_dfq_vld === 1'b0),
+    (cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dfq_vld_entry_exists === 1'b0) && (cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.lsu_dfq_vld === 1'b0),
     (cmp_top.iop.sparc0.lsu.lsu_stb_empty === 4'b1111),
-    (cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.ld0_pkt_vld === 1'b0) && (cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.ld1_pkt_vld === 1'b0) && (cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.ld2_pkt_vld === 1'b0) && (cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.ld3_pkt_vld === 1'b0)};
+    (cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.ld0_pkt_vld === 1'b0) && (cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.ld1_pkt_vld === 1'b0) && (cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.ld2_pkt_vld === 1'b0) && (cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.ld3_pkt_vld === 1'b0)};
 `ifdef RTL_SPARC1
   wire [3:0] p5_core1_idle = {
     (cmp_top.iop.sparc1.ifu.ifqctl.mil_valid_s === 4'b0000),
-    (cmp_top.iop.sparc1.lsu.g_b2_n.qctl2.dfq_vld_entry_exists === 1'b0) && (cmp_top.iop.sparc1.lsu.g_b2_n.qctl2.lsu_dfq_vld === 1'b0),
+    (cmp_top.iop.sparc1.lsu.`LSUX_B2.qctl2.dfq_vld_entry_exists === 1'b0) && (cmp_top.iop.sparc1.lsu.`LSUX_B2.qctl2.lsu_dfq_vld === 1'b0),
     (cmp_top.iop.sparc1.lsu.lsu_stb_empty === 4'b1111),
-    (cmp_top.iop.sparc1.lsu.g_qctl_smtn.qctl1.ld0_pkt_vld === 1'b0) && (cmp_top.iop.sparc1.lsu.g_qctl_smtn.qctl1.ld1_pkt_vld === 1'b0) && (cmp_top.iop.sparc1.lsu.g_qctl_smtn.qctl1.ld2_pkt_vld === 1'b0) && (cmp_top.iop.sparc1.lsu.g_qctl_smtn.qctl1.ld3_pkt_vld === 1'b0)};
+    (cmp_top.iop.sparc1.lsu.`LSUX_QCTL.qctl1.ld0_pkt_vld === 1'b0) && (cmp_top.iop.sparc1.lsu.`LSUX_QCTL.qctl1.ld1_pkt_vld === 1'b0) && (cmp_top.iop.sparc1.lsu.`LSUX_QCTL.qctl1.ld2_pkt_vld === 1'b0) && (cmp_top.iop.sparc1.lsu.`LSUX_QCTL.qctl1.ld3_pkt_vld === 1'b0)};
 `else
   wire [3:0] p5_core1_idle = 4'b1111;
 `endif
@@ -3123,24 +3138,24 @@ module cmp_top;
   // X-birth ordering (oracle decision-table row-1 test).  Bit layout
   // machine-generated, 118 bits.
   wire [117:0] stpb_vec = {
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.fpiobridge_qmon.entry0_full,
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.fpiobridge_qmon.entry1_full,
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.pre_qwr[4:0],
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.queue_write[4:0],
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.st0_q_wr[4:0],
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.st0_l2bnk_dest[4:0],
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.st0_pcx_rq_vld,
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.st0_pcx_rq_sel,
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.pcx_rq_sel,
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.st0_pkt_vld,
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.stb0_rqtype[2:1],
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.stb0_rqaddr[2:0],
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.stb0_rd_for_pcx,
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.pcx_rq_for_stb[0],
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.all_pcx_rq_pick[3:0],
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.current_pkt_dest[4:0],
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.spc_pcx_req_pq[4:0],
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.pcx_req_squash,
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.fpiobridge_qmon.entry0_full,
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.fpiobridge_qmon.entry1_full,
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.pre_qwr[4:0],
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.queue_write[4:0],
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.st0_q_wr[4:0],
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.st0_l2bnk_dest[4:0],
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.st0_pcx_rq_vld,
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.st0_pcx_rq_sel,
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.pcx_rq_sel,
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.st0_pkt_vld,
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.stb0_rqtype[2:1],
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.stb0_rqaddr[2:0],
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.stb0_rd_for_pcx,
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.pcx_rq_for_stb[0],
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.all_pcx_rq_pick[3:0],
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.current_pkt_dest[4:0],
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.spc_pcx_req_pq[4:0],
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.pcx_req_squash,
         cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_vld[7:0],
         cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_ack[7:0],
         cmp_top.iop.sparc0.lsu.stb_ctl0.dec_rptr_pcx[7:0],
@@ -3148,14 +3163,14 @@ module cmp_top;
         cmp_top.iop.sparc0.lsu.stb_ctl0.stb_wptr[3:0],
         cmp_top.iop.sparc0.lsu.stb_ctl0.cpx_st_ack_tid,
         cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_io[7:0],
-        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.lsu_st_ack_dq_stb[0],
-        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_local_st_ack_type,
-        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_wr_en,
-        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_st_cmplt,
-        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_st_vld,
-        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_st_ack_type,
-        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_st_ack_tid0,
-        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.squash_ack,
+        cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.lsu_st_ack_dq_stb[0],
+        cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.cpx_local_st_ack_type,
+        cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dfq_wr_en,
+        cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dfq_st_cmplt,
+        cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dfq_st_vld,
+        cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.cpx_st_ack_type,
+        cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.cpx_st_ack_tid0,
+        cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.squash_ack,
         cmp_top.iop.pcx_spc0_grant_px[4:0],
         cmp_top.iop.spc0_pcx_req_pq[4:0],
         cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD],
@@ -3166,26 +3181,26 @@ module cmp_top;
   // first X here IS the fatal birth (the idle request vector carries
   // continuous X noise and is excluded).
   wire [52:0] stpb_trv = {
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.fpiobridge_qmon.entry0_full,
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.fpiobridge_qmon.entry1_full,
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.pre_qwr[4:0],
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.fpiobridge_qmon.entry0_full,
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.fpiobridge_qmon.entry1_full,
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.pre_qwr[4:0],
         cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_vld[7:0],
         cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_ack[7:0],
         cmp_top.iop.sparc0.lsu.stb_ctl0.dec_rptr_pcx[7:0],
         cmp_top.iop.pcx_spc0_grant_px[4:0],
-        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_st_ack_type,
-        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_st_ack_tid0,
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.st0_pcx_rq_vld,
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.st0_pcx_rq_sel,
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.pcx_rq_sel,
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.st0_pkt_vld,
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.stb0_rd_for_pcx,
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.pcx_rq_for_stb[0],
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.all_pcx_rq_pick[3:0],
-        cmp_top.iop.sparc0.lsu.g_qctl_smtn.qctl1.pcx_req_squash,
-        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_wr_en,
-        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_st_cmplt,
-        cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_st_vld,
+        cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.cpx_st_ack_type,
+        cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.cpx_st_ack_tid0,
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.st0_pcx_rq_vld,
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.st0_pcx_rq_sel,
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.pcx_rq_sel,
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.st0_pkt_vld,
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.stb0_rd_for_pcx,
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.pcx_rq_for_stb[0],
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.all_pcx_rq_pick[3:0],
+        cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.pcx_req_squash,
+        cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dfq_wr_en,
+        cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dfq_st_cmplt,
+        cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dfq_st_vld,
         cmp_top.iop.spc0_pcx_data_pa[`PCX_VLD]};
   reg [117:0] stpb_ring [0:23];
   integer stpb_w = 0;
@@ -3249,7 +3264,7 @@ module cmp_top;
   reg [72:0] ifup_prev = 73'h0;
   integer ifup_init = 0;
   wire [72:0] ifup_vec = {
-    cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.lsu_ifill_pkt_vld,
+    cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.lsu_ifill_pkt_vld,
     cmp_top.iop.sparc0.ifu.ifqctl.ifd_ifc_cpxreq_i1,
     cmp_top.iop.sparc0.ifu.ifqctl.stpkt_i1,
     cmp_top.iop.sparc0.ifu.ifqctl.invalidate_i1,
@@ -3337,12 +3352,12 @@ module cmp_top;
     cmp_top.iop.sparc0.ifu.ifqdp.ifqop_i2[144:140],          // 60:56 hdr
     cmp_top.iop.sparc0.ifu.ifqdp.ifqop_i1[144:140],          // 55:51 mux out
     cmp_top.iop.sparc0.ifu.ifqdp.inq_cpxpkt_i1[144:140],     // 50:46 ibuf
-    cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.lsu_ifill_pkt_vld,   // 45    lsu vld ctl
+    cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.lsu_ifill_pkt_vld,   // 45    lsu vld ctl
     cmp_top.iop.sparc0.lsu.qdp2.dfq_byp_mx_data[143:140],    // 44:41 lsu data hdr
     cmp_top.iop.sparc0.lsu.qdp2.dfq_rd_vld_d1,               // 40    byp sel
     cmp_top.iop.sparc0.lsu.qdp2.dfq_byp_ff_en,               // 39
     1'b0,                                                   // 38 spare
-    cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_rd_advance,      // 37
+    cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dfq_rd_advance,      // 37
     cmp_top.iop.sparc0.lsu.dfq_rdata[147],                   // 36    ram st_ack type
     cmp_top.iop.sparc0.lsu.dfq_rdata[133],                   // 35    ram wyvld
     cmp_top.iop.sparc0.lsu.dfq_rdata[130],                   // 34    ram dcfill vld
@@ -3627,15 +3642,15 @@ reg [79:0] stb2_prev;
 initial begin stb2_n = 0; stb2_prev = 80'hx; end
 always @(posedge cmp_top.iop.cmp_gclk) begin
    if ($time >= 5150000 && $time <= 5600000) begin
-     if (({cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_st_ack_type,
-           cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_local_st_ack_type,
-           cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.squash_ack,
+     if (({cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.cpx_st_ack_type,
+           cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.cpx_local_st_ack_type,
+           cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.squash_ack,
            cmp_top.iop.sparc0.lsu.cpx_st_ack_tid0,
-           cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_pkt_thrd_sel,
-           cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_wr_en,
-           cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.vld_dfq_pkt,
-           cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_st_cmplt,
-           cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.stdq_active_e,
+           cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.cpx_pkt_thrd_sel,
+           cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dfq_wr_en,
+           cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.vld_dfq_pkt,
+           cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dfq_st_cmplt,
+           cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.stdq_active_e,
            cmp_top.iop.sparc0.lsu.lsu_st_ack_dq_stb[0],
            cmp_top.iop.sparc0.lsu.stb_ctl0.ack_vld,
            cmp_top.iop.sparc0.lsu.stb_ctl0.dec_ackptr,
@@ -3646,16 +3661,16 @@ always @(posedge cmp_top.iop.cmp_gclk) begin
            cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_rst,
            cmp_top.iop.sparc0.lsu.stb_ctl0.stb_rd_for_pcx,
            cmp_top.iop.sparc0.lsu.stb_ctl0.stb_pcx_rptr,
-           cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.const_cpuid} !== stb2_prev) && (stb2_n < 240)) begin
-        stb2_prev = {cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_st_ack_type,
-                     cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_local_st_ack_type,
-                     cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.squash_ack,
+           cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.const_cpuid} !== stb2_prev) && (stb2_n < 240)) begin
+        stb2_prev = {cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.cpx_st_ack_type,
+                     cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.cpx_local_st_ack_type,
+                     cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.squash_ack,
                      cmp_top.iop.sparc0.lsu.cpx_st_ack_tid0,
-                     cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_pkt_thrd_sel,
-                     cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_wr_en,
-                     cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.vld_dfq_pkt,
-                     cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_st_cmplt,
-                     cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.stdq_active_e,
+                     cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.cpx_pkt_thrd_sel,
+                     cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dfq_wr_en,
+                     cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.vld_dfq_pkt,
+                     cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dfq_st_cmplt,
+                     cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.stdq_active_e,
                      cmp_top.iop.sparc0.lsu.lsu_st_ack_dq_stb[0],
                      cmp_top.iop.sparc0.lsu.stb_ctl0.ack_vld,
                      cmp_top.iop.sparc0.lsu.stb_ctl0.dec_ackptr,
@@ -3666,19 +3681,19 @@ always @(posedge cmp_top.iop.cmp_gclk) begin
                      cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_rst,
                      cmp_top.iop.sparc0.lsu.stb_ctl0.stb_rd_for_pcx,
                      cmp_top.iop.sparc0.lsu.stb_ctl0.stb_pcx_rptr,
-                     cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.const_cpuid};
+                     cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.const_cpuid};
         stb2_n = stb2_n + 1;
         $display("STB2 t=%0t dcd=%b loc=%b sq=%b tid0=%b tsel=%b wr=%b vldp=%b cmplt=%b stdq=%b dq0=%b ackv=%b aptr=%b svld=%b sack=%b io=%b ced=%b rst=%b rdfpcx=%b rptr=%b cpuid=%b",
                  $time,
-                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_st_ack_type,
-                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_local_st_ack_type,
-                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.squash_ack,
+                 cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.cpx_st_ack_type,
+                 cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.cpx_local_st_ack_type,
+                 cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.squash_ack,
                  cmp_top.iop.sparc0.lsu.cpx_st_ack_tid0,
-                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.cpx_pkt_thrd_sel,
-                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_wr_en,
-                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.vld_dfq_pkt,
-                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.dfq_st_cmplt,
-                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.stdq_active_e,
+                 cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.cpx_pkt_thrd_sel,
+                 cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dfq_wr_en,
+                 cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.vld_dfq_pkt,
+                 cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dfq_st_cmplt,
+                 cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.stdq_active_e,
                  cmp_top.iop.sparc0.lsu.lsu_st_ack_dq_stb[0],
                  cmp_top.iop.sparc0.lsu.stb_ctl0.ack_vld,
                  cmp_top.iop.sparc0.lsu.stb_ctl0.dec_ackptr,
@@ -3689,7 +3704,7 @@ always @(posedge cmp_top.iop.cmp_gclk) begin
                  cmp_top.iop.sparc0.lsu.stb_ctl0.stb_state_rst,
                  cmp_top.iop.sparc0.lsu.stb_ctl0.stb_rd_for_pcx,
                  cmp_top.iop.sparc0.lsu.stb_ctl0.stb_pcx_rptr,
-                 cmp_top.iop.sparc0.lsu.g_b2_n.qctl2.const_cpuid);
+                 cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.const_cpuid);
      end
    end
 end

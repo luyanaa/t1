@@ -4452,3 +4452,51 @@ regression; regress-fp54/-legacy carries only fp_cmp + fp_smp_solo.
 5.4's signoff scope (FP validated on the real CMP path) is met by
 fp_cmp both modes + fp_smp_solo both modes; the concurrency failure
 is recorded as an OPEN item at the top of this file.
+
+## generator round 10: parameter legality + regression reorganization - 6.1/6.2 CLOSED (2026-12-20)
+
+### 6.1 - the audit caught a real defect on first run
+
+- CORES range check: `make CORES=4` now aborts at Makefile parse with
+  the support-matrix message (previously it silently generated the
+  single-core system because RTL_SPARC1 was the only knob).
+- check_elab.py runs at the end of every vvp compile: the ACTUAL
+  elaborated sparc/fpu/sctag instance counts in the netlist are
+  counted from the vvp `.scope module` records and verified against
+  the requested configuration; build/<id>/config_manifest.txt is the
+  artifact.  Negative control verified: expecting 1 core against the
+  dual-core netlist exits 1 with `FAIL: sparc instances elaborated=2
+  expected=1`.
+- FIRST full matrix audit result (pre-fix, evidence of record):
+  SMT 2/4 columns all PASS (8 cells); **the entire SMT=1 column
+  BUILD-FAILED - the support matrix's SMT=1 configuration had never
+  once compiled**.  Cause: every bench XMR tap into the LSU named
+  the multi-thread generate scopes (`lsu.g_b2_n.qctl2`,
+  `lsu.g_b4_n.dctl`, `lsu.g_qctl_smtn.qctl1`); under SPARC_SMT==1 the
+  RTL elaborates the single-thread branches `g_b2`/`g_b4`/
+  `g_qctl_smt1` instead, so all 16 binding sites were unresolvable.
+- Fix: config-keyed scope macros in cmp_top_env.v
+  (`LSUX_B2`/`LSUX_B4`/`LSUX_QCTL` = the `_n`/smtn names or the
+  single-thread names under `ifdef SPARC_1THREAD`).  The inner
+  module instances and signals are identical in both branches, so
+  the taps mean the same thing in every configuration.
+- POST-FIX matrix (regress-generator, scripts/gen_matrix.sh):
+  **12/12 cells PASS** - CORES {1,2} x SMT {1,2,4} x FPU {0,1},
+  every cell compiles and elaborates the exact instance counts
+  requested.  Baseline smt4 netlists rebuilt post-fix and the
+  regress-fp54/-legacy revalidation lanes ran green again on the
+  macro-rewritten env (evidence: the round-10 regression logs).
+
+### 6.2 - layered profiles from existing lanes only
+
+- regress-unit: fpu-unit + l2mem-unit + proto-unit + dimm-unit
+- regress-mmu/-legacy: the mmu_shoot lanes
+- regress-smp/-legacy: the dual-core profile (xcore lane renamed
+  regress-smp-xcore[/-legacy], plus the 5.2/5.3 batteries)
+- regress-system/-legacy: mmu + smp + ipi + intr + ras + fp54 -
+  the previous exit-1 stub now assembles real coverage
+- regress-generator: the 12-cell compile+elaboration matrix
+- regress-axi remains honestly exit-1: no AXI backend exists yet
+  (that is 7.1).  regress-modern/regress-all untouched for the
+  pre-6.2 baselines; all layering is additive, no lane semantics
+  changed.

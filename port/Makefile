@@ -29,6 +29,13 @@ endif
 ifneq ($(filter-out 0 1,$(FPU)),)
 $(error FPU must be 0 or 1)
 endif
+# 6.1: CORES range check.  Support matrix is CORES 1/2 only - before
+# this guard CORES=4 (or any other value) silently generated the
+# single-core system because RTL_SPARC1 was the only knob and nothing
+# counted what actually elaborated.
+ifneq ($(filter-out 1 2,$(CORES)),)
+$(error CORES must be 1 or 2 (support matrix: CORES 1/2 x SMT 1/2/4 x FPU 0/1, L2 banks fixed 4))
+endif
 
 # Compile-time configuration for the core.  SMT=1 selects the existing
 # FPGA_SYN_1THREAD path; FPU=0 disables the shared FPU (FP instructions
@@ -580,13 +587,53 @@ regress-modern: regress-core regress-memif regress-store regress-store-negative 
 regress-legacy: regress-memif-legacy
 	@echo "REGRESSION PASS (legacy: frozen legacy responder comparison)"
 
-regress-system:
-	@echo "regress-system: reset/FPU/MMU/SMP/boot profile not assembled yet; refusing to report a pass"
-	@exit 1
+# ---------------------------------------------------------------------------
+# 6.2 layered regression profiles.  Every composite is assembled ONLY from
+# lanes that already exist above; the layer discipline is cost-based:
+#   unit      - minutes, no cmp-diag at all
+#   directed  - one focused integration concern per profile
+#   system    - the full directed integration sweep (both memory modes)
+# regress-mmu / regress-smp / regress-core / regress-memory are the
+# named directed profiles from the TODO; -legacy twins run the same
+# lanes through the frozen legacy responder.
+# ---------------------------------------------------------------------------
+.PHONY: regress-unit regress-mmu regress-mmu-legacy \
+	regress-system regress-system-legacy regress-legacy-profile \
+	regress-generator
+regress-unit: fpu-unit l2mem-unit proto-unit dimm-unit
+	@echo "REGRESSION PASS (unit: fpu+l2mem+proto+dimm)"
+
+regress-mmu: regress-shoot
+	@echo "REGRESSION PASS (mmu directed: shoot proto)"
+regress-mmu-legacy: regress-shoot-legacy
+	@echo "REGRESSION PASS (mmu directed: shoot legacy)"
+
+regress-smp: regress-smp-xcore regress-smp52 regress-smp53
+	@echo "REGRESSION PASS (smp directed: xcore+5.2+5.3 proto)"
+regress-smp-legacy: regress-smp-xcore-legacy regress-smp52-legacy regress-smp53-legacy
+	@echo "REGRESSION PASS (smp directed: xcore+5.2+5.3 legacy)"
+
+# regress-system: the full directed integration sweep.  MMU shootdowns,
+# dual-core SMP coherence/litmus traffic, interrupts+IPI, RAS error
+# injection, and the FP-on-CMP battery, all on the protocol responder;
+# the -legacy twin repeats it against the frozen legacy responder.
+regress-system: regress-mmu regress-smp regress-ipi regress-intr regress-ras regress-fp54
+	@echo "REGRESSION PASS (system: mmu+smp+ipi+intr+ras+fp54 proto)"
+regress-system-legacy: regress-mmu-legacy regress-smp-legacy regress-ipi-legacy regress-intr-legacy regress-ras-legacy regress-fp54-legacy
+	@echo "REGRESSION PASS (system: mmu+smp+ipi+intr+ras+fp54 legacy)"
 
 regress-axi:
 	@echo "regress-axi: no AXI4 backend yet (see #6 L2 bring-up); refusing to report a pass"
 	@exit 1
+
+# 6.1/6.2 generator profile: compile the cmp environment for every legal
+# (CORES, SMT, FPU) combination and let check_elab.py verify the ACTUAL
+# elaborated instance counts in each netlist.  Expensive (12 parallel
+# env compiles, tens of minutes wall even with nproc scaling) - this is
+# a generator-change gate, not a per-change lane.
+regress-generator:
+	@$(ROOT)/port/scripts/gen_matrix.sh
+	@echo "REGRESSION PASS (generator: 12-cell config matrix elaborate)"
 
 # ---------------------------------------------------------------
 # LSU store-buffer regression (P0-1/P0-2).  Every st_* diag runs through
@@ -714,15 +761,15 @@ regress-all: regress-core regress-memif regress-store regress-store-negative reg
 # ---------------------------------------------------------------------------
 SMPBUILD := $(ROOT)/port/build/$(TOP)-smt$(SMT)-fpu$(FPU)-c2
 
-.PHONY: regress-smp regress-smp-legacy regress-shoot regress-shoot-legacy
-regress-smp: $(BUILD)/diag/smp_xcore/smp_xcore.mem
+.PHONY: regress-smp-xcore regress-smp-xcore-legacy regress-shoot regress-shoot-legacy
+regress-smp-xcore: $(BUILD)/diag/smp_xcore/smp_xcore.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_xcore/smp_xcore.mem \
 		CMP_LOG=$(SMPBUILD)/regress/smp_xcore.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
 	@echo "REGRESSION PASS (smp: dual-core coherence proto)"
 
-regress-smp-legacy: $(BUILD)/diag/smp_xcore/smp_xcore.mem
+regress-smp-xcore-legacy: $(BUILD)/diag/smp_xcore/smp_xcore.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_xcore/smp_xcore.mem \
 		CMP_LOG=$(SMPBUILD)/regress/smp_xcore_legacy.log \
@@ -1362,6 +1409,13 @@ $(BUILD)/cmp_top_env.vvp: $(BUILD)/.cmp_env.args $(BUILD)/core1_rtl.f $(ROOT)/$(
 		-L $(ROOT)/port/pli/sjm -m sjm \
 		-o $(BUILD)/cmp_top_env.vvp \
 		-I. -Iport/tb -Iport/env -Iport/env/dram -Iverif/env/cmp
+	# 6.1: verify the ACTUAL elaborated instance counts against the
+	# requested configuration and emit the manifest.  A mismatch (or a
+	# stale/mis-keyed netlist) fails the build here, not three hours
+	# into a simulation lane.
+	$(PYTHON) $(ROOT)/port/scripts/check_elab.py $@ \
+		--cores $(CORES) --smt $(SMT) --fpu $(FPU) \
+		--manifest $(BUILD)/config_manifest.txt
 
 cmp-env-build: $(BUILD)/cmp_top_env.vvp \
 		$(ROOT)/port/pli/init_jbus_model_vpi.vpi \
