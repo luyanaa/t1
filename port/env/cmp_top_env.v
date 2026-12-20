@@ -4884,4 +4884,53 @@ end
 // (cam_data[14:13]).  The bridge forced the module-scope net from
 // the generate-scope driver.  Any regression of this fix shows up
 // first in mmu_xlate, the only translation-on lane.
+  // ------------------------------------------------------------------
+  // round-14 tt78 discriminator probe (+tt78_probe, sctag1 UE victim
+  // bank): the async ERR_RET leg end to end.  fb_uerr is the per-FBID
+  // sticky uncorrectable-fill flag; clear_err_c3 is the fill-buffer-hit
+  // clear that can consume it before fill decode; fbctl_dis_uerr_c3 is
+  // the once-per-fill error admission; uerr_ack_c5/c7 the tagctl/oqctl
+  // pipeline toward the CPX ERR_RET; ue_rep_i2 the core-side one-cycle
+  // admission with its ifqadv gate.  Printed on ANY activity, not on a
+  // fixed cadence - the events are a handful of cycles each.
+  // ------------------------------------------------------------------
+  reg tt78_probe;
+  initial tt78_probe = $test$plusargs("tt78_probe") ? 1'b1 : 1'b0;
+  reg [7:0] t78_fbu_d1, t78_clr_d1;
+  reg       t78_dis_d1, t78_ack5_d1, t78_ack7_d1, t78_uerep_d1;
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (tt78_probe) begin
+      if (cmp_top.iop.sctag1.fbctl.fb_uerr !== t78_fbu_d1)
+        $display("[cmp_top_env] T78 t=%0t sctag1 fb_uerr %b -> %b",
+                 $time, t78_fbu_d1, cmp_top.iop.sctag1.fbctl.fb_uerr);
+      if (cmp_top.iop.sctag1.fbctl.clear_err_c3 !== 8'b0 &&
+          cmp_top.iop.sctag1.fbctl.clear_err_c3 !== t78_clr_d1)
+        $display("[cmp_top_env] T78 t=%0t sctag1 clear_err_c3=%b fb_hit_vec_c3=%b hit=%b",
+                 $time, cmp_top.iop.sctag1.fbctl.clear_err_c3,
+                 cmp_top.iop.sctag1.fbctl.fb_hit_vec_c3,
+                 cmp_top.iop.sctag1.fbctl.fbctl_hit_c3);
+      if (cmp_top.iop.sctag1.fbctl.fbctl_dis_uerr_c3 !== t78_dis_d1)
+        $display("[cmp_top_env] T78 t=%0t sctag1 fbctl_dis_uerr_c3=%b",
+                 $time, cmp_top.iop.sctag1.fbctl.fbctl_dis_uerr_c3);
+      if (cmp_top.iop.sctag1.tagctl.tagctl_uerr_ack_c5 !== t78_ack5_d1)
+        $display("[cmp_top_env] T78 t=%0t sctag1 tagctl_uerr_ack_c5=%b nceen_d1=%b",
+                 $time, cmp_top.iop.sctag1.tagctl.tagctl_uerr_ack_c5,
+                 cmp_top.iop.sctag1.tagctl.error_nceen_d1);
+      if (cmp_top.iop.sctag1.oqctl.uerr_ack_c7 !== t78_ack7_d1)
+        $display("[cmp_top_env] T78 t=%0t sctag1 uerr_ack_c7=%b",
+                 $time, cmp_top.iop.sctag1.oqctl.uerr_ack_c7);
+      if (cmp_top.iop.sparc0.ifu.ifqctl.ue_rep_i2 !== t78_uerep_d1)
+        $display("[cmp_top_env] T78 t=%0t core0 ue_rep_i2=%b ifqadv=%b cpxue=%b",
+                 $time, cmp_top.iop.sparc0.ifu.ifqctl.ue_rep_i2,
+                 cmp_top.iop.sparc0.ifu.ifqctl.ifc_inv_ifqadv_i2,
+                 cmp_top.iop.sparc0.ifu.ifqctl.ifd_ifc_cpxue_i2);
+      t78_fbu_d1  <= cmp_top.iop.sctag1.fbctl.fb_uerr;
+      t78_clr_d1  <= cmp_top.iop.sctag1.fbctl.clear_err_c3;
+      t78_dis_d1  <= cmp_top.iop.sctag1.fbctl.fbctl_dis_uerr_c3;
+      t78_ack5_d1 <= cmp_top.iop.sctag1.tagctl.tagctl_uerr_ack_c5;
+      t78_ack7_d1 <= cmp_top.iop.sctag1.oqctl.uerr_ack_c7;
+      t78_uerep_d1 <= cmp_top.iop.sparc0.ifu.ifqctl.ue_rep_i2;
+    end
+  end
+
 endmodule

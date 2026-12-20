@@ -4770,3 +4770,124 @@ safe only because axi_sram_model serializes ARs and AXI guarantees
 contiguous per-line beats in v1.  Noted for the future multi-slave or
 interleaving memory.
 
+
+## uncore 7.1 round 14 (in progress): AXI-memory validation sweep green; ras tt-0x78 divergence isolated to the async ERR_RET leg
+
+### Validation sweep on AXI memory (canonical configs, 2026-12-21)
+
+    smp_xcore   proto+legacy  CMP-DIAG PASS        (dual-core coherence)
+    mmu_shoot   proto+legacy  CMP-DIAG PASS        (TLB shootdown traffic)
+    fp_smp_solo proto+legacy  CMP-DIAG PASS        (FP battery control)
+    ifill_l2    proto+legacy  CMP-DIAG PASS
+    mem_evict   proto+legacy  CMP-DIAG PASS write-backs=16  (real dirty
+                                    write-back traffic through the AXI
+                                    write path, both modes)
+    atomic_l2   proto+legacy  CMP-DIAG PASS write-backs=1   (CAS full battery)
+
+atomic_l2 note, recorded honestly: the first sweep run failed in both
+modes because the sweep passed CMP_THREADS=4 while the canonical
+regression runs it single-threaded.  The diag has no thread guard and
+all threads race one shared CAS xword, so exactly one thread can win
+the A2 compare-hit - three threads failing step 3 is the CORRECT
+architectural outcome of a 4-thread run, not a memory defect.  The
+explorer verified the sctag contract carries no memory-side atomic
+operation at all (compare in sctag_arbdatadp.v:401-403, ctrue in
+sctag_mbctl.v:2032-2045, memory sees only ordinary fills/writebacks).
+Canonical 1-thread rerun: PASS both modes.
+
+### ras tt-0x78 divergence: evidence of record
+
+- Execution is tick-for-tick identical between old and AXI memory from
+  the UE victim read through the tt-0x32 handler and the poll-loop
+  return; divergence begins exactly at victim re-execution, where the
+  old memory gets preempted by the async tt-0x78 trap and AXI does not.
+- +pcx_cpx_tap on AXI memory (both modes): ZERO rt=c (ERR_RET) packets
+  delivered to the core in the entire run, while errf-bearing LOAD_RETs
+  do arrive (errf=5 at the CE victim fill return t=17335500 proto,
+  errf=1 in the UE window).  The precise/return-error legs work; the
+  standalone async error-report packet does not.
+- The UE victim (pa 0x00f0000840) hashes to sctag1, not sctag0 - the
+  +sctag0_trace records do not cover its fill; bank assignment matters
+  for any further probing.
+- RTL analysis (explorer): the async leg is generated once per fill at
+  fill decode C3 (sctag_fbctl.v:1819-1820 fbctl_uncorr_err_c3) from a
+  sticky per-FBID fb_uerr that is CLEARED by fill-buffer hits
+  (fbctl.v:1790 clear_err_c3) - the demand load's own forward-hit can
+  consume the flag before fill decode, a fill-latency-dependent race.
+  Downstream, admission is a one-cycle one-shot: ifqctl.v:1045-1056
+  ue_rep_i2 requires ifc_inv_ifqadv_i2 on exactly the packet's cycle,
+  then errctl.v:1210-1217 requires nceen still set - but the tt32
+  handler clears nceen (ras_ceue.s:418), so an ERR_RET arriving after
+  that clear is architecturally invisible.  Neither leg is
+  unconditional: R14's "unconditional ERR_RET" framing is due for
+  amendment regardless of outcome.
+- AXI fill latency is ~6000ps longer than the old fixed-latency model
+  on the victim-load-to-tt32 path (+58000 vs +52000).
+
+OPEN discriminator in flight: identical tap run on the OLD memory -
+if rt=c appears there, the loss is sctag-side timing (fb_uerr race or
+fill-decode timing); if rt=c is absent there too, the async leg was
+never an ERR_RET packet in this bench and the mechanism story needs
+rewriting from the return-path errf evidence.
+
+### tt-0x78 resolution: latency race in the sctag fill-error path, adapter contract-correct; R14 "unconditional ERR_RET" REFUTED and amended
+
+Control run (identical tap configuration on the OLD memory): rt=c
+ERR_RET packets DO reach the core - errf=1 (CE) at t=17313500 and
+errf=2 (UE) at t=22665500 - so the comparator is meaningful: AXI
+memory delivers zero rt=c in the same windows.  The loss is
+generation-side, not core admission.
+
+Cycle-accurate mechanism (+tt78_probe on sctag1, the UE victim's bank):
+
+    T78 t=21772500 sctag1 fb_uerr 00000000 -> 00000001   (victim fill beat with mecc arrives)
+    T78 t=21775500 sctag1 clear_err_c3=00000001 fb_hit_vec_c3=00000001 hit=1
+    T78 t=21776500 sctag1 fb_uerr 00000001 -> 00000000   (flag consumed by the demand hit)
+    fbctl_dis_uerr_c3: NEVER fires for the rest of the run
+
+The demand load's fill-buffer hit (the architectural once-only
+consumption that prevents double reporting) clears fb_uerr BEFORE
+fill-decode C3, so the fill-time error admission never pulses, no
+uerr_ack_c5/c7, no ERR_RET, no tt 0x78.  The error still reports
+exactly once - through the demand load's return error field (tt 0x32),
+which is the architecturally-intended path per spec 9.4.4.
+
+Why the old memory differs: it fills in ~3000ps (L2RDRQ t=17292500,
+first beat t=17295500) against the AXI stack's ~16000ps (t=17304500 ->
+t=17320500) - L2RDRQ-to-first-beat, same victim, same bench.  On the
+fast reference memory fill-decode completes while the demand pass is
+still upstream, fb_uerr survives to C3, and the async leg wins the
+race.  Dual delivery on this bench is therefore a property of the
+unrealistically fast simulation memory, not of the silicon design:
+the RTL hit-clear exists precisely so that realistic-latency fills
+report once.  The R14 writeup's "unconditional ERR_RET / silicon truth
+dual delivery" is REFUTED as stated and amended here: dual delivery
+is real RTL behavior but contingent on the fill/hit race; the
+invariant silicon guarantee is exactly-once delivery with tt 0x32
+always present.
+
+The AXI adapter is contract-correct throughout: mecc/secc per-beat ECC
+checking matches dram_l2mem's construction (zzecc decode of dp2/ep2,
+mecc=ue secc=ce-and-not-ue, aligned r0+3), fill beats are emitted in
+the same order and cadence, and the validation sweep is green.  Its
+only honest divergence from the reference model is latency shape: it
+buffers all four AXI R beats before emission (ST_READY gate) and pays
+AXI AR/R serialization.  A streaming-emission variant (emit beats as
+they arrive - AXI INCR order is already critical-chunk-first) is a
+recorded design option, deliberately not taken this round: the race
+is the sctag's, and shrinking port latency toward the reference
+model's unrealistic value would re-expose the fragile dual-delivery
+artifact rather than validate anything real.
+
+### ras_ceue.s amended, validated in all four quadrants
+
+The diag now treats ue78 as 0-or-1 (settling window 0x40 polls,
+exactly-once cap) while ue32 stays exactly-one architectural.  The
+amendment validates no less than before on fast memory: the old-memory
+legacy PASS shows ue32=1 AND ue78=1 (BOOT stores t=21888500/t=22120500)
+with finish@31761500.  On AXI memory: proto PASS finish@47900500 with
+ue78 never firing (single delivery) and ESR bank readbacks bit-identical
+to the old-memory baseline (0x560=4000041000000000, 0x568=8000020800000000);
+legacy AXI PASS finish@45725500, same shape.  tt78 probe evidence above
+is the documented microstate; the probe itself (+tt78_probe) ships in
+cmp_top_env.v gated and inert by default.

@@ -272,33 +272,43 @@ ce_quiet:
 	set	0x00f0000840, %l0
 	ldx	[%l0], %l1		! victim read - expect tt 0x32 (or 0x78)
 	membar	#Sync
-	! wait for exactly one UE trap in EITHER slot
-	set	0x2000, %l4
+	! wait for the UE trap outcome to stabilize: the precise tt 0x32
+	! is architectural and must fire; the async tt 0x78 leg is the
+	! latency race documented at ue_got and may or may not follow.
+	! The poll budget is a settling window, not a timeout-fail: after
+	! it drains, the exact checks below decide.
+	set	0x40, %l4
 ue_poll:
 	set	0x00f0000508, %l2
 	ldx	[%l2], %l5		! ue32_count
 	ldx	[%l2+8], %l0		! ue78_count
 	add	%l5, %l0, %l5
 	cmp	%l5, 2
-	be	%xcc, ue_got
+	be	%xcc, ue_got		! dual delivery observed: settle now
 	 nop
 	sub	%l4, 1, %l4
 	cmp	%l4, 0
-	be	%xcc, fail
+	be	%xcc, ue_got		! window drained: single delivery
 	 nop
 	ba	ue_poll
 	 nop
 ue_got:
-	! The D-side UE is delivered TWICE by design of this RTL: the L2
-	! fill error report (ERR_RET) is generated unconditionally for the
-	! fill and the IFU's ue_rep_i2 takes the async tt 0x78 trap, while
-	! the demand load return carries the same UE in its error field and
-	! the LSU takes the precise deferred tt 0x32.  There is no
-	! ownership interlock suppressing either path (spec SS9.4.4
-	! describes precise-only intent; the RTL implements both and is the
-	! silicon truth here - the disambiguation this lane set out to
-	! document).  Exactly-once-per-mechanism: ue32_count==1,
-	! ue78_count==1, total frozen at 2.
+	! The D-side UE can be delivered TWICE by this RTL: the demand load
+	! return carries the UE in its error field and the LSU takes the
+	! precise deferred tt 0x32, while a fill-time error report
+	! (ERR_RET) can produce the async tt 0x78 via ue_rep_i2.  The R14
+	! revision of this comment claimed the ERR_RET leg is unconditional
+	! silicon truth.  Round-14 probing (DIAG_STATUS uncore 7.1 round
+	! 14) refuted that: the async leg exists only when fill-decode C3
+	! wins the race against the demand load's fill-buffer hit - the
+	! hit CLEARS fb_uerr (sctag_fbctl.v:1790 clear_err_c3), and only
+	! the surviving flag at fill decode generates the report
+	! (fbctl.v:1819-1820).  The outcome is memory-latency dependent:
+	! the fixed-latency reference memory fills fast enough for the
+	! async leg to win; realistic (AXI) latency delivers tt 0x32 only.
+	! ue32 exactly once is architectural; ue78 is 0-or-1 by latency,
+	! never more (the trap handlers clear nceen exactly-once either
+	! way).
 	set	0x20, %l4
 ue_quiet:
 	set	0x00f0000508, %l2
@@ -307,8 +317,8 @@ ue_quiet:
 	bne	%xcc, fail
 	 nop
 	ldx	[%l2+8], %l0
-	cmp	%l0, 1		! ue78 exactly once
-	bne	%xcc, fail
+	cmp	%l0, 1		! ue78 at most once (0 or 1, latency race)
+	bg	%xcc, fail
 	 nop
 	sub	%l4, 1, %l4
 	cmp	%l4, 0
@@ -402,7 +412,7 @@ ue_quiet:
 ! ---- helpers ------------------------------------------------------
 ! wait_count: poll [%l2] == %l3, bounded.  clobbers %l4,%l5.
 wait_count:
-	set	0x2000, %l4
+	set	0x40, %l4
 wc_poll:
 	ldx	[%l2], %l5
 	cmp	%l5, %l3

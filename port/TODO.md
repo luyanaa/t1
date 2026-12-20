@@ -411,7 +411,7 @@ the layered profiles are additive, no lane semantics changed.
 
 ## 7. Largest project gap: synthesizable uncore
 
-### [~] 7.1 memory adapter / AXI4 master (round 12: adapter stack unit-validated; round 13: integrated in-cmp behind AXI_DRAM=1, SECDED encoder canonical-fixed, fp_smp reproduced bit-exact; OPEN: ras tt-0x78 async delivery divergence, full validation sweep, regress-axi wiring)
+### [~] 7.1 memory adapter / AXI4 master (round 12: unit-validated; round 13: integrated, SECDED canonical-fixed, fp_smp reproduced bit-exact; round 14: validation sweep green all lanes both modes incl. ras_ceue, tt-0x78 divergence proven a fill-latency race not an adapter defect; OPEN: regress-axi wiring, AXI_DRAM default decision, optional streaming-emission latency variant)
 dram_l2mem.v (fixed RAM window, simulation arrays, backdoor tasks,
 write timeout, dummy fills, ECC injection) is a functional reference,
 not the final memory controller.  Target architecture: per-bank
