@@ -579,6 +579,9 @@ module cmp_top;
   task be_dump_arrays;
     integer i;
     begin
+`ifdef RTL_AXI_DRAM
+      $display("[cmp_top_env] DUMP: sparse AXI memory - array dump unavailable");
+`else
       i = 0;
       while (i < 65536 && cmp_top.iop.dram02.l2mem_ch0.ram_mem[i] === 512'b0)
         i = i + 1;
@@ -589,6 +592,7 @@ module cmp_top;
         $display("[cmp_top_env] DUMP ch0 ALL-ZERO");
       $display("[cmp_top_env] DUMP ch0[12288]=%h",
                cmp_top.iop.dram02.l2mem_ch0.ram_mem[12288][511:448]);
+`endif
     end
   endtask
 
@@ -760,9 +764,13 @@ module cmp_top;
           if (membad) begin
             $display("[cmp_top_env] SCB FAIL: memory after commit != committed line, ch=%0d pa=%h mem0=%h exp0=%h",
                      ch, base, got[511:448], data[511:448]);
+`ifdef RTL_AXI_DRAM
+            // sparse AXI model has no ram_mem array to dump
+`else
             if (ch == 2'd0)
               $display("[cmp_top_env] SCB FAIL:   ch0 model array[%0d]=%h",
                        idx, cmp_top.iop.dram02.l2mem_ch0.ram_mem[idx][511:448]);
+`endif
           end
           if (scb_on && checked == 0)
             $display("[cmp_top_env] SCB NOTE: write-back idx=%0d has no recorded store (data %h)",
@@ -2122,16 +2130,66 @@ module cmp_top;
     end
   end
 
+  // ------------------------------------------------------------------
+  // FRF write-suppression census (round-12 fp_smp anomaly hypothesis
+  // H3-FRF): the FFU gates ctl_frf_wen with ~ctl_frf_ren and the chain
+  // rf_ecc_gen -> rf_wen is a bare one-cycle pipeline with NO retry, so
+  // any cycle with rf_wen && ctl_frf_ren is a SILENTLY DROPPED FRF
+  // writeback (sparc_ffu_ctl.v:1416-1425).  Count coincidences per
+  // core; non-zero in failing runs / zero in passing runs is the
+  // causal discriminator.  +fp_ret_trace gates it like the rest.
+  // ------------------------------------------------------------------
+  integer frf_wxs_cnt [0:1];
+  integer frf_wdrop_cnt [0:1];
+  initial begin
+    frf_wxs_cnt[0] = 0; frf_wxs_cnt[1] = 0;
+    frf_wdrop_cnt[0] = 0; frf_wdrop_cnt[1] = 0;
+  end
+  wire frf0_wen  = cmp_top.iop.sparc0.ffu.ctl.rf_wen;
+  wire frf0_ren  = cmp_top.iop.sparc0.ffu.ctl.ctl_frf_ren;
+  wire frf0_wen0 = cmp_top.iop.sparc0.ffu.ctl.ctl_frf_wen[0];
+  wire frf0_wen1 = cmp_top.iop.sparc0.ffu.ctl.ctl_frf_wen[1];
+`ifdef RTL_SPARC1
+  wire frf1_wen  = cmp_top.iop.sparc1.ffu.ctl.rf_wen;
+  wire frf1_ren  = cmp_top.iop.sparc1.ffu.ctl.ctl_frf_ren;
+  wire frf1_wen0 = cmp_top.iop.sparc1.ffu.ctl.ctl_frf_wen[0];
+  wire frf1_wen1 = cmp_top.iop.sparc1.ffu.ctl.ctl_frf_wen[1];
+`endif
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (fp_ret_trace) begin
+      if (frf0_wen) begin
+        frf_wxs_cnt[0] = frf_wxs_cnt[0] + 1;
+        if (frf0_ren && !(frf0_wen0 || frf0_wen1)) begin
+          frf_wdrop_cnt[0] = frf_wdrop_cnt[0] + 1;
+          if (frf_wdrop_cnt[0] < 20)
+            $display("[cmp_top_env] FRF-WDROP t=%0t c0: rf_wen with ctl_frf_ren coincident - writeback SILENTLY SUPPRESSED", $time);
+        end
+      end
+`ifdef RTL_SPARC1
+      if (frf1_wen) begin
+        frf_wxs_cnt[1] = frf_wxs_cnt[1] + 1;
+        if (frf1_ren && !(frf1_wen0 || frf1_wen1)) begin
+          frf_wdrop_cnt[1] = frf_wdrop_cnt[1] + 1;
+          if (frf_wdrop_cnt[1] < 20)
+            $display("[cmp_top_env] FRF-WDROP t=%0t c1: rf_wen with ctl_frf_ren coincident - writeback SILENTLY SUPPRESSED", $time);
+        end
+      end
+`endif
+    end
+  end
+
   // verilog-2005 has no final blocks: periodic census instead - the
   // last line before the verdict/timeout carries the end state.
   always begin : fp_census_print
     #5000000;
     if (fp_ret_trace) begin
-      $display("[cmp_top_env] FPRET-CENSUS t=%0t c0 iss=%0d ret=%0d consumed=%0d dropped=%0d killed=%0d thmm=%0d pairviol=%0d orphanb=%0d c1 iss=%0d ret=%0d consumed=%0d dropped=%0d killed=%0d thmm=%0d",
+      $display("[cmp_top_env] FPRET-CENSUS t=%0t c0 iss=%0d ret=%0d consumed=%0d dropped=%0d killed=%0d thmm=%0d pairviol=%0d orphanb=%0d wen=%0d wdrop=%0d c1 iss=%0d ret=%0d consumed=%0d dropped=%0d killed=%0d thmm=%0d wen=%0d wdrop=%0d",
                $time,
                fp_iss_cnt[0], fp_ret_cnt[0], fp_cns_cnt[0], fp_drp_cnt[0], fp_kil_cnt[0], fp_thm_cnt[0],
                fp_pair_viol, fp_orphan_b,
-               fp_iss_cnt[1], fp_ret_cnt[1], fp_cns_cnt[1], fp_drp_cnt[1], fp_kil_cnt[1], fp_thm_cnt[1]);
+               frf_wxs_cnt[0], frf_wdrop_cnt[0],
+               fp_iss_cnt[1], fp_ret_cnt[1], fp_cns_cnt[1], fp_drp_cnt[1], fp_kil_cnt[1], fp_thm_cnt[1],
+               frf_wxs_cnt[1], frf_wdrop_cnt[1]);
     end
   end
 
@@ -2443,13 +2501,29 @@ module cmp_top;
     cmp_top.iop.sctag0_dram02_rd_req_buf3,     // [24]
     cmp_top.iop.sctag0_dram02_rd_req_d1,       // [23]
     cmp_top.iop.sctag0_dram02_addr[13:5],      // [22:14]
+`ifdef RTL_AXI_DRAM
+    cmp_top.iop.dram02.l2mem_ad0.ord_cnt,      // [13:10]
+    cmp_top.iop.dram02.l2mem_ad0.ord_wr,       // [9:7]
+    cmp_top.iop.dram02.l2mem_ad0.ord_rd,       // [6:4]
+    cmp_top.iop.dram02.l2mem_ad0.em_active,    // [3]
+    (cmp_top.iop.dram02.l2mem_ad0.wstate != 2'd0), // [2]
+    cmp_top.iop.dram02.l2mem_ad0.lm_wr_req,    // [1]
+    1'b0                                       // [0]
+`else
     cmp_top.iop.dram02.l2mem_ch0.q_cnt,        // [13:10]
     cmp_top.iop.dram02.l2mem_ch0.q_wr,         // [9:7]
     cmp_top.iop.dram02.l2mem_ch0.q_rd,         // [6:4]
     cmp_top.iop.dram02.l2mem_ch0.active,       // [3]
     cmp_top.iop.dram02.l2mem_ch0.wr_busy,      // [2]
     cmp_top.iop.dram02.l2mem_ch0.wvalid,       // [1]
-    cmp_top.iop.dram02.l2mem_ch0.wb_raw};      // [0]
+    cmp_top.iop.dram02.l2mem_ch0.wb_raw       // [0]
+`endif
+  };
+`ifdef RTL_AXI_DRAM
+  wire ch0_l2mem_rst_l = cmp_top.iop.dram02.l2mem_ad0.rst_l;
+`else
+  wire ch0_l2mem_rst_l = cmp_top.iop.dram02.l2mem_ch0.rst_l;
+`endif
   reg [5:0] rst_prev;
   initial rst_prev = 6'bxxxxxx;
   always @(posedge cmp_top.iop.cmp_gclk) begin
@@ -2466,14 +2540,14 @@ module cmp_top;
       // reset list) proves the dram_l2mem async reset fired around the
       // loss point.  Trace every ctu reset output + the bench pwrok.
       if ({cmp_top.iop.cmp_grst_out_l, cmp_top.iop.dram_grst_l,
-           cmp_top.iop.cmp_arst_l, cmp_top.iop.dram02.l2mem_ch0.rst_l,
+           cmp_top.iop.cmp_arst_l, ch0_l2mem_rst_l,
            PWRON_RST_L, cmp_top.iop.dram02.cmp_grst_l} !== rst_prev) begin
         rst_prev <= {cmp_top.iop.cmp_grst_out_l, cmp_top.iop.dram_grst_l,
-                     cmp_top.iop.cmp_arst_l, cmp_top.iop.dram02.l2mem_ch0.rst_l,
+                     cmp_top.iop.cmp_arst_l, ch0_l2mem_rst_l,
                      PWRON_RST_L, cmp_top.iop.dram02.cmp_grst_l};
         $display("[cmp_top_env] RST t=%0t cmp_grst=%b dram_grst=%b cmp_arst=%b l2mem_rst=%b pwron=%b jbus_grst=%b",
                  $time, cmp_top.iop.cmp_grst_out_l, cmp_top.iop.dram_grst_l,
-                 cmp_top.iop.cmp_arst_l, cmp_top.iop.dram02.l2mem_ch0.rst_l,
+                 cmp_top.iop.cmp_arst_l, ch0_l2mem_rst_l,
                  PWRON_RST_L, cmp_top.iop.dram02.cmp_grst_l);
       end
     end
@@ -2609,11 +2683,19 @@ module cmp_top;
     (cmp_top.iop.sctag2.iqctl.que_cnt === 5'd0),
     (cmp_top.iop.sctag1.iqctl.que_cnt === 5'd0),
     (cmp_top.iop.sctag0.iqctl.que_cnt === 5'd0)};
+`ifdef RTL_AXI_DRAM
+  wire [3:0] p5_dram_idle = {
+    (cmp_top.iop.dram13.l2mem_ad1.ord_cnt === 4'd0) && (cmp_top.iop.dram13.l2mem_ad1.wstate === 2'd0) && (cmp_top.iop.dram13.l2mem_ad1.wpending === 1'b0) && (cmp_top.iop.dram13.l2mem_ad1.em_active === 1'b0) && (cmp_top.iop.dram13.l2mem_ad1.ri_valid === 1'b0) && (cmp_top.iop.dram13.l2mem_lm1.rdq_cnt === 4'd0) && (cmp_top.iop.dram13.l2mem_lm1.wfsm === 2'd0),
+    (cmp_top.iop.dram13.l2mem_ad0.ord_cnt === 4'd0) && (cmp_top.iop.dram13.l2mem_ad0.wstate === 2'd0) && (cmp_top.iop.dram13.l2mem_ad0.wpending === 1'b0) && (cmp_top.iop.dram13.l2mem_ad0.em_active === 1'b0) && (cmp_top.iop.dram13.l2mem_ad0.ri_valid === 1'b0) && (cmp_top.iop.dram13.l2mem_lm0.rdq_cnt === 4'd0) && (cmp_top.iop.dram13.l2mem_lm0.wfsm === 2'd0),
+    (cmp_top.iop.dram02.l2mem_ad1.ord_cnt === 4'd0) && (cmp_top.iop.dram02.l2mem_ad1.wstate === 2'd0) && (cmp_top.iop.dram02.l2mem_ad1.wpending === 1'b0) && (cmp_top.iop.dram02.l2mem_ad1.em_active === 1'b0) && (cmp_top.iop.dram02.l2mem_ad1.ri_valid === 1'b0) && (cmp_top.iop.dram02.l2mem_lm1.rdq_cnt === 4'd0) && (cmp_top.iop.dram02.l2mem_lm1.wfsm === 2'd0),
+    (cmp_top.iop.dram02.l2mem_ad0.ord_cnt === 4'd0) && (cmp_top.iop.dram02.l2mem_ad0.wstate === 2'd0) && (cmp_top.iop.dram02.l2mem_ad0.wpending === 1'b0) && (cmp_top.iop.dram02.l2mem_ad0.em_active === 1'b0) && (cmp_top.iop.dram02.l2mem_ad0.ri_valid === 1'b0) && (cmp_top.iop.dram02.l2mem_lm0.rdq_cnt === 4'd0) && (cmp_top.iop.dram02.l2mem_lm0.wfsm === 2'd0)};
+`else
   wire [3:0] p5_dram_idle = {
     (cmp_top.iop.dram13.l2mem_ch1.q_cnt === 4'd0) && (cmp_top.iop.dram13.l2mem_ch1.active === 1'b0) && (cmp_top.iop.dram13.l2mem_ch1.wr_busy === 1'b0),
     (cmp_top.iop.dram13.l2mem_ch0.q_cnt === 4'd0) && (cmp_top.iop.dram13.l2mem_ch0.active === 1'b0) && (cmp_top.iop.dram13.l2mem_ch0.wr_busy === 1'b0),
     (cmp_top.iop.dram02.l2mem_ch1.q_cnt === 4'd0) && (cmp_top.iop.dram02.l2mem_ch1.active === 1'b0) && (cmp_top.iop.dram02.l2mem_ch1.wr_busy === 1'b0),
     (cmp_top.iop.dram02.l2mem_ch0.q_cnt === 4'd0) && (cmp_top.iop.dram02.l2mem_ch0.active === 1'b0) && (cmp_top.iop.dram02.l2mem_ch0.wr_busy === 1'b0)};
+`endif
   wire [3:0] p5_core_idle = {
     (cmp_top.iop.sparc0.ifu.ifqctl.mil_valid_s === 4'b0000),
     (cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dfq_vld_entry_exists === 1'b0) && (cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.lsu_dfq_vld === 1'b0),

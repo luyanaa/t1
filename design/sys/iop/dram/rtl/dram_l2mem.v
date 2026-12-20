@@ -1,4 +1,5 @@
 `ifdef RTL_L2MEM_DRAM
+`ifndef RTL_AXI_DRAM
 
 // ---------------------------------------------------------------------
 // dram_l2mem_ch - one L2 memory channel, rebuilt as a *line transaction*
@@ -829,4 +830,5 @@ input			ctu_tst_short_chain;
       .proto_err        (l2mem_ch1_proto_err)
    );
 endmodule
+`endif
 `endif

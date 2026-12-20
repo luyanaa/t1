@@ -131,14 +131,23 @@ module tb_axi_l2mem;
    function [6:0] ecc7;
       input [31:0] d;
       reg [6:0] c;
+      reg x;
       begin
          c[0] = d[0]^d[1]^d[3]^d[4]^d[6]^d[8]^d[10]^d[11]^d[13]^d[15]^d[17]^d[19]^d[21]^d[23]^d[25]^d[26]^d[28]^d[30];
          c[1] = d[0]^d[2]^d[3]^d[5]^d[6]^d[9]^d[10]^d[12]^d[13]^d[16]^d[17]^d[20]^d[21]^d[24]^d[25]^d[27]^d[28]^d[31];
          c[2] = d[1]^d[2]^d[3]^d[7]^d[8]^d[9]^d[10]^d[14]^d[15]^d[16]^d[17]^d[22]^d[23]^d[24]^d[25]^d[29]^d[30]^d[31];
-         c[3] = d[4]^d[5]^d[6]^d[7]^d[8]^d[9]^d[10]^d[18]^d[19]^d[20]^d[21]^d[22]^d[23]^d[24]^d[25]^d[31];
+         // canonical SECDED: c3 has NO d[31]; c[6] is p6 overall parity,
+         // not 0.  This tb is the oracle - the golden-vector checks
+         // below (G0..G8) pin it to values computed independently from
+         // zzecc_sctag_ecc39 so a copy-paste of a broken DUT encoder
+         // cannot pass again (round-13 escape: tb and both DUT copies
+         // shared the same two bugs, encode/decode self-consistent but
+         // bit-inexact against the sctag decoder).
+         c[3] = d[4]^d[5]^d[6]^d[7]^d[8]^d[9]^d[10]^d[18]^d[19]^d[20]^d[21]^d[22]^d[23]^d[24]^d[25];
          c[4] = d[11]^d[12]^d[13]^d[14]^d[15]^d[16]^d[17]^d[18]^d[19]^d[20]^d[21]^d[22]^d[23]^d[24]^d[25];
          c[5] = d[26]^d[27]^d[28]^d[29]^d[30]^d[31];
-         c[6] = 1'b0;
+         x    = d[2]^d[5]^d[7]^d[9]^d[12]^d[14]^d[16]^d[18]^d[20]^d[22]^d[24]^d[27]^d[29]^d[31];
+         c[6] = c[1]^c[2]^c[3]^c[4]^c[5]^x;
          ecc7 = c;
       end
    endfunction
@@ -275,6 +284,23 @@ module tb_axi_l2mem;
       repeat (4) @(negedge clk);
       rst_l = 1'b1;
       repeat (2) @(negedge clk);
+
+      // ===== check 0: golden SECDED vectors ===========================
+      // Independently computed from zzecc_sctag_ecc39 (canonical, the
+      // same equations dram_l2mem carries) - pins the tb oracle so the
+      // DUT copies cannot drift as a set.  The round-13 ras_ceue escape
+      // (d[31] in c3, c[6]=0 instead of p6) passed this suite precisely
+      // because tb and both DUT copies shared the bugs.
+      if (ecc7(32'hC0DE0003) !== 7'h48) fail("c0: golden C0DE0003");
+      if (ecc7(32'hC0DE0001) !== 7'h0D) fail("c0: golden C0DE0001");
+      if (ecc7(32'hC0DE0000) !== 7'h4E) fail("c0: golden C0DE0000");
+      if (ecc7(32'h00000000) !== 7'h00) fail("c0: golden 00000000");
+      if (ecc7(32'hFFFFFFFF) !== 7'h18) fail("c0: golden FFFFFFFF");
+      if (ecc7(32'h80000000) !== 7'h26) fail("c0: golden 80000000");
+      if (ecc7(32'h00000001) !== 7'h43) fail("c0: golden 00000001");
+      if (ecc7(32'hDEADBEEF) !== 7'h63) fail("c0: golden DEADBEEF");
+      if (ecc7(32'h12345678) !== 7'h6D) fail("c0: golden 12345678");
+      $display("check0 golden-ecc done errors=%0d", errors);
 
       // ===== check 1: basic read, critical chunk first, PA[5]=0 ======
       load_pattern(BASE1);

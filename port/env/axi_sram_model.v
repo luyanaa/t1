@@ -420,28 +420,29 @@ module axi_sram_model (
       end
    endtask
 
-   // mem_flip: corrupt one data bit WITHOUT touching stored ecc - the
-   // RAS injection primitive.
+   // mem_flip: corrupt the selected bits of the containing 32-bit word
+   // WITHOUT touching stored ecc - the RAS injection primitive.  Same
+   // bit-position semantics as dram_l2mem's mem_flip: sh = 32*(15-bpa[5:2]),
+   // xor the line with ({480'b0, mask} << sh).  A line not present in the
+   // sparse store is a no-op.
    task mem_flip;
-      input [39:0] byte_pa;
-      input [5:0]  bit_idx;    // bit within the 64-bit word
+      input [39:0] bpa;
+      input [31:0] mask;
       integer w;
+      integer sh;
       reg [9:0]  s;
       reg [33:0] t;
-      integer byte_in_line;
-      integer lane_bit;
       begin
-         s = byte_pa[15:6];
-         t = byte_pa[39:6];
+         s = bpa[15:6];
+         t = bpa[39:6];
+         sh = 32 * (15 - bpa[5:2]);
          w = hitway(s, t);
          if (w != 7) begin
-            byte_in_line = byte_pa[5:0];
-            lane_bit = 511 - byte_in_line*8 - bit_idx;
             case (w)
-              0: lin0[s][lane_bit] = ~lin0[s][lane_bit];
-              1: lin1[s][lane_bit] = ~lin1[s][lane_bit];
-              2: lin2[s][lane_bit] = ~lin2[s][lane_bit];
-              default: lin3[s][lane_bit] = ~lin3[s][lane_bit];
+              0: lin0[s] = lin0[s] ^ ({480'b0, mask} << sh);
+              1: lin1[s] = lin1[s] ^ ({480'b0, mask} << sh);
+              2: lin2[s] = lin2[s] ^ ({480'b0, mask} << sh);
+              default: lin3[s] = lin3[s] ^ ({480'b0, mask} << sh);
             endcase
          end
       end
@@ -461,14 +462,20 @@ module axi_sram_model (
    function [6:0] ecc7_of;
       input [31:0] d;
       reg [6:0] c;
+      reg x;
       begin
          c[0] = d[0]^d[1]^d[3]^d[4]^d[6]^d[8]^d[10]^d[11]^d[13]^d[15]^d[17]^d[19]^d[21]^d[23]^d[25]^d[26]^d[28]^d[30];
          c[1] = d[0]^d[2]^d[3]^d[5]^d[6]^d[9]^d[10]^d[12]^d[13]^d[16]^d[17]^d[20]^d[21]^d[24]^d[25]^d[27]^d[28]^d[31];
          c[2] = d[1]^d[2]^d[3]^d[7]^d[8]^d[9]^d[10]^d[14]^d[15]^d[16]^d[17]^d[22]^d[23]^d[24]^d[25]^d[29]^d[30]^d[31];
-         c[3] = d[4]^d[5]^d[6]^d[7]^d[8]^d[9]^d[10]^d[18]^d[19]^d[20]^d[21]^d[22]^d[23]^d[24]^d[25]^d[31];
+         // canonical SECDED: c3 has NO d[31]; c[6] is the p6 overall
+         // parity, not 0 - see the matching comment in
+         // port/rtl/t1_l2mem_axi_ch.v.  Both must stay bit-identical to
+         // zzecc_sctag_ecc39 or the RAS injection semantics break.
+         c[3] = d[4]^d[5]^d[6]^d[7]^d[8]^d[9]^d[10]^d[18]^d[19]^d[20]^d[21]^d[22]^d[23]^d[24]^d[25];
          c[4] = d[11]^d[12]^d[13]^d[14]^d[15]^d[16]^d[17]^d[18]^d[19]^d[20]^d[21]^d[22]^d[23]^d[24]^d[25];
          c[5] = d[26]^d[27]^d[28]^d[29]^d[30]^d[31];
-         c[6] = 1'b0;
+         x    = d[2]^d[5]^d[7]^d[9]^d[12]^d[14]^d[16]^d[18]^d[20]^d[22]^d[24]^d[27]^d[29]^d[31];
+         c[6] = c[1]^c[2]^c[3]^c[4]^c[5]^x;
          ecc7_of = c;
       end
    endfunction

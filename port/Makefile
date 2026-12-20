@@ -1301,6 +1301,13 @@ DIMM_DEFS := $(if $(filter 1,$(INERT_DIMM)),-DINERT_DIMM,)
 # default: a bare "make" (or any target that triggers a rebuild) without it
 # would silently produce the legacy backend.
 L2MEM_DEF ?= -DRTL_L2MEM_DRAM
+# TODO 7.1 AXI memory adapter stack select: AXI_DRAM=1 replaces the
+# dram_l2mem line model with dram_axi.v (t1_l2mem_axi_ch +
+# t1_axi_line_master + axi_sram_model).  Default 0 keeps today's build.
+AXI_DRAM ?= 0
+AXI_MEM_DEFS := $(if $(filter 1,$(AXI_DRAM)),-DRTL_L2MEM_DRAM -DRTL_AXI_DRAM,)
+AXI_MEM_SRCS := $(if $(filter 1,$(AXI_DRAM)),port/rtl/dram_axi.v port/rtl/t1_l2mem_axi_ch.v port/rtl/t1_axi_line_master.v port/env/axi_sram_model.v,)
+AXI_MEM_PREREQS := $(addprefix $(ROOT)/,$(AXI_MEM_SRCS))
 # iobdg select: IOBDG=1 compiles the real I/O bridge (`-DRTL_IOBDG`), which
 # gives the real PCX->i2c->jbi->JBus boot-fetch path and the genuine iobdg
 # firstthr_int POR thread-reset packet (replaces the env's CPX injection).
@@ -1311,12 +1318,12 @@ $(BUILD)/dispmon_vpi.vpi: $(ROOT)/port/pli/dispmon_vpi.c
 	gcc -shared -fPIC -o $@ $< -I/usr/include/iverilog
 
 $(BUILD)/cmp_top.vvp: $(BUILD)/core1_rtl.f $(ROOT)/$(CMPTB_SRC) $(ROOT)/$(CMP_DRAM_F) \
-		$(BUILD)/dispmon_vpi.vpi \
+		$(BUILD)/dispmon_vpi.vpi $(AXI_MEM_PREREQS) \
 		$(wildcard $(ROOT)/port/env/dram/*.v)
 	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s cmp_top $(SIM_DEFS) \
 		-f $(BUILD)/core1_rtl.f \
-		$(CMPTB_SRC) -f $(CMP_DRAM_F) \
-		-DIVPORT_NO_MON $(DIMM_DEFS) \
+		$(CMPTB_SRC) -f $(CMP_DRAM_F) $(AXI_MEM_SRCS) \
+		$(AXI_MEM_DEFS) -DIVPORT_NO_MON $(DIMM_DEFS) \
 		-o $(BUILD)/cmp_top.vvp \
 		-I. -Iport/tb -Iport/env -Iport/env/dram -Iverif/env/cmp
 
@@ -1403,6 +1410,7 @@ $(ROOT)/port/pli/dispmon.vpi: $(ROOT)/port/pli/dispmon_vpi.c
 IVERILOG_VER := $(shell $(IVERILOG) -V 2>/dev/null | head -1)
 CMP_ENV_ARGS := top=$(TOP) smt=$(SMT) fpu=$(FPU) cores=$(CORES) \
 	dimm=$(DIMM_DEFS) iobdg=$(IOBDG_DEFS) l2mem=$(L2MEM_DEF) \
+	axi=$(AXI_DRAM) axi_defs=$(AXI_MEM_DEFS) \
 	extradefs=$(EXTRA_DEFS) extratop=$(EXTRA_TOP) rtlinc=$(RTL_INC) \
 	env=$(ENV_SRC) cmpdram=$(CMP_DRAM_F) sjm=$(SJM_RTL) \
 	extraenv=$(EXTRA_ENV_SRC) tool=$(IVERILOG_VER)
@@ -1416,15 +1424,16 @@ $(BUILD)/cmp_top_env.vvp: $(BUILD)/.cmp_env.args $(BUILD)/core1_rtl.f $(ROOT)/$(
 		$(ROOT)/$(SJM_RTL) $(ROOT)/port/env/dram_be_adapter.v \
 		$(ROOT)/port/pli/sjm/sjm.vpi $(ROOT)/port/env/tb_lsu_protocol.v \
 		$(ROOT)/port/env/mem_backdoor.v $(ROOT)/port/env/monitor_min.v \
+		$(AXI_MEM_PREREQS) \
 		$(wildcard $(ROOT)/port/env/dram/*.v) \
 		$(if $(EXTRA_ENV_SRC),$(ROOT)/$(EXTRA_ENV_SRC))
 	# defines come before every source file: iverilog applies -D in
 	# command-line order, and a define placed after a file does not reach it.
 	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) $(DIMM_DEFS) $(IOBDG_DEFS) \
-		-DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT $(L2MEM_DEF) $(EXTRA_DEFS) \
+		-DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT $(L2MEM_DEF) $(AXI_MEM_DEFS) $(EXTRA_DEFS) \
 		-s cmp_top $(EXTRA_TOP) \
 		-f $(BUILD)/core1_rtl.f \
-		$(ENV_SRC) -f $(CMP_DRAM_F) $(SJM_RTL) \
+		$(ENV_SRC) -f $(CMP_DRAM_F) $(SJM_RTL) $(AXI_MEM_SRCS) \
 		port/env/mem_backdoor.v port/env/dram_be_adapter.v \
 		port/env/monitor_min.v port/env/tb_lsu_protocol.v $(if $(EXTRA_ENV_SRC),$(ROOT)/$(EXTRA_ENV_SRC)) \
 		-DIVPORT_NO_MON \

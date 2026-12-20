@@ -83,14 +83,24 @@ module t1_l2mem_axi_ch (
    function [6:0] ecc7;
       input [31:0] d;
       reg [6:0] c;
+      reg x;
       begin
          c[0] = d[0]^d[1]^d[3]^d[4]^d[6]^d[8]^d[10]^d[11]^d[13]^d[15]^d[17]^d[19]^d[21]^d[23]^d[25]^d[26]^d[28]^d[30];
          c[1] = d[0]^d[2]^d[3]^d[5]^d[6]^d[9]^d[10]^d[12]^d[13]^d[16]^d[17]^d[20]^d[21]^d[24]^d[25]^d[27]^d[28]^d[31];
          c[2] = d[1]^d[2]^d[3]^d[7]^d[8]^d[9]^d[10]^d[14]^d[15]^d[16]^d[17]^d[22]^d[23]^d[24]^d[25]^d[29]^d[30]^d[31];
-         c[3] = d[4]^d[5]^d[6]^d[7]^d[8]^d[9]^d[10]^d[18]^d[19]^d[20]^d[21]^d[22]^d[23]^d[24]^d[25]^d[31];
+         // c3 canonical: NO d[31] (zzecc_sctag_ecc39 / dram_l2mem) - the
+         // first round of this file had d[31] folded in and c[6] tied to
+         // 0, which made encode/decode self-consistent inside the AXI
+         // stack but bit-inexact against the sctag decoder: single-bit
+         // flips decoded as double-bit (uncorrectable) on some words and
+         // "corrected" the wrong bit on others (ras_ceue NEG victim
+         // 0xC0DE0003 came back 0xC0DE0042 - bit6 flipped instead of the
+         // injected bit0).  tb_axi_l2mem golden vectors guard this.
+         c[3] = d[4]^d[5]^d[6]^d[7]^d[8]^d[9]^d[10]^d[18]^d[19]^d[20]^d[21]^d[22]^d[23]^d[24]^d[25];
          c[4] = d[11]^d[12]^d[13]^d[14]^d[15]^d[16]^d[17]^d[18]^d[19]^d[20]^d[21]^d[22]^d[23]^d[24]^d[25];
          c[5] = d[26]^d[27]^d[28]^d[29]^d[30]^d[31];
-         c[6] = 1'b0;
+         x    = d[2]^d[5]^d[7]^d[9]^d[12]^d[14]^d[16]^d[18]^d[20]^d[22]^d[24]^d[27]^d[29]^d[31];
+         c[6] = c[1]^c[2]^c[3]^c[4]^c[5]^x;   // p6 overall parity - NOT 0
          ecc7 = c;
       end
    endfunction

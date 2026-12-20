@@ -4631,3 +4631,142 @@ in the file history.
 Not yet integrated: the dram wrapper replacement, bench adaptation
 (dram_be_adapter commit monitor and preload XMRs), and full-chip
 validation are the next round(s).
+
+## uncore 7.1 round 13: AXI memory stack integrated in-cmp - fp_smp anomaly reproduced bit-exact on the new memory, FRF-WDROP hypothesis REFUTED (2026-12-21)
+
+Round 12's unit-validated stack is wired into the cmp bench behind a
+build switch: `AXI_DRAM=1` selects port/rtl/dram_axi.v (same port list
+as dram_l2mem's `dram`, instance names l2mem_ch0/l2mem_ch1 load-bearing
+for the bench XMRs) plus t1_l2mem_axi_ch/t1_axi_line_master/
+axi_sram_model; the default `AXI_DRAM=0` build is byte-identical in
+behavior (dram_l2mem guarded out only when RTL_AXI_DRAM is defined).
+dram_be_adapter.v gained the AXI commit-monitor branch (lm_wr_done/
+wshift/wline_pa sampled per channel - the model-side commit event, per
+the adapter's own never-fabricate rule); preload/flip/read XMRs are
+unchanged because axi_sram_model implements the same backdoor task
+names.  Default-mode control revalidated post-integration (evidence
+below).
+
+### fp_smp anomaly: memory-system independent, wdrop-refutation
+
+fp_smp_pure (8 threads, dual-core, legacy, +fp_ret_trace) FAILS on the
+AXI memory with the SAME signature documented for the old memory in
+round 9: victim tid6, shared fail-step cell 0x21, residue 0, trap
+microstate written twice:
+
+    [cmp_top_env] BOOT store at 12944500 pa=00f0021020 data=0000000000000021 thr=10 sz=3
+    [cmp_top_env] BOOT store at 13482500 pa=00f0021120 data=fffffffff00101e8 thr=10 sz=3
+    [cmp_top_env] BOOT store at 14778500 pa=00f0021120 data=fffffffff0004200 thr=10 sz=3
+    [cmp_top_env] DIAG FAIL: thread_status_mem=0000000f00000040 (seen=01000000)
+    (/tmp/axi_pure_leg.log)
+
+Two independent memory systems (array-indexed dram_l2mem vs AXI
+line-master + burst SRAM) with different latencies, burst shapes and
+hazard logic produce the identical victim/step/residue.  The anomaly
+is therefore in the core/FP side, not in anything the memory
+replacement touched - this is the strongest determinism evidence yet,
+and it doubles as a functional smoke test of the AXI stack under real
+multi-core FP traffic.
+
+H3-FRF (round 11's H3 refined): sparc_ffu_ctl.v:1416-1425 gates
+ctl_frf_wen with ~ctl_frf_ren and the rf_ecc_gen->rf_wen path is a
+bare 1-cycle pipeline with no retry, so any rf_wen && ctl_frf_ren
+coincidence would be a SILENTLY DROPPED FRF writeback - the exact
+stale-register signature fp_smp shows.  The +fp_ret_trace census now
+counts these events directly (rf_wen asserted, ctl_frf_ren coincident,
+ctl_frf_wen[1:0] both low).  Result over the entire failing run, both
+cores, every census window:
+
+    FPRET-CENSUS t=15000000 c0 iss=94 ret=93 consumed=93 dropped=0 killed=0 thmm=0 pairviol=0 orphanb=0 wen=105 wdrop=0 c1 iss=97 ret=96 consumed=96 dropped=0 killed=0 thmm=0 wen=108 wdrop=0
+
+wdrop=0 on both cores in a run that DID fail: no FRF writeback was
+ever suppressed, so stale-FRF-via-dropped-writeback is REFUTED as the
+fp_smp mechanism.  H3 in its FRF-collision form is dead; the remaining
+H3 family member is the bw_r_rf16x160 collision-returns-old-data
+semantics on LEGAL collisions (read-write same address through the
+array itself), not the wen/ren suppression path.  Note for future
+work: ret-iss=1 on both cores at every window is the pipeline in
+flight, not a leak (consumed==ret exactly).
+
+### ras_ceue on AXI memory: OPEN
+
+### ras_ceue on AXI memory: root-caused to the SECDED encoder, fixed
+
+First ras_ceue run on AXI memory (legacy, dual-core) FAILED fast:
+tt-0x63 CE trap chain fired (victim read t=19916500, vector fetch
+pa=fff0000c60 t=19998500) but the victim readback stored by the diag
+was 000000ab000000c0 - bit-for-bit the zero-extended setx shape of the
+last EE-enable CSR *address* (ras_ceue.s:200-201 leaves exactly that in
+%l1), i.e. register residue from a load whose trap suppressed the
+commit, NOT memory content.  Core ESR readback 0x30002000 vs the
+expected exact 0x30000000; readback bit 13 = errstat[4] = ldau (L2
+uncorrectable error logged in SPARC ESR, sparc_ifu_errdp.v:399,
+sparc_ifu_errctl.v:1058-1065).
+
+Root cause (explorer-proven, three independent confirmations): the
+SECDED encoder copies in t1_l2mem_axi_ch.v ecc7 and axi_sram_model.v
+ecc7_of were bit-inexact against the canonical zzecc_sctag_ecc39
+(lib/m1/m1.behV:607-699) that dram_l2mem carries verbatim:
+
+  c3 included d[31]   (canonical: no d[31])
+  c[6] tied to 1'b0   (canonical: p6 = c1^c2^c3^c4^c5^x overall parity)
+
+In-log proof: the NEG victim word 0xC0DE0003 (bit0 flipped by mem_flip)
+came back as c0de004200000000 (BOOT store t=10701500 pa=00f0000600) -
+the exact prediction of feeding the corrupted word through the
+canonical decoder with the mis-encoded ECC (syndrome points at bit6
+instead of bit0).  For the CE victim the mismatch made one line decode
+with BOTH corr and uncorr flags, producing the CE trap AND the ldau
+ESR bit from a single injected bit flip; the CE+UE trap timing differs
+from the clean-CE case enough that the trapping load's commit is
+suppressed and the retry does not re-execute it, which is where the
+%l1 residue came from.  Both anomalies, one defect.
+
+Why fp_smp/solo and boot were immune (decoder math, proven from the
+err_bit_pos equations): for CLEAN data the ECC mismatch is c3-only,
+and the 6-to-32 correction decoder has NO err_bit_pos entry for a
+c3-only syndrome - so no data bit is ever flipped on a clean fill.
+The blast radius is exclusively EE-enabled RAS operation and real bit
+flips, which is exactly why only ras_ceue ever saw it.
+
+Test-oracle escape, recorded honestly: tb_axi_l2mem.v's independent
+"oracle" encoder was a copy of the same broken equations, so encoder
+and decoder agreed with each other while both disagreed with silicon.
+Fix: all three copies corrected to canonical, and check0 of the unit
+test now pins NINE golden (word, ecc7) vectors computed independently
+of any RTL in the repo (ecc7(0xC0DE0003)=0x48 etc.) - a copied-bug
+encoder cannot pass again.  TB_AXI_L2MEM PASS post-fix
+(build/sparc-smt4-fpu1/axi_l2mem_unit.log).
+
+Pre-fix canonical-config controls (CMP_THREADS=1, the regression
+shape): ras_ceue FAILS on AXI memory in BOTH proto and legacy with the
+same opaque 0xf verdict (/tmp/axi_ras_proto.log, /tmp/axi_ras_leg_t1.log)
+- mode-independent, consistent with the encoder defect.  Post-fix
+verdicts: ras_ceue post-fix on AXI memory: NEG victim reads back the correct
+c0de000300000000 (t=7448500, /tmp/axi_ras_leg_fix.log); CE phase exact
+(victim c0de000100000000, ESR exactly 0x30000000); ue32 fires.  The
+%l1-residue artifact is gone - the CE load now commits corrected data,
+proving that artifact was downstream of the CE+UE double-flagging, not
+an independent LSU/trap defect.
+
+OPEN divergence: the tt-0x78 async UE delivery does NOT fire on AXI
+memory in either mode.  Timeline comparison (proto, victim read
+t=22650500 AXI vs t=22632500 old): tt-0x32 vector fetch, handler
+execution and the poll-loop return are TICK-FOR-TICK IDENTICAL between
+the two memory systems; divergence begins exactly at re-execution of
+the victim load - on old memory the tt-0x78 async trap preempts the
+re-execution (vector fetch fff0000f00 at t=22930500) and on AXI memory
+it never arrives, so the re-executed victim load runs (Q LOAD
+t=22940500) and the diag parks in ue_poll waiting for ue32+ue78==2
+forever.  Root cause under analysis (round 14): candidate space is
+fill-timing-dependent ERR_RET/ue_rep_i2 admission vs a real behavioral
+regression in fill completion ordering.  The R14 "unconditional
+ERR_RET" framing may need amendment if the report proves to be
+timing-fragile rather than unconditional.
+
+Known-shape limitation carried forward (not a bug): adapter read
+capture indexes beats by arrival count rather than lm_rd_beat_id -
+safe only because axi_sram_model serializes ARs and AXI guarantees
+contiguous per-line beats in v1.  Noted for the future multi-slave or
+interleaving memory.
+
