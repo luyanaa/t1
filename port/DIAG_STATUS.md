@@ -5086,3 +5086,64 @@ Round-18 plan: F1 family conversion (bw_r_rf32x108 x64, bw_r_rf16x160
 x69 incl. JBI dual-clock instances, bw_r_rf16x128d x4) per
 SRAM_CONVERSION_ARCH.md, verified first against the unit goldens,
 then by the seven-lane bit-diff.
+
+## uncore 7.2 round 18: F1 family converted to t1mem protocol cores - unit goldens diff-empty x3, seven-lane integration validation byte-identical 7/7 (2026-12-21)
+
+First conversion pass of the SRAM/CAM logical-type program.  Scope:
+bw_r_rf32x108 (64 instances, sctag VUAD), bw_r_rf16x160 (69 instances:
+sctag iq/oq, scbuf x48, fpu inq, TLU mra x2, JBI x10 with genuine
+dual-clock use), bw_r_rf16x128d (4 instances, sctag mbdata).
+
+Conversion shape per SRAM_CONVERSION_ARCH.md: each wrapper is now a
+thin shell (name/ports/widths unchanged) instantiating a new
+t1mem_<type>_core module in design/sys/iop/srams/rtl/ (listed in
+Flist.srams).  The core carries the capture flops, array, read/write
+always blocks with original sensitivity lists/ordering/blocking
+discipline/X-checks, and the RTL_L2_POR_INIT initial blocks verbatim
+in structure - Icarus wake ordering is preserved intra-module, which
+is what makes the pattern-dependent collision behavior (OLD in some
+patterns, NEW in others, stale-hold in others per COLLISION_TRUTH.md)
+survive the conversion exactly.  Dead branches removed: all
+DEFINE_0IN macro alternates, the FPGA_SYN/FPGA_SYN_16x160 branches
+(superseded per arch doc section 4.4), and the captured-but-never-
+consumed word_wen_d2 reg in rf16x160 (grep-verified dead).  rd_clk/
+wr_clk kept separate even where same-net (JBI uses cclk/clk for
+real).  Wrapper scan ports remain inert exactly as pre-conversion.
+
+Unit evidence: port/tb/t1mem goldens (pre-conversion measurement)
+reproduce exactly against the converted composition - diff empty for
+all three types, independently re-verified by the orchestrator
+(iverilog -g2005 -DRTL_L2_POR_INIT wrapper+core vs committed golden).
+
+Integration evidence: both netlists rebuilt (elaboration instance
+counts PASS), then the seven-lane verification set rerun and compared
+byte-for-byte (cmp -s) against the frozen round-15 references, which
+the round-17 no-op baseline proved reproducible at zero noise:
+
+    fp_cmp proto (c1)           IDENTICAL
+    ras_ceue proto (c1)         IDENTICAL
+    ras_ceue legacy (c2)        IDENTICAL
+    smp_xcore proto (c2)        IDENTICAL
+    smp_xcore legacy (c2)       IDENTICAL
+    fp_smp_solo proto (c2)      IDENTICAL
+    mmu_shoot proto (c2)        IDENTICAL
+
+7/7 byte-identical.  The conversion is cycle-invisible at integration
+level on every lane that exercises these arrays, including the ras
+lanes that flood VUAD victim-writeback collisions and the fp lanes
+that stream the FPU input queue.
+
+XMR impact assessed: verif/env/cmp/l2warm.v, slam_init.v, tso_mon.v
+and sas_tasks.v reference the old array hierarchy, but none of those
+files compile into the port cmp netlist (the bench is the
+self-contained port/env/cmp_top_env.v) - no functional breakage; the
+stale references are documented here for the record.  F8 (bw_r_rf16x32)
+still carries the live icv/dva idcv_ary XMR coupling and keeps its
+deferred-decision status for its own round.
+
+Known-carryover (documented, not regressions): stale-hold and
+pattern-dependent collision outcomes are preserved BY DESIGN; the
+scheduler-race heritage of rf32x108/rf16x160 means another simulator
+may still resolve some patterns differently - the conversion neither
+improves nor worsens that portability fact, and the unit goldens are
+the Icarus-specific record of intent.
