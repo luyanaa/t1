@@ -25,7 +25,9 @@
 -v bw_r_irf_register.v
 //lsu
 -v bw_r_scm.v
+-v t1mem_scm_core.v
 -v bw_r_dcd.v
+-v t1mem_dcd_core.v
 -v bw_r_rf32x152b.v
 -v t1mem_rf32x152b_core.v
 //lsu+ifu
@@ -44,6 +46,7 @@
 -v t1mem_rf16x160_core.v
 //sctag
 -v bw_r_dcm.v
+-v t1mem_dcm_core.v
 -v bw_r_l2t.v
 -v bw_r_rf16x128d.v
 -v t1mem_rf16x128d_core.v

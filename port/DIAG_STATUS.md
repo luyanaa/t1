@@ -5243,3 +5243,49 @@ absorbed.
 Program status: 10 of 19 wrapper types converted (~175/367 c2
 instances).  Remaining: dcd, dcm, l2t/l2d, tlb, scm, irf, frf and
 the out-of-scope bw_rf_16x65/81 + bw_r_efa.
+
+## uncore 7.2 round 21: dcd/scm/dcm converted - unit goldens diff-empty x3, seven-lane validation identical 7/7 under normalized compare (2026-12-22)
+
+Fourth conversion pass.  Scope: bw_r_dcd (8 instances, D$ data),
+bw_r_scm (12 instances, store-buffer CAM), bw_r_dcm (16 instances,
+L2 directory).  Family-specific structures carried verbatim:
+
+- dcd: THE scheduler-race type.  Round-21 unit measurement showed
+  the same-set simultaneous read/write outcome ALTERNATES phase by
+  phase (RACE_PHASE_1 read-old, RACE_PHASE_2 read-new) because the
+  two @(negedge clk) blocks alternate execution order in Icarus.
+  Both blocks moved into the core in exact original file order and
+  the alternation reproduces exactly in the post-conversion golden
+  diff.  Byte/parity RMW masks, rw_wdline while-high generation,
+  rvld output gating, lsu_dc_parity_gen instances all carried.
+- scm: no internal valid bits (36b tag + bit8 + 8b mask per entry),
+  write-through read even with rptr_vld=0, OR-encoded hit pointer +
+  multihit, CAM uses pre-write array snapshot, rst_tri_en gates the
+  port write but NOT the CAM.
+- dcm: module hierarchy moved unchanged into the core file (top
+  renamed t1mem_dcm_core, dcm_panel_pair/dcm_panel internal):
+  write-through collision returns NEW data plus the RTL's own
+  L2_DIR_ERR stdout line, latch-style valid array cleared by
+  rst_l/rst_warm pair-locally, CAM hit + inv_mask invalidation,
+  negedge access after posedge capture, live unregistered wr_data.
+
+Harness: tb/goldens for the three types added in the prep pass;
+COLLISION_TRUTH.md round-21 section records the race-phase
+alternation, scm entry layout and dcm write-through evidence.
+
+Unit evidence: diff empty x3 vs pre-conversion goldens
+(independently re-verified), including exact reproduction of the
+dcd alternating race phases.
+
+Integration evidence: netlists rebuilt x2 (elaboration PASS),
+seven-lane set compared against frozen round-15 references with
+the round-20 normalization (finish-line source reference
+canonicalized): 7/7 IDENTICAL.  The only raw diffs are the known
+$finish line-number artifact (cmp_top_env.v:2847 vs reference 2846)
+inherited from the round-20 bench edit; all other bytes, all finish
+times identical.
+
+Program status: 13 of 19 wrapper types converted (~211/367 c2
+instances).  Remaining: l2t, l2d, tlb, irf, frf - the negedge/
+latch/race-heavy large-array families - plus the out-of-scope
+bw_rf_16x65/81 + bw_r_efa.

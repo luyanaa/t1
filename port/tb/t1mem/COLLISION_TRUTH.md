@@ -861,3 +861,265 @@ pipeline + 1 rst_tri_en collision).
    two different words; (c) `sehold` holds inputs/wrdata but `fetdata_s1`/
    `topdata_s1` still update every posedge; (d) `rst_tri_en=1` suppresses the
    write but does not suppress the read-collision X injection.
+
+---
+
+# Round 21 extensions: bw_r_dcd, bw_r_scm, bw_r_dcm
+
+New benches: `tb_t1mem_dcd.v`, `tb_t1mem_scm.v`, `tb_t1mem_dcm.v`.
+All three compile rc=0, run rc=0, and their goldens are diff-clean across two
+consecutive runs.  No RTL was modified.  `run_golden.sh` now runs all thirteen
+benches; `dcd` adds `design/sys/iop/sparc/lsu/rtl/lsu_dc_parity_gen.v`, while
+`scm` and `dcm` are self-contained (dcm contains `dcm_panel_pair`/`dcm_panel` in
+the same file).  While updating the script, the already-converted thin wrappers
+`rf16x32`/`idct`/`icd` were given their `t1mem_*_core.v` compile dependency so
+the full script returns rc=0; their goldens are unchanged.
+
+## bw_r_dcd
+
+New bench: `tb_t1mem_dcd.v`.  Active default branch, 4 ways x 128 sets x 144b
+(128b data + 16b parity).
+
+**Structural correction to the map:** there is only **one** shared wordline
+address.  `dcache_rd_addr_e` and `dcache_alt_addr_e` feed `dcache_rwaddr_e`
+and `dcache_raddr_e` through the same `dcache_alt_mx_sel_e` mux, and the read
+block uses the same one-hot `rw_wdline` as the write block.  A simultaneous
+read+write therefore always targets the **same set**; different-set
+simultaneous read+write is structurally impossible through this wrapper.
+
+**Same-set read+write race (measured on Icarus Verilog 12.0):** the read
+`always @(negedge clk)` (nonblocking `temp_wXa_reg <= wX[i]`) and the write
+`always @(negedge clk)` (blocking RMW `temp_wX = wX[j]; wX[j] = ...`) are two
+separate blocks.  Icarus executes both blocks on every falling edge in an order
+that **alternates on successive falling edges** (observed order:
+read-then-write, write-then-read, read-then-write, ...).  The result is
+deterministic for a fixed stimulus/cycle sequence but is a falling-edge parity
+race:
+- read block first -> the NBA captures **OLD** array data;
+- write block first -> the blocking write lands before the read evaluates, so
+  the NBA captures **NEW** write data.
+The write itself always lands (all readbacks show the new data).  Evidence from
+the golden:
+
+- First same-set collision in the matrix (read block ran after write):
+  `@65 COLL_SAME_D1_WR_D3_HI data=2d3c4b5a69788796 par=e5` (NEW `D3`);
+  readback `@67` also `D3`.
+- Next same-set collision (read block ran first):
+  `@70 COLL_SAME_LO_D1_WR_D3 data=8796a5b4c3d2e1f0 par=b2` (OLD `D1`);
+  readback `@72 data=a5b4c3d2e1f00110` (write `D3` landed).
+- Explicit phase pair: `@112 RACE_PHASE_1` = OLD `D1` and
+  `@115 RACE_PHASE_2` = NEW `D3` (`do_write`+`do_collision` has an odd negedge
+  stride between the two cases).
+- Partial byte mask collision still reads whichever complete word the race
+  selected: `@78 COLL_PARTIAL_BE0001_LO` = OLD `D1`; readback
+  `@80 ...e110` shows byte0 updated by the masked `D3` write.
+- Writing a different way than the selected read-out way: way0 is untouched,
+  way1 write lands (`@84 COLL_WR_WAY1_RD_WAY1` old `D1`; `@88` readback `D3`).
+- `rst_tri_en=1` suppresses the write via `dcache_wvld_m = wvld_m &
+  ~rst_tri_en`, so the collision reads OLD deterministically and the write is
+  suppressed (`@91/@93`).
+- Same-data collision (`D2`->`D2`) is indistinguishable (`@75`).
+
+**Other measured behaviors:**
+- Read capture is at negedge into `temp_wXa_reg` for all four ways; the output
+  is 0 when `dcache_rvld_m=0`.  WB registers update one posedge later:
+  `@100 PIPE_HOLD_A`, `@101 PIPE_T0_WB_STILL_A`, `@102 PIPE_T1_WB_B` (new
+  address), then `@103/@104` all-zero when read deasserts.
+- Way select: write way is `dcache_wr_rway_m[3:0]` one-hot; output way mux is
+  the live `dcache_rsel_way_wb` (OR of selected WB ways, multi-bit selection
+  ORs ways: `@13 WAYMUX_MULTI_OR data=1f3f3d7f5b7b79ff`).  `alt_mx_sel` muxes
+  the shared address; `dcache_arry_data_sel_m=0` substitutes
+  `dcache_alt_data_w0_m` only for way0's M-stage data (`@49`).
+- Byte mask: `byte_wr_enable[k]` covers data byte k (8 bits) and parity bit k
+  (lower 16 bits of `way_mask`).  `16'h0101` updated bytes 0 and 8
+  (`@17/@19`); `16'h8001` updated bytes 0 and 15 (`@22/@24`); zero mask left
+  data/parity unchanged (`@27/@29`); writing way1 left way0 unchanged
+  (`@34..@40`).
+- Address bit3 selects upper (0) vs lower (1) 64b+8par column half.
+- `sehold` holds input flops (`@111/@113`).
+- `arst_l` and all fuse ports are inert in this file (`@62 ARST_FUSE_WR_RD`
+  behaves normally while `arst_l=0` and fuse inputs are active).
+- `dcache_rparity_err_wb` is 1 throughout the golden because the test's
+  arbitrary parity bytes do not match the odd parity generator; parity bits
+  themselves are directly writable/readable via the low 16 bits.
+- `collisions_observed=9`.
+
+## bw_r_scm
+
+New bench: `tb_t1mem_scm.v`.  This type was not analyzed in the semantics map;
+the golden is the primary truth.  Active module, 32 entries x 45b.
+
+**Entry format / no valid array:** entry `{tag[36:0] (entry[44:9] going to
+cam_tag[36:0] compare), stquad/bit8 (entry[8]), byte_mask (entry[7:0])}`.
+Confirmed the header's statement that valid bits live outside the array: the
+module has **no valid bit ports or storage at all**.  Every array entry
+participates in CAM compare; an entry with matching tag and nonzero byte
+overlap produces hits regardless of any "valid" concept (`@108
+CAM_NO_VALID_PORT`).  Unwritten entries are X (no POR init), so the bench
+writes all 32 entries with `bmask=0` first.
+
+**Port read/write (single port, shared address):**
+- Address is `{stb_cam_rw_tid[1:0], stb_cam_rw_ptr[2:0]}` decoded to one-hot
+  `rw_wdline` on posedge; write data/enables are captured posedge; array
+  read/write happens on **negedge rclk**.
+- Write is **write-through to `stb_rdata_ramc` even with `rptr_vld=0`**:
+  `@34 PORT_WR11_OUT_NEW rdata=02468acf120f`.
+- Simultaneous read+write of the same entry returns NEW write data (write-
+  through); `@38 PORT_RW11_WRITETHRU rdata=068acf1356aa`,
+  `@39` readback same.
+- `stb_alt_wsel=1` selects `stb_alt_wr_data[44:15]` for the upper 30 bits while
+  `stb_camwr_data[14:0]` remains common (`@41 PORT_ALT_WSEL_RD20
+  rdata=0152d28f7833`).
+- `rst_tri_en=1`: write suppressed and old array value forced onto rdata even
+  with `rptr_vld=0` (because `rptr_vld = rptr_vld_tmp | rst_tri_en`);
+  `@43/@44` both old `02468acf120f`, release `@45` same.
+- Both `wptr_vld=0` and `rptr_vld=0` holds rdata (`@46/@47`).
+- Different-entry simultaneous read/write is impossible (same decoded
+  `rw_wdline` used by both loops).
+
+**CAM compare/outputs:**
+- Compare is recomputed on `posedge rclk` from the live `stb_cam_data` /
+  `stb_camwr_data` / `stb_cam_vld` / `stb_quad_ld_cam` (`ldq`) against all 32
+  array entries; `stb_cam_cm_tid` is captured on posedge and selects one of
+  four 8-entry slices for `ptag_hit_mx` / output raw signals.
+- `ptag` compares entry[44:9] (36b) to key[35:0], and unless
+  `stb_quad_ld_cam=1` also requires entry[8]==key[8].  `byte_match =
+  |(stored_bmask & requested_byte_mask)`; `byte_overlap = |(~stored_bmask &
+  requested_byte_mask)`; byte count is the 8-bit `[7:0]` field.
+- `stb_ld_full_raw = cam_hit & ~byte_overlap`; `stb_ld_partial_raw = cam_hit
+  & byte_overlap`; `cam_hit = ptag & byte_match & ~sqsh` where `sqsh` is the
+  selected slice of `stb_cam_sqsh_msk`.
+- Observed: full hit at ptr3 (`@81 full=08 ptr=3 hit=1`), partial
+  (`@82 part=08`), disjoint bytes miss (`@83`), tag miss (`@84`), bit8
+  mismatch misses quad=0 (`@85`) but is ignored quad=1 (`@86`), `cam_vld=0`
+  clears (`@87`), squashing the hit bit masks it (`@88`) while another bit
+  does not (`@89`).
+- `stb_cam_hit_ptr` is an **OR encoding, not a priority encoder**:
+  bit0=hit1|3|5|7, bit1=2|3|6|7, bit2=4|5|6|7.  Two hits at ptr3 and ptr5 give
+  `full=28 ptr=7 mhit=1` (`@93`); squashing ptr3 leaves ptr5 (`@100 full=20
+  ptr=5 mhit=0`).
+- Thread slices are independent: tid1 hits ptr3/5, tid2 only ptr2 (`@94`),
+  tid0 none (`@95`).
+- **Shared live bus:** `stb_cam_data`/`stb_camwr_data` is simultaneously the
+  CAM lookup key and the port write data.  In a write+lookup cycle the live bus
+  carries the write data, so the CAM compare key equals the write data (not an
+  independently selectable lookup key): `@101 CAM_SAME_CYCLE_WR_KEY_IS_WDATA
+  full=00`.  When that write key equals a *different* existing entry's tag,
+  the CAM compare (posedge, pre-write array snapshot) matches that other entry
+  (`@105 full=20 ptr=5`), then the write lands at negedge and the next lookup
+  sees both entries (`@106 full=28 ptr=7 mhit=1`).
+- `rst_tri_en=1` does not gate CAM compare; lookup still hits (`@107`).
+
+`collisions_observed=4` (same-entry port read+write, rst_tri write+read cycle,
+and two CAM-lookup+write cycles).
+
+## bw_r_dcm
+
+New bench: `tb_t1mem_dcm.v`.  `bw_r_dcm` instantiates two `dcm_panel_pair`,
+each with two `dcm_panel` (4 panels x 64 entries x 32b read word).
+
+**Write-through collision (confirmed):** the active negedge block reads
+`{addr_array, parity, valid_bit}` and then, if `wr_en_d & ~rst_tri_en`,
+unconditionally overwrites `rd_data` with `{wr_data[32:3], wr_data[1],
+wr_data[0]}` and updates addr/parity/valid.  Same-entry read+write returns NEW
+write data, no X:
+- `@14 WT_PRE_RD9_OLD d0=48d159e1`, then `@15 WT_P0_NEW_NO_X
+  d0=8d159e26` and readback `@16` same `8d159e26`.
+- Panel2 same: `@18 WT_P2_NEW_NO_X d2=159e26af`, readback `@19` same.
+- The RTL prints `ERROR: L2_DIR_ERR:  rd/wr conflict` on stdout during such
+  cycles (deterministic; no MODELSIM/DEFINE_0IN/INNO_MUXEX).
+- Write-through word ignores `wr_data[2]` (the even/odd subline selector).
+
+**Negege access / capture timing:**
+- `rd_en/wr_en/rw_addr/cam_en/inv_mask` capture on posedge (`sehold` holds);
+  pair registers `rst_warm` into `rst_warm_d` on posedge; read/write/rd_data
+  happen on **negedge**.
+- Changing live `rw_addr` after the posedge does not affect the coming negedge
+  read (uses captured address): `@19 NEG_AFTER_POSEDGE_HOLDS_OLD`,
+  `@20 NEG_NEGEDGE_USES_CAPTURED_ADDR5 d0=0000048f`.
+- `wr_data` is **not registered**: changing live `wr_data` after posedge before
+  negedge writes the new live value (`@22 NEG_WRDATA_LIVE_AT_NEGEDGE_PD
+  d0=159e26ad`).  The CAM block also uses live `wr_data`.
+- `sehold_0` holds captured read address: `@113..@115`.
+
+**Valid clear behaviors:**
+- `rst_l_0=0` clears the valid latch for panels 0/1 only; `valid_bit` updates on
+  posedge; read returns valid=0 while addr/parity remain intact:
+  `@31 RST_L_PRE_P0_VALID1 0000048f` -> `@33 ...0000048e`,
+  panel1 `@34` `0000115a`, panels2/3 unaffected (`@35/@36`).  Release leaves
+  valid 0 (`@38`).  `rst_l_1=0` affects panels 2/3 only (`@42` p3 valid0,
+  `@43` p0 unaffected valid1).
+- `rst_warm_0=1` clears valid for panels 0/1 through the pair-registered
+  `rst_warm_d`: `@47 WARM_PRE_P0_VALID1 00001e27` -> `@50 ...00001e26`,
+  panel3 unaffected (`@51` d3 still `2af3`).
+- `rst_warm` clear is blocked while `rst_tri_en=1` (or its delayed dummy):
+  `@54` valid1, hold warm+tri two cycles, release warm then tri:
+  `@58 WARM_BLOCKED_BY_TRI_VALID1 00001e27`; later warm without tri clears
+  (`@61` `00001e26`).
+- `rst_l`/`rst_warm` do not clear addr/parity: readback keeps the same upper
+  30b addr and parity bit, only bit0 valid changes.
+
+**CAM / row_hit / invalidation:**
+- CAM compare uses live `wr_data[32:3]` and subline bit `wr_data[2]`: even
+  entries require bit2=0, odd entries bit2=1; it is gated by
+  `cam_en_d & ~(rst_tri_en | rst_tri_en_d1)` and requires `valid_bit[i]`.
+  `lkup_hit[i]` ORs the even/odd entry pair `2i/2i+1`; `row_hit` ORs all four
+  panels' `lkup_hit`.
+- Hit evidence: panel0 entries 0 and 2 valid on line T0 subline0 give
+  `@72 CAM_T0_SUBLINE0_HIT_BITS01 hit=00000003`; subline1 hits entry1 ->
+  `@73 hit=00000001`; missing line misses (`@74`); `cam_en=0` misses (`@75`);
+  entry9 valid=0 misses (`@76`); entry8 valid line subline0 gives bit4
+  (`@77 hit=00000010`).
+- Panel independence in `row_hit`: panel0 addrs produce bits01
+  (`@80 hit=00000003`); enabling only panel1 on same line produces its own
+  bit0 (`@81 hit=00000001`).
+- CAM hit with `inv_mask_d` clears matched valid bits in groups of 8 entries
+  (`inval_mask_d[k]` covers entries 8k..8k+7).  `@84 INV_CAM_HIT_CYCLE
+  hit=00000003`, then read entry0 `@85 0000048e` (valid0) and entry2
+  `@87 0000048c` (valid0); group1 entry8 stays valid1 (`@88 0000115b`).
+  Lukewise lookup T1 with `inv_mask=8'h02` hits entry8 (`@89 hit=00000010`)
+  and clears its valid (`@90 0000115a`).  `inv_mask=0` hit leaves valid1
+  (`@94 hit=00000002`, `@95 00002af3`); a second hit with `inv_mask=8'h01`
+  clears entry3 (`@96 hit=00000002`, `@97 00002af2`).  The first read after a
+  CAM-cycle invalidation already observes valid=0 because `valid_bit`
+  updates at the posedge before the negedge read.
+- `rst_tri_en_0=1` blocks CAM hits and hence invalidation: `@100` entry4
+  valid1, `@101 CAM_TRI_BLOCKS_HIT hit=00000000`, `@102` read still valid1.
+- `rst_tri_en_0=1` also suppresses port reads (rd_data holds old: `@25
+  TRI_P0_RD_HOLDS_OLD_DATA`) and writes (`@28` still old PA, write suppressed),
+  while panel2 in the other pair works normally (`@27
+  TRI_P2_UNAFFECTED_BY_PAIR0`).
+
+**Multi-panel independence:** simultaneous 4-panel writes and reads at
+different entries (`@108`), then distinct data stored at the **same entry
+address 20** on all four panels read back independently (`@110
+d0=48d159e3 d1=8d159e25 d2=d159e26a d3=159e26af`).  Pair01 simultaneous
+read+write collisions return each panel's own new write data while panels2/3
+keep their previous data (`@111`).  `row_hit` is an OR across panels, while
+`rd_data0..3` are fully independent.
+
+`collisions_observed=4` (read+write same-entry on panel0, panel2, and both
+panels of pair01 in one cycle; CAM hit+write is separately tested only with
+port enables off).
+
+## Map refinements from this round
+
+1. **dcd section 12 / F4:** same-set read+write is the only possible collision
+   (single shared address).  Under Icarus the two negedge blocks alternate
+   execution order on successive falling edges, so the captured read word is
+   OLD or NEW depending on falling-edge parity, while the write always lands.
+   The bench pins this down with an explicit alternating pair (`RACE_PHASE_1`
+   OLD, `RACE_PHASE_2` NEW); there is no deterministic contract.
+2. **dcm section 9:** confirmed write-through-new, valid-latch clear semantics,
+   negedge read/write, pair-shared resets/tri and registered `rst_warm_d`.
+   Additional details: `rst_tri_en=1` makes reads hold old rd_data (not just
+   "blocks read/write"); `wr_data` is live/unregistered for both write and CAM
+   while address/enables are posedge-captured; `inv_mask_d` groups are 8
+   entries per bit; `row_hit` is the OR across all four panels; CAM invalidation
+   is observed by the first read on the next cycle; `rst_tri_en` blocks CAM
+   hits and thus invalidation; pair reset/tri scope is pair0=panels0/1,
+   pair1=panels2/3.
+3. **scm (new):** documented above — no valid bits in the wrapper; entry tag/
+   bit8/byte-mask compare; write-through port; OR-encoded hit pointer with
+   multihit; thread-sliced outputs; live shared CAM/write data bus and old-array
+   snapshot for concurrent write+lookup; `rst_tri_en` gates port only.

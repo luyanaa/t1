@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compile and run the ten golden memory-wrapper testbenches.
+# Compile and run the thirteen golden memory-wrapper testbenches.
 # Outputs: port/tb/t1mem/golden/<name>.golden
 set -u
 
@@ -15,7 +15,7 @@ mkdir -p "$GOLD" "$BUILD"
 
 status=0
 for name in rf32x108 rf16x160 rf16x128d rf32x80 rf32x152b cm16x40 cm16x40b \
-            rf16x32 idct icd; do
+            rf16x32 idct icd dcd scm dcm; do
   extra=""
   inc=""
   case "$name" in
@@ -28,9 +28,15 @@ for name in rf32x108 rf16x160 rf16x128d rf32x80 rf32x152b cm16x40 cm16x40b \
     cm16x40|cm16x40b)
       extra="$RTL/t1mem_${name}_core.v"
       ;;
+    rf16x32|idct)
+      extra="$RTL/t1mem_${name}_core.v"
+      ;;
     icd)
-      extra="$COMMON/swrvr_clib.v $COMMON/swrvr_dlib.v"
+      extra="$RTL/t1mem_icd_core.v $COMMON/swrvr_clib.v $COMMON/swrvr_dlib.v"
       inc="-I $INCLUDE"
+      ;;
+    dcd)
+      extra="$ROOT/design/sys/iop/sparc/lsu/rtl/lsu_dc_parity_gen.v"
       ;;
   esac
   echo "== $name: compile =="
