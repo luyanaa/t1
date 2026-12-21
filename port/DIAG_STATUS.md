@@ -5038,3 +5038,51 @@ assemble the burst before responding upstream).  Recorded as a
 design option with this analysis; reopen only if a future consumer
 (FPGA DDR controller with different latency shape) makes fill latency
 a first-order constraint.
+
+## uncore 7.2 round 17: SRAM/CAM conversion preparation - semantics map archived, conversion architecture decided, golden harness + collision truth measured, log-diff instrument validated at zero noise (2026-12-21)
+
+Preparation round for the user-directed FULL conversion of all bw_r_*
+SRAM/CAM wrappers to logical-type primitives.  No RTL touched.
+
+Deliverables:
+1. SRAM_SEMANTICS_MAP.md - per-wrapper branch/collision/timing/mask/
+   reset truth for all 17 types, measured against the active
+   full-chip symbol set (RTL_L2_POR_INIT+RTL_ANY_POR_INIT defined;
+   FPGA_SYN*/DEFINE_0IN/RTL_FF_POR_INIT dead).  Instance-count
+   correction from oracle review: 19 types / 367 instances in the c2
+   netlist (the round-15 census undercounted TLU mra x2 and JBI x10
+   rf16x160 instances).
+2. SRAM_CONVERSION_ARCH.md - the conversion architecture after oracle
+   pass-1 review: primitive = family protocol core (capture flops +
+   array + read/write always blocks with ORIGINAL sensitivity lists/
+   ordering/X-rules + POR init, in ONE module so Icarus wake ordering
+   is preserved); wrapper keeps name/ports as thin combinational glue.
+   Equivalence bar: unit-golden bit-exactness primary, lane log-diff
+   secondary; deterministic collision-policy substitution is
+   prohibited because measurement shows the originals are
+   pattern-dependent.
+3. port/tb/t1mem/ golden harness (tb per F1 type + run_golden.sh +
+   goldens + COLLISION_TRUTH.md).  Measured Icarus truth on
+   unmodified RTL, correcting the oracle's informal priors:
+   rf32x108 fresh-address collision OLD, same-address changed-data
+   NEW, wrdata-only stale-hold OLD, idle read_en=0 zeroes dout;
+   rf16x160 fresh-address OLD, rdptr-only-retrigger NEW, idle
+   stale-holds; rf16x128d every collision and zero-read-wordline X,
+   rst_tri_en_d1 all-ones.  Harness verified reproducible: regenerated
+   output diffs empty against committed goldens.
+4. Reference logs frozen: port/build/reference_logs_r15/ (33 files +
+   SHA256SUMS.txt) copied out of the overwrite-prone regress-axi/
+   directories.
+5. Log-diff instrument validation: no-op baseline rerun of the
+   seven-lane verification set on the unmodified tree - fp_cmp proto
+   (c1), ras_ceue proto (c1), ras_ceue legacy (c2), smp_xcore proto
+   (c2), smp_xcore legacy (c2), fp_smp_solo proto (c2), mmu_shoot
+   proto (c2) - ALL SEVEN byte-identical (cmp -s) to the frozen
+   round-15 references.  The instrument has zero measured noise on
+   these lanes; any post-conversion diff is therefore a conversion
+   defect or a genuine semantic divergence, never harness jitter.
+
+Round-18 plan: F1 family conversion (bw_r_rf32x108 x64, bw_r_rf16x160
+x69 incl. JBI dual-clock instances, bw_r_rf16x128d x4) per
+SRAM_CONVERSION_ARCH.md, verified first against the unit goldens,
+then by the seven-lane bit-diff.

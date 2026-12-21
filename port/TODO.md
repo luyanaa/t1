@@ -442,7 +442,7 @@ BRESP, RRESP/BRESP errors must not masquerade as success, no fixed
 32-cycle writeback timeout, exactly-once completion per accepted
 FBID, no deadlock under AXI stall for CAS/MMU/coherence paths.
 
-### [ ] 7.2 reset & SRAM/CAM generators (round 15: design-input census captured in RESET_SRAM_72_CENSUS.md - 16-item workaround census, 339-instance SRAM/CAM inventory by logical type, as-built reset topology, design pressure summary; design phase OPEN)
+### [ ] 7.2 reset & SRAM/CAM generators (round 15: design-input census captured in RESET_SRAM_72_CENSUS.md; round 17: full conversion user-directed - SRAM_SEMANTICS_MAP.md + SRAM_CONVERSION_ARCH.md + golden harness + zero-noise log-diff instrument ready, F1 family conversion next; census instance count corrected to 367 by oracle review)
 The initialization problems found across MMU/SMP/interrupt/RAS are
 currently bridged by bench init/force/tie-off/diag-software
 workarounds: I$ valid X, D$ valid X, CTU clock/reset forces, cluster
