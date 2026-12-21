@@ -412,70 +412,70 @@ regress-memif: l2mem-unit \
 		$(BUILD)/diag/mmu_smt/mmu_smt.mem \
 		$(BUILD)/diag/mmu_ra/mmu_ra.mem \
 		$(BUILD)/diag/mmu_pid/mmu_pid.mem
-	@mkdir -p $(BUILD)/regress
+	@mkdir -p $(REGRESS_C1)
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_dump/mem_dump.mem \
-		CMP_LOG=$(BUILD)/regress/mem_dump.log \
+		CMP_LOG=$(REGRESS_C1)/mem_dump.log \
 		CMP_MAXCYCLE=20000 CMP_TIMEOUT=1200
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_evict/mem_evict.mem \
-		CMP_LOG=$(BUILD)/regress/mem_evict.log \
+		CMP_LOG=$(REGRESS_C1)/mem_evict.log \
 		CMP_MAXCYCLE=20000 CMP_TIMEOUT=1800
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_pat/mem_pat.mem \
-		CMP_LOG=$(BUILD)/regress/mem_pat.log \
+		CMP_LOG=$(REGRESS_C1)/mem_pat.log \
 		CMP_MAXCYCLE=40000 CMP_TIMEOUT=2700
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/ifill_l2/ifill_l2.mem \
-		CMP_LOG=$(BUILD)/regress/ifill_l2.log \
+		CMP_LOG=$(REGRESS_C1)/ifill_l2.log \
 		CMP_MAXCYCLE=20000 CMP_TIMEOUT=1800
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/atomic_l2/atomic_l2.mem \
-		CMP_LOG=$(BUILD)/regress/atomic_l2.log \
+		CMP_LOG=$(REGRESS_C1)/atomic_l2.log \
 		CMP_MAXCYCLE=40000 CMP_TIMEOUT=2400
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_xlate/mmu_xlate.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_xlate.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_xlate.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1600
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_wprot/mmu_wprot.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_wprot.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_wprot.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_nfo/mmu_nfo.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_nfo.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_nfo.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_priv/mmu_priv.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_priv.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_priv.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_pagesz/mmu_pagesz.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_pagesz.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_pagesz.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_ctx/mmu_ctx.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_ctx.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_ctx.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_pgszill/mmu_pgszill.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_pgszill.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_pgszill.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_lock/mmu_lock.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_lock.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_lock.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_smt/mmu_smt.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_smt.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_smt.log \
 		CMP_THREADS=4 CMP_MAXCYCLE=52000 CMP_TIMEOUT=1800
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_ra/mmu_ra.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_ra.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_ra.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_pid/mmu_pid.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_pid.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_pid.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800
 	@echo "REGRESSION PASS (memif: L2 model unit + mem_dump + mem_evict + mem_pat + ifill_l2 + atomic_l2 + mmu_xlate + mmu_wprot + mmu_nfo + mmu_priv + mmu_pagesz + mmu_ctx + mmu_pgszill + mmu_lock + mmu_smt + mmu_ra + mmu_pid through the real L2, protocol responder)"
 
@@ -506,95 +506,95 @@ regress-memif-legacy: l2mem-unit \
 		$(BUILD)/diag/mmu_smt/mmu_smt.mem \
 		$(BUILD)/diag/mmu_ra/mmu_ra.mem \
 		$(BUILD)/diag/mmu_pid/mmu_pid.mem
-	@mkdir -p $(BUILD)/regress
+	@mkdir -p $(REGRESS_C1)
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_img/mem_img.mem \
-		CMP_LOG=$(BUILD)/regress/mem_img_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/mem_img_legacy.log \
 		CMP_MAXCYCLE=20000 CMP_TIMEOUT=1200 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_line/mem_line.mem \
-		CMP_LOG=$(BUILD)/regress/mem_line_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/mem_line_legacy.log \
 		CMP_MAXCYCLE=20000 CMP_TIMEOUT=1200 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_dump/mem_dump.mem \
-		CMP_LOG=$(BUILD)/regress/mem_dump_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/mem_dump_legacy.log \
 		CMP_MAXCYCLE=20000 CMP_TIMEOUT=1200 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_evict/mem_evict.mem \
-		CMP_LOG=$(BUILD)/regress/mem_evict_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/mem_evict_legacy.log \
 		CMP_MAXCYCLE=20000 CMP_TIMEOUT=1800 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_pat/mem_pat.mem \
-		CMP_LOG=$(BUILD)/regress/mem_pat_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/mem_pat_legacy.log \
 		CMP_MAXCYCLE=40000 CMP_TIMEOUT=2700 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/ifill_l2/ifill_l2.mem \
-		CMP_LOG=$(BUILD)/regress/ifill_l2_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/ifill_l2_legacy.log \
 		CMP_MAXCYCLE=20000 CMP_TIMEOUT=1800 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/atomic_l2/atomic_l2.mem \
-		CMP_LOG=$(BUILD)/regress/atomic_l2_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/atomic_l2_legacy.log \
 		CMP_MAXCYCLE=40000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_xlate/mmu_xlate.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_xlate_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_xlate_legacy.log \
 		CMP_MAXCYCLE=32000 CMP_TIMEOUT=1800 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_wprot/mmu_wprot.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_wprot_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_wprot_legacy.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_nfo/mmu_nfo.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_nfo_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_nfo_legacy.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_priv/mmu_priv.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_priv_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_priv_legacy.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_pagesz/mmu_pagesz.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_pagesz_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_pagesz_legacy.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_ctx/mmu_ctx.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_ctx_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_ctx_legacy.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_pgszill/mmu_pgszill.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_pgszill_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_pgszill_legacy.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_lock/mmu_lock.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_lock_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_lock_legacy.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_smt/mmu_smt.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_smt_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_smt_legacy.log \
 		CMP_THREADS=4 CMP_MAXCYCLE=52000 CMP_TIMEOUT=1800 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_ra/mmu_ra.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_ra_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_ra_legacy.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mmu_pid/mmu_pid.mem \
-		CMP_LOG=$(BUILD)/regress/mmu_pid_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/mmu_pid_legacy.log \
 		CMP_MAXCYCLE=28000 CMP_TIMEOUT=1800 \
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (memif-legacy: mem_img + mem_line + mem_dump + mem_evict + mem_pat + ifill_l2 + atomic_l2 + mmu_xlate + mmu_wprot + mmu_nfo + mmu_priv + mmu_pagesz + mmu_ctx + mmu_pgszill + mmu_lock + mmu_smt + mmu_ra + mmu_pid through the frozen legacy responder)"
@@ -644,9 +644,20 @@ regress-system: regress-mmu regress-smp regress-ipi regress-intr regress-ras reg
 regress-system-legacy: regress-mmu-legacy regress-smp-legacy regress-ipi-legacy regress-intr-legacy regress-ras-legacy regress-fp54-legacy
 	@echo "REGRESSION PASS (system: mmu+smp+ipi+intr+ras+fp54 legacy)"
 
+# regress-axi: rounds 12-14 bring-up of the AXI4 memory backend (AXI_DRAM=1)
+# is complete and the system sweep is green against it.  These targets re-run
+# the system sweep (proto and legacy responders) with AXI_DRAM=1 and logs
+# segregated into regress-axi/ so default-memory regression logs are never
+# clobbered.
 regress-axi:
-	@echo "regress-axi: no AXI4 backend yet (see #6 L2 bring-up); refusing to report a pass"
-	@exit 1
+	@$(MAKE) -C $(ROOT)/port regress-system AXI_DRAM=1 \
+		REGRESS_C1=$(BUILD)/regress-axi REGRESS_C2=$(SMPBUILD)/regress-axi
+	@echo "REGRESSION PASS (axi: system sweep proto on the AXI memory backend)"
+
+regress-axi-legacy:
+	@$(MAKE) -C $(ROOT)/port regress-system-legacy AXI_DRAM=1 \
+		REGRESS_C1=$(BUILD)/regress-axi REGRESS_C2=$(SMPBUILD)/regress-axi
+	@echo "REGRESSION PASS (axi: system sweep legacy on the AXI memory backend)"
 
 # 6.1/6.2 generator profile: compile the cmp environment for every legal
 # (CORES, SMT, FPU) combination and let check_elab.py verify the ACTUAL
@@ -671,13 +682,13 @@ ST_DIAGS := st_cold st_warm st_same8 st_same16 st_same64 st_diff64 \
 regress-store: $(BUILD)/cmp_top_env.vvp \
 		$(ROOT)/port/pli/init_jbus_model_vpi.vpi \
 		$(foreach s,$(ST_DIAGS),$(BUILD)/diag/$(s)/$(s).mem)
-	@mkdir -p $(BUILD)/regress
+	@mkdir -p $(REGRESS_C1)
 	@for s in $(ST_DIAGS); do \
 		$(MAKE) -C $(ROOT)/port cmp-diag \
 			CMP_MEM=$(BUILD)/diag/$$s/$$s.mem \
-			CMP_LOG=$(BUILD)/regress/$$s.log \
+			CMP_LOG=$(REGRESS_C1)/$$s.log \
 			CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700 || \
-			{ echo "REGRESS-STORE FAIL: $$s (log $(BUILD)/regress/$$s.log)"; exit 1; }; \
+			{ echo "REGRESS-STORE FAIL: $$s (log $(REGRESS_C1)/$$s.log)"; exit 1; }; \
 	done
 	@echo "REGRESSION PASS (store: $(words $(ST_DIAGS)) st_* diags through the protocol responder)"
 
@@ -687,10 +698,10 @@ regress-store: $(BUILD)/cmp_top_env.vvp \
 regress-store-negative: $(BUILD)/cmp_top_env.vvp \
 		$(ROOT)/port/pli/init_jbus_model_vpi.vpi \
 		$(BUILD)/diag/st_badchk/st_badchk.mem
-	@mkdir -p $(BUILD)/regress
+	@mkdir -p $(REGRESS_C1)
 	@$(MAKE) -C $(ROOT)/port cmp-diag-neg \
 		CMP_MEM=$(BUILD)/diag/st_badchk/st_badchk.mem \
-		CMP_LOG=$(BUILD)/regress/st_badchk_neg.log \
+		CMP_LOG=$(REGRESS_C1)/st_badchk_neg.log \
 		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700
 	@echo "REGRESSION PASS (store-negative: st_badchk DIAG FAIL caught by the runner)"
 
@@ -723,52 +734,52 @@ regress-ccx: l2mem-unit proto-unit \
 		$(BUILD)/diag/mt_mem/mt_mem.mem \
 		$(BUILD)/diag/mt_uncached/mt_uncached.mem \
 		$(BUILD)/diag/mt_litmus/mt_litmus.mem
-	@mkdir -p $(BUILD)/regress
+	@mkdir -p $(REGRESS_C1)
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_2st/mem_2st.mem \
-		CMP_LOG=$(BUILD)/regress/mem_2st_proto.log \
+		CMP_LOG=$(REGRESS_C1)/mem_2st_proto.log \
 		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_2st/mem_2st.mem \
-		CMP_LOG=$(BUILD)/regress/mem_2st_txstall.log \
+		CMP_LOG=$(REGRESS_C1)/mem_2st_txstall.log \
 		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700 \
 		EXTRA_PLUSARGS=+proto_tx_stall=8
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mt_mem/mt_mem.mem \
-		CMP_LOG=$(BUILD)/regress/mt_mem_proto.log \
+		CMP_LOG=$(REGRESS_C1)/mt_mem_proto.log \
 		CMP_THREADS=4 \
 		CMP_MAXCYCLE=120000 CMP_TIMEOUT=3600
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mt_litmus/mt_litmus.mem \
-		CMP_LOG=$(BUILD)/regress/mt_litmus_proto.log \
+		CMP_LOG=$(REGRESS_C1)/mt_litmus_proto.log \
 		CMP_THREADS=4 \
 		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mt_uncached/mt_uncached.mem \
-		CMP_LOG=$(BUILD)/regress/mt_uncached_proto.log \
+		CMP_LOG=$(REGRESS_C1)/mt_uncached_proto.log \
 		CMP_THREADS=4 \
 		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mt_uncached/mt_uncached.mem \
-		CMP_LOG=$(BUILD)/regress/mt_uncached_txstall.log \
+		CMP_LOG=$(REGRESS_C1)/mt_uncached_txstall.log \
 		CMP_THREADS=4 \
 		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700 \
 		EXTRA_PLUSARGS=+proto_tx_stall=8
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_2st/mem_2st.mem \
-		CMP_LOG=$(BUILD)/regress/mem_2st_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/mem_2st_legacy.log \
 		CMP_MAXCYCLE=60000 CMP_TIMEOUT=2700 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mt_litmus/mt_litmus.mem \
-		CMP_LOG=$(BUILD)/regress/mt_litmus_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/mt_litmus_legacy.log \
 		CMP_THREADS=4 \
 		CMP_MAXCYCLE=60000 CMP_TIMEOUT=5400 \
 		CMP_MODE=legacy
-	@grep -h "SCB SUMMARY" $(BUILD)/regress/mem_2st_proto.log \
-		$(BUILD)/regress/mem_2st_legacy.log
-	@if [ "$$(grep -h 'SCB SUMMARY' $(BUILD)/regress/mem_2st_proto.log | sed 's/.*SUMMARY //')" != \
-	      "$$(grep -h 'SCB SUMMARY' $(BUILD)/regress/mem_2st_legacy.log | sed 's/.*SUMMARY //')" ]; then \
+	@grep -h "SCB SUMMARY" $(REGRESS_C1)/mem_2st_proto.log \
+		$(REGRESS_C1)/mem_2st_legacy.log
+	@if [ "$$(grep -h 'SCB SUMMARY' $(REGRESS_C1)/mem_2st_proto.log | sed 's/.*SUMMARY //')" != \
+	      "$$(grep -h 'SCB SUMMARY' $(REGRESS_C1)/mem_2st_legacy.log | sed 's/.*SUMMARY //')" ]; then \
 		echo "REGRESS-CCX FAIL: SCB SUMMARY differs between protocol and legacy modes"; exit 1; fi
 	@echo "REGRESSION PASS (ccx: proto-unit saturation + proto + tx-stall + mt_mem + mt_litmus + uncached-mt x2 + legacy mem_2st + legacy mt_litmus, SCB census cross-checked)"
 
@@ -782,19 +793,21 @@ regress-all: regress-core regress-memif regress-store regress-store-negative reg
 # smp_xcore uses global thread ids 0 (writer, core0) and 4 (observer, core1).
 # ---------------------------------------------------------------------------
 SMPBUILD := $(ROOT)/port/build/$(TOP)-smt$(SMT)-fpu$(FPU)-c2
+REGRESS_C1 ?= $(BUILD)/regress
+REGRESS_C2 ?= $(SMPBUILD)/regress
 
 .PHONY: regress-smp-xcore regress-smp-xcore-legacy regress-shoot regress-shoot-legacy
 regress-smp-xcore: $(BUILD)/diag/smp_xcore/smp_xcore.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_xcore/smp_xcore.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_xcore.log \
+		CMP_LOG=$(REGRESS_C2)/smp_xcore.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
 	@echo "REGRESSION PASS (smp: dual-core coherence proto)"
 
 regress-smp-xcore-legacy: $(BUILD)/diag/smp_xcore/smp_xcore.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_xcore/smp_xcore.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_xcore_legacy.log \
+		CMP_LOG=$(REGRESS_C2)/smp_xcore_legacy.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (smp: dual-core coherence legacy)"
@@ -805,14 +818,14 @@ regress-smp-xcore-legacy: $(BUILD)/diag/smp_xcore/smp_xcore.mem
 regress-st-xcore: $(BUILD)/diag/st_xcore/st_xcore.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/st_xcore/st_xcore.mem \
-		CMP_LOG=$(SMPBUILD)/regress/st_xcore.log \
+		CMP_LOG=$(REGRESS_C2)/st_xcore.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
 	@echo "REGRESSION PASS (st-xcore: per-core ST_ACK cpuid acceptance proto)"
 
 regress-st-xcore-legacy: $(BUILD)/diag/st_xcore/st_xcore.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/st_xcore/st_xcore.mem \
-		CMP_LOG=$(SMPBUILD)/regress/st_xcore_legacy.log \
+		CMP_LOG=$(REGRESS_C2)/st_xcore_legacy.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (st-xcore: per-core ST_ACK cpuid acceptance legacy)"
@@ -822,27 +835,27 @@ regress-st-xcore-legacy: $(BUILD)/diag/st_xcore/st_xcore.mem
 regress-mmio-xcore: $(BUILD)/diag/mmio_xcore/mmio_xcore.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/mmio_xcore/mmio_xcore.mem \
-		CMP_LOG=$(SMPBUILD)/regress/mmio_xcore.log \
+		CMP_LOG=$(REGRESS_C2)/mmio_xcore.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
 	@echo "REGRESSION PASS (mmio-xcore: io-routed per-core store/load proto)"
 
 regress-mmio-xcore-legacy: $(BUILD)/diag/mmio_xcore/mmio_xcore.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/mmio_xcore/mmio_xcore.mem \
-		CMP_LOG=$(SMPBUILD)/regress/mmio_xcore_legacy.log \
+		CMP_LOG=$(REGRESS_C2)/mmio_xcore_legacy.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (mmio-xcore: io-routed per-core store/load legacy)"
 regress-mmio-sub: $(BUILD)/diag/mmio_sub/mmio_sub.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/mmio_sub/mmio_sub.mem \
-		CMP_LOG=$(SMPBUILD)/regress/mmio_sub.log \
+		CMP_LOG=$(REGRESS_C2)/mmio_sub.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
 	@echo "REGRESSION PASS (mmio-sub: io shadow subword store semantics proto)"
 regress-mmio-sub-legacy: $(BUILD)/diag/mmio_sub/mmio_sub.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/mmio_sub/mmio_sub.mem \
-		CMP_LOG=$(SMPBUILD)/regress/mmio_sub_legacy.log \
+		CMP_LOG=$(REGRESS_C2)/mmio_sub_legacy.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (mmio-sub: io shadow subword store semantics legacy)"
@@ -855,14 +868,14 @@ regress-mmio-sub-legacy: $(BUILD)/diag/mmio_sub/mmio_sub.mem
 regress-shoot: $(BUILD)/diag/mmu_shoot/mmu_shoot.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/mmu_shoot/mmu_shoot.mem \
-		CMP_LOG=$(SMPBUILD)/regress/mmu_shoot.log \
+		CMP_LOG=$(REGRESS_C2)/mmu_shoot.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
 	@echo "REGRESSION PASS (shoot: cross-core TLB shootdown sequence proto)"
 
 regress-shoot-legacy: $(BUILD)/diag/mmu_shoot/mmu_shoot.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/mmu_shoot/mmu_shoot.mem \
-		CMP_LOG=$(SMPBUILD)/regress/mmu_shoot_legacy.log \
+		CMP_LOG=$(REGRESS_C2)/mmu_shoot_legacy.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (shoot: cross-core TLB shootdown sequence legacy)"
@@ -885,26 +898,26 @@ regress-smp52: $(BUILD)/diag/smp_stinv/smp_stinv.mem \
 		$(BUILD)/diag/smp_crossmod/smp_crossmod.mem \
 		$(BUILD)/diag/smp_evictinv/smp_evictinv.mem \
 		$(BUILD)/diag/smp_wrwr/smp_wrwr.mem
-	@mkdir -p $(SMPBUILD)/regress
+	@mkdir -p $(REGRESS_C2)
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_stinv/smp_stinv.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_stinv.log \
+		CMP_LOG=$(REGRESS_C2)/smp_stinv.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_invgran/smp_invgran.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_invgran.log \
+		CMP_LOG=$(REGRESS_C2)/smp_invgran.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_crossmod/smp_crossmod.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_crossmod.log \
+		CMP_LOG=$(REGRESS_C2)/smp_crossmod.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_evictinv/smp_evictinv.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_evictinv.log \
+		CMP_LOG=$(REGRESS_C2)/smp_evictinv.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_wrwr/smp_wrwr.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_wrwr.log \
+		CMP_LOG=$(REGRESS_C2)/smp_wrwr.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
 	@echo "REGRESSION PASS (smp52: stinv+invgran+crossmod+evictinv+wrwr proto)"
 
@@ -913,30 +926,30 @@ regress-smp52-legacy: $(BUILD)/diag/smp_stinv/smp_stinv.mem \
 		$(BUILD)/diag/smp_crossmod/smp_crossmod.mem \
 		$(BUILD)/diag/smp_evictinv/smp_evictinv.mem \
 		$(BUILD)/diag/smp_wrwr/smp_wrwr.mem
-	@mkdir -p $(SMPBUILD)/regress
+	@mkdir -p $(REGRESS_C2)
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_stinv/smp_stinv.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_stinv_legacy.log \
+		CMP_LOG=$(REGRESS_C2)/smp_stinv_legacy.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_invgran/smp_invgran.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_invgran_legacy.log \
+		CMP_LOG=$(REGRESS_C2)/smp_invgran_legacy.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_crossmod/smp_crossmod.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_crossmod_legacy.log \
+		CMP_LOG=$(REGRESS_C2)/smp_crossmod_legacy.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_evictinv/smp_evictinv.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_evictinv_legacy.log \
+		CMP_LOG=$(REGRESS_C2)/smp_evictinv_legacy.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_wrwr/smp_wrwr.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_wrwr_legacy.log \
+		CMP_LOG=$(REGRESS_C2)/smp_wrwr_legacy.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (smp52: stinv+invgran+crossmod+evictinv+wrwr legacy)"
@@ -957,22 +970,22 @@ regress-smp53: $(BUILD)/diag/smp_fshare/smp_fshare.mem \
 		$(BUILD)/diag/smp_casx/smp_casx.mem \
 		$(BUILD)/diag/smp_tso/smp_tso.mem \
 		$(BUILD)/diag/smp_tso_nomembar/smp_tso_nomembar.mem
-	@mkdir -p $(SMPBUILD)/regress
+	@mkdir -p $(REGRESS_C2)
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_fshare/smp_fshare.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_fshare.log \
+		CMP_LOG=$(REGRESS_C2)/smp_fshare.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_casx/smp_casx.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_casx.log \
+		CMP_LOG=$(REGRESS_C2)/smp_casx.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_tso/smp_tso.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_tso.log \
+		CMP_LOG=$(REGRESS_C2)/smp_tso.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_tso_nomembar/smp_tso_nomembar.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_tso_nomembar.log \
+		CMP_LOG=$(REGRESS_C2)/smp_tso_nomembar.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
 	@echo "REGRESSION PASS (smp53: fshare+casx+tso+tso_nomembar proto)"
 
@@ -980,25 +993,25 @@ regress-smp53-legacy: $(BUILD)/diag/smp_fshare/smp_fshare.mem \
 		$(BUILD)/diag/smp_casx/smp_casx.mem \
 		$(BUILD)/diag/smp_tso/smp_tso.mem \
 		$(BUILD)/diag/smp_tso_nomembar/smp_tso_nomembar.mem
-	@mkdir -p $(SMPBUILD)/regress
+	@mkdir -p $(REGRESS_C2)
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_fshare/smp_fshare.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_fshare_legacy.log \
+		CMP_LOG=$(REGRESS_C2)/smp_fshare_legacy.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_casx/smp_casx.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_casx_legacy.log \
+		CMP_LOG=$(REGRESS_C2)/smp_casx_legacy.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_tso/smp_tso.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_tso_legacy.log \
+		CMP_LOG=$(REGRESS_C2)/smp_tso_legacy.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_tso_nomembar/smp_tso_nomembar.mem \
-		CMP_LOG=$(SMPBUILD)/regress/smp_tso_nomembar_legacy.log \
+		CMP_LOG=$(REGRESS_C2)/smp_tso_nomembar_legacy.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (smp53: fshare+casx+tso+tso_nomembar legacy)"
@@ -1012,27 +1025,27 @@ regress-smp53-legacy: $(BUILD)/diag/smp_fshare/smp_fshare.mem \
 # ---------------------------------------------------------------------------
 .PHONY: regress-fp54 regress-fp54-legacy
 regress-fp54: $(BUILD)/diag/fp_cmp/fp_cmp.mem $(BUILD)/diag/fp_smp_solo/fp_smp_solo.mem
-	@mkdir -p $(SMPBUILD)/regress
+	@mkdir -p $(REGRESS_C2)
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/fp_cmp/fp_cmp.mem \
-		CMP_LOG=$(BUILD)/regress/fp_cmp.log \
+		CMP_LOG=$(REGRESS_C1)/fp_cmp.log \
 		CMP_THREADS=4 CMP_MAXCYCLE=40000 CMP_TIMEOUT=2400
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/fp_smp_solo/fp_smp_solo.mem \
-		CMP_LOG=$(SMPBUILD)/regress/fp_smp_solo.log \
+		CMP_LOG=$(REGRESS_C2)/fp_smp_solo.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
 	@echo "REGRESSION PASS (fp54: cmp+smp_solo)"
 
 regress-fp54-legacy: $(BUILD)/diag/fp_cmp/fp_cmp.mem $(BUILD)/diag/fp_smp_solo/fp_smp_solo.mem
-	@mkdir -p $(SMPBUILD)/regress
+	@mkdir -p $(REGRESS_C2)
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/fp_cmp/fp_cmp.mem \
-		CMP_LOG=$(BUILD)/regress/fp_cmp_legacy.log \
+		CMP_LOG=$(REGRESS_C1)/fp_cmp_legacy.log \
 		CMP_THREADS=4 CMP_MAXCYCLE=40000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/fp_smp_solo/fp_smp_solo.mem \
-		CMP_LOG=$(SMPBUILD)/regress/fp_smp_solo_legacy.log \
+		CMP_LOG=$(REGRESS_C2)/fp_smp_solo_legacy.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (fp54: cmp+smp_solo legacy)"
@@ -1046,29 +1059,29 @@ regress-fp54-legacy: $(BUILD)/diag/fp_cmp/fp_cmp.mem $(BUILD)/diag/fp_smp_solo/f
 regress-overflow-negative: $(BUILD)/cmp_top_env.vvp \
 		$(ROOT)/port/pli/init_jbus_model_vpi.vpi \
 		$(BUILD)/diag/st_xcore/st_xcore.mem
-	@mkdir -p $(BUILD)/regress
+	@mkdir -p $(REGRESS_C1)
 	@if $(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/st_xcore/st_xcore.mem \
-		CMP_LOG=$(BUILD)/regress/overflow_neg.log \
+		CMP_LOG=$(REGRESS_C1)/overflow_neg.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy \
-		EXTRA_PLUSARGS=+legacy_fifo_limit=2 > $(BUILD)/regress/overflow_neg.make.log 2>&1; then \
+		EXTRA_PLUSARGS=+legacy_fifo_limit=2 > $(REGRESS_C1)/overflow_neg.make.log 2>&1; then \
 		echo "REGRESSION FAIL (overflow-negative: inner cmp-diag PASSED - overflow detection is not mandatory)"; exit 1; fi
-	@grep -q "legacy drain FIFO full" $(BUILD)/regress/overflow_neg.log || \
-		{ echo "REGRESSION FAIL (overflow-negative: inner run failed WITHOUT the overflow line - wrong failure, log $(BUILD)/regress/overflow_neg.log)"; exit 1; }
+	@grep -q "legacy drain FIFO full" $(REGRESS_C1)/overflow_neg.log || \
+		{ echo "REGRESSION FAIL (overflow-negative: inner run failed WITHOUT the overflow line - wrong failure, log $(REGRESS_C1)/overflow_neg.log)"; exit 1; }
 	@echo "REGRESSION PASS (overflow-negative: forced legacy FIFO overflow fails the lane as designed)"
 
 regress-ipi: $(BUILD)/diag/ipi_xcore/ipi_xcore.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/ipi_xcore/ipi_xcore.mem \
-		CMP_LOG=$(SMPBUILD)/regress/ipi_xcore.log \
+		CMP_LOG=$(REGRESS_C2)/ipi_xcore.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
 	@echo "REGRESSION PASS (ipi: cross-thread/core INT_RQ/INT_RET proto)"
 
 regress-ipi-legacy: $(BUILD)/diag/ipi_xcore/ipi_xcore.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/ipi_xcore/ipi_xcore.mem \
-		CMP_LOG=$(SMPBUILD)/regress/ipi_xcore_legacy.log \
+		CMP_LOG=$(REGRESS_C2)/ipi_xcore_legacy.log \
 		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (ipi: cross-thread/core INT_RQ/INT_RET legacy)"
@@ -1076,14 +1089,14 @@ regress-ipi-legacy: $(BUILD)/diag/ipi_xcore/ipi_xcore.mem
 regress-intr: $(BUILD)/diag/intr_timer_sftint/intr_timer_sftint.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/intr_timer_sftint/intr_timer_sftint.mem \
-		CMP_LOG=$(SMPBUILD)/regress/intr_timer_sftint.log \
+		CMP_LOG=$(REGRESS_C2)/intr_timer_sftint.log \
 		CMP_THREADS=1 CMP_MAXCYCLE=52000 CMP_TIMEOUT=2100
 	@echo "REGRESSION PASS (intr: timer/softint/mondo delivery proto)"
 
 regress-intr-legacy: $(BUILD)/diag/intr_timer_sftint/intr_timer_sftint.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/intr_timer_sftint/intr_timer_sftint.mem \
-		CMP_LOG=$(SMPBUILD)/regress/intr_timer_sftint_legacy.log \
+		CMP_LOG=$(REGRESS_C2)/intr_timer_sftint_legacy.log \
 		CMP_THREADS=1 CMP_MAXCYCLE=52000 CMP_TIMEOUT=2100 \
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (intr: timer/softint/mondo delivery legacy)"
@@ -1091,7 +1104,7 @@ regress-intr-legacy: $(BUILD)/diag/intr_timer_sftint/intr_timer_sftint.mem
 regress-ras: $(BUILD)/diag/ras_ceue/ras_ceue.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=1 \
 		CMP_MEM=$(BUILD)/diag/ras_ceue/ras_ceue.mem \
-		CMP_LOG=$(BUILD)/regress/ras_ceue.log \
+		CMP_LOG=$(REGRESS_C1)/ras_ceue.log \
 		CMP_THREADS=1 CMP_MAXCYCLE=52000 CMP_TIMEOUT=2400 \
 		EXTRA_PLUSARGS='+ras_inject'
 	@echo "REGRESSION PASS (ras: CE/UE -> ESR/CPX/trap proto)"
@@ -1099,7 +1112,7 @@ regress-ras: $(BUILD)/diag/ras_ceue/ras_ceue.mem
 regress-ras-legacy: $(BUILD)/diag/ras_ceue/ras_ceue.mem
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/ras_ceue/ras_ceue.mem \
-		CMP_LOG=$(SMPBUILD)/regress/ras_ceue_legacy.log \
+		CMP_LOG=$(REGRESS_C2)/ras_ceue_legacy.log \
 		CMP_THREADS=1 CMP_MAXCYCLE=52000 CMP_TIMEOUT=2400 \
 		CMP_MODE=legacy EXTRA_PLUSARGS='+ras_inject'
 	@echo "REGRESSION PASS (ras: CE/UE -> ESR/CPX/trap legacy)"

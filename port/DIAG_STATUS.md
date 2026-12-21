@@ -4771,7 +4771,7 @@ contiguous per-line beats in v1.  Noted for the future multi-slave or
 interleaving memory.
 
 
-## uncore 7.1 round 14 (in progress): AXI-memory validation sweep green; ras tt-0x78 divergence isolated to the async ERR_RET leg
+## uncore 7.1 round 14: AXI-memory validation sweep green; ras tt-0x78 divergence isolated to the async ERR_RET leg
 
 ### Validation sweep on AXI memory (canonical configs, 2026-12-21)
 
@@ -4891,3 +4891,76 @@ to the old-memory baseline (0x560=4000041000000000, 0x568=8000020800000000);
 legacy AXI PASS finish@45725500, same shape.  tt78 probe evidence above
 is the documented microstate; the probe itself (+tt78_probe) ships in
 cmp_top_env.v gated and inert by default.
+
+## uncore 7.1 round 15: regress-axi wired and validated green 32/32 both modes; 7.2 design-input census captured (2026-12-21)
+
+regress-axi is no longer the honest exit-1 stub.  The Makefile log
+paths are variable-driven: REGRESS_C1/REGRESS_C2 default to the old
+$(BUILD)/regress / $(SMPBUILD)/regress (no existing lane or consumer
+moves - repo-wide scan found zero log consumers outside the Makefile),
+and regress-axi/-legacy recursively invoke regress-system/-legacy
+with AXI_DRAM=1 plus REGRESS_C* pointed at segregated regress-axi/
+directories, so default-memory regression logs are never clobbered.
+make -n confirms every leaf lane (mmu/smp/ipi/intr/ras/fp54) expands
+with CMP_LOG under regress-axi/ and axi=1 in the netlist fingerprint.
+
+Validation: full system sweep on the AXI memory backend, proto and
+legacy, every log carrying its complete DIAG PASS verdict:
+
+    lane                          proto finish   legacy finish
+    mmu_shoot        (8 threads)    27997500       27228500
+    smp_xcore        (8 threads)    13168500       13097500
+    smp_stinv        (8 threads)    12003500       11960500
+    smp_invgran      (8 threads)    12267500       12235500
+    smp_crossmod     (8 threads)    15157500       14983500
+    smp_evictinv     (8 threads)    18181500       17930500
+    smp_wrwr         (8 threads)    11407500       11403500
+    smp_fshare       (8 threads)    21810500       21290500
+    smp_casx         (8 threads)    50940500       51691500
+    smp_tso          (8 threads)    33558500       32647500
+    smp_tso_nomembar (8 threads)    33556500       32645500
+    ipi_xcore        (8 threads)    17152500       16858500
+    intr_timer_sftint(1 thread)     26361500       25213500
+    ras_ceue         (1 thread)     47900500       45725500
+    fp_cmp           (4 threads)    14718500       14354500
+    fp_smp_solo      (8 threads)    30972500       30406500
+
+32/32 PASS, zero missing verdicts, logs in
+build/sparc-smt4-fpu1/regress-axi/ and build/sparc-smt4-fpu1-c2/regress-axi/.
+ras_ceue reproduces the round-14 finish times bit-exactly
+(47900500/45725500) - the AXI sweep is deterministic run-to-run.
+Write-back counts are 0 in the smp/mmu/ipi/intr/ras/fp54 lanes on
+BOTH backends (these lanes keep their footprints cache-resident;
+old-memory regress baselines also count 0), so the counter is not
+an AXI-backend blind spot - mem_evict remains the write-back lane.
+
+Process note, recorded honestly: the first validation attempt ran
+the proto and legacy sweeps concurrently after prebuilding both
+netlists.  23 of 24 then-running lane logs completed with full
+verdicts, but the slowest lane (ipi_xcore proto, which carries the
+tb_lsu_protocol monitor) starved past the 3h shell timeout while
+its legacy twin finished in minutes.  Re-running the tail serially
+(ipi+intr+ras+fp54, proto then legacy) passed everything in a
+fraction of the time.  Conclusion: vvp instances of the same c2
+netlist over-subscribe each other when two sweeps run at once;
+regress-axi and regress-axi-legacy must be run serially.  This is
+a machine-scheduling constraint, not a backend defect - every lane
+passes in both modes when run without concurrency.
+
+7.2 design input: RESET_SRAM_72_CENSUS.md captures the read-only
+inventory the reset/SRAM/CAM generator design will be built from:
+(1) a 16-item census of every bench workaround substituting for
+silicon reset/initialization, each classified replaceable-by-
+t1_reset_ctl / replaceable-by-t1_cache_init / diag-software /
+structural; (2) the SRAM/CAM module inventory - 339 instances in
+the sparc+sctag+fpu+scbuf+scdata hierarchies across 17 wrapper
+types, organized by logical role with geometry, timing, write-
+enable structure and existing POR-init coverage; (3) the as-built
+reset topology (ctu -> iop repeater tree -> cluster_header ->
+rclk/gclk gating) and the design pressure summary.  Key facts the
+design must respect: rclk cannot exist before cluster_cken is
+valid, so synchronous resets cannot fire without clock-enable
+sequencing; SRAM reset_l gates access/output but never clears
+arrays; initialization today is three disjoint compile-time
+simulation models (RTL_L2_POR_INIT, RTL_FF_POR_INIT,
+RTL_ANY_POR_INIT), not a reset strategy.

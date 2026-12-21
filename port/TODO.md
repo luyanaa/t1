@@ -404,14 +404,25 @@ regress-unit (fpu+l2mem+proto+dimm), regress-mmu/-legacy (shoot),
 regress-smp/-legacy (xcore lane renamed regress-smp-xcore[/-legacy]
 plus the 5.2/5.3 batteries), regress-system/-legacy (mmu+smp+ipi+
 intr+ras+fp54, no longer exit-1), regress-generator (12-cell
-config matrix via scripts/gen_matrix.sh).  regress-axi remains
-honestly exit-1: there is no AXI backend yet - 7.1 builds it.
+config matrix via scripts/gen_matrix.sh).
 regress-modern/regress-all kept as-is for the pre-6.2 baselines;
 the layered profiles are additive, no lane semantics changed.
 
+Round 15: regress-axi wired (was honestly exit-1).  Log paths are
+now variable-driven - REGRESS_C1/REGRESS_C2 default to the old
+$(BUILD)/regress / $(SMPBUILD)/regress so no existing lane or
+consumer changes; regress-axi/-legacy recursively invoke
+regress-system/-legacy with AXI_DRAM=1 and REGRESS_C* pointed at
+segregated regress-axi/ directories so default-memory regression
+logs are never clobbered.  Validated green 32/32 logs both modes
+(see DIAG_STATUS.md round 15).  Note: the proto and legacy sweeps
+must not run concurrently - two sweeps in flight over-subscribe
+the vvp instances and the slower (protocol-monitor) lane starved
+past the shell timeout; serial execution passes comfortably.
+
 ## 7. Largest project gap: synthesizable uncore
 
-### [~] 7.1 memory adapter / AXI4 master (round 12: unit-validated; round 13: integrated, SECDED canonical-fixed, fp_smp reproduced bit-exact; round 14: validation sweep green all lanes both modes incl. ras_ceue, tt-0x78 divergence proven a fill-latency race not an adapter defect; OPEN: regress-axi wiring, AXI_DRAM default decision, optional streaming-emission latency variant)
+### [~] 7.1 memory adapter / AXI4 master (round 12: unit-validated; round 13: integrated, SECDED canonical-fixed, fp_smp reproduced bit-exact; round 14: validation sweep green all lanes both modes incl. ras_ceue, tt-0x78 divergence proven a fill-latency race not an adapter defect; round 15: regress-axi wired and green 32/32 both modes, regression wiring CLOSED; OPEN: AXI_DRAM default decision, optional streaming-emission latency variant)
 dram_l2mem.v (fixed RAM window, simulation arrays, backdoor tasks,
 write timeout, dummy fills, ECC injection) is a functional reference,
 not the final memory controller.  Target architecture: per-bank
@@ -424,7 +435,7 @@ BRESP, RRESP/BRESP errors must not masquerade as success, no fixed
 32-cycle writeback timeout, exactly-once completion per accepted
 FBID, no deadlock under AXI stall for CAS/MMU/coherence paths.
 
-### [ ] 7.2 reset & SRAM/CAM generators
+### [ ] 7.2 reset & SRAM/CAM generators (round 15: design-input census captured in RESET_SRAM_72_CENSUS.md - 16-item workaround census, 339-instance SRAM/CAM inventory by logical type, as-built reset topology, design pressure summary; design phase OPEN)
 The initialization problems found across MMU/SMP/interrupt/RAS are
 currently bridged by bench init/force/tie-off/diag-software
 workarounds: I$ valid X, D$ valid X, CTU clock/reset forces, cluster
