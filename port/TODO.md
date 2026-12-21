@@ -420,9 +420,16 @@ must not run concurrently - two sweeps in flight over-subscribe
 the vvp instances and the slower (protocol-monitor) lane starved
 past the shell timeout; serial execution passes comfortably.
 
+Round 16: AXI_DRAM default flipped to 1 (7.1 closeout).  Consequence
+for the regression layout: regress-system now runs the AXI backend
+by default, so regress-axi is the SAME sweep explicitly pinned
+(kept as the immune-to-future-default-changes spelling); the old
+line-model backend remains available by passing AXI_DRAM=0 to any
+lane or sweep.  Bare-default-path verified on smp_xcore (round 16).
+
 ## 7. Largest project gap: synthesizable uncore
 
-### [~] 7.1 memory adapter / AXI4 master (round 12: unit-validated; round 13: integrated, SECDED canonical-fixed, fp_smp reproduced bit-exact; round 14: validation sweep green all lanes both modes incl. ras_ceue, tt-0x78 divergence proven a fill-latency race not an adapter defect; round 15: regress-axi wired and green 32/32 both modes, regression wiring CLOSED; OPEN: AXI_DRAM default decision, optional streaming-emission latency variant)
+### [x] 7.1 memory adapter / AXI4 master (CLOSED round 16. round 12: unit-validated; round 13: integrated, SECDED canonical-fixed, fp_smp reproduced bit-exact; round 14: validation sweep green all lanes both modes incl. ras_ceue, tt-0x78 divergence proven a fill-latency race not an adapter defect; round 15: regress-axi wired and green 32/32 both modes; round 16: AXI_DRAM default flipped to 1 - the synthesizable backend is now the default memory, old line model stays selectable via AXI_DRAM=0; streaming-emission variant evaluated and DECLINED with analysis, see DIAG_STATUS round 16)
 dram_l2mem.v (fixed RAM window, simulation arrays, backdoor tasks,
 write timeout, dummy fills, ECC injection) is a functional reference,
 not the final memory controller.  Target architecture: per-bank

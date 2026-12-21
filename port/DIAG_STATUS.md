@@ -4964,3 +4964,77 @@ sequencing; SRAM reset_l gates access/output but never clears
 arrays; initialization today is three disjoint compile-time
 simulation models (RTL_L2_POR_INIT, RTL_FF_POR_INIT,
 RTL_ANY_POR_INIT), not a reset strategy.
+
+## uncore 7.1 round 16: AXI_DRAM default decision - AXI is now the default backend; streaming-emission variant evaluated and DECLINED (2026-12-21)
+
+### Decision 1: AXI_DRAM ?= 1 (default flipped)
+
+Rationale: the AXI stack is the synthesizable memory architecture this
+project exists for; it is validation-green on every regression lane in
+both modes (round 15, 32/32 logs); the fp_smp anomaly is proven
+memory-system-independent (bit-exact reproduction on both backends,
+round 13); and ras_ceue quadrants are validated on both.  Keeping the
+simulation line model as the default would leave every casual build
+testing the architecture we intend to replace.  The old backend stays
+selectable with AXI_DRAM=0 for reference/diff debugging - the dual-
+backend Makefile machinery is untouched.
+
+Baseline impact, assessed honestly: the fp_smp anomaly reproduces
+bit-exact on both backends, so no frozen behavioral baseline inverts.
+The quantitative lanes DO shift with the backend (ras_ceue finish
+47900500/45725500 AXI vs 31761500 old-memory proto; the tt-0x78 race
+outcome differs exactly as documented in round 14), but every such
+baseline in the regression suite was already re-validated on AXI in
+rounds 13-15, so no revalidation is forced by the flip itself.
+Existing build trees are NOT invalidated: their .cmp_env.args already
+record axi=1 (round-15 prebuilds), the flip produces byte-identical
+fingerprints, and zero-rebuild quiescence was verified directly
+(second `make cmp-env-build` invokes no iverilog).  A one-off rebuild
+of the c1 netlist was observed immediately after the flip; cause
+traced to the regenerated core1_rtl.f filelist prereq from the tail
+sweep, a normal prerequisite-driven rebuild of the SAME configuration
+- not a config invalidation.
+
+Verification lane: smp_xcore proto run with NO AXI_DRAM flag (bare
+default path): CMP-DIAG PASS, full 8-thread verdict, $finish called
+at 13168500 - bit-identical to the round-15 explicitly-flagged AXI
+proto run (13168500).  The default flip introduces no behavioral
+delta; evidence log
+build/sparc-smt4-fpu1-c2/regress-axi/smp_xcore_defaultflip.log.
+
+### Decision 2: streaming-emission latency variant - DECLINED with reasoning
+
+The variant under consideration: emit fill beats to the sctag as AXI
+beats arrive, instead of the current full-line-buffer ST_READY design.
+
+Fact analysis (t1_axi_line_master.v:21,165-180; t1_l2mem_axi_ch.v:116-118,198):
+1. AXI bursts are INCR from the line base, so beats arrive in linear
+   order 0,1,2,3.  The sctag contract demands critical-chunk-first
+   wrap emission (chunk order 2,3,0,1 for crit=1).  For crit=1 the
+   critical pair IS the tail of the burst: per-arrival emission cannot
+   begin before beat 2 arrives regardless of buffering strategy.
+   Expected latency saving is therefore bounded at ~2 AXI beats
+   (crit=0 lines only) minus pipeline overlap - single-digit
+   nanoseconds of simulation time against a ~16000ps L2RDRQ-to-first-
+   beat total dominated by the SRAM model's service latency, which the
+   variant does not touch.
+2. What the saving WOULD do is shift the tt-0x78 fill/hit race window
+   (round 14) toward the dual-delivery outcome.  Both outcomes of that
+   race are already validated (exactly-once invariant holds in both;
+   ue78 0-or-1 encoded in ras_ceue.s).  A latency shift therefore
+   exercises nothing new - it re-weights a validated race toward the
+   outcome produced by the unrealistic fast reference memory, which
+   round 14 established is the less realistic one.
+3. Cost is non-trivial: the emission engine, ord FIFO accounting,
+   error-flag staging and the tb_l2mem contract suite all assume
+   whole-line readiness; a partial-line streaming design must solve
+   emission-order interlock (an emission overtaking a not-yet-arrived
+   chunk) and re-verify the full contract suite plus both ras
+   quadrants.
+
+Decision: declined as low-value-at-real-cost.  The full-line buffer is
+also the more realistic memory-controller shape (DDR controllers
+assemble the burst before responding upstream).  Recorded as a
+design option with this analysis; reopen only if a future consumer
+(FPGA DDR controller with different latency shape) makes fill latency
+a first-order constraint.

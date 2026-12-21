@@ -1316,8 +1316,12 @@ DIMM_DEFS := $(if $(filter 1,$(INERT_DIMM)),-DINERT_DIMM,)
 L2MEM_DEF ?= -DRTL_L2MEM_DRAM
 # TODO 7.1 AXI memory adapter stack select: AXI_DRAM=1 replaces the
 # dram_l2mem line model with dram_axi.v (t1_l2mem_axi_ch +
-# t1_axi_line_master + axi_sram_model).  Default 0 keeps today's build.
-AXI_DRAM ?= 0
+# t1_axi_line_master + axi_sram_model).  Round 16 decision: default is
+# now 1 - the AXI backend is the synthesizable memory architecture this
+# project is for, it is validation-green on every regression lane in
+# both modes (round 15, 32/32), and the old line model remains
+# selectable with AXI_DRAM=0 for reference/diff debugging.
+AXI_DRAM ?= 1
 AXI_MEM_DEFS := $(if $(filter 1,$(AXI_DRAM)),-DRTL_L2MEM_DRAM -DRTL_AXI_DRAM,)
 AXI_MEM_SRCS := $(if $(filter 1,$(AXI_DRAM)),port/rtl/dram_axi.v port/rtl/t1_l2mem_axi_ch.v port/rtl/t1_axi_line_master.v port/env/axi_sram_model.v,)
 AXI_MEM_PREREQS := $(addprefix $(ROOT)/,$(AXI_MEM_SRCS))
