@@ -5,13 +5,21 @@ Recorded from unmodified `design/sys/iop/srams/rtl/bw_r_*.v` with Icarus Verilog
 All observations below are for this harness's exact stimulus sequence.  No
 wrapper was modified.
 
-The four newer benches (`rf32x80`, `rf32x152b`, `cm16x40`, `cm16x40b`) are
-compiled with the active full-chip defines `-DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT`;
-`rf32x80`/`rf32x152b` also compile the `dff_s_por0`/`dp_mux2es` library files
-`design/sys/iop/common/rtl/swrvr_clib.v` and `swrvr_dlib.v`.  The original
-three wrappers are thin instances of `t1mem_*_core.v` in the RTL tree, so
-`run_golden.sh` also adds those core files to their compile lines.  All seven
-are deterministic across two consecutive runs (diff-clean).
+The seven older benches (`rf32x108`, `rf16x160`, `rf16x128d`, `rf32x80`,
+`rf32x152b`, `cm16x40`, `cm16x40b`) are compiled with the active full-chip
+defines `-DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT`.  In the current tree all seven
+`bw_r_*.v` wrapper files are thin top modules instantiating `t1mem_*_core.v`,
+so `run_golden.sh` adds the matching core file to every one of those compile
+lines (`rf32x80`/`rf32x152b` also compile `swrvr_clib.v`/`swrvr_dlib.v`).  The
+goldens for the seven older benches are unchanged.  All ten are deterministic
+across two consecutive runs (diff-clean).
+
+The three new benches added this round (`rf16x32`, `idct`, `icd`) also compile
+with `-DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT`; `icd` additionally compiles
+`design/sys/iop/common/rtl/swrvr_clib.v` + `swrvr_dlib.v` (for
+`dffe_s_por0`/`mux3ds`) and uses `-I design/sys/iop/include` for its `ifu.h`
+include.  `idct` and `rf16x32` are standalone behavioral wrappers (not yet thin
+cores).  Their goldens are recorded from the unmodified RTL.
 
 ## How the collision matrix is driven
 
@@ -590,3 +598,266 @@ extra `1` = next tick):
    the current tree are thin top modules instantiating `t1mem_*_core.v`, so
    their compile lines (and goldens) now include those core files; their
    recorded golden content is unchanged.
+
+---
+
+# Round 20 extensions: bw_r_rf16x32, bw_r_idct, bw_r_icd
+
+New benches: `tb_t1mem_rf16x32.v`, `tb_t1mem_idct.v`, `tb_t1mem_icd.v`.
+All three compile rc=0, run rc=0, and goldens are diff-clean across two
+consecutive runs.  No RTL was modified.
+
+## bw_r_rf16x32
+
+512-bit array = 128 sets x 4 **lines** x 4 **ways** x 1b.  `wr_adr[6:2]` is the
+set; the 4-bit line group is selected by the position of `bit_wen[15:0]` (bits
+4*line+way), not by any write-address line field.  Read address
+`rd_index = rd_adr1_sel ? rd_adr1 : rd_adr2` is captured on posedge, read data
+is combinational into `vbit`, `vbit_sa` is a **high-phase latch** (`if (clk)`),
+array write is on **negedge**, and
+`dout = (~reset_l | ~rdreq_d1) ? 4'b0000 : vbit_sa`.
+
+Matrix stimulus for this wrapper uses line 0 at sets A=3 and B=7; A preloaded
+`0101`, B preloaded `1010` (bit index = way).  `Mxx` bit1=0 drives incoming
+`din=1`, bit1=1 drives `din=0`; `bit_wen=16'h000F` (line0 all ways).  Observed
+classes:
+
+- **No-read (`bit0=0`) -> `dout=0000`** (not hold; `rdreq_d1=0` masks output).
+  - `@18 M00 dout=0000 extra=00000`
+  - `@60 M06 dout=0000 extra=00110`
+- **Read, write off** -> array data (`A=0101`, `B=1010`).
+  - `@25 M01 dout=0101 extra=00001`
+  - `@137 M17 dout=1010 extra=10001`
+- **Same-set collision (read A, write A; same set/line0 mask active)**:
+  - incoming `din=1`: old0/new1 ways become **X**, old1/new1 stay **1**:
+    - `@53 M05 dout=x1x1 extra=00101`
+  - incoming `din=0`: old0/new0 and old1/new0 both become 0:
+    - `@67 M07 dout=0000 extra=00111`
+  - same for B/B (old `1010`):
+    - `@221 M29 dout=1x1x extra=11101`
+    - `@235 M31 dout=0000 extra=11111`
+- **Different set** (read A, write B): merge condition
+  `rd_index_d1[6:2]==wr_index_d1[6:2]` is false, no merge; read A old.
+  - `@109 M13 dout=0101 extra=01101`
+  - `@193 M25 dout=1010 extra=11001`
+
+Explicit per-way truth table (`TRUTH w=old=new=`, only that way's `bit_wen`
+enabled; array read back after each collision):
+
+- `w=0 old=0 new=0 dout=0000`; `TRUTH_ARRAY 0000`
+- `w=0 old=0 new=1 dout=000x`; `TRUTH_ARRAY 0001` (write succeeds -> 1)
+- `w=0 old=1 new=0 dout=0000`; `TRUTH_ARRAY 0000`
+- `w=0 old=1 new=1 dout=0001`; `TRUTH_ARRAY 0001`
+- same four results repeated for `w=1,2,3` (X is on `dout[w]`; readback has
+  the new bit set where new=1).
+  - e.g. `@242 TRUTH w=0 old=0 new=1 dout=000x`,
+    `@243 TRUTH_ARRAY ... dout=0001`.
+
+Same-SET / different-LINE behavior refines the map's "selecting the line slice
+by `rd_index_d1[1:0]`":
+
+- Read line1 while writing only line0 ways (`bit_wen=16'h000F`): set matches so
+  the collision branch runs, but the merge mask is the **read line's** mask
+  `[7:4]=0`, so `wr_data=0` and read returns line1 old `1100` with no X (write
+  to line0 still lands):
+  - `@304 SAMESET_DIFFLINE_RD_L1 dout=1100`
+  - `@305 SAMESET_DIFFLINE_RD_L0 dout=1111`
+- Same read line1 with `bit_wen=16'h00FF` (line1 mask also enabled): the read
+  line's slice is active, so the merge DOES fire on line1 (`old 0101`, din=1):
+  - `@310 SAMESET_DIFFLINE_MASKED_L1 dout=x1x1`
+  - `@311 SAMESET_DIFFLINE_READBACK_L1 dout=1111`
+- Different SET (read A old `0011`, write B line0 full, din=1): no merge,
+  read A `0011`; B updates to `1111`:
+  - `@316 DIFFSET_RD_A dout=0011`
+  - `@317 DIFFSET_READBACK_B dout=1111`
+
+Other findings:
+
+- `rd_adr1_sel` mux works in both directions:
+  `@322 SEL1_RD_ADR1_A=0101`, `@323 SEL0_RD_ADR2_B=1010`,
+  `@324 SEL1_RD_ADR1_B=1010`, `@325 SEL0_RD_ADR2_A=0101`.
+- `bit_wen[15:0]` = line x way: writing only bits 0 and 15 (`16'h8001`) sets
+  line0 way0 and line3 way3; middle lines unchanged; zero mask no-op:
+  - `@335 WEN_LINE0_WAY0=0001`, `@336/337` line1/line2 `0000`,
+    `@338 WEN_LINE3_WAY3=1000`, `@340 WEN_ZERO_UNCHANGED=1000`.
+- `reset_l=0` masks dout to 0 and suppresses writes; no-read also dout=0:
+  - `@8 RST_LO_ACTIVE_DOUT0=0000`, `@342 NO_READ_DOUT0=0000`,
+    `@344 RESET_LOW_DOUT0=0000`; after release array/write suppression
+    evidence `@10 RST_REL_RD_B=1010`, `@11 RST_REL_RD_A=0101`.
+- `rst_tri_en=1` suppresses writes **and** zeroes the merge mask (so a
+  read+write collision does not produce X; old value is read, array unchanged):
+  - `@348 TRI_RD_AND_WR=0000`, `@350 TRI_REL_RD_OLD=0000`,
+    `@351 TRI_REL_ARRAY_UNCHANGED=0000`.
+- High-phase latch confirmation (`set A line0 = 0000`, collide read A + write
+  way0 0->1):
+  - high phase after posedge already shows merge X (`@353 dout=000x`);
+  - after negedge the array has way0=1 but latch holds X while clk is low
+    (`@354 LATCH_LOW_AFTER_NEGEDGE dout=000x`);
+  - next posedge (write off, read still active) latch updates to array value
+    (`@354 LATCH_HIGH_NEXT_POSEDGE dout=0001`, then holds `@355`).
+- `sehold=1` holds captured inputs; idle after read -> 0000.
+
+`collisions_observed=7` (2 matrix same-set read+write + 4 truth-table 0->1
+collisions + 1 same-set/different-line masked collision).
+
+## bw_r_idct
+
+512x33 x 4 ways, single shared index (`index_sel_x ? index1_x : index0_x`).
+Inputs capture on posedge under `~sehold`.  Read combin:
+`rdreq_y & reset_l ? (wrreq_y ? all-X : array[ways]) : all-X`.
+SA latch `rdtag_sa_y` transparent only when `~clk`, gated by
+`rdreq_y & ~clk & reset_l`.  Write on negedge if `wrreq_y & reset_l &
+~rst_tri_en`, per way `dec_wrway_y`, using unflopped same-cycle
+`wrtag_w0..3_y`.
+
+Key truths:
+
+- **Any simultaneous `rdreq_y & wrreq_y` -> all 4 ways all-X**, regardless of
+  data (there is no address compare; both share the single index_y).  Write
+  still lands:
+  - `@41 M05 w0..w3=xxxxxxxxx extra=00101`
+  - `@51 M07 ... xxxxxxxxx extra=00111`
+  - `@161 M29 ... xxxxxxxxx extra=11101`
+  - `@171 M31 ... xxxxxxxxx extra=11111`
+  - `@179 F01_FRESH_BOTH` all-X, `@180 F01_ARRAY_A`=`023456789` (D2 landed).
+  - `@184 F02_WRPTR_INTO_A` all-X; `@188 F03_RDPTR_ONLY` all-X.
+  - `@193 HOLD2_READ_BACK` after dropping collision -> `023456789` (write
+    landed).
+- Even a subset-way write enable makes **all four read ways X**
+  (`dec_wrway=0001`, read+write A):
+  - `@174 COLL_SUBSET_WAY_READ_X w0..w3=xxxxxxxxx`;
+  - `@175 COLL_SUBSET_WAY_READBACK`: way0 = D2, ways1..3 remain D1
+    (`w1=w2=w3=123456789`).
+- **No-read holds output (not zero)**: `rdreq_y=0` makes read comb `bl_y=X`,
+  but latch is gated off by `rdreq_y`, so output keeps the last read:
+  - `@16 M00 w0..w3=123456789 extra=00000` (holds prior read A)
+  - `@210 IDLE_NO_READ_HOLD_B=0456789ab`, `@211` still holds.
+- **Reset_l low gates read latch and write, output holds stale (not zero)**:
+  - `@213 RST_LO_HOLD_NOT_ZERO` = D1 (`123456789`),
+    `@214 RST_LO_RD_STILL_HOLDS`; write suppressed:
+    `@215 RST_REL_RD_B_UNCHANGED=0456789ab`,
+    `@216 RST_REL_RD_A_UNCHANGED=123456789`.
+- **Low-phase SA latch transparency**: with request read A settled, switch
+  request to B and drive manual phases:
+  - after posedge with clk high output still old A
+    (`@208 LATCH_HIGH_POSEDGE_HOLDS_A=123456789`);
+  - after negedge clk low output captures B
+    (`@209 LATCH_LOW_NEGEDGE_CAPTURES_B=0456789ab`).
+  This confirms x/y pipeline: request captured at posedge, read result becomes
+  visible in the following low phase (latch transparent only while clk is low).
+- Per-way write masks: init A=D1, write dec `0101` with D3, then `1010` PB,
+  then `1000` D2, then zero:
+  - `@196 WAYMASK_0101`: ways 0,2=D3 (`03456789a`), ways1,3=D1;
+  - `@198 WAYMASK_1010`: ways1,3=PB (`0456789ab`), ways0,2 keep D3;
+  - `@200 WAYMASK_1000`: only way3 = D2 (`023456789`);
+  - `@202 WAYMASK_0000_UNCHANGED` unchanged.
+- **Write data sampled at negedge** (same-cycle unflopped Y): changing
+  `wrtag_w*_y` from D1 to D3 after posedge capture but before negedge writes
+  D3 (`@205 WRDATA_SAMPLED_AT_NEGEDGE_D3`).
+- `rst_tri_en=1` gates writes only; collision condition still fires -> all-X
+  read while array stays unchanged:
+  - `@218 TRI_COLL_READ_X` all-X; `@219 TRI_RD_NO_COLL_OLD_D1=123456789`;
+    `@220 TRI_REL_RD_A_UNCHANGED=123456789`.
+- `index_sel_x` mux verified (`@8..@11`); `sehold` holds captured controls
+  (`@223..@225`); per-way read layout (`@7 BASIC_RD_C_PERWAY` shows way0..3).
+
+`collisions_observed=8` (2 matrix same-index rd+wr + 1 subset-way + F01 + F02 +
+F03 + HOLD1 + TRI_COLL).
+
+## bw_r_icd
+
+4096x34 I$ data array, single shared 10-bit index
+`fcl_icd_index_sel_ifq_bf ? ifq_icd_index_bf : fdp_icd_index_bf`.  Inputs and
+`wrdata_f` (mux3ds -> `dffe_s_por0`, harness selects `ifq_icd_wrdata_i2` via
+`ifq_icd_data_sel_fill_i2=1`) capture on posedge under `~sehold`.  BIST/fuse
+ports tied inactive (`bist_ic_data=0`, selects bist=0, `fuse_icd_wren=0`,
+`efc_spc_fuse_clk1=0`); not exercised.
+
+Key truths:
+
+- **Any `rdreq_f & wrreq_f` -> all-X on BOTH 136b buses** (`fet` and `top`),
+  no address compare (shared index), write still lands at negedge:
+  - `@113 M05 fet=xxx... top=xxx... extra=00101`
+  - `@143 M07` both X; `@473 M29` both X; `@503 M31` both X.
+  - `@514 COLL_T0_OUT_STILL_OLD`: at first pipeline step output still old;
+    `@515 COLL_T1_OUT_X`: both buses X after output register posedge;
+    `@517 COLL_WRITE_LANDED_WAY0_D3`: way0 updated to D3 words.
+- **No-read -> 0, not hold**, with one-cycle output-register delay: after
+  deasserting read, first tick still shows old data, second tick zeroes:
+  - `@508 NO_READ_T1_HOLDS_DATA` = old;
+  - `@509 NO_READ_T2_ZEROES fet=0 top=0`;
+  - `@510 NO_READ_T3_ZEROES` still 0.
+  Matrix read-off cases (M00 etc) are all-zero for the same reason
+  (`@38 M00 fet=0 top=0`), unlike idct/rf16x32/rf32x80 stale-hold.
+- **Extra output pipeline stage**: `fetdata_s1/topdata_s1` update EVERY
+  posedge, after the `~clk`-transparent SA latch:
+  - `@505 PIPE_SETTLED_A`: output A;
+  - `@505 PIPE_HIGH_POSEDGE_STILL_A`: request B captured at posedge, s1 still
+    loads old SA = A;
+  - `@506 PIPE_LOW_NEGEDGE_SA_B_S1_A`: negedge SA captures B, s1 still A;
+  - `@506 PIPE_NEXT_POSEDGE_S1_B`: next posedge s1 becomes B.
+  Request capture at posedge -> fetch in high phase -> SA capture at negedge ->
+  s1 output at the following posedge (one extra stage vs idct direct latch).
+- **Dual-bus address relationship** (`top_index = {index_f[11:3],1'b1}`):
+  line 0x12 all 4 ways x 4 words written with distinct PAT0..3:
+  - `@11 RD_A_W0_FET_W0_TOP_W1`: fet word0, top word1;
+  - `@13 RD_A_W1_FET_W1_TOP_W1`: index bit2=1 -> both fetch word1 (same);
+  - `@15 RD_A_W2_FET_W2_TOP_W3`: fet word2, top word3;
+  - `@17 RD_A_W3_FET_W3_TOP_W3`: bit2=1 -> both word3.
+  So top is not always "the other word": it forces word-offset bit2=1 while
+  preserving bit3.
+- **Write packing is reversed word order**: `worden_f[0]` writes
+  `wrdata_f[135:102]` to word0, `[1]` -> `[101:68]` word1, `[2]` -> `[67:34]`
+  word2, `[3]` -> `[33:0]` word3; read fetdata packs way0 in `[33:0]` .. way3
+  `[135:102]` all at `index_f`.  Verified by PAT0..PAT3 init (`@11` etc),
+  masked word2 write (`@524 WORDEN_W2_WAY0_ONLY`), word0/3 unchanged
+  (`@526/@528`), way2 full write (`@531`), zero worden no-op (`@536`).
+- `fdp`/`ifq` index mux verified (`@21 INDEX_SEL_FDP_B`, `@23 INDEX_SEL_IFQ_A`).
+- `rst_tri_en=1` gates writes only; collision read still X while write is
+  suppressed:
+  - `@543 TRI_WR_SUPPRESSED` unchanged;
+  - `@545 TRI_COLL_READ_X` both X;
+  - `@547 TRI_COLL_WRITE_SUPPRESSED` array unchanged.
+- **`reset_l` is not used by the data array/control path** (only async reset
+  for redundancy regs): with `reset_l=0`, reads still work and a write lands
+  - `@549 RST_LO_READ_STILL_WORKS`;
+  - `@552 RST_LO_WRITE_LANDS_WAY1` (way1 updated).
+- `sehold` holds captured request/index/wrdata/worden/wrreq, but the s1 output
+  register still updates at EVERY posedge during `sehold`:
+  - `@562 SEHOLD_PRE_A`, `@563 SEHOLD_CAPTURED_B_S1_A` (B captured in SA, s1
+    still A);
+  - `@564 SEHOLD_S1_LOADS_HELD_B` while `sehold=1` and live index changed to
+    A, s1 loads held-index B;
+  - `@565 SEHOLD_REL1_STILL_B`, `@566 SEHOLD_REL2_A`;
+  - held write repeats D2 (`@571 SEHOLD_WRITE_HELD_D2`).
+
+`collisions_observed=4` (2 matrix same-index rd+wr + 1 explicit collision
+pipeline + 1 rst_tri_en collision).
+
+## Verdict on the three new wrappers vs the semantics map
+
+1. **`rf16x32`**: confirms map section 1 exactly — truth table old0/new0=0,
+   old0/new1=X, old1/new0=0, old1/new1=1 with write always succeeding;
+   `bit_wen` is 4 lines x 4 ways selected by bit position (write set from
+   `wr_adr[6:2]`), no-read/reset zero dout, high-phase `vbit_sa` latch,
+   negedge write, `rd_adr1_sel` mux, `rst_tri_en` write/merge suppression.
+   Refinement: the merge mask uses the **read** line slice
+   (`rd_index_d1[1:0]`) whenever sets match, not the written line; a same-set
+   read/write on different lines therefore merges only if that line's
+   `bit_wen` slice is enabled, otherwise `wr_data=0` reads the untouched line.
+2. **`idct`**: confirms map section 13 — any rd+wr collision all-X, output
+   holds across no-read/idle and reset_l low (not zero), SA latch `~clk`
+   transparent, negedge write with per-way `dec_wrway_y`, reset_l gates read
+   latch/write, `rst_tri_en`/`sehold` behavior, and same-cycle unflopped
+   `wrtag_wX_y` sampled at negedge.  Refinement: collision X covers all four
+   read ways even if `dec_wrway` only enables a subset (or even zero ways).
+3. **`icd`**: confirms map section 11 — any rd+wr collision all-X on both
+   buses with write still landing, no-read zeroes both buses, `~clk` SA latch,
+   extra posedge output registers, reversed word packing, dual fet/top buses,
+   `rst_tri_en` write-only gating, no `reset_l` on the data path.  Refinements:
+   (a) no-read zeroing becomes visible only after the extra output stage (one
+   cycle of old data then zero); (b) topdata always forces word-offset bit2=1,
+   so when live index bit2=1 fetdata and topdata read the same word rather than
+   two different words; (c) `sehold` holds inputs/wrdata but `fetdata_s1`/
+   `topdata_s1` still update every posedge; (d) `rst_tri_en=1` suppresses the
+   write but does not suppress the read-collision X injection.

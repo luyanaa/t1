@@ -1049,11 +1049,12 @@ module cmp_top;
   // rdreq never asserted the array is never read.
   //---------------------------------------------------------------
   initial begin
-    cmp_top.iop.sparc0.ifu.icv.idcv_ary = 512'b0;
+    cmp_top.iop.sparc0.ifu.icv.core.idcv_ary = 512'b0;
 `ifdef RTL_SPARC1
-    // R11: sparc1 twin of the R7 icache POR clear (same X-init mechanism,
+    // R11: sparc1 twin of the R7 icache POR clear (same X-init mechanism;
+    // round-20: idcv_ary now under wrapper .core).
     // same architectural exactness - cold cache, all misses).
-    cmp_top.iop.sparc1.ifu.icv.idcv_ary = 512'b0;
+    cmp_top.iop.sparc1.ifu.icv.core.idcv_ary = 512'b0;
 `endif
     $display("[cmp_top_env] icache valid array POR-cleared (R7) at %0t", $time);
   end
@@ -1072,10 +1073,10 @@ module cmp_top;
   // issuing a request.  Clearing to 0 is architecturally exact for a
   // cold cache (all misses) and inert for translation-off diags.
   initial begin
-    cmp_top.iop.sparc0.lsu.dva.idcv_ary = 512'b0;
+    cmp_top.iop.sparc0.lsu.dva.core.idcv_ary = 512'b0;
 `ifdef RTL_SPARC1
-    // R11: sparc1 twin of the R10 dcache POR clear.
-    cmp_top.iop.sparc1.lsu.dva.idcv_ary = 512'b0;
+    // R11: sparc1 twin of the R10 dcache POR clear. (round-20: idcv_ary now under wrapper .core)
+    cmp_top.iop.sparc1.lsu.dva.core.idcv_ary = 512'b0;
 `endif
     $display("[cmp_top_env] dcache valid array POR-cleared (R10) at %0t", $time);
   end

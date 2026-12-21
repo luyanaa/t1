@@ -31,8 +31,11 @@
 //lsu+ifu
 -v ../../common/rtl/cmp_sram_redhdr.v
 -v bw_r_rf16x32.v
+-v t1mem_rf16x32_core.v
 //lsu+ifu+spu
 -v bw_r_idct.v
+-v t1mem_idct_core.v
+-v t1mem_icd_core.v
 //lsu+tlu
 -v bw_r_rf32x80.v
 -v t1mem_rf32x80_core.v

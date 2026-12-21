@@ -5200,3 +5200,46 @@ level.  Remaining: F8 rf16x32 (valid arrays, live icv/dva XMR
 coupling), F7 idct/icd, F4 dcd, F6 dcm, F9 l2t, F10 l2d, F13 tlb,
 F11 irf, F12 frf, plus bw_r_scm and the out-of-scope-for-now
 bw_rf_16x65/81, bw_r_efa.
+
+## uncore 7.2 round 20: L1 cluster converted (rf16x32/idct/icd) incl. icv/dva XMR migration - unit goldens diff-empty x3, lanes behavior-identical 7/7 modulo a proven line-number artifact (2026-12-22)
+
+Third conversion pass.  Scope: bw_r_rf16x32 (4 instances, I$/D$
+valid arrays), bw_r_idct (6 instances: ict/dtag/spu_mamem), bw_r_icd
+(2 instances, I$ data).  Family-specific structures carried verbatim:
+rf16x32 AND-merge collision truth table (0->1 = X) + high-phase
+vbit_sa latch + negedge write; idct any-collision-X (no address
+compare) + low-phase SA latch + output hold + negedge per-way write;
+icd dual 136b bus collision-X + low-phase SA latch + posedge output
+registers + reversed write packing + fuse/redundancy async block.
+
+XMR migration: the bench POR clears of the valid arrays
+(cmp_top_env.v ~1051-1082) moved one hierarchy level:
+icv.idcv_ary -> icv.core.idcv_ary and dva likewise (4 lines, sparc0/1
+twins).  Elaboration of both netlists is clean and the POR-clear
+display lines fire identically.
+
+Unit evidence: diff empty x3 vs pre-conversion goldens
+(independently re-verified).
+
+Integration evidence WITH A METHODOLOGY CORRECTION: the seven-lane
+set initially reported 0/7 byte-identical.  Inspection of the actual
+diffs showed every lane diverges on EXACTLY ONE line: the final
+"port/env/cmp_top_env.v:2847: $finish called" vs the reference's
+":2846:" - the XMR comment edit shifted the bench file by one line,
+and vvp embeds the SOURCE LINE NUMBER in the finish message.  Every
+other byte of all seven logs is identical: same line counts, same
+finish times (fp_cmp 14718500, ras 47900500/45725500, xcore
+13168500/13097500, fp_smp_solo 30972500, mmu_shoot 27997500), zero
+content divergence.  The conversion is behavior-invisible; the
+artifact is documentation of the bench edit, not behavior.
+
+Protocol amendment (applied from round 21 on): lane comparisons
+normalize the finish-line source reference (sed 's/cmp_top_env.v:[0-9]*/cmp_top_env.v:N/') before diffing.  The artifact also
+means frozen references permanently diverge by that one line for any
+tree whose bench file line count differs - normalization is the
+honest compare, and it is documented here rather than silently
+absorbed.
+
+Program status: 10 of 19 wrapper types converted (~175/367 c2
+instances).  Remaining: dcd, dcm, l2t/l2d, tlb, scm, irf, frf and
+the out-of-scope bw_rf_16x65/81 + bw_r_efa.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compile and run the seven golden memory-wrapper testbenches.
+# Compile and run the ten golden memory-wrapper testbenches.
 # Outputs: port/tb/t1mem/golden/<name>.golden
 set -u
 
@@ -7,28 +7,38 @@ ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 TB="$ROOT/port/tb/t1mem"
 RTL="$ROOT/design/sys/iop/srams/rtl"
 COMMON="$ROOT/design/sys/iop/common/rtl"
+INCLUDE="$ROOT/design/sys/iop/include"
 GOLD="$TB/golden"
 BUILD="/tmp/opencode/t1mem_golden_build"
 
 mkdir -p "$GOLD" "$BUILD"
 
 status=0
-for name in rf32x108 rf16x160 rf16x128d rf32x80 rf32x152b cm16x40 cm16x40b; do
+for name in rf32x108 rf16x160 rf16x128d rf32x80 rf32x152b cm16x40 cm16x40b \
+            rf16x32 idct icd; do
   extra=""
+  inc=""
   case "$name" in
     rf32x108|rf16x160|rf16x128d)
       extra="$RTL/t1mem_${name}_core.v"
       ;;
     rf32x80|rf32x152b)
+      extra="$RTL/t1mem_${name}_core.v $COMMON/swrvr_clib.v $COMMON/swrvr_dlib.v"
+      ;;
+    cm16x40|cm16x40b)
+      extra="$RTL/t1mem_${name}_core.v"
+      ;;
+    icd)
       extra="$COMMON/swrvr_clib.v $COMMON/swrvr_dlib.v"
+      inc="-I $INCLUDE"
       ;;
   esac
   echo "== $name: compile =="
-  echo "iverilog -g2005 -DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT -o $BUILD/tb_t1mem_${name}.vvp $TB/tb_t1mem_${name}.v $RTL/bw_r_${name}.v $extra -I $RTL"
+  echo "iverilog -g2005 -DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT -o $BUILD/tb_t1mem_${name}.vvp $TB/tb_t1mem_${name}.v $RTL/bw_r_${name}.v $extra -I $RTL $inc"
   # shellcheck disable=SC2086
   iverilog -g2005 -DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT \
     -o "$BUILD/tb_t1mem_${name}.vvp" \
-    "$TB/tb_t1mem_${name}.v" "$RTL/bw_r_${name}.v" $extra -I "$RTL"
+    "$TB/tb_t1mem_${name}.v" "$RTL/bw_r_${name}.v" $extra -I "$RTL" $inc
   rc=$?
   echo "compile_rc=$rc"
   if [ "$rc" -ne 0 ]; then
