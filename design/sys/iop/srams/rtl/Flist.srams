@@ -27,6 +27,7 @@
 -v bw_r_scm.v
 -v bw_r_dcd.v
 -v bw_r_rf32x152b.v
+-v t1mem_rf32x152b_core.v
 //lsu+ifu
 -v ../../common/rtl/cmp_sram_redhdr.v
 -v bw_r_rf16x32.v
@@ -34,6 +35,7 @@
 -v bw_r_idct.v
 //lsu+tlu
 -v bw_r_rf32x80.v
+-v t1mem_rf32x80_core.v
 //tlu+spu+sctag+scbuf+jbi
 -v bw_r_rf16x160.v
 -v t1mem_rf16x160_core.v
@@ -45,7 +47,9 @@
 -v bw_r_rf32x108.v
 -v t1mem_rf32x108_core.v
 -v bw_r_cm16x40.v
+-v t1mem_cm16x40_core.v
 -v bw_r_cm16x40b.v
+-v t1mem_cm16x40b_core.v
 //scdata
 -v bw_r_l2d.v
 -v bw_r_l2d_rep_bot.v

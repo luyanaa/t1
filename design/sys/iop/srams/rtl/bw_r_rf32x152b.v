@@ -19,69 +19,15 @@
 // 
 // ========== Copyright Header End ============================================
 ////////////////////////////////////////////////////////////////////////
-/*
-//      Description:    DCache Fill Queue of Load Store Unit.
-//                      - Contains invalidates and loads.
-//                      - loads will bypass and/or fill dcache.
-//                      - Entry at head of queue may have to
-//                      be held for multiple passes.
+// 32 X 152 DFQ register file with deterministic write-through bypass.
 //
-*/
-
+// Round 18 SRAM/CAM logical-type conversion (TODO 7.2).
+// Thin wrapper: protocol core lives in t1mem_rf32x152b_core (F2 family,
+// posedge-capture write-through RF).  Port list, widths and directions
+// are unchanged from the pre-conversion wrapper; scan ports se/si/so
+// remain inert (se forwarded only to the vestigial capture flops, si/so
+// unconnected) exactly as before conversion.
 ////////////////////////////////////////////////////////////////////////
-// Local header file includes / local defines
-////////////////////////////////////////////////////////////////////////
-
-//FPGA_SYN enables all FPGA related modifications
-`ifdef FPGA_SYN 
-`define FPGA_SYN_32x152
-`endif
-
-`ifdef FPGA_SYN_32x152
-
-
-module bw_r_rf32x152b(dout, so, rd_en, rd_adr, wr_en, wr_adr, din, si, se, 
-	sehold, rclk, rst_tri_en, reset_l);
-
-	parameter		NUMENTRIES	= 32;
-
-	input	[4:0]		rd_adr;
-	input			rd_en;
-	input			wr_en;
-	input	[4:0]		wr_adr;
-	input	[151:0]		din;
-	input			rclk;
-	input			reset_l;
-	input			rst_tri_en;
-	input			sehold;
-	input			si;
-	input			se;
-	output	[151:0]		dout;
-	reg	[151:0]		dout;
-	output			so;
-
-	wire			clk;
-	wire			wr_vld;
-
-	reg	[151:0]		dfq_mem[(NUMENTRIES - 1):0] /* synthesis syn_ramstyle = block_ram  syn_ramstyle = no_rw_check */ ;
-
-	assign clk = rclk;
-	assign wr_vld = ((wr_en & (~rst_tri_en)) & reset_l);
-
-	always @(posedge clk) begin
-	  if (wr_vld) begin
-	    dfq_mem[wr_adr] = din;
-	  end
-	end
-	always @(posedge clk) begin
-	  if (rd_en) begin
-	    dout[151:0] <= dfq_mem[rd_adr[4:0]];
-	  end
-	end
-endmodule
-
-
-`else
 
 module bw_r_rf32x152b (/*AUTOARG*/
    // Outputs
@@ -107,197 +53,18 @@ input             se;             // scan enable
 output  [151:0] dout ; // data read out
 output                  so ;   // scan out  
 
-wire [151:0]    dout;
-wire clk; 
-wire wr_vld; 
+   t1mem_rf32x152b_core #(.NUMENTRIES(NUMENTRIES)) core (
+      .dout       (dout),
+      .rd_adr     (rd_adr),
+      .rd_en      (rd_en),
+      .wr_en      (wr_en),
+      .wr_adr     (wr_adr),
+      .din        (din),
+      .rclk       (rclk),
+      .reset_l    (reset_l),
+      .rst_tri_en (rst_tri_en),
+      .sehold     (sehold),
+      .se         (se)
+   );
 
-reg     [151:0]         dfq_mem [NUMENTRIES-1:0];
-
-reg [151:0]     local_dout;
-// reg                  so; 
-
-integer i,j;
-
-//
-// added for atpg support
-wire [4:0]   sehold_rd_adr;        // output of sehold mux - read adr. 
-wire         sehold_rd_en;         // output of sehold mux - read pointer
-wire         sehold_wr_en;         // output of sehold mux - write pointer vld
-wire [4:0]   sehold_wr_adr;        // output of sehold mux - write adr.
-wire [151:0]  sehold_din;          // wr data 
-
-wire [4:0]   rd_adr_d1;    // flopped read adr. 
-wire         rd_en_d1;     // flopped read pointer
-wire         wr_en_d1;     // flopped write pointer vld
-wire [4:0]   wr_adr_d1;    // flopped write adr.
-wire [151:0]  din_d1;      // flopped wr data 
-
-//
-// creating local clock
-assign clk=rclk;
-// 
-//=========================================================================================
-//      support for atpg pattern generation
-//=========================================================================================
-//
-// read controls
-dp_mux2es #(6) mux_sehold_rd_ctrl (
-    .in0  ({rd_adr[4:0], rd_en}),
-    .in1  ({rd_adr_d1[4:0], rd_en_d1}),
-    .sel  (sehold),
-    .dout ({sehold_rd_adr[4:0],sehold_rd_en})
-);
-
-dff_s_por0 #(6) dff_rd_ctrl_d1(
-    .din ({sehold_rd_adr[4:0], sehold_rd_en}),
-    .q   ({rd_adr_d1[4:0], rd_en_d1}),
-    .clk (clk), 
-    .se  (se),
-    .si  (),
-    .so  ()
-);
-//
-// write controls
-dp_mux2es #(6) mux_sehold_wr_ctrl (
-        .in0    ({wr_adr[4:0], wr_en}),
-        .in1    ({wr_adr_d1[4:0], wr_en_d1}),
-        .sel    (sehold),
-        .dout   ({sehold_wr_adr[4:0],sehold_wr_en})
-);
-
-dff_s_por0 #(6) dff_wr_ctrl_d1(
-    .din ({sehold_wr_adr[4:0], sehold_wr_en}),
-    .q   ({wr_adr_d1[4:0], wr_en_d1}),
-    .clk (clk), 
-    .se  (se),
-    .si  (),
-    .so  ()
-);
-//
-// write data
-dp_mux2es #(152) mux_sehold_din (
-        .in0    (din[151:0]),
-        .in1    (din_d1[151:0]),
-        .sel    (sehold),
-        .dout   (sehold_din[151:0])
-);
-
-dff_s_por0 #(152) dff_din_d1(
-    .din (sehold_din[151:0]),
-    .q   (din_d1[151:0]),
-    .clk (clk), 
-    .se  (se),
-    .si  (),
-    .so  ()
-);
-
-//
-// diable write to register file during reset or scan
-assign wr_vld = sehold_wr_en & ~rst_tri_en & reset_l; 
-
-//    always @ (posedge clk)
-//      begin
-//         so <= 1'bx;
-//      end
-
-//=========================================================================================
-//      generate wordlines
-//=========================================================================================
-
-// Word-Line Generation skipped. Implicit in read and write.
-
-//=========================================================================================
-//      write or read to/from memory
-//=========================================================================================
-
-
-always @ ( posedge clk ) 
-        begin
-                if (wr_vld)
-                 dfq_mem[sehold_wr_adr] = sehold_din[151:0] ;
-		end
-
-always @ ( posedge clk ) 
-        begin
-                   if (sehold_rd_en)
-                      begin 
-                      if (wr_vld & (sehold_wr_adr[4:0] == sehold_rd_adr[4:0]) )
-                         // P0-1b collision correction (oracle review of the
-                         // P0-1 attempt): bypass the NEW data.  The DFQ read
-                         // address is the lookahead pointer
-                         // (lsu_qctl2.v:1765-1767: rptr advances in the same
-                         // cycle the popped slot is rewritten), so the
-                         // architecturally correct collision outcome is the
-                         // incoming entry, not the overwritten old data and
-                         // never the original 152'hx (a sim-only artifact).
-                         // sehold_din is the flopped write data - stable
-                         // before the edge, race-free (a second array read
-                         // would be a process-ordering lottery since the
-                         // write is blocking-assigned in its own block).
-                         // NOTE: mmio_xcore still floods with this in place,
-                         // so the collision is NOT the P0-1b mechanism; kept
-                         // as a correctness fix.
-                         local_dout[151:0] <= sehold_din[151:0] ;
-                      else
-                      for (j=0;j<NUMENTRIES;j=j+1)
-                      begin
-                      if (sehold_rd_adr[4:0] == j)
-                         local_dout[151:0] <= dfq_mem[j] ;
-                      end
-                    end     
-        end
-
-always @ ( ~reset_l ) 
-	begin
-            	local_dout[151:0] <=  
-		152'hxx_xxxx_xxxx_xxxx_xxxx_xxxx_xxxx_xxxx_xxxx_xxxx ;
-	end
-
-
-assign dout[151:0] = local_dout[151:0];
-
-// Error Checking : Termination Conditions
-
-always @ (posedge clk)
-        begin
-                if ((rd_en == 1'bx) | // wr is undefined, thus terminate
-                        (sehold_rd_en & (sehold_rd_adr[4:0] == 5'hxx)) & reset_l) // check outside reset.
-                        if (sehold_rd_adr[4:0] == 5'hxx)
-                        begin
-`ifdef INNO_MUXEX
-`else
-`ifdef DEFINE_0IN
-                                // 0in <fire -message "rf32x152b_error, read pointer error (X)"
-                                $display("rf32x152b_error"," read pointer error (X) %h ", rd_adr[4:0]);
-`else
-						`ifdef MODELSIM
-                                $display("rf32x152b_error"," read pointer error (X) %h ", rd_adr[4:0]);
-						`else
-                                $display("ERROR: rf32x152b_error:  read pointer error (X) %h " , rd_adr[4:0]);
-						`endif		
-`endif
-`endif
-                        end
-                if ((wr_vld == 1'bx) | // wr is undefined, thus terminate
-                        (wr_vld & (sehold_wr_adr[4:0] == 5'hxx)) & reset_l) // check outside reset.
-                        begin
-`ifdef INNO_MUXEX
-`else
-`ifdef DEFINE_0IN
-                                // 0in <fire -message "rf32x152b_error, write error (X)"
-                                $display("rf32x152b_error"," write error (X) %h ", wr_adr[4:0]);
-`else
-						`ifdef MODELSIM
-	                            $display("rf32x152b_error"," write error (X) %h ", wr_adr[4:0]);
-						`else
-                                $display("ERROR: rf32x152b_error:  write error (X) %h " , wr_adr[4:0]);
-						`endif		
-`endif
-`endif
-                        end
-        end
-
-endmodule
-
-`endif
-
+endmodule // bw_r_rf32x152b

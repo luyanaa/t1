@@ -5,6 +5,14 @@ Recorded from unmodified `design/sys/iop/srams/rtl/bw_r_*.v` with Icarus Verilog
 All observations below are for this harness's exact stimulus sequence.  No
 wrapper was modified.
 
+The four newer benches (`rf32x80`, `rf32x152b`, `cm16x40`, `cm16x40b`) are
+compiled with the active full-chip defines `-DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT`;
+`rf32x80`/`rf32x152b` also compile the `dff_s_por0`/`dp_mux2es` library files
+`design/sys/iop/common/rtl/swrvr_clib.v` and `swrvr_dlib.v`.  The original
+three wrappers are thin instances of `t1mem_*_core.v` in the RTL tree, so
+`run_golden.sh` also adds those core files to their compile lines.  All seven
+are deterministic across two consecutive runs (diff-clean).
+
 ## How the collision matrix is driven
 
 `M00..M31` is the 5-bit pattern index printed in `extra=%b`:
@@ -229,3 +237,356 @@ Directed/special evidence:
 `collisions_observed` counts directed/matrix cases where read and write are
 both enabled on the same address: 6 for `rf32x108`/`rf16x160` (2 matrix + F01 +
 F02 + F03 + HOLD1) and 7 for `rf16x128d` (same plus `COLL_READ_WRITE`).
+
+## bw_r_rf32x80
+
+Nibble mask `nib_wr_en[19:0]` (bit `k` expands to data bits `[4k+3:4k]`);
+same-address read while writing gives **X** on `dout`; `negedge reset_l`
+clears `local_dout=0`; `posedge reset_l` while `clk` is high replays the
+registered `d1` controls as an extra clock edge.
+
+Matrix classes (`M00..M31`, same index meanings as above):
+
+- **`ren=0` (bit0=0)** -> read blocks do nothing and `dout` **stale-holds**
+  the prior value (unlike `rf32x108`, not zero).  `M00` holds the last basic
+  read (`PB`), later read-off cases hold the previous matrix result.
+  - `@12 M00 dout=45454545454545454545 extra=00000`
+  - `@22 M02 dout=23232323232323232323 extra=00010`
+- **`ren=1`, write off (bit2=0)** -> array read (`D2` for `A`, `PB` for `B`).
+  - `@17 M01 dout=23232323232323232323 extra=00001`
+  - `@97 M17 dout=45454545454545454545 extra=10001`
+- **`ren=1`, write on, same address `A`** -> **X**, independent of whether
+  the write data changed (deterministic collision rule).
+  - `@37 M05 dout=xxxxxxxxxxxxxxxxxxxx extra=00101`
+  - `@47 M07 dout=xxxxxxxxxxxxxxxxxxxx extra=00111`
+- **`ren=1`, write on, read/write same address `B`** -> **X** too.
+  - `@157 M29 dout=xxxxxxxxxxxxxxxxxxxx extra=11101`
+  - `@167 M31 dout=xxxxxxxxxxxxxxxxxxxx extra=11111`
+- Note `M06`/`M08`/`M30` are read-off cases and show X only because they
+  stale-hold the X produced by the preceding read-on collision (`M05`/`M07`/
+  `M29`), e.g. `@42 M06 dout=xxxxxxxxxxxxxxxxxxxx extra=00110`.
+- **write to `B`, read `A`** -> returns `A=D2`; **read `B` write off** -> `PB`.
+
+Directed/special evidence:
+
+- Fresh-address collision `B->A`, both pointers moving in the same cycle:
+  **X**, and the write lands (`F01_ARRAY_A` = `D2`).
+  - `@171 F01_FRESH_BOTH dout=xxxxxxxxxxxxxxxxxxxx extra=00000000`
+  - `@172 F01_ARRAY_A dout=23232323232323232323 extra=00000000`
+- Write address moves into `A` while read `A` is active: **X**.
+  - `@176 F02_WRPTR_INTO_A dout=xxxxxxxxxxxxxxxxxxxx extra=00000000`
+- Read address moves to `A` while write `A` is still enabled: collision rule
+  still fires -> **X**.
+  - `@179 F03_RDPTR_ONLY dout=xxxxxxxxxxxxxxxxxxxx extra=00000000`
+- wrdata-only change while colliding read/write active: already **X**;
+  dropping read holds X stale; disabling write and retriggering read shows
+  the landed `D2`.
+  - `@181 HOLD0_D1 dout=xxxxxxxxxxxxxxxxxxxx extra=00000000`
+  - `@182 HOLD1_WRDATA_ONLY dout=xxxxxxxxxxxxxxxxxxxx extra=00000000`
+  - `@183 HOLD1_READ_OFF dout=xxxxxxxxxxxxxxxxxxxx extra=00000000`
+  - `@184 HOLD2_READ_BACK dout=23232323232323232323 extra=00000000`
+- Non-colliding simultaneous read `B` + write `A` (`A=D2`): read returns `PB`
+  and a later read of `A` returns `D2`.
+  - `@187 SIMUL_RD_B_WR_A dout=45454545454545454545 extra=00000000`
+  - `@189 SIMUL_RD_A_NEW dout=23232323232323232323 extra=00000000`
+- Reset low: `negedge reset_l` clears output to 0 immediately and normal
+  read/write are gated; the low-write is suppressed (`RST_REL_RD_A` still `D1`,
+  `RST_REL_RD_B` still `PB`).
+  - `@192 RST_LO_ACTIVE dout=00000000000000000000 extra=00000000`
+  - `@193 RST_LO_BEFORE_RELEASE dout=00000000000000000000 extra=00000000`
+  - `@194 RST_REL_RD_B dout=45454545454545454545 extra=00000000`
+  - `@195 RST_REL_RD_A dout=12121212121212121212 extra=00000000`
+- Nibble masks (write `D2` with `20'h55555` over `D1`; then `D3` with
+  `20'hAAAAA`; then single-bit top/low nibbles; then zero):
+  - `@198 MASK_55555 dout=13131313131313131313 extra=00000000`
+  - `@200 MASK_AAAAA dout=33333333333333333333 extra=00000000`
+  - `@202 MASK_BIT19 dout=23333333333333333333 extra=00000000`
+  - `@204 MASK_BIT0  dout=23333333333333333332 extra=00000000`
+  - `@206 MASK_ZERO dout=23333333333333333332 extra=00000000` (unchanged)
+- `sehold=1` recirculates captured read controls: changing live `rd_adr` to `B`
+  keeps reading `A`; releasing reads `B`.
+  - `@210 SEHOLD_RD_HOLD dout=12121212121212121212 extra=00000000`
+  - `@211 SEHOLD_RD_REL_B dout=45454545454545454545 extra=00000000`
+- **posedge `reset_l` replay (legacy reset-as-clock)**:
+  - `negedge reset_l` clears `dout` to 0, and while `clk` is held high with
+    `reset_l` low it stays 0.
+    - `@215 REPLAY_RST_LOW_CLEAR dout=00000000000000000000`
+    - `@215 REPLAY_RST_LOW_CLK_HI dout=00000000000000000000`
+  - Raising `reset_l` while `clk` is high replays the captured `d1` read
+    (`rd_en_d1=1, rd_adr_d1=A`) with no clock edge: `dout` repopulates
+    `A=D1`.
+    - `@215 REPLAY_RD_POSEDGE_RST dout=12121212121212121212 extra=00000000`
+  - Captured write replayed by `posedge reset_l` (clk high) writes the array:
+    local_dout stayed 0, and the next normal read of `A` returns `D2`.
+    - `@217 REPLAY_WR_POSEDGE_RST dout=00000000000000000000`
+    - `@219 REPLAY_WR_READBACK_A dout=23232323232323232323`
+  - Captured read+write collision replayed by `posedge reset_l`: output **X**,
+    and the replayed write lands (`A=D3` on next read).
+    - `@219 REPLAY_COLL_POSEDGE_RST dout=xxxxxxxxxxxxxxxxxxxx`
+    - `@221 REPLAY_COLL_ARRAY_A dout=34343434343434343434`
+- Idle after a read **holds** the last read value (no zeroing).
+  - `@222 IDLE_LAST_READ dout=34343434343434343434`
+  - `@223 IDLE_1 dout=34343434343434343434`
+
+RTL note: the active branch also has an early plain-read `always @(posedge clk)`
+(`:252-257`) driving `local_dout` alongside the later collision-X read block
+(`:528-543`).  Under Icarus the later block wins on a collision (X observed);
+this duplicate driver is not called out in the semantics map but does not
+change the recorded outcome.
+
+`collisions_observed=7` (2 matrix same-address + F01 + F02 + F03 + HOLD1 +
+REPLAY_COLL).
+
+## bw_r_rf32x152b
+
+Full-word writes only; same-address collision **bypasses NEW data** (write-
+through on the read output); async `always @(~reset_l)` drives `local_dout` to
+**all-X** (not 0).  The `@(~reset_l)` event fires on **both** reset edges.
+
+Reset evidence:
+
+- Asserting `reset_l=0` immediately drives output X; releasing `reset_l=1`
+  fires the same block again and leaves output X until a read.
+  - `@1 RESET_LOW_EDGE dout=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
+  - `@2 RESET_LO dout=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
+  - `@2 RESET_HI_EDGE dout=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
+  - `@3 RESET_HI dout=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
+- Basic writes `A=D1`, `B=PB` while output is X; reads return them.
+  - `@6 BASIC_RD_A dout=1212...12` (`{19{8'h12}}`)
+  - `@7 BASIC_RD_B dout=4545...45` (`{19{8'h45}}`)
+
+Matrix classes:
+
+- **`ren=0`** -> read block does nothing; `dout` **stale-holds** prior value.
+  - `@12 M00 dout=45454545454545454545454545454545454545 extra=00000`
+  - `@22 M02 dout=23232323232323232323232323232323232323 extra=00010`
+- **`ren=1`, write off** -> array read (`D2` for `A`, `PB` for `B`).
+  - `@17 M01 dout=23232323232323232323232323232323232323 extra=00001`
+  - `@97 M17 dout=45454545454545454545454545454545454545 extra=10001`
+- **`ren=1`, write on, same address `A`** -> bypasses the **NEW** write data:
+  - same data (`M05`, `D2`): `D2`.
+    - `@37 M05 dout=23232323232323232323232323232323232323 extra=00101`
+  - changed data (`M07`, `D3`): **NEW `D3`**.
+    - `@47 M07 dout=34343434343434343434343434343434343434 extra=00111`
+- **read `B` + write `B`** -> also **NEW bypass** (`D2` when unchanged,
+  `D3` when changed), not old `PB`.
+  - `@157 M29 dout=23232323232323232323232323232323232323 extra=11101`
+  - `@167 M31 dout=34343434343434343434343434343434343434 extra=11111`
+- `M08`/`M30` are read-off and stale-hold the preceding bypass value.
+
+Directed evidence:
+
+- Fresh-address collision, both pointers `B->A` with `din=D2`: bypasses **NEW
+  `D2`**; array also holds `D2` on the following read.
+  - `@171 F01_FRESH_BOTH dout=2323...23 extra=00000000`
+  - `@172 F01_ARRAY_A dout=2323...23 extra=00000000`
+- Write address moves into `A` while read `A` active: **NEW `D2`**.
+  - `@176 F02_WRPTR_INTO_A dout=2323...23`
+- Read address only moves into `A` (write already enabled at `A=D2`):
+  **NEW `D2`**.
+  - `@179 F03_RDPTR_ONLY dout=2323...23`
+- wrdata-only change while read+write active: bypass follows the new data
+  (`HOLD0=D1`, then `HOLD1=D2`); dropping read holds `D2`.
+  - `@181 HOLD0_D1 dout=1212...12`
+  - `@182 HOLD1_WRDATA_ONLY dout=2323...23`
+  - `@183 HOLD1_READ_OFF dout=2323...23`
+  - `@184 HOLD2_READ_BACK dout=2323...23`
+- Non-colliding simultaneous read `B` + write `A` returns `PB`, then `A=D2`.
+  - `@187 SIMUL_RD_B_WR_A dout=4545...45`
+  - `@189 SIMUL_RD_A_NEW dout=2323...23`
+- Reset low during read/write:
+  - Edge sets X; with no read it stays X.
+    - `@191 RST_LO_EDGE_X dout=xxxx...`
+    - `@192 RST_LO_NO_READ dout=xxxx...`
+  - Read is **not gated by `reset_l`**: while `reset_l=0`, a read of `B`
+    overwrites X with the stored old `PB`; the write is suppressed by
+    `wr_vld` including `reset_l` (`A` still `D1` later).
+    - `@193 RST_LO_WITH_READ_B dout=4545...45`
+  - Releasing `reset_l` fires `@(~reset_l)` -> X again before the next read;
+    then `B` is still `PB`, `A` still `D1`.
+    - `@193 RST_REL_EDGE_X dout=xxxx...`
+    - `@194 RST_REL_RD_B dout=4545...45`
+    - `@195 RST_REL_RD_A dout=1212...12`
+- `rst_tri_en=1` suppresses the write (`A` remains `D1`).
+  - `@198 TRI_WR_SUPPRESSED_A dout=1212...12`
+- `sehold=1` holds captured read address `A` when live `rd_adr` changes to `B`;
+  releasing reads `B`.
+  - `@202 SEHOLD_RD_HOLD dout=1212...12`
+  - `@203 SEHOLD_RD_REL_B dout=4545...45`
+- Idle after read holds the last value.
+  - `@204 IDLE_LAST_READ dout=1212...12`
+  - `@205 IDLE_1 dout=1212...12`
+
+`collisions_observed=6` (2 matrix + F01 + F02 + F03 + HOLD1).  This confirms
+the semantics map section 6, with the explicit detail that reset release also
+triggers the reset-to-X block.
+
+## bw_r_cm16x40
+
+Decoded one-hot `adr_w/adr_r[15:0]`; miss-buffer CAM.  All inputs capture on
+`posedge rclk`; lookup is combinational from the captured `d1` inputs, and the
+read/write access block is gated by `rclk` high.
+
+Basic / special reads:
+
+- Entry 0=`E0`, 3=`E3`, 5=`E5`, 15=`E15` write and read back:
+  - `@7 BASIC_RD_E0 dout=1122334411`
+  - `@8 BASIC_RD_E3 dout=5566778822`
+  - `@9 BASIC_RD_E5 dout=1122334433`
+  - `@10 BASIC_RD_E15 dout=1122335544`
+- Read wordline 0 -> **all-ones**; same with `write_en=1` at wordline 0 (the
+  collision clause requires `adr_r_d1 != 0`, so still all-ones).
+  - `@11 ZERO_ADDR_READ dout=ffffffffff`
+  - `@12 ZERO_ADDR_RW_ALLONES dout=ffffffffff`
+- Read and write at the **same non-zero wordline** with `write_en=1` ->
+  **X** (RTL also prints `ERROR: PH1_CAM2_ERROR: read write conflict ...` on
+  stdout during these cycles, deterministic).
+  - `@42 M05 dout=xxxxxxxxxx extra=00101`
+  - `@47 M07 dout=xxxxxxxxxx extra=00111`
+  - `@162 M29 dout=xxxxxxxxxx extra=11101`
+  - `@172 M31 dout=xxxxxxxxxx extra=11111`
+- `ren` off stale-holds previous output (e.g. `M00` holds the all-ones from
+  `ZERO_ADDR_RW_ALLONES`; read-off cases after collisions stale-hold X).
+  - `@17 M00 dout=ffffffffff extra=00000`
+  - `@52 M06 dout=xxxxxxxxxx extra=00110`
+- Non-colliding read `B` + write `A` returns `PB`, then `A=D2`.
+  - `@192 SIMUL_RD_B_WR_A dout=456789abcd`
+  - `@194 SIMUL_RD_A_NEW dout=23456789ab`
+- Fresh/wrptr/rdptr-only collision (F01/F02/F03) and HOLD all give **X**;
+  writes land (`F01_ARRAY_A`=`D2`, `HOLD2_READ_BACK`=`D2`).
+  - `@176 F01_FRESH_BOTH dout=xxxxxxxxxx`
+  - `@177 F01_ARRAY_A dout=23456789ab`
+  - `@181 F02_WRPTR_INTO_A dout=xxxxxxxxxx`
+  - `@184 F03_RDPTR_ONLY dout=xxxxxxxxxx`
+  - `@186 HOLD0_D1 dout=xxxxxxxxxx`
+  - `@189 HOLD2_READ_BACK dout=23456789ab`
+- Reset low: `dout` and `match/match_idx` are 0 while `rst_l=0`, writes gated
+  (after release `A=D1`, `B=PB`).
+  - `@196 RST_LO_EDGE dout=0000000000 match=0000 midx=0000`
+  - `@197 RST_LO_ACTIVE dout=0000000000 match=0000 midx=0000`
+  - `@199 RST_REL_RD_B dout=456789abcd`
+  - `@200 RST_REL_RD_A dout=123456789a`
+- `rst_tri_en=1` read -> **all-ones** and write suppressed (`B` still `PB`).
+  - `@202 TRI_RD_AND_WR dout=ffffffffff`
+  - `@203 TRI_STAY_HIGH dout=ffffffffff`
+  - `@204 TRI_REL_RD_B dout=456789abcd`
+
+CAM lookup sweep (entries 0,5 both address `K1`; entry3 `K2`; entry15 `K3`):
+
+- Hit pattern and multihit:
+  - `@209 LOOKUP_K1 dout=456789abcd match=0021 midx=0021` (entries 0 and 5)
+  - `@210 LOOKUP_K2 dout=456789abcd match=0008 midx=0008` (entry 3)
+  - `@211 LOOKUP_K3 dout=456789abcd match=8000 midx=8000` (entry 15)
+  - `@212 LOOKUP_NOHIT dout=456789abcd match=0000 midx=0000`
+- `match_idx` uses only `key[17:8]` / `data[17:8]`: a key with the same low 10
+  bits as `K1` but different upper bits misses `match` yet hits `match_idx`
+  on the same entries.
+  - `@213 LOOKUP_K1X_PARTIAL dout=456789abcd match=0000 midx=0021`
+- POR-zeroed entries are real CAM entries: with `RTL_L2_POR_INIT`, key 0 hits
+  every never-written entry (bits for unwritten entries 1,2,4,6..14 = 0x7fd6).
+  - `@214 LOOKUP_ZERO_KEY_POR dout=456789abcd match=7fd6 midx=7fd6`
+- `lookup_en=0` forces `match/match_idx` to 0.
+  - `@215 LOOKUP_OFF dout=456789abcd match=0000 midx=0000`
+- Concurrent write to entry 0 during a lookup of `K1`: bit 0 of both
+  `match` and `match_idx` becomes **X** (entry 5 read remains 1).
+  - `@216 COLL_LOOKUP_WR_E0 dout=456789abcd match=002X midx=002X`
+  - After the write lands entry 0=`E0B` (address `K2`), re-lookup `K1` ->
+    only entry 5 matches (`0020`).
+    - `@217 LOOKUP_AFTER_WR_E0 dout=456789abcd match=0020 midx=0020`
+- Late reset assertion with an active lookup clears `match` immediately
+  (combinational reset), and release with `lookup_en`/`key` still active
+  immediately recomputes `0021`.
+  - `@219 RST_LO_ASSERT_MATCH dout=0000000000 match=0000 midx=0000`
+  - `@221 RST_REL_CLOCKED dout=0000000000 match=0021 midx=0021`
+- `sehold` holds captured read controls; idle after a read stale-holds dout.
+  - `@224 SEHOLD_RD_HOLD dout=123456789a`
+  - `@225 SEHOLD_RD_REL_B dout=456789abcd`
+  - `@226 IDLE_LAST_READ dout=123456789a`
+  - `@227 IDLE_1 dout=123456789a`
+
+`collisions_observed=6` (2 matrix + F01 + F02 + F03 + HOLD1; wordline 0
+read/write is not counted because it is not a collision).
+
+## bw_r_cm16x40b
+
+Dual-ported CAM: same read/write behavior as `cm16x40` (same non-zero
+read/write wordline -> **X**, wordline 0 -> all-ones, reset low -> 0,
+`rst_tri_en` read -> all-ones, idle stale-holds), plus lookup runs on
+**`negedge rclk`** and `match/match_idx` are **registered on `posedge rclk`**.
+
+Basic and matrix evidence is identical to `cm16x40` (goldens match on all
+`BASIC_*`, `M00..M31`, `F*`, `HOLD*`, `SIMUL_*`, `RST_*`, `TRI_*` lines,
+including the RTL stdout `ERROR: PH1_CAM2_ERROR` lines on collisions; e.g.
+`@42 M05 dout=xxxxxxxxxx match=0000 midx=0000 extra=00101`, `@11 ZERO_ADDR_READ
+dout=ffffffffff`).
+
+Registered lookup timing (extra `0` = first tick after key/`lookup_en` set,
+extra `1` = next tick):
+
+- `lookup_en`/`key` are sampled at the negedge; `match` updates at the
+  **following posedge**, one cycle later than `cm16x40`'s combinational output:
+  - `@211 LOOKUP_K1 dout=456789abcd match=0000 midx=0000 extra=00000000`
+  - `@212 LOOKUP_K1 dout=456789abcd match=0021 midx=0021 extra=00000001`
+  - each new key's first tick shows the previous key's registered result:
+    `@213 LOOKUP_K2 ... match=0021 ... extra=0`,
+    `@214 LOOKUP_K2 ... match=0008 ... extra=1`.
+  - `@216 LOOKUP_K3 ... match=8000 extra=1`;
+    `@218 LOOKUP_NOHIT ... match=0000 extra=1`;
+    `@220 LOOKUP_K1X_PARTIAL ... match=0000 midx=0021 extra=1`.
+- Zero key with POR-zeroed entries hits unwritten entries (same `7fd6`).
+  - `@222 LOOKUP_ZERO_KEY_POR dout=456789abcd match=7fd6 midx=7fd6 extra=00000001`
+- `lookup_en=0` clears registered match after the pipeline cycle:
+  - `@224 LOOKUP_OFF dout=456789abcd match=0000 midx=0000 extra=00000000`
+- Concurrent write to entry 0 during lookup: **NO write-conflict X masking**.
+  The write updates the array before the negedge lookup, so entry 0 matches
+  its NEW value (`E0B`=`K2`), leaving only entry 5 matching `K1` (`0020`), not
+  X in bit 0:
+  - `@225 COLL_LOOKUP_WR_E0_C0 dout=456789abcd match=0000 midx=0000 extra=00000000`
+  - `@226 COLL_LOOKUP_WR_E0_C1 dout=456789abcd match=0020 midx=0020 extra=00000001`
+  - `@227 LOOKUP_K1_AFTER_WR dout=456789abcd match=0020 midx=0020 extra=00000000`
+  (contrast `cm16x40` `@216 ... match=002X`).
+- Reset low: `dout` goes 0 combinationally on the `rst_l` edge, while the
+  registered `match` still shows its prior `0021` until the next posedge
+  (`match_p`/`match_idx_p` are cleared asynchronously in the negedge/rst_l
+  block); after one clock both are 0.
+  - `@230 RST_LO_ASSERT_MATCH dout=0000000000 match=0021 midx=0021`
+  - `@231 RST_LO_CLOCKED dout=0000000000 match=0000 midx=0000`
+  - `@232 RST_REL_CLOCKED dout=0000000000 match=0000 midx=0000`
+- `sehold`/idle behavior matches `cm16x40`.
+  - `@236 SEHOLD_RD_HOLD dout=123456789a`
+  - `@237 SEHOLD_RD_REL_B dout=456789abcd`
+  - `@238 IDLE_LAST_READ dout=123456789a`
+
+`collisions_observed=6` (same directed/matrix set as `cm16x40`).
+
+## Verdict on the four new wrappers
+
+1. **`rf32x80`** confirms map section 5: same-address collision -> X (any
+   data), nibble mask bit `k` -> data nibble `k`, `negedge reset_l` clears
+   `dout=0`, and `posedge reset_l` with `clk` high genuinely acts as an extra
+   clock edge replaying `d1` controls for both read (populates `dout`) and
+   write (updates array), including replay of a collision to X.  Idle/`ren=0`
+   stale-holds (map did not spell out the idle hold, but it follows from the
+   gated read block).
+2. **`rf32x152b`** confirms map section 6: collision is deterministic NEW-data
+   bypass, `@(~reset_l)` drives all-X on both reset assertion and release, and
+   reads are not gated by `reset_l` (a read while reset is low overwrites X
+   with stored data).  No discrepancy found.
+3. **`cm16x40`** confirms map section 7: combinational lookup from posedge-
+   captured inputs, `match_idx` only compares `[17:8]`, concurrent write masks
+   the written entry's match bits to X, non-zero same-address read/write is X,
+   wordline 0 read and `rst_tri_en` read are all-ones, `rst_l` low clears
+   `dout`/`match` immediately.  Observed extra detail: `RTL_L2_POR_INIT`
+   zeroed entries are valid CAM entries, so key 0 matches all unwritten
+   entries (`7fd6` after writing 0/3/5/15), which the map's POR note implies.
+4. **`cm16x40b`** confirms map section 8: lookup at `negedge rclk` with
+   registered `match/match_idx` updating at the next `posedge rclk`, and no
+   write-conflict X masking in the lookup compare (concurrent write is seen
+   by the negedge lookup as the new array value).  `rst_l` clears `match_p`
+   immediately but the registered output clears only on the next posedge.
+5. **Compile note:** active full-chip builds define both `RTL_L2_POR_INIT`
+   and `RTL_ANY_POR_INIT`; the latter gives `dff_s_por0` control flops a 0
+   power-up value (consistent with the map).  The original three wrappers in
+   the current tree are thin top modules instantiating `t1mem_*_core.v`, so
+   their compile lines (and goldens) now include those core files; their
+   recorded golden content is unchanged.

@@ -5147,3 +5147,56 @@ scheduler-race heritage of rf32x108/rf16x160 means another simulator
 may still resolve some patterns differently - the conversion neither
 improves nor worsens that portability fact, and the unit goldens are
 the Icarus-specific record of intent.
+
+## uncore 7.2 round 19: F5 CAM + F3/F2 small-RF families converted - unit goldens diff-empty x4, seven-lane validation byte-identical 7/7 (2026-12-22)
+
+Second conversion pass.  Scope: bw_r_cm16x40 (4 instances, sctag
+miss-buffer CAM), bw_r_cm16x40b (12 instances, fill/wb/RDMA tag
+CAMs), bw_r_rf32x80 (8 instances: trap stack x2/thread-set, STB data,
+TLU SCPD), bw_r_rf32x152b (2 instances, LSU DFQ).  Same conversion
+shape as round 18 (thin shell + t1mem protocol core, process-order-
+preserving).  Family-specific structures carried verbatim:
+
+- rf32x80: the legacy reset-as-clock construction - negedge reset_l
+  output clear AND both posedge reset_l replay blocks, plus the early
+  plain-read posedge block, all in original order.  Unit-measured
+  truth preserved: same-address collision X (later block wins under
+  Icarus), posedge-reset replay genuinely repopulates dout and
+  relands writes.
+- rf32x152b: deterministic NEW-data collision bypass; async
+  @(~reset_l) output-to-X firing on both assertion and release;
+  reads not gated by reset_l.
+- cm16x40: combinational lookup with per-entry write-conflict X
+  masking, one-hot decode inside access blocks, PH1_CAM2_ERROR
+  display lines, rst_tri_en/zero-wordline all-ones.
+- cm16x40b: negedge-rclk lookup with posedge-registered
+  match/match_idx (one-cycle latency confirmed by golden), NO
+  write-conflict X masking (concurrent write visible to lookup).
+
+Harness: port/tb/t1mem extended to all seven converted types
+(benches+goldens for the four new types, run_golden.sh deps include
+swrvr_clib/swrvr_dlib for the dp_mux2es/dff_s_por0 capture macros).
+New collision truths measured and recorded in COLLISION_TRUTH.md,
+including two refinements of the semantics map (rf32x80 dual read
+blocks; rf32x152b reset-release also drives X) and the POR-zeroed
+CAM key-0 match behavior.
+
+Unit evidence: diff empty for all four types against the pre-
+conversion goldens, independently re-verified by the orchestrator.
+
+Integration evidence: netlists rebuilt x2 (elaboration PASS), seven-
+lane verification set byte-identical 7/7 vs frozen round-15
+references: fp_cmp proto (c1), ras_ceue proto (c1), ras_ceue legacy
+(c2), smp_xcore proto+legacy (c2), fp_smp_solo proto (c2), mmu_shoot
+proto (c2).  Process note: the first validation chain was interrupted
+mid-run by a host restart (fp_cmp/ras_ceue proto already complete and
+IDENTICAL at that point; ras_ceue_legacy truncated mid-simulation).
+The tail was rerun and all five remaining lanes compared IDENTICAL -
+the truncation was a host event, not a conversion divergence.
+
+Program status: 7 of 19 wrapper types converted (163 of 367 c2
+instances), all proven cycle-invisible at both unit and integration
+level.  Remaining: F8 rf16x32 (valid arrays, live icv/dva XMR
+coupling), F7 idct/icd, F4 dcd, F6 dcm, F9 l2t, F10 l2d, F13 tlb,
+F11 irf, F12 frf, plus bw_r_scm and the out-of-scope-for-now
+bw_rf_16x65/81, bw_r_efa.
