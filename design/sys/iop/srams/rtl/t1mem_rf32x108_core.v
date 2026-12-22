@@ -73,12 +73,12 @@ module t1mem_rf32x108_core(/*AUTOARG*/
    // memory array
    reg [107:0]  inq_ary [31:0];
 `ifdef RTL_L2_POR_INIT
-   // Simulation-only POR clear: an FPGA BRAM comes out of configuration
-   // zeroed.  See bw_r_l2t.v for the same treatment on the tag arrays.
-   integer por_i;
+   // Round 26 point-wise removal: the array-clear loop that used to sit
+   // here has been removed.  Array initialization is now performed by the
+   // hardware scrub engine (SCRUB_EN != 0 branch in bw_r_rf32x108 wrapper)
+   // in integration; at unit level the 32 x 108 array state is honestly X
+   // at t0.  Only the pipeline/output registers below are cleared here.
    initial begin
-      for (por_i = 0; por_i < 32; por_i = por_i + 1)
-         inq_ary[por_i] = 108'b0;
       // R14: the array clear alone leaves the read pipeline and output
       // flop X at power-up.  The first L2 VUAD access then captures X
       // into ff_valid/used/alloc_c2 and writes it back into the array,

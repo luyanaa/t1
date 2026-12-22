@@ -1628,3 +1628,32 @@ and high half only; all single-address).
    are the even/odd indices `{addr,0}`/`{addr,1}`; `sehold` holds both data and
    controls; `rst_tri_en` is negedge-sampled and gates writes only (late
    assertion still allows the write).
+
+## Round 26: rf32x108 POR array-clear removal and golden audit
+
+`design/sys/iop/srams/rtl/t1mem_rf32x108_core.v` previously cleared `inq_ary`
+to zero in the `RTL_L2_POR_INIT` initial block.  Round 26 removes only that
+array-clear loop; the pipeline/output flop zeroing (`dout`, `rdptr_d1`,
+`wrptr_d1`, `ren_d1`, `wr_en_d1`, `wrdata_d1`, `word_wen_d1`,
+`rst_tri_en_d1`) is retained with its R14 rationale comment intact.  Array
+initialization is now performed in integration by the hardware scrub engine
+(`SCRUB_EN != 0` branch of `bw_r_rf32x108`); at unit level the array state is
+honestly X at t0.
+
+The unit bench instantiates the wrapper with default `SCRUB_EN=0`.  The
+`rf32x108.golden` was regenerated with the exact `run_golden.sh` compile/run
+command and diffed against the pre-change golden:
+
+- **Diff result: zero lines changed** (`diff` rc=0; all 64 lines identical).
+- **Audit**: every read performed by `tb_t1mem_rf32x108.v` addresses `A=3` or
+  `B=7`, and both entries are written (`BASIC_WR_A`/`BASIC_WR_B`, and the
+  per-case preload in `collision_case`/F01/F02/F03/HOLD) before any read of
+  them.  The initial `RESET_LO`/`RESET_HI` outputs are `0` from the retained
+  R14 pipeline/output flop clear, not from array content.  No check reads an
+  unwritten array entry, so X-initial array state is never observed and no
+  golden line differs.  All deterministic protocol/collision/mask/reset
+  results are therefore unchanged, confirming no semantic regression.
+- **Determinism**: two consecutive `vvp` runs of the regenerated bench produced
+  byte-identical output (`diff` rc=0).
+- **Full suite**: `bash port/tb/t1mem/run_golden.sh` completed with rc=0,
+  19/19 benches compiled and ran with rc=0; no other golden file changed.

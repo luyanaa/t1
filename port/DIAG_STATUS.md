@@ -5525,3 +5525,47 @@ Behavioral content is never normalized.
 Round 26 next: point-wise removal of the VUAD ARRAY portion of
 RTL_L2_POR_INIT (pipeline-register init retained), plus the OFF+OFF
 negative control evidence.
+
+## uncore 7.3 round 26: VUAD array POR-init point-wise removed + four-combination matrix COMPLETE incl. OFF+OFF negative control (2026-12-22)
+
+Second acceptance round.  Changes and evidence:
+
+1. Point-wise removal: the inq_ary clear loop inside the
+   RTL_L2_POR_INIT initial block of t1mem_rf32x108_core.v is REMOVED;
+   the pipeline/output-register zeroing is RETAINED verbatim (R14
+   comment documents the load-bearing reason: X capture/write-back
+   poisoning; its own honest-reset replacement is round-27+ scope).
+   Unit audit: the rf32x108 golden is byte-UNCHANGED - the bench only
+   ever reads written entries, so X-initial array state is honestly
+   unobservable at unit level; the harness measures protocol, not
+   init luck.  Audit recorded in COLLISION_TRUTH.md round-26 section.
+
+2. Core acceptance (ON+OFF, VUAD half): netlists rebuilt x2, full
+   seven-lane set run COLD (no +scrub_attack): the VUAD arrays power
+   up X, the hardware scrub is their ONLY initializer.  Result 7/7
+   IDENTICAL to frozen references under the enumerated normalization
+   (raw-diff audit: only finish-line number + the two removed R7/R10
+   display lines).  Combined with round 25 (icv/dva ON+OFF + all-ones
+   attack survived), the scrub replacement evidence is complete for
+   both families.
+
+3. Negative control (OFF+OFF), one-shot experiment: all 18 SCRUB_EN
+   params flipped to 0 in the working tree (compensations already
+   removed), c2 netlist rebuilt, smp_xcore proto run.  Result as
+   REQUIRED: massive divergence - L2_DATA_ERR way-select xxx error
+   storms starting at t~8045500 (the X valid/used/alloc metadata
+   poisons way selection), zero DIAG PASS, log ballooning to 334661
+   lines vs 33185 before timeout truncation.  This proves the
+   validation suite is SENSITIVE to uninitialized cache metadata -
+   the green lanes are not vacuous.  Params reverted immediately
+   after evidence capture; c2 netlist rebuilt to the green tree.
+
+Four-combination matrix COMPLETE: OFF+ON golden baseline (rounds
+15-23), ON+ON non-interference (round 24), ON+OFF replacement
+(rounds 25-26), OFF+OFF sensitivity (round 26 negative control).
+
+The scrub architecture is now the sole initializer of L1 valid and
+L2 VUAD state in the port.  Remaining reset-infrastructure work per
+TODO 7.3: round 27 synthesizable t1_reset_ctl (removes the scrub
+FSM's own initial-block bootstrap), round 28 init_done barrier with
+negative boot tests, P1 scan/BIST guard matrix.
