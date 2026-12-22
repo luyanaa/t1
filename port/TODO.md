@@ -446,7 +446,7 @@ BRESP, RRESP/BRESP errors must not masquerade as success, no fixed
 32-cycle writeback timeout, exactly-once completion per accepted
 FBID, no deadlock under AXI stall for CAS/MMU/coherence paths.
 
-### [-] 7.2 reset & SRAM/CAM generators (SRAM/CAM conversion COMPLETE round 23: all 19 in-scope types converted to t1mem_*_core logical primitives, 367 c2 instances, every pass unit-golden-exact + seven-lane integration-identical vs frozen round-15 references - see DIAG_STATUS rounds 18-23 and tb/t1mem/COLLISION_TRUTH.md; remaining: t1_reset_ctl + t1_cache_init design per RESET_SRAM_72_CENSUS.md)
+### [-] 7.2 reset & SRAM/CAM generators (SRAM/CAM conversion COMPLETE round 23: all 19 in-scope types converted to t1mem_*_core logical primitives, 367 c2 instances, every pass unit-golden-exact + seven-lane integration-identical vs frozen round-15 references - see DIAG_STATUS rounds 18-23 and tb/t1mem/COLLISION_TRUTH.md; t1_cache_init scrub COMPLETE rounds 24-26 incl. four-combination acceptance matrix; t1_reset_ctl + init_done barrier COMPLETE rounds 27+28 fused - synthesizable controller, no-initial boot, dead-clock hold proven. P1 remainder: scan/BIST guard matrix, class-(a) control-flop conversion, iop_fpga port tie-off)
 The initialization problems found across MMU/SMP/interrupt/RAS are
 currently bridged by bench init/force/tie-off/diag-software
 workarounds: I$ valid X, D$ valid X, CTU clock/reset forces, cluster
