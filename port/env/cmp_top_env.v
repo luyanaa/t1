@@ -1026,60 +1026,94 @@ module cmp_top;
   end
 
   //---------------------------------------------------------------
-  // R7 (ifill_l2): icache valid-array power-up init.  bw_r_rf16x32
-  // (srams/rtl/bw_r_rf16x32.v:138) is the I$ valid RAM - 512 bits, one
-  // per (set,way) - and unlike the L2 arrays it carries no
-  // RTL_L2_POR_INIT initial block, so simulation powers it up X.  While
-  // the icache is disabled this never matters: fcl_icv_rdreq_bf stays 0
-  // and the X is never read.  The first time a diag enables the icache
-  // (ASI_LSU_CTL_REG bit0 - no port diag did before ifill_l2) the very
-  // next I$ lookup reads X-valid: cache_way_hit = (X_tag == pgnum) & X
-  // (bw_r_tlb.v:517-526) -> itlb_fcl_imiss_s_l = X -> icmiss_qual_s = X
-  // -> req_valid_d latches X (ifqctl.v:1375-1381, self-sustaining via
-  // req_pending_d) -> spc_pcx_req_pq = 5'bxxxxx -> every L2 bank prints
-  // L2_DATA_ERR way-select xxx forever (oracle cone trace, R7).
-  // This is power-up state, not a defect: silicon SRAMs power up
-  // arbitrary and real firmware invalidates the whole I$ BEFORE setting
-  // the enable bit.  Zeroing the array here models exactly that
-  // post-invalidate state - the same precedent as RTL_L2_POR_INIT on
-  // the L2 arrays (bw_r_l2t.v:730-770).  The tag/data arrays (bw_r_idct,
-  // bw_r_icd) need no init: valid=0 masks their X contents on every
-  // lookup, and any installed line carries a defined tag+valid+data.
-  // No effect on any diag that never enables the icache - with
-  // rdreq never asserted the array is never read.
+  // Removed round 25: the R7 icache (icv) and R10 dcache (dva)
+  // valid-array POR XMR clears are gone - hardware t1_cache_init scrub
+  // (SCRUB_EN in bw_r_rf16x32) zeroes these arrays in the POR window;
+  // see port/T1_RESET_ARCH.md.
   //---------------------------------------------------------------
-  initial begin
-    cmp_top.iop.sparc0.ifu.icv.core.idcv_ary = 512'b0;
-`ifdef RTL_SPARC1
-    // R11: sparc1 twin of the R7 icache POR clear (same X-init mechanism;
-    // round-20: idcv_ary now under wrapper .core).
-    // same architectural exactness - cold cache, all misses).
-    cmp_top.iop.sparc1.ifu.icv.core.idcv_ary = 512'b0;
-`endif
-    $display("[cmp_top_env] icache valid array POR-cleared (R7) at %0t", $time);
-  end
 
-  // R10 (mmu_xlate): dcache valid array POR clear, the exact D-side
-  // mirror of the R7 icache clear above.  dva.rd_en = ifu_lsu_ld_inst_e
-  // (lsu.v:2005) reads the valid RAM on EVERY load; with DC=0 the array
-  // is never written, so it is pure X power-up state in the sim (real
-  // silicon powers up random and the valid bits are masked/initialized
-  // by the same cache-enable flows R7 documented).  The X survives
-  // harmlessly only as long as nothing consumes cache_way_hit: a
-  // bypassed access never hits the TLB, but a TRANSLATED hit feeds
-  // the translated tag into the L1 way compare (bw_r_tlb.v cache
-  // port logic), and the X valid bits then poison the load's PCX
-  // formation path - the first translated load wedges without ever
-  // issuing a request.  Clearing to 0 is architecturally exact for a
-  // cold cache (all misses) and inert for translation-off diags.
-  initial begin
-    cmp_top.iop.sparc0.lsu.dva.core.idcv_ary = 512'b0;
-`ifdef RTL_SPARC1
-    // R11: sparc1 twin of the R10 dcache POR clear. (round-20: idcv_ary now under wrapper .core)
-    cmp_top.iop.sparc1.lsu.dva.core.idcv_ary = 512'b0;
-`endif
-    $display("[cmp_top_env] dcache valid array POR-cleared (R10) at %0t", $time);
+  // +scrub_attack: adversarial scrub validation.  Poison all 64 VUAD
+  // array instances (4 sctags x 16 subarrays, 32 x 108-bit entries)
+  // with all-ones after t0 POR init settles and before any clock edge.
+  // If the hardware scrub fails, every L2 line looks valid+dirty with
+  // maximal architectural damage.
+  `define SCRUB_ATTACK_ONE(SCTAG, SUB) for (sa_i = 0; sa_i < 32; sa_i = sa_i + 1) cmp_top.iop.SCTAG.SUB.core.inq_ary[sa_i] = {108{1'b1}};
+  initial begin : scrub_attack_blk
+    integer sa_i;
+    if ($test$plusargs("scrub_attack")) begin
+      #1;
+      `SCRUB_ATTACK_ONE(sctag0, subarray_0)
+      `SCRUB_ATTACK_ONE(sctag0, subarray_1)
+      `SCRUB_ATTACK_ONE(sctag0, subarray_2)
+      `SCRUB_ATTACK_ONE(sctag0, subarray_3)
+      `SCRUB_ATTACK_ONE(sctag0, subarray_4)
+      `SCRUB_ATTACK_ONE(sctag0, subarray_5)
+      `SCRUB_ATTACK_ONE(sctag0, subarray_6)
+      `SCRUB_ATTACK_ONE(sctag0, subarray_7)
+      `SCRUB_ATTACK_ONE(sctag0, subarray_8)
+      `SCRUB_ATTACK_ONE(sctag0, subarray_9)
+      `SCRUB_ATTACK_ONE(sctag0, subarray_10)
+      `SCRUB_ATTACK_ONE(sctag0, subarray_11)
+      `SCRUB_ATTACK_ONE(sctag0, subarray_12)
+      `SCRUB_ATTACK_ONE(sctag0, subarray_13)
+      `SCRUB_ATTACK_ONE(sctag0, subarray_14)
+      `SCRUB_ATTACK_ONE(sctag0, subarray_15)
+      $display("[cmp_top_env] scrub_attack: VUAD sctag0 poisoned with all-ones at %0t", $time);
+      `SCRUB_ATTACK_ONE(sctag1, subarray_0)
+      `SCRUB_ATTACK_ONE(sctag1, subarray_1)
+      `SCRUB_ATTACK_ONE(sctag1, subarray_2)
+      `SCRUB_ATTACK_ONE(sctag1, subarray_3)
+      `SCRUB_ATTACK_ONE(sctag1, subarray_4)
+      `SCRUB_ATTACK_ONE(sctag1, subarray_5)
+      `SCRUB_ATTACK_ONE(sctag1, subarray_6)
+      `SCRUB_ATTACK_ONE(sctag1, subarray_7)
+      `SCRUB_ATTACK_ONE(sctag1, subarray_8)
+      `SCRUB_ATTACK_ONE(sctag1, subarray_9)
+      `SCRUB_ATTACK_ONE(sctag1, subarray_10)
+      `SCRUB_ATTACK_ONE(sctag1, subarray_11)
+      `SCRUB_ATTACK_ONE(sctag1, subarray_12)
+      `SCRUB_ATTACK_ONE(sctag1, subarray_13)
+      `SCRUB_ATTACK_ONE(sctag1, subarray_14)
+      `SCRUB_ATTACK_ONE(sctag1, subarray_15)
+      $display("[cmp_top_env] scrub_attack: VUAD sctag1 poisoned with all-ones at %0t", $time);
+      `SCRUB_ATTACK_ONE(sctag2, subarray_0)
+      `SCRUB_ATTACK_ONE(sctag2, subarray_1)
+      `SCRUB_ATTACK_ONE(sctag2, subarray_2)
+      `SCRUB_ATTACK_ONE(sctag2, subarray_3)
+      `SCRUB_ATTACK_ONE(sctag2, subarray_4)
+      `SCRUB_ATTACK_ONE(sctag2, subarray_5)
+      `SCRUB_ATTACK_ONE(sctag2, subarray_6)
+      `SCRUB_ATTACK_ONE(sctag2, subarray_7)
+      `SCRUB_ATTACK_ONE(sctag2, subarray_8)
+      `SCRUB_ATTACK_ONE(sctag2, subarray_9)
+      `SCRUB_ATTACK_ONE(sctag2, subarray_10)
+      `SCRUB_ATTACK_ONE(sctag2, subarray_11)
+      `SCRUB_ATTACK_ONE(sctag2, subarray_12)
+      `SCRUB_ATTACK_ONE(sctag2, subarray_13)
+      `SCRUB_ATTACK_ONE(sctag2, subarray_14)
+      `SCRUB_ATTACK_ONE(sctag2, subarray_15)
+      $display("[cmp_top_env] scrub_attack: VUAD sctag2 poisoned with all-ones at %0t", $time);
+      `SCRUB_ATTACK_ONE(sctag3, subarray_0)
+      `SCRUB_ATTACK_ONE(sctag3, subarray_1)
+      `SCRUB_ATTACK_ONE(sctag3, subarray_2)
+      `SCRUB_ATTACK_ONE(sctag3, subarray_3)
+      `SCRUB_ATTACK_ONE(sctag3, subarray_4)
+      `SCRUB_ATTACK_ONE(sctag3, subarray_5)
+      `SCRUB_ATTACK_ONE(sctag3, subarray_6)
+      `SCRUB_ATTACK_ONE(sctag3, subarray_7)
+      `SCRUB_ATTACK_ONE(sctag3, subarray_8)
+      `SCRUB_ATTACK_ONE(sctag3, subarray_9)
+      `SCRUB_ATTACK_ONE(sctag3, subarray_10)
+      `SCRUB_ATTACK_ONE(sctag3, subarray_11)
+      `SCRUB_ATTACK_ONE(sctag3, subarray_12)
+      `SCRUB_ATTACK_ONE(sctag3, subarray_13)
+      `SCRUB_ATTACK_ONE(sctag3, subarray_14)
+      `SCRUB_ATTACK_ONE(sctag3, subarray_15)
+      $display("[cmp_top_env] scrub_attack: VUAD sctag3 poisoned with all-ones at %0t", $time);
+    end
   end
+  `undef SCRUB_ATTACK_ONE
+
 
 `ifndef RTL_IOBDG
   //------------------------------------------------------------------

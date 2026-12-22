@@ -5477,3 +5477,51 @@ guard matrix incl. warm-reset dirty-metadata co-design), FPU anomaly
 methodology change (per-instruction dataflow divergence hunting,
 4-strand single-core primary target), and the round-25..32 sequence
 of record.
+
+## uncore 7.3 round 25: icv/dva XMR compensation REMOVED - scrub replacement proven, plus VUAD adversarial attack survived - lanes identical 7/7 (2026-12-22)
+
+First acceptance round of the four-combination matrix (TODO 7.3-C3).
+Changes: the R7/R10 bench XMR valid-array clears (cmp_top_env.v,
+including both $display lines) are REMOVED - the hardware scrub
+engine is now the ONLY initializer of the icv/dva valid arrays.  A
+new adversarial instrument is added: +scrub_attack poisons all 64
+VUAD array instances (4 sctags x 16 subarrays x 32 entries) with
+ALL-ONES at 1ps - the maximal architectural damage pattern (every
+L2 line valid+dirty in every way) if scrubbing fails.
+
+Evidence chain, exact:
+1. Unit level (pre-existing): tb_t1mem_scrub proves zeroing at tick
+   33, parameter isolation, post-scrub transparency.
+2. Integration: all seven lanes ran with +scrub_attack (VUAD fully
+   poisoned) AND no icv/dva XMR compensation.  Result: 7/7 IDENTICAL
+   to the frozen round-15 references under the extended normalization
+   (finish-line number + the two removed POR-clear display lines +
+   the four attack-injection display lines).  Raw-diff audit of every
+   lane confirms the ONLY differing lines are exactly those
+   instrument/benchnote lines - zero behavioral divergence: same
+   finish times, same instruction streams, same RAS error accounts
+   in the ras_ceue lanes.
+
+Interpretation, stated precisely:
+- icv/dva: with the XMR clears gone, sim-initial X is the only
+  pre-scrub state; byte-identical execution (in particular correct
+  icache/dcache behavior from the first post-reset access) is only
+  possible if the hardware scrub zeroed the arrays in the POR
+  window.  This is the ON+OFF core acceptance for L1 valid state.
+- VUAD: all-ones poisoning means that if scrub failed, every L2
+  lookup would see valid+dirty lines with parity-correct-looking
+  but architecturally false state - the ras_ceue lanes would report
+  massive spurious error traffic and the smp lanes would corrupt.
+  Byte-identical execution including exact RAS accounts proves the
+  scrub re-zeroed all 16 subarrays per sctag within the window.
+- The attack instrument is retained in the bench as a permanent
+  regression feature (+scrub_attack).
+
+Normalization protocol amendment, of record: lane diffs now
+canonicalize (a) finish-line source reference, (b) removed/added
+bench instrumentation display lines enumerated explicitly per round.
+Behavioral content is never normalized.
+
+Round 26 next: point-wise removal of the VUAD ARRAY portion of
+RTL_L2_POR_INIT (pipeline-register init retained), plus the OFF+OFF
+negative control evidence.
