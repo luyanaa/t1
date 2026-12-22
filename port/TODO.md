@@ -276,9 +276,13 @@ implemented - locked-entry item = survives-replacement/demap-all.
 Round 6 closed (5.1-r6): sun4v real-address semantics green both
 modes (mmu_ra: virtual/bypass/real-translated selection exact,
 TTE-driven RA->PA formation, exactly-one real miss tt 0x3f);
-partition-id proven UNSUPPORTED (mmu_pid negative proof: the PID
-register write form is outside the async-supported decode, traps
-tt 0x5 - the pid cam column exists but can never discriminate).
+partition-id proven ENFORCED (mmu_pid positive proof, round 6
+in DIAG_STATUS: same-VA entries at pid 1/2 map to distinct PAs and
+hit independently, pid 3 misses exactly once; the earlier tt-0x5
+storms were red-mode cascades, not decode failure.  Structural
+consequence of record: with IM=1 no code can execute at pid!=0).
+NOTE: an earlier draft of this line claimed UNSUPPORTED - wrong,
+corrected 2026-12-22 per review.
 Overlapping translations forbidden in the behavioral TLB (multi-
 hit X-poisons hitting entries, bw_r_tlb.v:1446-1455) - design rule
 of record.  5.1 CLOSED.
@@ -457,3 +461,99 @@ not an ASIC reset strategy.
   tag SRAM, valid/dirty arrays, TLB CAM, integer/FP RF, directory -
   with FPGA (BRAM/LUTRAM/FF) and ASIC (SRAM macro/RF/CAM) targets.
   This stage determines the generator's PPA ceiling.
+
+### [-] 7.3 post-review correction program (user review 2026-12-22, integrated verbatim - these items GOVERN the next rounds)
+
+Review verdicts adopted as binding corrections:
+
+A. AXI backend (7.1 addenda - NOT production-ready yet):
+   1. BRESP error handling is observability, not disposal: sticky
+      wr_err + slot release can lose the only dirty copy after WR_ACK.
+      Required architectural choice: bounded retry (recoverable) vs
+      machine-check/fatal (unrecoverable); forbidden to leave errors
+      in internal sticky bits while the system runs unaware.
+   2. SoC export: dram_axi.v embeds axi_sram_model internally - the
+      sim model must be separated from the synthesizable boundary.
+      Target shape: t1_soc_top { t1_cmp, t1_reset_ctl, t1_iob,
+      t1_axi_mem { AXI4 master ports, ECC backend policy } } - note
+      ordinary DDR controllers do not carry the ECC RUSER/WUSER
+      semantics the current model relies on.
+   3. 32/32 regression != memory paths verified: writeback counts are
+      ZERO in the system regression (working sets cache-resident).
+      Dirty eviction / writeback pressure / AXI stall are separate
+      signoff items: mem_evict, multi-bank dirty eviction, random AXI
+      backpressure, RAW/WAR/WAW cross pressure, multi-RID interleave,
+      BRESP error injection.
+
+B. SRAM generator truth-in-labeling: what rounds 18-23 delivered is
+   logical primitive extraction, NOT a synthesizable hardware
+   contract.  Per-type hard problems of record: L1 D$ dual-edge
+   access + collision; L1 I$ array organization + multi-port read;
+   L2 data banked arrays + word mask + dual-way write; L2 tag CAM
+   compare + collision semantics; TLB CAM+RAM+replacement state;
+   directory CAM + precise invalidation; IRF 3R2W + windowing +
+   cross-cycle save/restore; FRF dual-half write + port conflict.
+   dcd collision outcome depends on Icarus process ordering of the
+   two negedge blocks - fine for baseline validation, NOT a hardware
+   contract.  Next step: collision-reachability analysis per type -
+   guarantee old-data, guarantee new-data, or prove controller-side
+   collision impossibility.
+
+C. Reset infrastructure P0s (govern rounds 27-28):
+   1. Scrub FSM itself depends on initial blocks (bootstrapping
+      problem - acceptable for FPGA config-init, NOT for generic
+      ASIC).  Round 27: unified t1_reset_ctl provides controller reset
+      + scrub_start; no standalone initial-dependent scrub start.
+   2. No hardware dependency between scrub_done and system reset
+      release.  Required boot order: raw POR -> cluster clocks on ->
+      control-state init -> parallel scrub L1-valid + L2-VUAD -> all
+      init_done synchronized -> release CCX/L2/CPU functional reset ->
+      boot ROM.  A dead clock domain must HOLD the system in reset,
+      never time-out-and-continue.
+   3. Four-combination acceptance matrix (rounds 25-26):
+      scrub OFF + compensations ON  = golden baseline PASS;
+      scrub ON  + compensations ON  = round 24 PASS (done);
+      scrub ON  + compensations OFF = MUST PASS (core acceptance);
+      scrub OFF + compensations OFF = negative control, MUST expose
+      uninitialized state.  Point-wise removal only (L1 XMR, VUAD
+      array init) - RTL_L2_POR_INIT still carries other arrays and
+      pipeline init, no global removal.
+   4. P1 scan/BIST guard coverage: scan-mode POR, MBIST ownership,
+      early POR release, clock-gating/late-start, re-POR during
+      scrub, warm-reset must NOT clear dirty metadata (co-design with
+      the dirty-writeback error policy - dirty bits are data, not
+      mere state), ASIC no-initial startup.
+
+D. Verification corrections:
+   1. TSO: the round-8 relaxed-outcome impossibility claim is scoped
+      to the CURRENT implementation/testbench - not a proof for
+      future 8-bank L2, asymmetric contention, multiple outstanding
+      AXI transactions, new NoC, or non-blocking caches.  Litmus
+      stays as regression; ADD assertions on MEMBAR retirement and
+      STB drain conditions.
+   2. MMU partition-ID: FIXED in this file (was wrongly UNSUPPORTED -
+      positive proof stands).
+   3. FPU concurrency anomaly: stop broad guessing - move to
+      per-instruction dataflow divergence verification (FP issue ->
+      FRF operand read -> PCX operand -> FPU result -> CPX FP_RET ->
+      FRF writeback -> dependent read), logging core/thread/seq/
+      opcode/rs/rd/operands/expected/actual per transaction, target
+      FIRST divergence.  Primary reproduction target: 4 strands
+      single core, then scale to 2x4.  Does not block reset infra or
+      integer-only SoC progress.
+
+E. Round sequence of record (supersedes ad-hoc ordering):
+   25  remove L1 valid XMR init              -> 7/7 frozen identical
+   26  remove VUAD array POR init            -> cold-boot + RAS PASS
+   27  synthesizable t1_reset_ctl            -> no scrub-FSM initial
+   28  global init_done barrier              -> short-POR/late-clock
+                                                negative tests PASS
+   29  SRAM golden harness + FPGA mapping    -> auto diff + resource
+                                                report
+   30  real AXI4 master export + error iface -> independent AXI slave
+                                                stress validation
+   31  IOB/UCB + clock spine + boot path     -> no critical functional
+                                                bench force
+   32  minimal pre-FPGA SoC                  -> standalone Boot ROM,
+                                                UART, timer, DDR
+   FPU anomaly tracked continuously in parallel.

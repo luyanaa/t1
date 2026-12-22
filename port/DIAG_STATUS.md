@@ -4290,7 +4290,7 @@ and write-write serialization are CLOSED.  Remaining in 5.2: 16B-
 subline false sharing, 8-thread concurrent CAS/load/store/IPI,
 4-bank directory replacement pressure (STREAM).
 
-## post-D validation 5.2/5.3 round 8: false sharing, 8-thread CAS storm green; TSO store-buffering litmus - the relaxed outcome is architecturally impossible, explained structurally (2026-12-19)
+## post-D validation 5.2/5.3 round 8: false sharing, 8-thread CAS storm green; TSO store-buffering litmus - the relaxed outcome is architecturally impossible IN THIS IMPLEMENTATION, explained structurally (2026-12-19) [claim re-scoped 2026-12-22: implementation/testbench-specific, not a proof for future interconnect/cache configurations - see the review-integration note at the end of this document]
 
 - **smp_fshare green BOTH modes** (proto p52fsh_p1 + legacy
   p52fsh_l1).  Non-vacuous: 64 iterations x 2 stores per core onto
@@ -5447,3 +5447,33 @@ scrub can REPLACE the compensations is the next round's work
 
 Also fixed in pass: deepwork state - sramgen stream tombstoned
 (completed), resetctl stream active.
+
+## review-integration note: TSO claim re-scoped + MMU PID correction (2026-12-22)
+
+User review correction, of record: the round-8 claim that the
+store-buffering relaxed outcome is "architecturally impossible" is
+hereby SCOPED to the current implementation and testbench (shared
+interconnect latency making the load's L2 traversal and the STB
+drain isomorphic).  It is NOT a proof for future configurations:
+8-bank L2, asymmetric bank contention, multiple outstanding AXI
+transactions, a new NoC/crossbar, or non-blocking caches can each
+break the timing isomorphism.  The litmus diags (smp_tso,
+smp_tso_nomembar) remain in regression as implementation witnesses;
+assertions on MEMBAR retirement and STB drain conditions are a
+standing open item (TODO 7.3-D1).
+
+MMU partition-id: the stale TODO claim of UNSUPPORTED was wrong and
+has been corrected in TODO.md - the round-6 positive proof in this
+document (same-VA distinct-PA per pid, independent hits, pid-3 miss)
+is the verdict of record.
+
+Also adopted from the same review (full integration in TODO.md
+section 7.3): AXI-backend error-disposal and SoC-export addenda,
+memory-path signoff items, SRAM-generator truth-in-labeling (logical
+extraction != hardware contract; collision-reachability analysis
+required), reset-infrastructure P0s (scrub-FSM initial bootstrap,
+init_done barrier, four-combination acceptance matrix, scan/BIST
+guard matrix incl. warm-reset dirty-metadata co-design), FPU anomaly
+methodology change (per-instruction dataflow divergence hunting,
+4-strand single-core primary target), and the round-25..32 sequence
+of record.

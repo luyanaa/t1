@@ -246,3 +246,43 @@ write interfaces; `TODO.md:427-447` holds the remaining task. Suggested order:
 4. Keep the `cluster_cken`/`rclk` X monitors active; any forceless build failing them is the structural build-gap signal (out of this lane's scope).
 
 *End of architecture specification.*
+
+
+## 8. Amendment: review P0/P1 items (2026-12-22, binding)
+
+Post-review corrections that AMEND the architecture above:
+
+1. **P0 - scrub FSM bootstrapping.** The current wrapper scrub FSMs
+   initialize their state with `initial` blocks - acceptable for FPGA
+   configuration-init, NOT for a generic ASIC flow.  Round 27 replaces
+   standalone scrub start: a unified synthesizable `t1_reset_ctl` provides
+   the controller reset and `scrub_start`/`init_done` handshake.  The
+   wrapper FSM becomes a slave engine; its `initial` dependence is
+   removed when the controller lands.
+
+2. **P0 - init_done barrier.** Scrub completion currently has no hardware
+   coupling to system reset release: if reset releases early or a clock
+   domain never starts, functional units could begin against uninitialized
+   state (today mitigated only by the frozen bench's long POR window).
+   Required boot order: raw POR -> cluster clocks on -> control-state
+   init -> parallel scrub (L1 valid + L2 VUAD) -> all init_done
+   synchronized -> release CCX/L2/CPU functional reset -> boot ROM.  A
+   dead clock domain must HOLD the system in reset - no timeout-and-
+   continue.  Round 28 implements the barrier plus negative tests
+   (short POR, late/missing clock).
+
+3. **Four-combination acceptance matrix** governing rounds 25-26:
+   scrub/compensations OFF+ON = golden baseline; ON+ON = round 24;
+   ON+OFF = core acceptance (must pass); OFF+OFF = negative control
+   (must expose uninitialized state - proving the tests are sensitive).
+
+4. **P1 - scan/BIST guard coverage matrix:** scan-mode POR, MBIST
+   ownership, early POR release, clock-gated/late clock start, re-POR
+   during scrub, warm-reset MUST NOT clear dirty metadata (dirty bits
+   are DATA - co-designed with the dirty-writeback error policy, not
+   merely scrubbed away), ASIC no-initial startup.
+
+5. **Point-wise removal discipline:** `RTL_L2_POR_INIT` still carries
+   initialization for other arrays and for pipeline registers; it is
+   removed POINT-WISE (VUAD array init only) never globally, until the
+   remaining consumers have their own honest reset paths.
