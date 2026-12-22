@@ -5404,3 +5404,46 @@ equivalence bar already in place.
 RESET_SRAM_72_CENSUS.md (scrub valid/dirty/directory/TLB state,
 NOT data SRAMs) - now greatly simplified because all arrays expose
 uniform write interfaces.
+
+## uncore 7.2 round 24: t1_cache_init scrub engine implemented + wired - unit golden 19/19, seven-lane identical 7/7 (non-interference) (2026-12-22)
+
+First reset-architecture implementation round, following the oracle-
+reviewed design in port/T1_RESET_ARCH.md (new, 248 lines - the full
+t1_reset_ctl + t1_cache_init specification: scope/non-goals, scrub
+architecture, validation invariant, control-state inventory,
+warm-reset semantics, firmware-owned exclusions).
+
+Scrub engine (t1_cache_init): the bw_r_rf16x32 and bw_r_rf32x108
+WRAPPERS gain a parameter-gated (SCRUB_EN, default 0) one-shot
+behavioral scrub FSM.  Cores untouched - they remain pure protocol
+models.  Trigger: first posedge rclk with reset_l low and se==0
+(scan guard).  The FSM walks all 32 write addresses with din=0,
+bit_wen/word_wen all-ones, overriding core reset_l=1 / rst_tri_en=0 /
+sehold=0 / rd_en=0 and masking dout=0, then one DRAIN cycle, then
+permanently transparent.  Runs to completion regardless of reset_l
+rising mid-scrub.  Unit bench tb_t1mem_scrub proves: preload of all-
+ones scrubbed to zero at tick 33 for both types, dout zero
+throughout, transparent operation after done, and SCRUB_EN=0
+isolation (arrays survive reset with default parameter - all 18
+pre-existing goldens untouched).
+
+Integration wiring: #(.SCRUB_EN(1)) at exactly the 18 valid/dirty
+state sites - icv/dva in sparc_ifu/lsu and all 16 VUAD subarrays in
+sctag.  Census confirmed no other rf16x32/rf32x108 instances exist
+in the design, so no non-VUAD array is affected.  ALL 16 subarrays
+scrub (both VD in 8..15 and UA used/alloc in 0..7) per the oracle
+correction: RTL_L2_POR_INIT cleared all 16 and used/alloc feeds
+read/parity paths.
+
+Integration evidence: netlists rebuilt x2 (elaboration PASS),
+seven-lane set identical 7/7 under normalized compare vs frozen
+round-15 references.  Interpretation, stated precisely: this pass
+proves NON-INTERFERENCE - the scrub writes (32 cycles of zeros in
+the POR window) perturb no functional path, with the bench XMR
+clears and RTL_L2_POR_INIT still in place.  Scrub EFFECTIVENESS is
+proven at unit level (tick-33 zeroing); the integration proof that
+scrub can REPLACE the compensations is the next round's work
+(compensation removal).
+
+Also fixed in pass: deepwork state - sramgen stream tombstoned
+(completed), resetctl stream active.

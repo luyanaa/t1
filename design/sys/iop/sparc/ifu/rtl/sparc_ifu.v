@@ -1786,7 +1786,7 @@ module sparc_ifu (/*AUTOARG*/
                     .rd_en         (fcl_icv_rdreq_bf),
                     .wr_en         (fcl_icv_wrreq_bf));
  */
-   bw_r_rf16x32  icv(/*AUTOINST*/
+   bw_r_rf16x32 #(.SCRUB_EN(1)) icv(/*AUTOINST*/
                      // Outputs
                      .dout              (icv_itlb_valid_f[3:0]), // Templated
                      .so                (short_so0),             // Templated

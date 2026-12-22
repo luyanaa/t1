@@ -1991,7 +1991,7 @@ bw_r_dcd dcache (
              .wr_en              (lsu_dtagv_wr_vld_e));
 */   
 
-bw_r_rf16x32 dva ( 
+bw_r_rf16x32 #(.SCRUB_EN(1)) dva ( 
                   .so                   (short_scan0_1),
                   .si                   (short_si0),
                    /*AUTOINST*/

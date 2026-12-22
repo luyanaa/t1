@@ -4402,7 +4402,7 @@ sctag_dirrep		dirrep(
                            .word_wen    (word_en_r@[3:0])); */
 
 
-	bw_r_rf32x108 	subarray_0(
+	bw_r_rf32x108 #(.SCRUB_EN(1)) subarray_0(
                              .so        (scannet_93),                      
                              .rst_tri_en(mem_write_disable_0_buf_m),
                              .rclk      (rclk),                 
@@ -4443,7 +4443,7 @@ sctag_dirrep		dirrep(
                               .mux1_l_sel(mux1_l_sel_r0[3:0]),   // Templated
                               .mux2_sel (mux2_sel_r0));           // Templated
 
-	bw_r_rf32x108 	subarray_1(
+	bw_r_rf32x108 #(.SCRUB_EN(1)) subarray_1(
                              .so        (scannet_94),                      
                              .rst_tri_en(mem_write_disable_0_buf_m),
                              .rclk      (rclk),                 
@@ -4468,7 +4468,7 @@ sctag_dirrep		dirrep(
 
 // ROW 2
 
-	bw_r_rf32x108 	subarray_2(
+	bw_r_rf32x108 #(.SCRUB_EN(1)) subarray_2(
 			     .so        (scannet_95),
                              .rst_tri_en(mem_write_disable_1_buf_m),
                              .rclk      (rclk),
@@ -4497,7 +4497,7 @@ sctag_dirrep		dirrep(
                               .mux1_h_sel(mux1_h_sel_r2[3:0]),   // Templated
                               .mux1_l_sel(mux1_l_sel_r2[3:0]),   // Templated
                               .mux2_sel (mux2_sel_r2));           // Templated
-	bw_r_rf32x108 	subarray_3(
+	bw_r_rf32x108 #(.SCRUB_EN(1)) subarray_3(
 			     .so        (scannet_96),
                              .rst_tri_en(mem_write_disable_1_buf_m),
                              .rclk      (rclk),
@@ -4559,7 +4559,7 @@ sctag_dirrep		dirrep(
 
 // ROw 4 
 
-        bw_r_rf32x108   subarray_4(
+        bw_r_rf32x108 #(.SCRUB_EN(1)) subarray_4(
 			     .so        (scannet_97),                      
                              .rst_tri_en(mem_write_disable_0_buf_n),
                              .rclk      (rclk),                 
@@ -4588,7 +4588,7 @@ sctag_dirrep		dirrep(
                                     .mux1_h_sel(mux1_h_sel_r4[3:0]), // Templated
                                     .mux1_l_sel(mux1_l_sel_r4[3:0]), // Templated
                                     .mux2_sel(mux2_sel_r4));      // Templated
-        bw_r_rf32x108   subarray_5(
+        bw_r_rf32x108 #(.SCRUB_EN(1)) subarray_5(
 			     .so        (scannet_98),                      
                              .rst_tri_en(mem_write_disable_0_buf_n),
                              .rclk      (rclk),                 
@@ -4611,7 +4611,7 @@ sctag_dirrep		dirrep(
 
 
 // Row 6 
-        bw_r_rf32x108   subarray_6(
+        bw_r_rf32x108 #(.SCRUB_EN(1)) subarray_6(
 			     .so        (scannet_99),                      
                              .rst_tri_en(mem_write_disable_1_buf_n),
                              .rclk      (rclk),                 
@@ -4640,7 +4640,7 @@ sctag_dirrep		dirrep(
                                     .mux1_h_sel(mux1_h_sel_r6[3:0]), // Templated
                                     .mux1_l_sel(mux1_l_sel_r6[3:0]), // Templated
                                     .mux2_sel(mux2_sel_r6));      // Templated
-        bw_r_rf32x108   subarray_7(
+        bw_r_rf32x108 #(.SCRUB_EN(1)) subarray_7(
 			     .so        (scannet_100),                      
                              .rst_tri_en(mem_write_disable_1_buf_n),
                              .rclk      (rclk),                 
@@ -4678,7 +4678,7 @@ sctag_dirrep		dirrep(
                            .word_wen    (word_en_r@"(- @ 8)"[3:0]));
 */
 
-        bw_r_rf32x108   subarray_8(
+        bw_r_rf32x108 #(.SCRUB_EN(1)) subarray_8(
                              .so        (scannet_102),                      
                              .rst_tri_en(mem_write_disable_0_buf_m),
                              .rclk      (rclk),                 
@@ -4719,7 +4719,7 @@ sctag_dirrep		dirrep(
                                     .mux1_l_sel(mux1_l_sel_r0[3:0]), // Templated
                                     .mux2_sel(mux2_sel_r0));      // Templated
 
-        bw_r_rf32x108   subarray_9(
+        bw_r_rf32x108 #(.SCRUB_EN(1)) subarray_9(
                              .so        (scannet_103),                      
                              .rst_tri_en(mem_write_disable_0_buf_m),
                              .rclk      (rclk),                 
@@ -4743,7 +4743,7 @@ sctag_dirrep		dirrep(
 
 // ROW 2 col1
 
-        bw_r_rf32x108   subarray_10(
+        bw_r_rf32x108 #(.SCRUB_EN(1)) subarray_10(
 			     .so        (scannet_104),
                              .rst_tri_en(mem_write_disable_1_buf_m),
                              .rclk      (rclk),
@@ -4772,7 +4772,7 @@ sctag_dirrep		dirrep(
                                      .mux1_h_sel(mux1_h_sel_r2[3:0]), // Templated
                                      .mux1_l_sel(mux1_l_sel_r2[3:0]), // Templated
                                      .mux2_sel(mux2_sel_r2));     // Templated
-        bw_r_rf32x108   subarray_11(
+        bw_r_rf32x108 #(.SCRUB_EN(1)) subarray_11(
 			     .so        (scannet_105),
                              .rst_tri_en(mem_write_disable_1_buf_m),
                              .rclk      (rclk),
@@ -4832,7 +4832,7 @@ sctag_dirrep		dirrep(
 */
 // ROW 4 col1
 
-        bw_r_rf32x108   subarray_12(
+        bw_r_rf32x108 #(.SCRUB_EN(1)) subarray_12(
 			     .so        (scannet_106),                      
                              .rst_tri_en(mem_write_disable_0_buf_n),
                              .rclk      (rclk),                 
@@ -4861,7 +4861,7 @@ sctag_dirrep		dirrep(
                                      .mux1_h_sel(mux1_h_sel_r4[3:0]), // Templated
                                      .mux1_l_sel(mux1_l_sel_r4[3:0]), // Templated
                                      .mux2_sel(mux2_sel_r4));     // Templated
-        bw_r_rf32x108   subarray_13(
+        bw_r_rf32x108 #(.SCRUB_EN(1)) subarray_13(
 			     .so        (scannet_107),                      
                              .rst_tri_en(mem_write_disable_0_buf_n),
                              .rclk      (rclk),                 
@@ -4885,7 +4885,7 @@ sctag_dirrep		dirrep(
 
 // ROW 6 col1
 
-        bw_r_rf32x108   subarray_14(
+        bw_r_rf32x108 #(.SCRUB_EN(1)) subarray_14(
 			     .so        (scannet_108),                      
                              .rst_tri_en(mem_write_disable_1_buf_n),
                              .rclk      (rclk),                 
@@ -4914,7 +4914,7 @@ sctag_dirrep		dirrep(
                                      .mux1_h_sel(mux1_h_sel_r6[3:0]), // Templated
                                      .mux1_l_sel(mux1_l_sel_r6[3:0]), // Templated
                                      .mux2_sel(mux2_sel_r6));     // Templated
-        bw_r_rf32x108   subarray_15(
+        bw_r_rf32x108 #(.SCRUB_EN(1)) subarray_15(
 			     .so        (scannet_109),                      
                              .rst_tri_en(mem_write_disable_1_buf_n),
                              .rclk      (rclk),                 
