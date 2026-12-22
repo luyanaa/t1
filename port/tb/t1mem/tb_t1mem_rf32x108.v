@@ -29,7 +29,8 @@ module tb_t1mem_rf32x108;
     .sel_rdaddr1(sel_rdaddr1), .wr_adr(wr_adr),
     .read_en(read_en), .wr_en(wr_en), .word_wen(word_wen),
     .rst_tri_en(rst_tri_en), .rclk(rclk), .se(se), .si(si),
-    .reset_l(reset_l), .sehold(sehold)
+    .reset_l(reset_l), .sehold(sehold),
+    .scrub_start(1'b0), .scrub_rst_l(1'b1), .scrub_done()
   );
 
   task tick;

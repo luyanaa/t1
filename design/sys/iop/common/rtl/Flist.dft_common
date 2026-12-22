@@ -22,6 +22,7 @@
 -v cluster_header_sync.v
 -v cluster_header_dup.v
 -v cluster_header_ctu.v
+-v t1_reset_ctl.v
 -v ../../analog/bw_clk/rtl/bw_clk_cclk_sync.v
 -v ../../analog/bw_clk/rtl/bw_clk_cclk_scanlasr_2x.v
 //-v dftlib.v

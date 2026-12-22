@@ -44,7 +44,8 @@ module tb_t1mem_rf16x32;
     .rst_tri_en(rst_tri_en),
     .rd_adr1(rd_adr1), .rd_adr2(rd_adr2), .rd_adr1_sel(rd_adr1_sel),
     .rd_en(rd_en), .wr_adr(wr_adr), .wr_en(wr_en), .bit_wen(bit_wen),
-    .din(din)
+    .din(din),
+    .scrub_start(1'b0), .scrub_rst_l(1'b1), .scrub_done()
   );
 
   task tick;

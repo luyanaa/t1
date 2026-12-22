@@ -24,7 +24,7 @@ module sctag (/*AUTOARG*/
    sctag_dram_wr_req, sctag_jbi_iq_dequeue, sctag_jbi_wib_dequeue, 
    sctag_dbgbus_out, sctag_clk_tr, sctag_ctu_mbistdone, 
    sctag_ctu_mbisterr, sctag_ctu_scanout, sctag_scbuf_scanout, 
-   sctag_efc_fuse_data, 
+   sctag_efc_fuse_data, cluster_init_done,
    // Inputs
    pcx_sctag_data_rdy_px1, pcx_sctag_data_px2, pcx_sctag_atm_px1, 
    cpx_sctag_grant_cx, scdata_sctag_decc_c6, scbuf_sctag_ev_uerr_r5, 
@@ -39,7 +39,8 @@ module sctag (/*AUTOARG*/
    scdata_sctag_scanout, ctu_tst_macrotest, ctu_tst_pre_grst_l, 
    ctu_tst_scan_disable, ctu_tst_scanmode, ctu_tst_short_chain, 
    efc_sctag_fuse_clk1, efc_sctag_fuse_clk2, efc_sctag_fuse_ashift, 
-   efc_sctag_fuse_dshift, efc_sctag_fuse_data
+   efc_sctag_fuse_dshift, efc_sctag_fuse_data,
+   ctl_scrub_rst_l, ctl_scrub_start
    );
 
 //////////////////////////////////////////////////////////////////////////////
@@ -156,6 +157,11 @@ input	       	gdbginit_l;
 input		cluster_cken;
 input 		cmp_gclk;                // global clock input to cluster header
 input 		global_shift_enable;     //scan shift enable signal
+
+// round 27/28 cluster scrub controls from t1_reset_ctl (asynchronous to rclk)
+input		ctl_scrub_rst_l;
+input		ctl_scrub_start;
+output		cluster_init_done;       // all 16 VUAD subarrays scrubbed
 
 
 output  [40:0]  sctag_dbgbus_out ; // 40 bit output
@@ -401,6 +407,33 @@ wire	[3:0]	dc_rw_dec_c4_buf_row2;
 wire	[3:0]	dc_rw_dec_c4_buf_row3;
 wire	[6:0]	csr_bist_wr_data_c8;
 wire		rclk;
+
+// Round 27/28: synchronize cluster scrub reset/start into rclk
+// (T1_RESET_ARCH.md section 8).  cl_scrub_rst_n is async-assert on
+// ctl_scrub_rst_l and 2FF-synchronous release; cl_scrub_start is a 2FF
+// level synchronizer.  cluster_init_done is fail-closed: 0 while scrub
+// reset is asserted or any of the 16 VUAD subarray scrubs is incomplete.
+wire		cl_scrub_rst_n;
+wire		cl_scrub_start;
+wire [15:0]	subarray_scrub_done;
+reg		cl_scrub_rst_ff1, cl_scrub_rst_ff2;
+reg		cl_scrub_start_ff1, cl_scrub_start_ff2;
+always @(posedge rclk or negedge ctl_scrub_rst_l) begin
+   if (!ctl_scrub_rst_l) begin
+      cl_scrub_rst_ff1   <= 1'b0;
+      cl_scrub_rst_ff2   <= 1'b0;
+      cl_scrub_start_ff1 <= 1'b0;
+      cl_scrub_start_ff2 <= 1'b0;
+   end else begin
+      cl_scrub_rst_ff1   <= 1'b1;
+      cl_scrub_rst_ff2   <= cl_scrub_rst_ff1;
+      cl_scrub_start_ff1 <= ctl_scrub_start;
+      cl_scrub_start_ff2 <= cl_scrub_start_ff1;
+   end
+end
+assign cl_scrub_rst_n   = cl_scrub_rst_ff2;
+assign cl_scrub_start   = cl_scrub_start_ff2;
+assign cluster_init_done = cl_scrub_rst_n & (&subarray_scrub_done);
 wire	[33:0]	arbdata_wr_data_c2 ;
 wire 	[25:0]  vuad_dp_diag_data_c7_buf;   
 
@@ -4410,6 +4443,9 @@ sctag_dirrep		dirrep(
                              .si        (scannet_92_a_rep1),
                              .reset_l   (areset_l_0_buf_m),
                              .sehold(sehold_0_buf_m),
+                             .scrub_rst_l(cl_scrub_rst_n),
+                             .scrub_start(cl_scrub_start),
+                             .scrub_done(subarray_scrub_done[0]),
 			/*AUTOINST*/
                              // Outputs
                              .dout      (data_in_h_r0[107:0]),   // Templated
@@ -4451,6 +4487,9 @@ sctag_dirrep		dirrep(
                              .si        (scannet_93),
                              .reset_l   (areset_l_0_buf_m),
                              .sehold(sehold_0_buf_m),
+                             .scrub_rst_l(cl_scrub_rst_n),
+                             .scrub_start(cl_scrub_start),
+                             .scrub_done(subarray_scrub_done[1]),
                                 /*AUTOINST*/
                              // Outputs
                              .dout      (data_in_h_r1[107:0]),   // Templated
@@ -4476,6 +4515,9 @@ sctag_dirrep		dirrep(
                              .si        (scannet_94),
                              .reset_l   (areset_l_1_buf_m),
                              .sehold(sehold_1_buf_m),
+                             .scrub_rst_l(cl_scrub_rst_n),
+                             .scrub_start(cl_scrub_start),
+                             .scrub_done(subarray_scrub_done[2]),
 			      /*AUTOINST*/
                              // Outputs
                              .dout      (data_in_h_r2[107:0]),   // Templated
@@ -4505,6 +4547,9 @@ sctag_dirrep		dirrep(
                              .si        (scannet_95),
                              .reset_l   (areset_l_1_buf_m),
                              .sehold(sehold_1_buf_m),
+                             .scrub_rst_l(cl_scrub_rst_n),
+                             .scrub_start(cl_scrub_start),
+                             .scrub_done(subarray_scrub_done[3]),
 			/*AUTOINST*/
                              // Outputs
                              .dout      (data_in_h_r3[107:0]),   // Templated
@@ -4567,6 +4612,9 @@ sctag_dirrep		dirrep(
                              .si        (scannet_96),
                              .reset_l   (areset_l_0_buf_n),
                              .sehold(sehold_0_buf_n),
+                             .scrub_rst_l(cl_scrub_rst_n),
+                             .scrub_start(cl_scrub_start),
+                             .scrub_done(subarray_scrub_done[4]),
                               /*AUTOINST*/
                                    // Outputs
                                    .dout(data_in_h_r4[107:0]),   // Templated
@@ -4596,6 +4644,9 @@ sctag_dirrep		dirrep(
                              .si        (scannet_97),
                              .reset_l   (areset_l_0_buf_n),
                              .sehold(sehold_0_buf_n),
+                             .scrub_rst_l(cl_scrub_rst_n),
+                             .scrub_start(cl_scrub_start),
+                             .scrub_done(subarray_scrub_done[5]),
                               /*AUTOINST*/
                                    // Outputs
                                    .dout(data_in_h_r5[107:0]),   // Templated
@@ -4619,6 +4670,9 @@ sctag_dirrep		dirrep(
                              .si        (scannet_98),
                              .reset_l   (areset_l_1_buf_n),
                              .sehold(sehold_1_buf_n),
+                             .scrub_rst_l(cl_scrub_rst_n),
+                             .scrub_start(cl_scrub_start),
+                             .scrub_done(subarray_scrub_done[6]),
                               /*AUTOINST*/
                                    // Outputs
                                    .dout(data_in_h_r6[107:0]),   // Templated
@@ -4648,6 +4702,9 @@ sctag_dirrep		dirrep(
                              .si        (scannet_99),
                              .reset_l   (areset_l_1_buf_n),
                              .sehold(sehold_1_buf_n),
+                             .scrub_rst_l(cl_scrub_rst_n),
+                             .scrub_start(cl_scrub_start),
+                             .scrub_done(subarray_scrub_done[7]),
 					/*AUTOINST*/
                                    // Outputs
                                    .dout(data_in_h_r7[107:0]),   // Templated
@@ -4686,6 +4743,9 @@ sctag_dirrep		dirrep(
                              .si        (scannet_101),
                              .reset_l   (areset_l_0_buf_m),
                              .sehold(sehold_0_buf_m),
+                             .scrub_rst_l(cl_scrub_rst_n),
+                             .scrub_start(cl_scrub_start),
+                             .scrub_done(subarray_scrub_done[8]),
 			/*AUTOINST*/
                                    // Outputs
                                    .dout(data_in_h_r8[107:0]),   // Templated
@@ -4727,6 +4787,9 @@ sctag_dirrep		dirrep(
                              .si        (scannet_102),
                              .reset_l   (areset_l_0_buf_m),
                              .sehold(sehold_0_buf_m),
+                             .scrub_rst_l(cl_scrub_rst_n),
+                             .scrub_start(cl_scrub_start),
+                             .scrub_done(subarray_scrub_done[9]),
                               /*AUTOINST*/
                                    // Outputs
                                    .dout(data_in_h_r9[107:0]),   // Templated
@@ -4751,6 +4814,9 @@ sctag_dirrep		dirrep(
                              .si        (scannet_103),
                              .reset_l   (areset_l_1_buf_m),
                              .sehold(sehold_1_buf_m),
+                             .scrub_rst_l(cl_scrub_rst_n),
+                             .scrub_start(cl_scrub_start),
+                             .scrub_done(subarray_scrub_done[10]),
                               /*AUTOINST*/
                                     // Outputs
                                     .dout(data_in_h_r10[107:0]), // Templated
@@ -4781,6 +4847,9 @@ sctag_dirrep		dirrep(
                              .reset_l   (areset_l_1_buf_m),
                              .sehold(sehold_1_buf_m),
 
+                             .scrub_rst_l(cl_scrub_rst_n),
+                             .scrub_start(cl_scrub_start),
+                             .scrub_done(subarray_scrub_done[11]),
                               /*AUTOINST*/
                                     // Outputs
                                     .dout(data_in_h_r11[107:0]), // Templated
@@ -4840,6 +4909,9 @@ sctag_dirrep		dirrep(
                              .si        (scannet_105),
                              .reset_l   (areset_l_0_buf_n),
                              .sehold(sehold_0_buf_n),
+                             .scrub_rst_l(cl_scrub_rst_n),
+                             .scrub_start(cl_scrub_start),
+                             .scrub_done(subarray_scrub_done[12]),
                               /*AUTOINST*/
                                     // Outputs
                                     .dout(data_in_h_r12[107:0]), // Templated
@@ -4869,6 +4941,9 @@ sctag_dirrep		dirrep(
                              .si        (scannet_106),
                              .reset_l   (areset_l_0_buf_n),
                              .sehold(sehold_0_buf_n),
+                             .scrub_rst_l(cl_scrub_rst_n),
+                             .scrub_start(cl_scrub_start),
+                             .scrub_done(subarray_scrub_done[13]),
                               /*AUTOINST*/
                                     // Outputs
                                     .dout(data_in_h_r13[107:0]), // Templated
@@ -4893,6 +4968,9 @@ sctag_dirrep		dirrep(
                              .si        (scannet_107),
                              .reset_l   (areset_l_1_buf_n),
                              .sehold(sehold_1_buf_n),
+                             .scrub_rst_l(cl_scrub_rst_n),
+                             .scrub_start(cl_scrub_start),
+                             .scrub_done(subarray_scrub_done[14]),
                               /*AUTOINST*/
                                     // Outputs
                                     .dout(data_in_h_r14[107:0]), // Templated
@@ -4922,6 +5000,9 @@ sctag_dirrep		dirrep(
                              .si        (scannet_108),
                              .reset_l   (areset_l_1_buf_n),
                              .sehold(sehold_1_buf_n),
+                             .scrub_rst_l(cl_scrub_rst_n),
+                             .scrub_start(cl_scrub_start),
+                             .scrub_done(subarray_scrub_done[15]),
                               /*AUTOINST*/
                                     // Outputs
                                     .dout(data_in_h_r15[107:0]), // Templated

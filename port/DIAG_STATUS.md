@@ -5569,3 +5569,68 @@ L2 VUAD state in the port.  Remaining reset-infrastructure work per
 TODO 7.3: round 27 synthesizable t1_reset_ctl (removes the scrub
 FSM's own initial-block bootstrap), round 28 init_done barrier with
 negative boot tests, P1 scan/BIST guard matrix.
+
+## uncore 7.3 rounds 27+28 (fused): synthesizable t1_reset_ctl + init_done barrier - frozen lanes identical 7/7, positive/negative boot tests all pass (2026-12-23)
+
+The fused implementation/acceptance landing the oracle review
+required (scrub timing inversion makes the barrier architecturally
+mandatory; 27 alone would have passed only by accidental bench
+margin).
+
+WHAT LANDED:
+- t1_reset_ctl (design/sys/iop/common/rtl/t1_reset_ctl.v): global
+  controller clocked by root cmp_gclk, async-reset by raw POR.
+  2FF por synchronizer (fail-closed: dead cmp_gclk keeps everything
+  asserted), registered scrub_start level, per-cluster 2FF done
+  synchronizers, masked AND with ctl_init_done hook, sticky
+  init_done_all.  NO timeout logic anywhere - a dead clock domain
+  holds the system in reset forever, by construction.
+- Wrapper FSM rework: initial blocks DELETED (the ASIC-bootstrap
+  P0).  FSMs now async-reset by scrub_rst_l, trigger post-POR on
+  controller-issued scrub_start (level, so late-starting clusters
+  cannot miss it), re-POR aborts and re-runs, warm reset does not
+  retrigger.  scrub_done is fail-closed (scrub_rst_l & DONE);
+  SCRUB_EN=0 ties done=1.
+- Per-cluster CDC: sparc.v/sctag.v carry the only synchronizers
+  (2FF reset bridge + 2FF start sync on local rclk); 68 scrub
+  engines aggregate to 6 cluster done bits (sparc0/1, sctag0-3).
+- THE BARRIER: single combinational AND at iop.v flop_rptrs input -
+  cmp_grst_l(cmp_grst_out_l & init_done_all).  No added flop; when
+  init_done_all rises early (always, in practice) the gate is
+  logically and timing transparent.
+- Bench instruments (default-off, zero default-path impact):
+  +por_release_ps, +late_clk/+late_clk_ps, +dead_clk, +init_monitor.
+
+EVIDENCE:
+1. Frozen lanes 7/7 IDENTICAL under the enumerated normalization;
+   raw-diff audit shows only the known instrumentation lines.
+   The scrub timing migration (in-POR -> post-POR) and the barrier
+   are byte-invisible in the normal boot, as designed.
+2. Positive control (+init_monitor, smp_xcore): init_done_all rises
+   at 574500ps; natural cmp_grst_out_l release at 4554500ps - the
+   barrier input is ready 8x earlier than the gate ever opens.
+   Full 9x DIAG PASS.
+3. dead_clk=0 (sparc0 dead) and dead_clk=3 (sctag1 dead): system
+   HOLDS - init_done_all stays 0, all cluster functional resets
+   stay low even though cmp_grst_out_l itself rises at 4554500
+   (exactly the predicted fail-closed shape), no instruction
+   executes, monitor prints INIT_BARRIER HOLD PASS at 20us and
+   finishes early.  This is the user-required "dead clock domain
+   must hold the system in reset, never time-out-and-continue".
+4. late_clk=2 (sctag0 clock delayed 1us): init_done_all delayed to
+   1039500ps (the level-type scrub_start waits for the late cluster
+   - a pulse would have been missed), still far ahead of the 4554ns
+   gate, execution byte-identical to frozen reference modulo
+   instrument lines, full DIAG PASS.
+5. short POR (+por_release_ps=20000, 20x shorter): scrub now starts
+   post-POR from the controller, init_done_all at 194500ps, full
+   DIAG PASS - boot correctness no longer depends on POR duration.
+6. Unit level: 19/19 golden suite green; scrub bench covers re-POR
+   mid-scrub abort/restart, fail-closed done, scan guard.
+
+KNOWN/OPEN (recorded, not blocking): iop_fpga.v instantiates sparc0
+without the new ports (FPGA path, flagged for its owner); scan guard
+checks se only at trigger (rst_tri_en/sehold coverage deferred to
+the P1 scan/BIST matrix); ctl_init_done tied 1 pending class-(a)
+control-flop conversion; the monitor's HOLD-PASS/summary pair prints
+twice (cosmetic, default-off instrument).

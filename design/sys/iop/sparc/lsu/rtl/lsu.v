@@ -86,6 +86,7 @@ module lsu ( /*AUTOARG*/
    short_so1, lsu_tlu_nucleus_ctxt_m, lsu_tlu_tte_pg_sz_g, 
    lsu_tlu_squash_va_oor_m, lsu_tlu_wtchpt_trp_g, 
    lsu_tlu_daccess_prot_g, lsu_tlu_priv_action_g, 
+   scrub_done,
    // Inputs
    tlu_lsu_tl_zero, tlu_lsu_tid_m, tlu_lsu_stxa_ack_tid, 
    tlu_lsu_stxa_ack, tlu_lsu_redmode_rst_d1, tlu_lsu_redmode, 
@@ -129,7 +130,8 @@ module lsu ( /*AUTOARG*/
    efc_spc_dfuse_ashift, ctu_sscan_tid, const_cpuid, clk, 
    bist_ctl_reg_out, arst_l, cpx_spc_data_cx, spu_lsu_ldst_pckt, 
    exu_lsu_ldst_va_e, exu_lsu_early_va_e, ffu_lsu_data, si0, si1, 
-   short_si1, short_si0, exu_tlu_wsr_data_m
+   short_si1, short_si0, exu_tlu_wsr_data_m,
+   ctl_scrub_rst_l, ctl_scrub_start
    );
 
 /*AUTOINPUT*/
@@ -203,6 +205,9 @@ input                   mux_drive_disable;      // To qctl1 of lsu_qctl1.v, ...
 input [4:0]             pcx_spc_grant_px;       // To qctl1 of lsu_qctl1.v
 input                   se;                     // To qctl1 of lsu_qctl1.v, ...
 input                   sehold;                 // To qctl1 of lsu_qctl1.v, ...
+// round 27/28 synchronized cluster scrub controls from sparc.v
+input                   ctl_scrub_rst_l;
+input                   ctl_scrub_start;
 input                   spu_lsu_int_w2;         // To dctl of lsu_dctl.v
 input                   spu_lsu_ldxa_data_vld_w2;// To dctl of lsu_dctl.v
 input [63:0]            spu_lsu_ldxa_data_w2;   // To qdp1 of lsu_qdp1.v
@@ -1025,6 +1030,7 @@ output [7:0]            lsu_asi_state;
 output [47:4]           lsu_ifu_err_addr;
 output [15:0]		lsu_sscan_data ;	// fragmented across dbbs
 output                  ifu_tlu_inst_vld_m_bf1;
+output                  scrub_done;              // From dva scrub wrapper (round 27/28)
 output [2:0]		lsu_ffu_bld_cnt_w ;
    
 wire [47:0]  lsu_local_ldxa_data_g;
@@ -2010,7 +2016,10 @@ bw_r_rf16x32 #(.SCRUB_EN(1)) dva (
                   .wr_adr               (dva_wr_adr_e[10:6]),    // Templated
                   .wr_en                (lsu_dtagv_wr_vld_e),    // Templated
                   .bit_wen              (dva_bit_wr_en_e[15:0]), // Templated
-                  .din                  (dva_din_e));             // Templated
+                  .din                  (dva_din_e),             // Templated
+                  .scrub_rst_l          (ctl_scrub_rst_l),
+                  .scrub_start          (ctl_scrub_start),
+                  .scrub_done           (scrub_done));
 /* bw_r_idct  AUTO_TEMPLATE (
                .rst_tri_en           (mem_write_disable),
                //.sehold                  (),

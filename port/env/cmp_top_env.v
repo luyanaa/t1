@@ -799,9 +799,14 @@ module cmp_top;
   // clock cycles.  J_RST_L is deasserted LATER, only after the CTU clocks
   // are up (start_clk_cl asserted), per the legacy reset order.
   //---------------------------------------------------------------
-  initial begin
+  initial begin : reset_seq
+    integer por_release_ps;
+    // +por_release_ps=<N>: override the default 400 ns (400000 ps) POR
+    // release wait.  Default path is bit-identical (#400000).
+    por_release_ps = 400000;
+    if ($value$plusargs("por_release_ps=%d", por_release_ps)) ;
     $display("[cmp_top_env] start: PWRON_RST_L/J_RST_L asserted");
-    #400000;
+    #por_release_ps;
     PWRON_RST_L = 1'b1;
     $display("[cmp_top_env] PWRON_RST_L deasserted at %0t (J_RST_L still LOW)", $time);
 
@@ -890,24 +895,54 @@ module cmp_top;
   // Forcing update_clkctrl_reg_cl=0 (NOT 1 - 1 re-arms the mux and re-poisons)
   // de-poisons the chain.  Verified by oracle: 25712 -> 0 L2_DATA_ERR events.
   //---------------------------------------------------------------
-  initial begin
+  initial begin : cluster_cken_forces
+    integer late_clk_id;
+    integer dead_clk_id;
+    integer late_clk_ps;
+    reg     late_clk_on;
+    reg     dead_clk_on;
+    reg     sel_0, sel_1, sel_2, sel_3, sel_4, sel_5;
+    // Negative-test clock instruments (default OFF):
+    //   +late_clk=<id> +late_clk_ps=<T>: force selected cluster_cken 0 at
+    //     t0, then force 1 at #T (id: 0=sparc0,1=sparc1,2..5=sctag0..3).
+    //   +dead_clk=<id>: selected cluster_cken forced 0 for the whole run.
+    // Default path (neither plusarg) is unchanged: all cken forced 1 at t0.
+    late_clk_id = 0;
+    dead_clk_id = 0;
+    late_clk_on = $value$plusargs("late_clk=%d", late_clk_id);
+    dead_clk_on = $value$plusargs("dead_clk=%d", dead_clk_id);
+    late_clk_ps = 1000000;
+    if ($value$plusargs("late_clk_ps=%d", late_clk_ps)) ;
+    sel_0 = (late_clk_on && (late_clk_id == 0)) || (dead_clk_on && (dead_clk_id == 0));
+    sel_1 = (late_clk_on && (late_clk_id == 1)) || (dead_clk_on && (dead_clk_id == 1));
+    sel_2 = (late_clk_on && (late_clk_id == 2)) || (dead_clk_on && (dead_clk_id == 2));
+    sel_3 = (late_clk_on && (late_clk_id == 3)) || (dead_clk_on && (dead_clk_id == 3));
+    sel_4 = (late_clk_on && (late_clk_id == 4)) || (dead_clk_on && (dead_clk_id == 4));
+    sel_5 = (late_clk_on && (late_clk_id == 5)) || (dead_clk_on && (dead_clk_id == 5));
+
     force cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkctrl.update_clkctrl_reg_cl = 1'b0;
     force cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkctrl.rd_clkctrl_reg_cl     = 1'b0;
     // Belt-and-braces: explicit cluster clock-enables (some buckets stay X).
     // Must be applied at t=0, BEFORE the first cmp_gclk edge, so the
     // spc_hdr bw_u1_syncff_4x samples a defined cluster_cken and sync_enable
     // resolves (else sparc0.grst_l sticks and thrfsm stays in IDLE).
-    force cmp_top.iop.sparc0.cluster_cken  = 1'b1;
+    if (sel_0) force cmp_top.iop.sparc0.cluster_cken = 1'b0;
+    else       force cmp_top.iop.sparc0.cluster_cken = 1'b1;
 `ifdef RTL_SPARC1
     // R11: sparc1's own cluster clock-enable net (iop.v:3662).  Same X-fix
     // rationale as sparc0; without it sparc1's reset synchronizer never
     // fires.  Guarded so single-core builds do not XMR a missing instance.
-    force cmp_top.iop.sparc1.cluster_cken  = 1'b1;
+    if (sel_1) force cmp_top.iop.sparc1.cluster_cken = 1'b0;
+    else       force cmp_top.iop.sparc1.cluster_cken = 1'b1;
 `endif
-    force cmp_top.iop.sctag0.cluster_cken  = 1'b1;
-    force cmp_top.iop.sctag1.cluster_cken  = 1'b1;
-    force cmp_top.iop.sctag2.cluster_cken  = 1'b1;
-    force cmp_top.iop.sctag3.cluster_cken  = 1'b1;
+    if (sel_2) force cmp_top.iop.sctag0.cluster_cken = 1'b0;
+    else       force cmp_top.iop.sctag0.cluster_cken = 1'b1;
+    if (sel_3) force cmp_top.iop.sctag1.cluster_cken = 1'b0;
+    else       force cmp_top.iop.sctag1.cluster_cken = 1'b1;
+    if (sel_4) force cmp_top.iop.sctag2.cluster_cken = 1'b0;
+    else       force cmp_top.iop.sctag2.cluster_cken = 1'b1;
+    if (sel_5) force cmp_top.iop.sctag3.cluster_cken = 1'b0;
+    else       force cmp_top.iop.sctag3.cluster_cken = 1'b1;
     force cmp_top.iop.scdata0.cluster_cken = 1'b1;
     force cmp_top.iop.scdata1.cluster_cken = 1'b1;
     force cmp_top.iop.scdata2.cluster_cken = 1'b1;
@@ -923,6 +958,147 @@ module cmp_top;
 `endif
     force cmp_top.iop.ccx.clk_ccx_cken     = 1'b1;  // ccx uses clk_ccx_cken
     $display("[cmp_top_env] CTU clkctrl un-poison + cluster_cken forces at %0t", $time);
+
+    // +late_clk=<id>: release the selected cluster clock-enable at #T.
+    if (late_clk_on) begin
+      case (late_clk_id)
+        0: begin #(late_clk_ps); force cmp_top.iop.sparc0.cluster_cken = 1'b1;
+                 $display("[cmp_top_env] +late_clk: sparc0 cluster_cken released at %0t", $time); end
+`ifdef RTL_SPARC1
+        1: begin #(late_clk_ps); force cmp_top.iop.sparc1.cluster_cken = 1'b1;
+                 $display("[cmp_top_env] +late_clk: sparc1 cluster_cken released at %0t", $time); end
+`endif
+        2: begin #(late_clk_ps); force cmp_top.iop.sctag0.cluster_cken = 1'b1;
+                 $display("[cmp_top_env] +late_clk: sctag0 cluster_cken released at %0t", $time); end
+        3: begin #(late_clk_ps); force cmp_top.iop.sctag1.cluster_cken = 1'b1;
+                 $display("[cmp_top_env] +late_clk: sctag1 cluster_cken released at %0t", $time); end
+        4: begin #(late_clk_ps); force cmp_top.iop.sctag2.cluster_cken = 1'b1;
+                 $display("[cmp_top_env] +late_clk: sctag2 cluster_cken released at %0t", $time); end
+        5: begin #(late_clk_ps); force cmp_top.iop.sctag3.cluster_cken = 1'b1;
+                 $display("[cmp_top_env] +late_clk: sctag3 cluster_cken released at %0t", $time); end
+        default: $display("[cmp_top_env] +late_clk: unknown id %0d ignored", late_clk_id);
+      endcase
+    end
+  end
+
+  //---------------------------------------------------------------
+  // +init_monitor: reset-controller barrier monitor (DEFAULT OFF).
+  //   - records cmp_grst_out_l rise time and init_done_all rise time
+  //     (controller instance contract: cmp_top.iop.t1_reset_ctl,
+  //      output init_done_all);
+  //   - prints ONE summary line at init_done_all rise:
+  //       [init_monitor] init_done_all at <t>, grst_out at <t>
+  //   - violation (assert-no-display unless it fires): any gated cluster
+  //     reset copy rpt_cmp_grst_l_c[0..7] rising before init_done_all.
+  //   - +dead_clk: at ~20us, if init_done_all is still 0, verify the
+  //     selected cluster's synchronized grst is still low, print
+  //     INIT_BARRIER HOLD PASS and $finish early.
+  // All display/behavior is gated by +init_monitor (default: silent).
+  //---------------------------------------------------------------
+  reg        init_monitor_on;
+  reg        im_init_done_seen;
+  reg        im_grst_seen;
+  reg        im_summary_done;
+  time       im_init_done_t;
+  time       im_grst_t;
+  reg [7:0]  im_rpt_grst_q;
+
+  initial begin : init_monitor_init
+    init_monitor_on  = $test$plusargs("init_monitor");
+    im_init_done_seen = 1'b0;
+    im_grst_seen      = 1'b0;
+    im_summary_done   = 1'b0;
+    im_init_done_t    = 0;
+    im_grst_t         = 0;
+    im_rpt_grst_q     = 8'b0;
+  end
+
+  // Gated copies of cmp_grst_out_l fanned out to the clusters (iop.v:1102-1109).
+  wire [7:0] im_rpt_grst = {
+    cmp_top.iop.rpt_cmp_grst_l_c7,
+    cmp_top.iop.rpt_cmp_grst_l_c6,
+    cmp_top.iop.rpt_cmp_grst_l_c5,
+    cmp_top.iop.rpt_cmp_grst_l_c4,
+    cmp_top.iop.rpt_cmp_grst_l_c3,
+    cmp_top.iop.rpt_cmp_grst_l_c2,
+    cmp_top.iop.rpt_cmp_grst_l_c1,
+    cmp_top.iop.rpt_cmp_grst_l_c0
+  };
+
+  always @(posedge cmp_top.iop.cmp_grst_out_l) begin
+    if (init_monitor_on && !im_grst_seen) begin
+      im_grst_seen = 1'b1;
+      im_grst_t    = $time;
+    end
+  end
+
+  always @(posedge cmp_top.iop.t1_reset_ctl.init_done_all) begin
+    if (init_monitor_on && !im_init_done_seen) begin
+      im_init_done_seen = 1'b1;
+      im_init_done_t    = $time;
+      if (!im_summary_done) begin
+        im_summary_done = 1'b1;
+        if (im_grst_seen)
+          $display("[init_monitor] init_done_all at %0t, grst_out at %0t",
+                   im_init_done_t, im_grst_t);
+        else
+          $display("[init_monitor] init_done_all at %0t, grst_out at not_seen",
+                   im_init_done_t);
+      end
+    end
+  end
+
+  // Violation: any gated cluster reset rising before init_done_all.
+  always @(im_rpt_grst) begin : im_grst_viol_check
+    integer i;
+    reg rose;
+    if (init_monitor_on) begin
+      rose = 1'b0;
+      for (i = 0; i < 8; i = i + 1)
+        if ((im_rpt_grst[i] === 1'b1) && (im_rpt_grst_q[i] === 1'b0))
+          rose = 1'b1;
+      if (rose && (cmp_top.iop.t1_reset_ctl.init_done_all !== 1'b1))
+        $display("[init_monitor] ERROR: rpt_cmp_grst released before init_done_all at %0t (rpt_cmp_grst_l=%b)",
+                 $time, im_rpt_grst);
+      im_rpt_grst_q = im_rpt_grst;
+    end
+  end
+
+  // +dead_clk: barrier hold check at ~20 us; verify cluster grst stays low.
+  initial begin : init_monitor_dead_check
+    integer dc_id;
+    reg     cluster_grst_low;
+    if ($test$plusargs("init_monitor")) begin
+      dc_id = -1;
+      if ($value$plusargs("dead_clk=%d", dc_id)) begin
+        #20000000;
+        if (cmp_top.iop.t1_reset_ctl.init_done_all !== 1'b1) begin
+          case (dc_id)
+            0: cluster_grst_low = (cmp_top.iop.sparc0.spc_grst_l === 1'b0);
+`ifdef RTL_SPARC1
+            1: cluster_grst_low = (cmp_top.iop.sparc1.spc_grst_l === 1'b0);
+`endif
+            2: cluster_grst_low = (cmp_top.iop.sctag0.cluster_grst_l === 1'b0);
+            3: cluster_grst_low = (cmp_top.iop.sctag1.cluster_grst_l === 1'b0);
+            4: cluster_grst_low = (cmp_top.iop.sctag2.cluster_grst_l === 1'b0);
+            5: cluster_grst_low = (cmp_top.iop.sctag3.cluster_grst_l === 1'b0);
+            default: cluster_grst_low = 1'b0;
+          endcase
+          if (cluster_grst_low)
+            $display("[init_monitor] INIT_BARRIER HOLD PASS at %0t (init_done_all=0, cluster_grst_l=0)",
+                     $time);
+          else
+            $display("[init_monitor] INIT_BARRIER HOLD FAIL at %0t (cluster_grst_l is not low)",
+                     $time);
+          if (!im_summary_done) begin
+            im_summary_done = 1'b1;
+            $display("[init_monitor] init_done_all at %0t, grst_out at %0t",
+                     im_init_done_t, im_grst_t);
+          end
+          $finish;
+        end
+      end
+    end
   end
 
   //---------------------------------------------------------------

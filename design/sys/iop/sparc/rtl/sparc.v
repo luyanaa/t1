@@ -29,6 +29,7 @@ module sparc (/*AUTOARG*/
    spc_pcx_req_pq, spc_pcx_atom_pq, spc_pcx_data_pa, spc_sscan_so, 
    spc_scanout0, spc_scanout1, tst_ctu_mbist_done, 
    tst_ctu_mbist_fail, spc_efc_ifuse_data, spc_efc_dfuse_data, 
+   cluster_init_done,
    // Inputs
    pcx_spc_grant_px, cpx_spc_data_rdy_cx2, cpx_spc_data_cx2, 
    const_cpuid, const_maskid, ctu_tck, ctu_sscan_se, ctu_sscan_snap, 
@@ -38,7 +39,8 @@ module sparc (/*AUTOARG*/
    efc_spc_dfuse_data, ctu_tst_macrotest, ctu_tst_scan_disable, 
    ctu_tst_short_chain, global_shift_enable, ctu_tst_scanmode, 
    spc_scanin0, spc_scanin1, cluster_cken, gclk, cmp_grst_l, 
-   cmp_arst_l, ctu_tst_pre_grst_l, adbginit_l, gdbginit_l
+   cmp_arst_l, ctu_tst_pre_grst_l, adbginit_l, gdbginit_l,
+   ctl_scrub_rst_l, ctl_scrub_start
    );
 
    // these are the only legal IOs
@@ -60,6 +62,9 @@ module sparc (/*AUTOARG*/
    // fuse
    output     spc_efc_ifuse_data;     // From ifu of sparc_ifu.v
    output     spc_efc_dfuse_data;     // From ifu of sparc_ifu.v
+
+   // round 27/28 cluster init-done (T1_RESET_ARCH.md section 8)
+   output     cluster_init_done;      // From reset bridge / ifu+lsu scrub done
 
 
    // cpx interface
@@ -109,6 +114,10 @@ module sparc (/*AUTOARG*/
 
    input        adbginit_l;             // To spc_hdr of cluster_header.v
    input        gdbginit_l;             // To spc_hdr of cluster_header.v
+
+   // round 27/28 cluster scrub controls from t1_reset_ctl (asynchronous to rclk)
+   input        ctl_scrub_rst_l;
+   input        ctl_scrub_start;
 
 
    // ----------------- End of IOs -------------------------- //
@@ -535,6 +544,34 @@ module sparc (/*AUTOARG*/
    wire                 sehold;                 // From test_stub of test_stub_bist.v
    wire                 spc_dbginit_l;          // From spc_hdr of bw_clk_cl_sparc_cmp.v
    wire                 spc_grst_l;             // From spc_hdr of bw_clk_cl_sparc_cmp.v
+
+   // Round 27/28: synchronize cluster scrub reset/start into rclk
+   // (T1_RESET_ARCH.md section 8).  cl_scrub_rst_n is async-assert on
+   // ctl_scrub_rst_l and 2FF-synchronous release; cl_scrub_start is a 2FF
+   // level synchronizer.  cluster_init_done is fail-closed (0 while scrub
+   // reset is asserted or either L1 valid array scrub is incomplete).
+   wire                 cl_scrub_rst_n;
+   wire                 cl_scrub_start;
+   wire                 ifu_scrub_done;
+   wire                 lsu_scrub_done;
+   reg                  cl_scrub_rst_ff1, cl_scrub_rst_ff2;
+   reg                  cl_scrub_start_ff1, cl_scrub_start_ff2;
+   always @(posedge rclk or negedge ctl_scrub_rst_l) begin
+      if (!ctl_scrub_rst_l) begin
+         cl_scrub_rst_ff1   <= 1'b0;
+         cl_scrub_rst_ff2   <= 1'b0;
+         cl_scrub_start_ff1 <= 1'b0;
+         cl_scrub_start_ff2 <= 1'b0;
+      end else begin
+         cl_scrub_rst_ff1   <= 1'b1;
+         cl_scrub_rst_ff2   <= cl_scrub_rst_ff1;
+         cl_scrub_start_ff1 <= ctl_scrub_start;
+         cl_scrub_start_ff2 <= cl_scrub_start_ff1;
+      end
+   end
+   assign cl_scrub_rst_n = cl_scrub_rst_ff2;
+   assign cl_scrub_start = cl_scrub_start_ff2;
+   assign cluster_init_done = cl_scrub_rst_n & ifu_scrub_done & lsu_scrub_done;
    wire                 spu_ifu_corr_err_w2;    // From spu of spu.v
    wire [39:4]          spu_ifu_err_addr_w2;    // From spu of spu.v
    wire                 spu_ifu_int_w2;         // From spu of spu.v
@@ -747,6 +784,9 @@ module sparc (/*AUTOARG*/
                  .grst_l                 (spc_grst_l),
                  .arst_l                 (cmp_arst_l),
                  .gdbginit_l             (spc_dbginit_l),
+                 .ctl_scrub_rst_l        (cl_scrub_rst_n),
+                 .ctl_scrub_start        (cl_scrub_start),
+                 .scrub_done             (ifu_scrub_done),
                  
                  // quad ldst disabled
                  .lsu_ifu_quad_asi_e    (1'b0),
@@ -1079,6 +1119,9 @@ module sparc (/*AUTOARG*/
                  .grst_l                 (spc_grst_l),
                  .arst_l                 (cmp_arst_l),
                  .gdbginit_l             (spc_dbginit_l),
+                 .ctl_scrub_rst_l        (cl_scrub_rst_n),
+                 .ctl_scrub_start        (cl_scrub_start),
+                 .scrub_done             (ifu_scrub_done),
                  
                  // quad ldst disabled
                  .lsu_ifu_quad_asi_e    (1'b0),
@@ -1422,6 +1465,9 @@ module sparc (/*AUTOARG*/
            .grst_l                       (spc_grst_l),
            .arst_l                       (cmp_arst_l),
            .clk                          (rclk),
+           .ctl_scrub_rst_l              (cl_scrub_rst_n),
+           .ctl_scrub_start              (cl_scrub_start),
+           .scrub_done                   (lsu_scrub_done),
 	         .lsu_exu_dfill_data_w2	(lsu_exu_dfill_data_g[63:0]),
 	         .lsu_exu_dfill_vld_w2	(lsu_exu_dfill_vld_g),
 	         .lsu_exu_ldst_miss_w2	(lsu_exu_ldst_miss_g2),
@@ -1764,6 +1810,9 @@ module sparc (/*AUTOARG*/
            .grst_l                       (spc_grst_l),
            .arst_l                       (cmp_arst_l),
            .clk                          (rclk),
+           .ctl_scrub_rst_l              (cl_scrub_rst_n),
+           .ctl_scrub_start              (cl_scrub_start),
+           .scrub_done                   (lsu_scrub_done),
 	         .lsu_exu_dfill_data_w2	(lsu_exu_dfill_data_g[63:0]),
 	         .lsu_exu_dfill_vld_w2	(lsu_exu_dfill_vld_g),
 	         .lsu_exu_ldst_miss_w2	(lsu_exu_ldst_miss_g2),

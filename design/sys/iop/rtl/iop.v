@@ -228,6 +228,13 @@ module OpenSPARCT1 (/*AUTOARG*/
    wire [7:0]		cmp_gclk_c3_r;		// From bw_clk_gl of bw_clk_gl.v
    wire			cmp_gdbginit_out_l;	// From ctu of ctu.v
    wire			cmp_grst_out_l;		// From ctu of ctu.v
+   // t1_reset_ctl (round 27/28; T1_RESET_ARCH.md section 8). cluster_done
+   // bit order: [0]=sparc0, [1]=sparc1, [2..5]=sctag0..3.
+   wire [5:0]		cluster_done;
+   wire [5:0]		cluster_mask;
+   wire			scrub_rst_l;
+   wire			scrub_start;
+   wire			init_done_all;
    wire [7:0]		cpx_iob_grant_cx2;	// To/From v_m_help of v_m_help.v, ...
    wire [7:0]		cpx_sctag0_grant_cx;	// To/From v_m_help of v_m_help.v, ...
    wire [7:0]		cpx_sctag1_grant_cx;	// To/From v_m_help of v_m_help.v, ...
@@ -2912,6 +2919,71 @@ module OpenSPARCT1 (/*AUTOARG*/
 //
 
 
+// Round 27/28: unified reset/init controller and init-done barrier
+// (T1_RESET_ARCH.md section 8 items 1 and 2).  cluster_mask marks every
+// present cluster required; a missing/unclocked cluster holds boot in reset.
+   t1_reset_ctl t1_reset_ctl (
+      .cmp_gclk      (cmp_gclk),
+      .por_l         (cmp_arst_l),
+      .cluster_done  (cluster_done),
+      .cluster_mask  (cluster_mask),
+      .ctl_init_done (1'b1),
+      .scrub_rst_l   (scrub_rst_l),
+      .scrub_start   (scrub_start),
+      .init_done_all (init_done_all));
+
+// cluster_mask / cluster_done tie-offs for clusters absent from this build.
+// (sparc1 exists only in dual-core c2 builds: `ifdef RTL_SPARC1, matching
+// the sparc1 instance guard below; sctag0..3 are guarded the same way.)
+`ifdef RTL_SPARC0
+   wire sparc0_cluster_init_done;
+   assign cluster_mask[0] = 1'b1;
+   assign cluster_done[0] = sparc0_cluster_init_done;
+`else
+   assign cluster_mask[0] = 1'b0;
+   assign cluster_done[0] = 1'b0;
+`endif
+`ifdef RTL_SPARC1
+   wire sparc1_cluster_init_done;
+   assign cluster_mask[1] = 1'b1;
+   assign cluster_done[1] = sparc1_cluster_init_done;
+`else
+   assign cluster_mask[1] = 1'b0;
+   assign cluster_done[1] = 1'b0;
+`endif
+`ifdef RTL_SCTAG0
+   wire sctag0_cluster_init_done;
+   assign cluster_mask[2] = 1'b1;
+   assign cluster_done[2] = sctag0_cluster_init_done;
+`else
+   assign cluster_mask[2] = 1'b0;
+   assign cluster_done[2] = 1'b0;
+`endif
+`ifdef RTL_SCTAG1
+   wire sctag1_cluster_init_done;
+   assign cluster_mask[3] = 1'b1;
+   assign cluster_done[3] = sctag1_cluster_init_done;
+`else
+   assign cluster_mask[3] = 1'b0;
+   assign cluster_done[3] = 1'b0;
+`endif
+`ifdef RTL_SCTAG2
+   wire sctag2_cluster_init_done;
+   assign cluster_mask[4] = 1'b1;
+   assign cluster_done[4] = sctag2_cluster_init_done;
+`else
+   assign cluster_mask[4] = 1'b0;
+   assign cluster_done[4] = 1'b0;
+`endif
+`ifdef RTL_SCTAG3
+   wire sctag3_cluster_init_done;
+   assign cluster_mask[5] = 1'b1;
+   assign cluster_done[5] = sctag3_cluster_init_done;
+`else
+   assign cluster_mask[5] = 1'b0;
+   assign cluster_done[5] = 1'b0;
+`endif
+
 /* bw_clk_gl_rstce_rtl AUTO_TEMPLATE (
     .se                                 (global_shift_enable),
     .sd                                 ({rptrs_xc7_so, pjbusr_rptrs_so, pjbusl_rptrs_so, rptrs_xc4_so, rptrs_xa1_so, rptrs_xb1_so, rptrs_xa0_so, rptrs_xc1_so, rptrs_xc6_so, rptrs_xc5_so, rptrs_xb3_so, rptrs_xc0_so, rptrs_xb2_so, rsc02_rptrs_so}),
@@ -3043,7 +3115,7 @@ module OpenSPARCT1 (/*AUTOARG*/
       .gclk_c7				(cmp_gclk_c2_r[5] ),	 // Templated
       .cmp_agrst_l			(cmp_arst_l),		 // Templated
       .cmp_agdbginit_l			(cmp_adbginit_l),	 // Templated
-      .cmp_grst_l			(cmp_grst_out_l),	 // Templated
+      .cmp_grst_l			(cmp_grst_out_l & init_done_all), // T1_RESET_ARCH.md section 8 item 2 barrier
       .cmp_gdbginit_l			(cmp_gdbginit_out_l),	 // Templated
       .ctu_dram_rx_sync			(ctu_dram_rx_sync_out),	 // Templated
       .ctu_dram_tx_sync			(ctu_dram_tx_sync_out),	 // Templated
@@ -3576,7 +3648,10 @@ module OpenSPARCT1 (/*AUTOARG*/
       .cmp_arst_l			(cmp_arst_l),
       .ctu_tst_pre_grst_l		(ctu_tst_pre_grst_l),
       .adbginit_l			(cmp_adbginit_l),	 // Templated
-      .gdbginit_l			(rpt_cmp_gdbginit_l_c0)); // Templated
+      .gdbginit_l			(rpt_cmp_gdbginit_l_c0), // Templated
+      .cluster_init_done		(sparc0_cluster_init_done),
+      .ctl_scrub_rst_l			(scrub_rst_l),
+      .ctl_scrub_start			(scrub_start)); // Templated
 `endif
 //
 
@@ -3665,7 +3740,10 @@ module OpenSPARCT1 (/*AUTOARG*/
       .cmp_arst_l			(cmp_arst_l),
       .ctu_tst_pre_grst_l		(ctu_tst_pre_grst_l),
       .adbginit_l			(cmp_adbginit_l),	 // Templated
-      .gdbginit_l			(rpt_cmp_gdbginit_l_c5)); // Templated
+      .gdbginit_l			(rpt_cmp_gdbginit_l_c5), // Templated
+      .cluster_init_done		(sparc1_cluster_init_done),
+      .ctl_scrub_rst_l			(scrub_rst_l),
+      .ctl_scrub_start			(scrub_start)); // Templated
 `endif
 //
 
@@ -5671,7 +5749,10 @@ module OpenSPARCT1 (/*AUTOARG*/
       .efc_sctag_fuse_clk2		(efc_sctag02_fuse_clk2), // Templated
       .efc_sctag_fuse_ashift		(efc_sctag0_fuse_ashift), // Templated
       .efc_sctag_fuse_dshift		(efc_sctag0_fuse_dshift), // Templated
-      .efc_sctag_fuse_data		(efc_sctag02_fuse_data)); // Templated
+      .efc_sctag_fuse_data		(efc_sctag02_fuse_data), // Templated
+      .cluster_init_done		(sctag0_cluster_init_done),
+      .ctl_scrub_rst_l			(scrub_rst_l),
+      .ctl_scrub_start			(scrub_start)); // Templated
 `endif
 //
 
@@ -5817,7 +5898,10 @@ module OpenSPARCT1 (/*AUTOARG*/
       .efc_sctag_fuse_clk2		(efc_sctag13_fuse_clk2), // Templated
       .efc_sctag_fuse_ashift		(efc_sctag1_fuse_ashift), // Templated
       .efc_sctag_fuse_dshift		(efc_sctag1_fuse_dshift), // Templated
-      .efc_sctag_fuse_data		(efc_sctag13_fuse_data)); // Templated
+      .efc_sctag_fuse_data		(efc_sctag13_fuse_data), // Templated
+      .cluster_init_done		(sctag1_cluster_init_done),
+      .ctl_scrub_rst_l			(scrub_rst_l),
+      .ctl_scrub_start			(scrub_start)); // Templated
 `endif
 //
 
@@ -5963,7 +6047,10 @@ module OpenSPARCT1 (/*AUTOARG*/
       .efc_sctag_fuse_clk2		(efc_sctag02_fuse_clk2), // Templated
       .efc_sctag_fuse_ashift		(efc_sctag2_fuse_ashift), // Templated
       .efc_sctag_fuse_dshift		(efc_sctag2_fuse_dshift), // Templated
-      .efc_sctag_fuse_data		(efc_sctag02_fuse_data)); // Templated
+      .efc_sctag_fuse_data		(efc_sctag02_fuse_data), // Templated
+      .cluster_init_done		(sctag2_cluster_init_done),
+      .ctl_scrub_rst_l			(scrub_rst_l),
+      .ctl_scrub_start			(scrub_start)); // Templated
 `endif
 //
 
@@ -6109,7 +6196,10 @@ module OpenSPARCT1 (/*AUTOARG*/
       .efc_sctag_fuse_clk2		(efc_sctag13_fuse_clk2), // Templated
       .efc_sctag_fuse_ashift		(efc_sctag3_fuse_ashift), // Templated
       .efc_sctag_fuse_dshift		(efc_sctag3_fuse_dshift), // Templated
-      .efc_sctag_fuse_data		(efc_sctag13_fuse_data)); // Templated
+      .efc_sctag_fuse_data		(efc_sctag13_fuse_data), // Templated
+      .cluster_init_done		(sctag3_cluster_init_done),
+      .ctl_scrub_rst_l			(scrub_rst_l),
+      .ctl_scrub_start			(scrub_start)); // Templated
 `endif
 //
 

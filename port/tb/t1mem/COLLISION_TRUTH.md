@@ -1657,3 +1657,38 @@ command and diffed against the pre-change golden:
   byte-identical output (`diff` rc=0).
 - **Full suite**: `bash port/tb/t1mem/run_golden.sh` completed with rc=0,
   19/19 benches compiled and ran with rc=0; no other golden file changed.
+
+## Round 27/28: controller-triggered scrub (t1_reset_ctl handshake)
+
+`bw_r_rf16x32` and `bw_r_rf32x108` gained three ports present regardless of
+`SCRUB_EN`: `input scrub_start`, `input scrub_rst_l`, `output scrub_done`.
+The simulation-only `initial` scrub-state/counter bootstrap was deleted; the
+FSM is now `always @(posedge rclk or negedge scrub_rst_l)` with async reset
+to `S_IDLE` / count 0 (POR-only, synchronously released by the new
+`t1_reset_ctl`).  Timing inversion: scrub no longer triggers on `reset_l` low
+during raw POR; it triggers in `S_IDLE` when `scrub_start==1 &&
+scrub_rst_l==1` (scan guard `se==1` still skips to `S_DONE`).  Re-asserting
+`scrub_rst_l` returns the FSM to IDLE and drops `scrub_done`, so re-POR
+restarts scrub; warm reset is unaffected.  `scrub_done` fails closed as
+`scrub_rst_l & (state==S_DONE)`; in the `SCRUB_EN==0` branch scrub inputs are
+ignored and `scrub_done` is tied `1'b1`.  The scrub override of the core
+inputs is retained (post-POR `reset_l` is already 1, so the `reset_l->1`
+override is harmless).
+
+`tb_t1mem_scrub.v` now models the controller informally and covers:
+fail-closed `scrub_done=0` during controller POR reset; `scrub_start` gating
+after release (ones survive with start low); post-POR scrub completion
+(zero at tick 33, done at tick 34); transparent post-done write/read;
+re-POR mid-scrub abort (partial popcount 448/3024, done drops, no further
+writes during hold) followed by restart completion; `scrub_done` drop on
+re-POR after DONE; and `SCRUB_EN=0` with `scrub_done` tied 1 and contents
+surviving.  `tb_t1mem_rf16x32.v` / `tb_t1mem_rf32x108.v` tie
+`scrub_start=1'b0`, `scrub_rst_l=1'b1`, leaving `scrub_done` open.
+
+- **Golden**: only `scrub.golden` regenerated (18 lines added, 3 changed);
+  all other 18 goldens byte-identical.
+- **Determinism**: two consecutive `vvp` runs of `tb_t1mem_scrub` were
+  byte-identical (`diff` rc=0).
+- **Full suite**: `bash port/tb/t1mem/run_golden.sh` rc=0; 19/19 compile and
+  19/19 run with rc=0.  `t1_reset_ctl.v` compiles standalone under
+  `iverilog -g2005` rc=0.

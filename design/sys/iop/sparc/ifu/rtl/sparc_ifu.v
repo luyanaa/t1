@@ -39,7 +39,7 @@
 
 module sparc_ifu (/*AUTOARG*/
    // Outputs
-   spc_efc_ifuse_data, sparc_sscan_so, mbist_icache_fail, mbist_done, 
+   spc_efc_ifuse_data, scrub_done, sparc_sscan_so, mbist_icache_fail, mbist_done,
    mbist_dcache_write, mbist_dcache_word, mbist_dcache_way, 
    mbist_dcache_read, mbist_dcache_index, mbist_dcache_fail, 
    ifu_tlu_ttype_m, ifu_tlu_trap_m, ifu_tlu_thrid_e, ifu_tlu_thrid_d, 
@@ -138,7 +138,8 @@ module sparc_ifu (/*AUTOARG*/
    lsu_ictag_mrgn, lsu_idtlb_mrgn, si0, short_si0, short_si1, 
    tlu_itlb_tte_tag_w2, tlu_itlb_tte_data_w2, 
    tlu_itlb_rw_index_vld_g, tlu_itlb_rw_index_g, tlu_idtlb_dmp_key_g, 
-   tlu_itlb_dmp_all_g, lsu_sscan_data, tlu_sscan_data
+   tlu_itlb_dmp_all_g, lsu_sscan_data, tlu_sscan_data,
+   ctl_scrub_rst_l, ctl_scrub_start
    );
 
 
@@ -275,6 +276,9 @@ module sparc_ifu (/*AUTOARG*/
    input                rclk;                   // To dec of sparc_ifu_dec.v, ...
    input                se;                     // To dec of sparc_ifu_dec.v, ...
    input                sehold;                 // To fcl of sparc_ifu_fcl.v, ...
+   // round 27/28 synchronized cluster scrub controls from sparc.v
+   input                ctl_scrub_rst_l;
+   input                ctl_scrub_start;
    input                spu_ifu_corr_err_w2;    // To errctl of sparc_ifu_errctl.v
    input [39:4]         spu_ifu_err_addr_w2;    // To errdp of sparc_ifu_errdp.v
    input                spu_ifu_int_w2;         // To errctl of sparc_ifu_errctl.v
@@ -462,6 +466,7 @@ module sparc_ifu (/*AUTOARG*/
    output               mbist_icache_fail;      // From mbist of sparc_ifu_mbist.v
    output               sparc_sscan_so;         // From sscan of sparc_ifu_sscan.v
    output               spc_efc_ifuse_data;     // From icdhdr of cmp_sram_redhdr.v
+   output               scrub_done;             // From icv scrub wrapper (round 27/28)
    // End of automatics
 
    /*AUTOWIRE*/
@@ -1804,7 +1809,10 @@ module sparc_ifu (/*AUTOARG*/
                      .wr_adr            (ifq_icv_wrindex_bf[`IC_IDX_HI:7]), // Templated
                      .wr_en             (fcl_icv_wrreq_bf),      // Templated
                      .bit_wen           (ifq_icv_wren_bf[15:0]), // Templated
-                     .din               (ifq_icv_wrdata_bf));     // Templated
+                     .din               (ifq_icv_wrdata_bf),     // Templated
+                     .scrub_rst_l       (ctl_scrub_rst_l),
+                     .scrub_start       (ctl_scrub_start),
+                     .scrub_done        (scrub_done));
    sparc_ifu_ifqdp ifqdp(
                          .so            (short_so1),
                          .si            (short_scan1_1),

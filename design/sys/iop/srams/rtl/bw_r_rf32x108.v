@@ -29,37 +29,51 @@
 // directions are unchanged from the pre-conversion wrapper.
 //
 // t1_cache_init scrub engine (SCRUB_EN parameter, default 0 = OFF):
-//   When SCRUB_EN != 0, a one-shot behavioral scrub FSM in this wrapper
-//   zeroes the core's 32 x 108-bit array on a raw POR (reset_l assertion).
-//   Trigger: the first posedge of rclk with reset_l low while se == 0
-//   (scan guard).  If se == 1 at that point the scrub is skipped entirely.
-//   Once triggered the FSM runs to completion regardless of reset_l (a
-//   subsequent reset_l rise does not abort an in-flight scrub; writes are
-//   harmless zeros).  During scrub the wrapper overrides the core inputs:
-//   reset_l=1, rst_tri_en=0, sehold=0, read_en=0, read addresses 0, and
-//   the write port is driven with wr_en=1, din=108'b0, word_wen=4'hF and
-//   wr_adr walking 0..31 (one address per cycle).  The core captures inputs
-//   on posedge rclk and its write is combinational from the captured d1
-//   registers, so the same posedge-present / advance cadence is used as in
-//   bw_r_rf16x32: address N is presented before its capture posedge and
-//   advanced after the cycle in which it lands.  After address 31's write
-//   lands, one extra DRAIN cycle forces wr_en=0 so wr_en_d1 clears on the
-//   next posedge; the wrapper dout is then released and the wrapper
-//   becomes permanently transparent (even if reset_l is still low: normal
-//   reset gating resumes and the array is already zeroed).  The FSM is
-//   one-shot; it never re-triggers.  dout is masked to 0 while the scrub
-//   override or drain is active.  Clock dependency: the FSM clocks on the
-//   wrapper rclk, so rclk must be toggling during the POR window for the
-//   scrub to advance (in the integration netlist rclk is running during
-//   POR; the bench forces cluster cken).
+//   When SCRUB_EN != 0, a slave scrub FSM in this wrapper zeroes the core's
+//   32 x 108-bit array after POR release, under the t1_reset_ctl init-done
+//   barrier.  Timing-inversion rationale (rounds 27/28): a synthesizable
+//   state machine cannot be initialized or count during raw POR (the old
+//   initial-block bootstrap was an ASIC P0 bug), so scrub no longer runs
+//   during the reset_l-low window.  Instead t1_reset_ctl holds scrub_rst_l
+//   low through POR (async resetting this FSM to IDLE/IDLE-count 0) and,
+//   after synchronizing POR release in the clock domain, raises scrub_rst_l
+//   and then scrub_start.  Functional reset release is gated by the
+//   controller's init_done_all barrier, so scrub completes before any
+//   functional access.  Trigger: in IDLE on a posedge of rclk when
+//   scrub_start == 1 && scrub_rst_l == 1, provided se == 0 (scan guard; if
+//   se == 1 the FSM skips directly to DONE).
+//   scrub_rst_l is POR-only: asserting it returns the FSM to IDLE, drops
+//   scrub_done (fail-closed: scrub_done = scrub_rst_l & state==DONE), and
+//   the scrub re-runs after release (re-POR restart).  Warm reset does NOT
+//   assert scrub_rst_l and never retriggers scrub; once DONE the FSM stays
+//   DONE until POR.  During scrub the wrapper overrides the core inputs:
+//   reset_l=1, rst_tri_en=0, sehold=0, read_en=0, read addresses 0, and the
+//   write port is driven with wr_en=1, din=108'b0, word_wen=4'hF and
+//   wr_adr walking 0..31 (one address per cycle).  (Post-POR reset_l is
+//   already 1, so the reset_l->1 override is harmless; the override
+//   structure is retained for rst_tri_en/sehold/read_en/dout masking.)  The
+//   core captures inputs on posedge rclk and its write is combinational from
+//   the captured d1 registers, so the same posedge-present / advance cadence
+//   is used as in bw_r_rf16x32: address N is presented before its capture
+//   posedge and advanced after the cycle in which it lands.  After address
+//   31's write lands, one extra DRAIN cycle forces wr_en=0 so wr_en_d1
+//   clears on the next posedge; the wrapper dout is then released and the
+//   wrapper becomes transparent (normal reset gating resumes; the array is
+//   already zeroed).  dout is masked to 0 while the scrub override or drain
+//   is active.  Clock dependency: the FSM clocks on the wrapper rclk; if
+//   rclk is stopped the FSM stays in its current state and scrub_start is
+//   never consumed, so scrub does not complete and the controller holds
+//   the system in reset (no timeout).  In the SCRUB_EN==0 branch the scrub
+//   inputs are ignored and scrub_done is tied to 1'b1.
 ////////////////////////////////////////////////////////////////////////
 
 module bw_r_rf32x108(/*AUTOARG*/
    // Outputs
-   dout, so, 
+   dout, so, scrub_done, 
    // Inputs
    din, rd_adr1, rd_adr2, sel_rdaddr1, wr_adr, read_en, wr_en, 
-   word_wen, rst_tri_en, rclk, se, si, reset_l, sehold
+   word_wen, rst_tri_en, rclk, se, si, reset_l, sehold,
+   scrub_start, scrub_rst_l
    );
 
    parameter SCRUB_EN = 0;
@@ -82,6 +96,11 @@ module bw_r_rf32x108(/*AUTOARG*/
 
    output [107:0] dout;
    output         so;
+
+   // t1_reset_ctl scrub handshake (ports exist regardless of SCRUB_EN)
+   input          scrub_start;
+   input          scrub_rst_l;
+   output         scrub_done;
 
    // wrapper <-> core interconnect (so the scrub engine can override)
    wire [107:0] core_dout;
@@ -107,11 +126,6 @@ module bw_r_rf32x108(/*AUTOARG*/
          reg [1:0] scrub_state;
          reg [4:0] scrub_cnt;
 
-         initial begin
-            scrub_state = S_IDLE;
-            scrub_cnt   = 5'd0;
-         end
-
          wire scrub_override = (scrub_state == S_RUN) ||
                                (scrub_state == S_DRAIN);
          wire scrub_wr_run   = (scrub_state == S_RUN);
@@ -119,32 +133,41 @@ module bw_r_rf32x108(/*AUTOARG*/
          // One cycle per address: present cnt before posedge capture,
          // advance at posedge (capture sees old value), write lands from
          // the captured d1 registers in the same cycle.
-         always @(posedge rclk) begin
-            case (scrub_state)
-              S_IDLE: begin
-                 if (!reset_l) begin
-                    if (!se) begin
-                       scrub_state <= S_RUN;
-                       scrub_cnt   <= 5'd0;
-                    end else begin
-                       scrub_state <= S_DONE; // scan guard: skip scrub
+         // Async assert / synchronous release reset via scrub_rst_l
+         // (POR-only, already synchronized in t1_reset_ctl).
+         always @(posedge rclk or negedge scrub_rst_l) begin
+            if (!scrub_rst_l) begin
+               scrub_state <= S_IDLE;
+               scrub_cnt   <= 5'd0;
+            end else begin
+               case (scrub_state)
+                 S_IDLE: begin
+                    if (scrub_start && scrub_rst_l) begin
+                       if (!se) begin
+                          scrub_state <= S_RUN;
+                          scrub_cnt   <= 5'd0;
+                       end else begin
+                          scrub_state <= S_DONE; // scan guard: skip scrub
+                       end
                     end
                  end
-              end
-              S_RUN: begin
-                 if (scrub_cnt == 5'd31)
-                   scrub_state <= S_DRAIN;
-                 else
-                   scrub_cnt <= scrub_cnt + 5'd1;
-              end
-              S_DRAIN: begin
-                 scrub_state <= S_DONE;
-              end
-              default: begin
-                 scrub_state <= S_DONE;
-              end
-            endcase
+                 S_RUN: begin
+                    if (scrub_cnt == 5'd31)
+                      scrub_state <= S_DRAIN;
+                    else
+                      scrub_cnt <= scrub_cnt + 5'd1;
+                 end
+                 S_DRAIN: begin
+                    scrub_state <= S_DONE;
+                 end
+                 default: begin
+                    scrub_state <= S_DONE;
+                 end
+               endcase
+            end
          end
+
+         assign scrub_done = scrub_rst_l && (scrub_state == S_DONE);
 
          assign core_reset_l     = scrub_override ? 1'b1        : reset_l;
          assign core_sehold      = scrub_override ? 1'b0        : sehold;
@@ -160,6 +183,7 @@ module bw_r_rf32x108(/*AUTOARG*/
 
          assign dout = scrub_override ? 108'b0 : core_dout;
       end else begin : g_noscrub
+         assign scrub_done       = 1'b1;
          assign core_reset_l     = reset_l;
          assign core_sehold      = sehold;
          assign core_rst_tri_en  = rst_tri_en;
