@@ -1432,3 +1432,199 @@ same-entry write, and CAM multi-hit destructive X).
    masks per key valid bits/Gk; `rst_tri_en_lat` updates only on clk edges;
    `cache_way_hit` is not gated by CAM hit/bypass in the active non-FPGA
    branch; replacement requires used (`U=1` valid) entries to advance.
+
+---
+
+# Round 23 extensions: bw_r_irf, bw_r_frf
+
+New benches: `tb_t1mem_irf.v`, `tb_t1mem_frf.v`, with goldens under
+`port/tb/t1mem/golden/`.  Both compile with rc=0, run with rc=0, and their
+goldens are diff-clean across two consecutive runs.  No RTL was modified.
+`run_golden.sh` now runs all eighteen benches; both new benches compile with
+`-DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT` and add
+`design/sys/iop/common/rtl/swrvr_clib.v` + `swrvr_dlib.v` (for the
+`dff_s_por0` control/data flops).  Neither wrapper is a thin `t1mem_*_core`
+wrapper; `bw_r_irf_register.v` is instantiated only in the dead
+`FPGA_SYN_IRF` branches, not in the active behavioral branch.
+
+## bw_r_irf (active non-FPGA branch)
+
+The active branch is the flat-array implementation:
+`active_window[{tid[1:0],reg[4:0]}]` (128 x 72b) plus window backing arrays
+`locals[255:0]`, `odds[127:0]`, `evens[127:0]`, `globals[127:0]`.  The active
+branch has no POR clear; control flops (`dff_s_por0`) are initialized 0 by
+`RTL_ANY_POR_INIT`, arrays start X.  `clk = rclk & reset_l`.
+
+**Capture / timing / read latches:**
+- Read controls (`ifu_exu_tid_s2`, `rs1/2/3_s`, `ren1/2/3_s`) and write
+  destinations (`ecl_irf_tid_m/g`, `ecl_irf_rd_m/g`) capture on posedge clk.
+  Write data (`byp_irf_rd_data_w/w2`) and `ecl_irf_wen_w/w2` are **live** at
+  negedge clk, where the write is staged into `active_win_*_neg`/`thr_rd_w*_neg`.
+  The `active_window` write lands on the **next** posedge clk (one cycle after
+  the write destination was captured).
+- Read port blocks are `always @(clk)`: clk=1 forces the 72b read data (and
+  rs3h 32b output) to **all-X**; clk=0 computes the read.  They are not
+  continuously transparent: changing live read addresses while clk is held low
+  does **not** update outputs until the next clk edge.  Outputs are active-low
+  (`rs*_data_d_l = ~data`): a forced r0 read (0) drives all-ones on the raw
+  active-low output, X stays X.
+- Read collision check compares `thr_rs*` (including thread) against captured
+  `thr_rd_w/w2` using live `ecl_irf_wen_w/w2` at negedge.  A write enable
+  asserted after the posedge but before the negedge still collides (X at the
+  negedge) and still stages the write (`WREN_LATE_COLL_X_AT_NEGEDGE` ->
+  `WREN_LATE_WRITE_LANDED_D9`).
+- `rs3h` uses `{tid, rs3[4:1], 1'b1}` (odd partner; never r0) and reads full
+  active_window entry, but the top output exposes only bits `[31:0]` active-low
+  (`RS3H_RS3_2_IS_R3`, `RS3H_RS3_3_IS_R3`, `RS3H_RS3_4_IS_R5`).
+
+**Collision / write-port priority:**
+- Same-cycle read of the same `{tid,reg}` being written (either write port) ->
+  **X** on that read port only (other ports still return their addresses), and
+  the write still lands next posedge.  No NEW-data bypass:
+  `COLL_W1_SAME_RS1_X` then `COLL_W1_LANDED_R2_D5`; `COLL_W2_SAME_RS1_X` then
+  `COLL_W2_LANDED_R4_D6`; rs3h collision `COLL_W1_RS3H_X_RS3_VALID` then
+  `COLL_W1_R3_LANDED_D8`.
+- Reading an unrelated register while writing returns the old array value and
+  the write lands (`COLL_DIFF_ADDR_READ_VALID` / `_LANDED_R8`).  Same register
+  number on a different thread is **not** a collision because compare includes
+  thread (`COLL_DIFF_THREAD_NO_X` / `_LANDED_T1R1`).
+- **Two write ports to the same `{tid,reg}`**: staging takes the conflict
+  branch, puts `{72{1'bx}}` on port 1, sets port 1 `wr_en=1`, and disables port
+  2; the destination becomes **X** (port 1 wins and carries X; port 2 is
+  dropped).  `WCOLL_SAME_ADDR_R5_X`.  Same reg/different threads both land
+  (`WCOLL_DIFF_TID_T0_D4`/`_T1_D5`); same thread/different regs both land
+  (`WCOLL_DIFF_REG_T2_R5D6_R6D7`); port 2 alone works (`W2_ALONE_R8_D8`).
+- r0: single-port writes to r0 are dropped (qualified by `thr_rd_w[4:0]!=0`),
+  reads of r0 are forced 0 (`R0_READ_ZERO_RAW_ALL1`).  (The conflict branch
+  itself does not test reg!=0, so a two-port same-dest r0 conflict can stage X
+  into the hidden r0 slot; reads still force 0.)
+
+**Window address map (confirmed by reads/probes):**
+- `globals[{tid, agp[1:0], i[2:0]}]` <-> `active_window[{tid, i}]` for regs
+  0..7 (`old_agp` saved, `new_agp` restored):
+  `GSWAP_SAME_SLOT_R1R2R3`, `GSWAP_RESTORE_AGP1_OLD_D1D2D3`,
+  `GSWAP_RESTORE_AGP2_NEW_D4D5D6`, backing probes `GSWAP_BACKING_*`.
+- `locals[{tid, lo_cwp[2:0], i[2:0]}]` <-> active regs 16..23;
+  `odds[{tid, lo_cwp[2:1], i[2:0]}]` <-> regs 8..15;
+  `evens[{tid, e_cwp[1:0], i[2:0]}]` <-> regs 24..31.  Swap pipeline: input
+  captured P0, save P1, restore P2.  Confirmed old/new cwp restore in both
+  directions and via probes (`LSWAP_SAME_SLOT_*`, `LSWAP_RESTORE_OLD_*`,
+  `LSWAP_RESTORE_NEW_*`, `LSWAP_BACKING`).
+- `kill_restore_w=1` skips restore while save still happens
+  (`KILL_RESTORE_ACTIVE_UNCHANGED`).
+- Back-to-back swaps on the same thread write X to both active and backing
+  (`GSWAP_BACK_TO_BACK_SAME_TID_X`).
+- `rst_tri_en` high through the swap pipeline suppresses save/restore
+  (`swap_*_m_vld = swap_*_m & ~rst_tri_en`), leaving active and backing
+  unchanged (`TRI_SWAP_BLOCKED_ACTIVE_MK80`,
+  `TRI_SWAP_BLOCKED_BACKING`).
+
+**rst_tri_en / sehold / reset behavior:**
+- Write gating is `staged_wr_en & (~rst_tri_en | ~rst_tri_en_neg)` with
+  `rst_tri_en_neg` sampled at negedge clk.  Steady high suppresses writes
+  (`TRI_HIGH_WR_SUPPRESSED_R10_D1`) while reads still work
+  (`TRI_HIGH_READ_WORKS`).  A late assertion after the request negedge still
+  allows the write because `rst_tri_en_neg=0`
+  (`TRI_LATE_ASSERT_STILL_WRITES_D3`).
+- `sehold=1` holds captured read controls/addresses (`SEHOLD_RD_HOLD_R11`,
+  release `SEHOLD_RD_RELEASE_R12`) and holds write destination/thread, but live
+  `ecl_irf_wen_w`/`byp_irf_rd_data_w` still feed staging: a held-r13 write
+  captured live data D4 (`SEHOLD_WR_DEST_HELD_LIVE_DATA_R13D4`).
+- `reset_l` only gates the clock.  With reset low and rclk low, outputs and
+  controls hold and a full rclk pulse produces no clk edges/capture
+  (`RST_LOW_RCLK0_HOLDS`, `RST_LOW_LIVE_CHANGE_HOLDS`,
+  `RST_LOW_TICK_NO_CAPTURE_HOLDS`); releasing reset captures the new read
+  request (`RST_RELEASE_CAPTURES_NEW_R21R22R20`).  Driving rclk high then
+  dropping reset_l creates a clk falling edge, which immediately runs the
+  low-phase read with the stale captured controls (`RST_FALL_RCLK_HI_READS`);
+  raising reset_l while rclk high creates a posedge clk that forces read X and
+  captures controls (`RST_RISE_RCLK_HI_X`).  A write staged before reset low
+  survives and lands on the next posedge after reset release
+  (`RST_LOW_ARRAY_PENDING_R23=...D1`, `RST_RELEASE_ARRAY_R23=...D2`), while a
+  new write request applied during reset low is never captured
+  (`R24=xxxxxxxx...`).
+
+`collisions_observed=6` (W1 same-address read/write, W2 same-address
+read/write, rs3h same-address, late-wen same-address, two-port same-destination
+write, and back-to-back same-thread swap X).
+
+## bw_r_frf (active non-FPGA, full-chip defines)
+
+With `-DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT` and **no** `RTL_FF_POR_INIT`, the
+active branch is `regfile[255:0]` of 39b with no POR init; control/output flops
+are `dff_s_por0` (0 from `RTL_ANY_POR_INIT`).  Address halves:
+- low/even index `{ctl_frf_addr[6:0], 1'b0}`, enable `wen[0]`, writes
+  `dp_frf_data[38:0]`;
+- high/odd index `{ctl_frf_addr[6:0], 1'b1}`, enable `wen[1]`, writes
+  `dp_frf_data[77:39]`;
+- read returns `{regfile[{addr,1}], regfile[{addr,0}]}`.
+
+**Timing / masks / output:**
+- All inputs capture on posedge rclk (with `sehold` recirculating captured
+  data and `{addr,wen,ren}`).  Write executes on the **next** posedge rclk from
+  captured `wen_d1/addr_d1/write_data_d1`; `frf_dp_data` also registers
+  combinational `read_data` on that next posedge -> one-cycle response.
+  `RD_REQ_CAPTURED_OUT_HOLDS_OLD` -> `RD_RESPONSE_ONE_CYCLE_LATER_PB`;
+  `WR_CAPTURE_ARRAY_STILL_OLD` -> `WR_LANDS_NEXT_POSEDGE` -> readback.
+  Changing live `dp_frf_data` after the capture posedge is ignored
+  (`WRDATA_CAPTURED_LANDS_D3` -> `WRDATA_LIVE_D2_IGNORED`).
+- `wen=00` writes nothing; low-only then high-only preserves the other half
+  and vice versa (`HALF_LOW_ONLY`/`MASK_LOW_THEN_HIGH_PAIR`,
+  `HALF_HIGH_ONLY`/`MASK_HIGH_THEN_LOW_PAIR`, `MASK_ZERO_UNCHANGED`,
+  `PAIR_INDEX_C` probes low index 20 / high index 21).  No byte masks.
+- Read path: `ren_d1=0 -> 0` (write-only request returns 0, idle returns 0,
+  `WR_ONLY_OUT_ZERO`/`IDLE_OUT_ZERO`), read of unwritten entry X
+  (`UNWRITTEN_RD_X`, `POR_UNWRITTEN_ADDR30_X`).
+
+**Collision (single shared address):**
+- Any request with `ren=1` and any `wen[1:0]` nonzero returns **all-X** on
+  `frf_dp_data` and **suppresses the write globally** (both halves, because
+  each write is gated by `~ren_d1`).  Confirmed for `wen=11`, `wen=01`, and
+  `wen=10`; readback keeps old D1 and internal both halves unchanged
+  (`COLL_SAME_ADDR_BOTH_X`/`..._READBACK_OLD_D1`, `COLL_LOW_HALF_REN_X`,
+  `COLL_HIGH_HALF_REN_X`, `COLL_BOTH_HALVES_UNCHANGED`).  There is no bypass
+  and no partial-write survival under ren.
+- Write-only (`ren=0, wen!=0`) returns 0 on the read path and lands normally
+  (`WR_ONLY_READBACK_D3`).
+
+**rst_tri_en / sehold / reset:**
+- `rst_tri_en` is sampled at negedge rclk into `rst_tri_en_negedge` and gates
+  writes only; reads are unaffected.  Steady high suppresses writes
+  (`TRI_HIGH_WR_SUPPRESSED_READBACK_D1`), reads still work
+  (`TRI_HIGH_READ_STILL_WORKS_A_D1`).  Late assertion after the request
+  negedge still allows the write because `rst_tri_en_negedge=0`
+  (`TRI_LATE_ASSERT_STILL_WRITES_D3`).
+- `sehold=1` holds captured read address/control and captured write
+  destination/data; live changes ignored (`SEHOLD_RD_HOLD_A_D1`,
+  `SEHOLD_RD_RELEASE_B_PB`, `SEHOLD_WR_HELD_C_D3 E_UNCHANGED`,
+  `SEHOLD_WR_READBACK_C_D3`, `SEHOLD_WR_E_KEPT_D2`).
+- There is no `reset_l` port and no hardware array clear; state persists across
+  `rst_tri_en` toggles (`TRI_RELEASE_STATE_PERSISTS_A_D1`).
+
+`collisions_observed=3` (ren+wen collision with both halves, low half only,
+and high half only; all single-address).
+
+## Map refinements from this round
+
+1. **irf:** the active branch does not instantiate `bw_r_irf_register.v`;
+   allocations are flat arrays, and the read "latches" are `always @(clk)`
+   edge-triggered (X on clk=1, update only on clk edges, so live address
+   changes while clk low hold until the next edge).  Read collision and
+   negedge write staging use **live** `ecl_irf_wen_w/w2` and write data against
+   posedge-captured destinations; the array write lands one posedge later.  In
+   active simulation r3h directly indexes `{tid,rs3[4:1],1}` (odd partner, never
+   r0), and only its lower 32 bits are output active-low.  Two write ports to
+   the same `{tid,reg}` stage X on port 1 and disable port 2 (port 1 wins/port
+   2 dropped; array X), not a last-writer or old-data rule.  `rst_tri_en`
+   write-gating uses negedge-sampled `rst_tri_en_neg`, so a late assertion
+   still writes.  `sehold` holds read/destination/thread controls but not live
+   write enable/data.  `reset_l` gates the clock: dropping it while rclk high
+   creates a falling-edge read with stale controls; staged writes survive reset
+   low and land after release; requests during reset low are not captured.
+2. **frf:** with the full-chip defines the active array has no POR clear and
+   read-during-write (ren plus any wen, same single shared address) is all-X
+   with the write suppressed globally (both halves), while write-only produces
+   a 0 read-path output and lands next posedge.  Low/even and high/odd halves
+   are the even/odd indices `{addr,0}`/`{addr,1}`; `sehold` holds both data and
+   controls; `rst_tri_en` is negedge-sampled and gates writes only (late
+   assertion still allows the write).

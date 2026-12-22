@@ -15,7 +15,7 @@ mkdir -p "$GOLD" "$BUILD"
 
 status=0
 for name in rf32x108 rf16x160 rf16x128d rf32x80 rf32x152b cm16x40 cm16x40b \
-            rf16x32 idct icd dcd scm dcm l2t l2d tlb; do
+            rf16x32 idct icd dcd scm dcm l2t l2d tlb irf frf; do
   extra=""
   inc=""
   case "$name" in
@@ -53,6 +53,9 @@ for name in rf32x108 rf16x160 rf16x128d rf32x80 rf32x152b cm16x40 cm16x40b \
     tlb)
       extra="$RTL/t1mem_tlb_core.v"
       inc="-I $INCLUDE"
+      ;;
+    irf|frf)
+      extra="$RTL/t1mem_${name}_core.v $COMMON/swrvr_clib.v $COMMON/swrvr_dlib.v"
       ;;
   esac
   echo "== $name: compile =="

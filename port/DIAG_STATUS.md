@@ -5338,3 +5338,69 @@ Program status: 16 of 19 wrapper types converted (~340/367 c2
 instances; l2d/l2t dominate instance area).  Remaining: irf, frf
 (the windowed register files) plus out-of-scope bw_rf_16x65/81 +
 bw_r_efa.
+
+## uncore 7.2 round 23: irf/frf converted - SRAM conversion program COMPLETE - unit goldens diff-empty x2, seven-lane validation identical 7/7 under normalized compare (2026-12-22)
+
+Final conversion pass.  Scope: bw_r_irf (integer register file,
+3R/2W, 4 threads windowed), bw_r_frf (floating-point register file,
+256x39b even/odd pairs).  The two hardest semantics in the program,
+carried verbatim:
+
+- irf: @(clk) edge-sensitive read outputs (clk high = all-X, not
+  continuous latches); live-wen negedge collision staging against
+  posedge-captured destinations (late wen still collides X); the
+  two-write-port same-{tid,reg} conflict resolution that writes X
+  with port1-wins/port2-dropped; r0 force-zero; rs3h odd-partner
+  indexing; the full windowed save/restore pipeline (globals/locals/
+  odds/evens arrays, P1 save P2 restore, kill_restore, back-to-back
+  same-thread swap writing X to active+backing); rst_tri_en negedge-
+  sampled write gate; reset_l clock gating with staged-write
+  survival across reset.  bw_r_irf_register.v is now an unreferenced
+  dead file (dead FPGA branch only), left in place.
+- frf: even/odd half indexing {addr,0}/{addr,1} with independent
+  wen bits; collision = read output all-X AND writes GLOBALLY
+  suppressed for both halves (the suppression logic is load-bearing
+  and reproduces exactly); write-only zero output; one-cycle
+  capture-to-output latency; rst_tri_en negedge sampling.  Note:
+  the frf scan chain is carried structurally through the core
+  instead of being made inert (bench ties se=si=0; netlist scan
+  inputs inactive) - deliberate deviation to keep the capture chain
+  verbatim, recorded here.
+
+Bench XMRs: observation-path migration dut.* -> dut.core.* applied
+mechanically to both new benches (round-20/22 precedent), no
+stimulus or golden changes.
+
+Unit evidence: diff empty x2 vs pre-conversion goldens; full
+run_golden.sh 18/18 compile+run rc=0 re-verified by the
+orchestrator.
+
+Integration evidence: netlists rebuilt x2 (elaboration PASS),
+seven-lane set identical 7/7 under the round-20 normalization.  Raw
+diffs show only the inherited $finish line-number artifact (single
+line per lane).
+
+=== SRAM CONVERSION PROGRAM COMPLETE ===
+All 19 in-scope wrapper types are now thin shells over t1mem_*
+protocol cores (rf32x108, rf16x160, rf16x128d, rf32x80, rf32x152b,
+cm16x40, cm16x40b, rf16x32, idct, icd, dcd, scm, dcm, l2t, l2d,
+tlb, irf, frf, plus the rf16x32/icv/dva XMR migration), 367 c2
+instances.  Every pass was validated at unit level (per-type golden
+diffs empty, 18-bench suite deterministic) and integration level
+(seven-lane byte/behavior-identical against frozen round-15
+pre-conversion references).  The behavioral truth base is recorded
+in port/tb/t1mem/COLLISION_TRUTH.md rounds 1-23.  Out of scope by
+original decision: bw_rf_16x65/81 (FPGA-only), bw_r_efa (no netlist
+instances); bw_r_irf_register.v dead-unreferenced.
+
+What this bought: every memory array in the design is now a
+single-module logical primitive with process-order-exact behavior,
+dead FPGA/0in branches eliminated, and a permanent unit-verification
+harness.  Future array implementations (behavioral, FPGA, or hard
+macro) plug in at the core boundary with a machine-checkable
+equivalence bar already in place.
+
+7.2 remaining: t1_reset_ctl + t1_cache_init design per
+RESET_SRAM_72_CENSUS.md (scrub valid/dirty/directory/TLB state,
+NOT data SRAMs) - now greatly simplified because all arrays expose
+uniform write interfaces.

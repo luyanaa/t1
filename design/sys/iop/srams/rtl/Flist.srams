@@ -20,8 +20,10 @@
 // ========== Copyright Header End ============================================
 //ffu
 -v bw_r_frf.v
+-v t1mem_frf_core.v
 //exu
 -v bw_r_irf.v
+-v t1mem_irf_core.v
 -v bw_r_irf_register.v
 //lsu
 -v bw_r_scm.v
