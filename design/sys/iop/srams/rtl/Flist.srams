@@ -48,6 +48,7 @@
 -v bw_r_dcm.v
 -v t1mem_dcm_core.v
 -v bw_r_l2t.v
+-v t1mem_l2t_core.v
 -v bw_r_rf16x128d.v
 -v t1mem_rf16x128d_core.v
 -v bw_r_rf32x108.v
@@ -58,9 +59,8 @@
 -v t1mem_cm16x40b_core.v
 //scdata
 -v bw_r_l2d.v
--v bw_r_l2d_rep_bot.v
--v bw_r_l2d_rep_top.v
--v bw_r_l2d_32k.v
+-v t1mem_l2d_core.v
+-v t1mem_tlb_core.v
 //dram+jbi+iobdg
 -v bw_rf_16x65.v
 //jbi

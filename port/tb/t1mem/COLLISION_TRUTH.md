@@ -1123,3 +1123,312 @@ port enables off).
    bit8/byte-mask compare; write-through port; OR-encoded hit pointer with
    multihit; thread-sliced outputs; live shared CAM/write data bus and old-array
    snapshot for concurrent write+lookup; `rst_tri_en` gates port only.
+
+---
+
+# Round 22 extensions: bw_r_l2t, bw_r_l2d, bw_r_tlb
+
+New benches: `tb_t1mem_l2t.v`, `tb_t1mem_l2d.v`, `tb_t1mem_tlb.v`, with
+goldens under `port/tb/t1mem/golden/`.  All three compile with rc=0, run with
+rc=0, and their goldens are diff-clean across two consecutive runs.  No RTL was
+modified.  `run_golden.sh` now runs all sixteen benches; `l2t` is
+self-contained (`bw_r_l2t.v`), `l2d` adds `bw_r_l2d_32k.v` plus
+`bw_r_l2d_rep_bot.v`/`bw_r_l2d_rep_top.v`, and `tlb` uses
+`-I design/sys/iop/include` for `sys.h`/`lsu.h` (`STLB_*`/`CAM_*` macros; the
+non-FPGA behavioral branch is the active one).  While updating the script, the
+already-converted thin wrappers `dcd`/`scm`/`dcm` were given their
+`t1mem_*_core.v` compile dependency; all thirteen older goldens are unchanged.
+
+## bw_r_l2t
+
+Six subbanks x 2 ways x 1024 entries x 28b.  Subbank map confirmed: ways 0/1
+(subbank01), 4/5 (45), 8/9 (89) use `wrdata0`; ways 2/3 (23), 6/7 (67), 10/11
+(ab) use `wrdata1`; `way[1:0]`, `[3:2]`, ... are the per-subbank 2-bit way pin.
+Way 0/1 of a subbank is selected by the slice `01`/`10`; `00`/`11` writes
+nothing.  All 12 ways written at set A read back on `tag_way0..11`; the
+top-level `wr_en` with non-one-hot `way` prints the RTL message
+`ERROR: L2_TAG_ERR:  way select error <hex>` and writes nothing.
+
+**Timing / pipelining:**
+- `index`, `way`, `rden`, `wren` capture on posedge rclk; `wrdata0/1` also
+  capture on posedge (stored inverted).  The read mux
+  (`way0/1[index_d1]`) is combinational into `temp_tag_way0/1`, and
+  `tag_way*`/`way_sel*` are registers updated at the **next posedge**.
+  Measured latency: request captured at posedge N, tag/wayselect response
+  visible after posedge N+1 (`BASIC_RD_A_KEY_W4` etc.).  The old value remains
+  visible during the high phase immediately after capture.
+- `lkup_tag_d1` is live and sampled at the output-register posedge, not at the
+  request-capture posedge: changing `lkup_tag_d1` between capture and N+1
+  changed `way_sel` for the same B tag response (`RD_LAT_T2_OUT_B_LIVE_KEY_PB2`
+  gave `ws=004` with tag data still from B).
+- Compare uses tag bits `[27:1]` only (tag bit0 ignored).
+- Write array update happens on **negedge rclk** of the capture cycle:
+  `WR_HI_BEFORE_NEG arr01w0=...0` -> `WR_LOW_AFTER_NEG arr01w0=...new`.
+
+**Collision (single shared index; simultaneous rd+wr always same index):**
+- Comb read with `rden_d1 & wren_d1` sets both `temp_tag_way` values to X
+  (`COLL_HI_TEMP temp0=xxxxxxx temp1=xxxxxxx`).
+- With `rst_tri_en=0`, the negedge write block writes the array and
+  unconditionally clears `temp_tag_way*=0`; the next posedge registers
+  **zero** on all tag/wayselect outputs (`COLL_LO_AFTER_NEG temp0=0 temp1=0`,
+  `COLL_RESPONSE_NEXT_POSEDGE_ZERO`).  So the map's "read-during-write all-X"
+  describes the combinational temp, not the registered outputs in normal mode.
+- With `rst_tri_en=1` the negedge write block is skipped: temp stays X, the
+  array is unchanged, and the registered outputs become **all-X** for all tag
+  ways and `way_sel` (`TRI_COLL_T1_TEMP=X`, `TRI_COLL_T2_OUT_X`, `TRI_COLL_T4`
+  recovers to 0 after two deassert ticks, readback D unchanged).
+- A write-only cycle with `rst_tri_en=1` is suppressed
+  (`TRI_WR_SUPPRESSED_READBACK_OLD`); no collision involved.
+
+**Masks / BIST / hold / POR / fuse:**
+- No byte/word mask: full 28b per way; way mask is the per-subbank 2-bit code.
+- BIST overrides `index`/`way`/`wren`/`rden` and uses
+  `{bist_wrdata[3:0],{3{bist_wrdata[7:0]}}}`: `8'hA5` writes
+  `28'h5A5A5A5` on way2 (`BIST_WR_WAY2_READBACK`); `bist_rd_en` overrides live
+  `index` (`BIST_RD_INDEX_OVERRIDE_7`).
+- `sehold=1` holds captured read controls/index and captured write data; live
+  read index change kept B (`SEHOLD_RD_HOLD_B`); live write set/data changes
+  kept set14/W2 while set15 stayed zero (`SEHOLD_WR_HELD_14_READBACK`).
+- `RTL_L2_POR_INIT` clears the 6x2x1024 tag arrays and the registered
+  tag/wayselect outputs.  Zeroed tags are real entries: key 0 hits all 12 ways
+  (`POR_RD_T2_ZEROTAG_ALLHIT ws=fff`).  The d1 pipeline flops are **not**
+  POR-cleared: the first posedge after time 0 drove `ws=xxx` while tag outputs
+  were 0 (`POR_RD_T1_CAPTURE_OUT_PREV`), then settled at tick 2.
+- No-read/`rden_d1=0` sets temp=0: after a read is dropped the output holds the
+  old response for one cycle then becomes zero (`IDLE_T1_HOLD`, `IDLE_T2_ZERO`,
+  `IDLE_T3_ZERO`) - zeroing, not stale hold.
+- Fuse/redundancy: `efc_sctag_fuse_clk1` posedge writes the selected
+  `rid_subbank0_reg*`; `fuse_l2t_rid[5:2]=0,rid[1:0]=10` wrote reg2 and the
+  top output returned `val=5a en=11`; `arst_l=0` immediately cleared it to 0
+  (`FUSE_WR_REG2`/`FUSE_ARST_LOW`/`FUSE_ARST_REL`).  `arst_l` is a level
+  sensitivity in `always @(posedge fclk1 or arst_l)`; arrays are untouched.
+
+`collisions_observed=2` (normal read+write collision and `rst_tri_en=1`
+read+write collision).
+
+## bw_r_l2d
+
+Structural wrapper over `mem_0`/`mem_1` `bw_r_l2d_32k` (1024x2x156b each) with
+`rep_bot`/`rep_top` polarity inversions.  `mem_0` uses `way_sel[9:8]` and
+`mem_1` uses `way_sel[11:10]` (positive local 2-bit way_sel: bit0=way0,
+bit1=way1); lower `way_sel[7:0]` are ignored (`WAYSEL_LOWBITS_IGNORED_SET3`
+kept the bulk pattern).  Word enables map `word_en[0]->[38:0]`,
+`[1]->[77:39]`, `[2]->[116:78]`, `[3]->[155:117]`.
+
+**Timing / pipeline / output:**
+- `wr_en`, `set`, `way_sel`, `word_en`, `col_offset` capture on posedge rclk
+  (through the `sehold` mux); `decc_in_d1` captures unconditionally every
+  posedge.  Array read/RMW write is combinational from the d1 regs immediately
+  after that posedge (no negedge access).
+- Active read cycle (`acc_en_d1 & ~wr_en_d1`) drives `decc_out` **all-X**
+  (`RD_PIPE_HI_ACTIVE_READ_X`, `RD_PIPE_LO_ACTIVE_READ_X`).  The read result
+  appears on the next cycle through `decc_out_d1`/`keep_rd_out` ORed with
+  `decc_read_in` (`RD_PIPE_T2_KEEP_RD_DATA`), then the output is zero
+  (`RD_PIPE_T3_ZERO`).  `mem_0.decc_out` feeds `mem_1.decc_read_in`; the top
+  output is the OR of both mem results and external `decc_read_in`
+  (`EXT_DECC_READ_IN_OR` = E during no-access; both mem reads same cycle gave X
+  then their OR `0c/0b/0a/0d` in `WIRED_RO_BOTH_DATA_OR`).
+- Writes output 0/`decc_read_in` (store data not reflected on output).
+- `wr_en` selects direction; there is no simultaneous read+write path.  Both
+  way bits may be selected in a write (see below).
+- `decc_in` is sampled at the posedge (changing it after posedge did not change
+  the already-written word; `WR_CAP_HI`/`WR_CAP_LIVE_CHANGED`).  Live `set`
+  change after posedge also did not affect the current write.
+
+**`stop_1_cyc` / `mem_write_disable` (important quirk):**
+- Any cycle with `col_offset && |way_sel_sehold` sets `stop_1_cyc`; the next
+  cycle's `col_offset` is forced 0, so that next access (read OR write) is
+  ignored, and the following cycle resumes.  Consecutive writes to sets
+  30,31,32 therefore wrote 30 and 32 while set31 stayed zero
+  (`STOP1CYC_SET30_WRITTEN`, `STOP1CYC_SET31_KILLED_ZERO`,
+  `STOP1CYC_SET32_WRITTEN`).  Consecutive reads behave the same: read A was
+  active (X), the next read B was killed and showed A's keep data, then zero
+  (`RD_A_ACTIVE_CYCLE_X`, `RD_B_KILLED_SHOWS_KEEP_A_DATA`).
+- `mem_write_disable=1` forces `col_offset=0` every cycle: writes suppressed and
+  read attempts produce zero (no X) (`MEM_WR_DISABLE_READ_ZERO`,
+  `MEM_WR_DISABLE_WR_SUPPRESSED_D1`).
+
+**Masks / RMW / sehold:**
+- Word write masks are per 39b word; `0001` changed only word0, `1010` changed
+  words 3 and 1, `0000` left the entry unchanged (`MASK_WEN_*`).
+- Dual-way write (both local way bits set): RMW base is `way0` when bit0 is
+  set (`decc_out_tmp = tmp_decc_out` from way0) and the merged word is written
+  to **both** way0 and way1.  Full dual-way write made both ways D3
+  (`DUALWAY_FULL_W0/W1`); word0-only dual-way write on (way0=D1, way1=D2)
+  produced both ways = D1 high words + D3 word0 (`DUALWAY_PARTIAL_W0/W1`),
+  proving way1's old words are overwritten by the way0-based merge.
+- `sehold=1` holds captured `wr_en/set/way_sel/word_en` but `decc_in_d1` still
+  captures the live `decc_in`.  With captured controls set26/way0x100/
+  word_en=0001 and live set27/way0x0F0/word_en=1111/decc_in=D3, the held write
+  still hit set26 word0 with live D3 (`SEHOLD_HELD_SET26_WORD0_LIVE_D3`), and
+  set27 stayed zero.  The held repeat also needed the usual `stop_1_cyc` kill
+  tick between active cycles.
+
+**POR / reset / fuse:**
+- `RTL_L2_POR_INIT` clears all four 1024x156b data ways to zero
+  (`POR_DIGEST_ARRAYS_ZERO` = seed digest); reading an unwritten set returns 0.
+  Pipeline/output regs (`keep_rd_out`, `decc_out_d1`, `stop_1_cyc`, d1 regs)
+  are **not** POR-cleared: raw `decc_out` at time 0 is all-X
+  (`POR_INIT_RAW`), settling to 0 after the first tick.
+- `arst_l` does **not** clear the data arrays (`ARST_LOW_ARRAY_PRESERVED`);
+  it resets only fuse `m_red_reg*`.  `l2d_fuse_data_out` is X initially
+  (`s_red_reg*` unreset); holding `arst_l=0` while pulsing `fuse_clk2` with
+  mem0 `fuse_l2d_wren[4]=1, rid=000` copied cleared `m_red_reg5` to
+  `s_red_reg5` and made `l2d_fuse_data_out=0`
+  (`FUSE_CLK2_CLEARED_OUT=0`).  Fuse always blocks are level-sensitive on
+  `arst_l`/`fuse_clk1`/`fuse_clk2` (not posedge-only).
+
+There is no structural read+write collision for this single-port (direction is
+`wr_en`); `collisions_observed=2` counts the two dual-way write cases.
+
+## bw_r_tlb
+
+Active non-FPGA `bw_r_tlb` behavioral branch, hardcoded 64 entries; 59b tag RAM
++ 43b data RAM per entry, plus valid/locked/used vectors, CAM/demap compare,
+and a 64-bit replacement priority encoder.  `STLB_*`/`CAM_*` field macros come
+from `lsu.h`.  No POR macro/initial block exists.
+
+**Capture / timing:**
+- `tlb_cam_vld/key/pid`, `tlb_demap_key`, `tlb_ctxt`, `wr_vld`, `rd_tag_vld`,
+  `rd_data_vld`, `rw_index`, `rw_index_vld`, demap controls capture on posedge
+  (with `hold` mux recirculating them).  `wr_tte_tag`/`wr_tte_data` are
+  **live flow-through**, sampled at the negedge write: changing live tag/data
+  after posedge wrote the new T10/D20 while a live index change was ignored
+  (`WR_LIVE_HI_ARR22` old -> `WR_LIVE_LO_ARR22` new T10/D20, capture index 22).
+- Tag/data RAM writes, read data (`rd_tte_tag/data`), valid updates, CAM
+  data-hit read and multi-hit destruction all happen on **negedge rclk**.
+  `tlb_rd_tte_tag/data` are registered from `rd_tte_*` on the next posedge:
+  read request captured at posedge N, `rd_tte_*` updates at negedge N (shown in
+  `RD_LAT_LO_INT`), output visible after posedge N+1
+  (`RD_LAT_T2_OUT_T1D1`).
+- Tag read composes `{tte_tag[58:27], vld, locked, used, tag[23:0]}` from the
+  live vectors; e.g. a CAM hit sets used=1 and the read tag shows bit24=1 even
+  though the raw RAM tag had U=0 (`CAM_TA_TAG_USED1` rdtag `...d8...` vs raw
+  `...c8...`).  Tag/data valids are independent: tag-only read left data
+  holding the prior value and vice-versa (`RD3_TAG_ONLY_DATA_HOLDS_WR4`,
+  `RD3_DATA_ONLY_TAG_HOLDS`).
+- Indexed writes are write-through to `rd_tte_*`; the next posedge updates
+  `tlb_rd_tte_*` even without a read (`WR3_WRITETHRU_OUT`).  Idle/no-read holds
+  the last output, never zero (`IDLE_HOLD_1/2`).
+
+**Collision (same-index read+write):**
+- Old array tag/data win the read output (the read-loop NBA follows the
+  write-loop NBAs), while the array and valid/locked/used state take the new
+  write.  `COLL6_AFTER_NEG`: array = new T2/D2, `rd_tte_tag` = old tag fields
+  with a **mixed** vector state - `...fab...` vs old `...dab...`: locked came
+  from the blocking `tlb_entry_locked[j] = wr_tte_tag[L]` update (new L=1),
+  while used was still old (U=1) because `tlb_entry_used` updates NBA; readback
+  `COLL6_READBACK_NEW_T2D2` shows the landed T2/D2.  So the tag V/L/U bits can
+  come from different timepoints on a collision.
+- `rst_tri_en=1` sets `rw_disable=1`, which gates the write loop, read loop,
+  write-through and valid logic (`~rw_disable` in their outer conditions), so a
+  read+write collision is **completely skipped**: array, valid and `rd_tte`
+  hold, and outputs hold the prior value (`TRI_COLL7_ARR` unchanged,
+  `TRI_COLL7_T2_OUT_HOLD`).  The map's `rst_tri_en` "read-wins snapshot" else
+  branch in the write loop is unreachable because the enclosing `wr_vld &
+  ~rw_disable` is already false whenever `rst_tri_en=1`.
+- `rst_tri_en_lat` is in `always @(clk) rst_tri_en_lat = rst_tri_en;`: it
+  samples only when `clk` changes.  Toggling `rst_tri_en` while `rclk` was low
+  left `cam_vld`/`tlb_cam_hit` stale at 1 until the next clk edge, then hit
+  went 0; releasing tri while clk was static kept hit 0 until the next clk edge,
+  then recovered to 1 (`TRI_LAT_STALE_BEFORE_CLK_HIT1`,
+  `TRI_LAT_AFTER_CLK_HIT0`, `TRI_LAT_STALE_LOW_BEFORE_CLK_HIT0`,
+  `TRI_LAT_RECOVER_HIT1`).  `demap_other`/`wr_vld` use live `rst_tri_en`.
+
+**CAM:**
+- Unique hit: `tlb_cam_hit` goes 1 combinationally in the capture cycle; data
+  `rd_tte_data` updates at negedge and is visible on output next posedge
+  (`CAM_TA_HIT_CYCLE` + `CAM_TA_DATA_DA`), and used bit is set
+  (`CAM_TA_HITMASK=...01 used0=1`).
+- Field gating confirmed: wrong pid misses; wrong ctxt misses with Gk=0 but is
+  ignored with Gk=1 (`CAM_GK1_IGNORE_CTXT_HIT`); wrong real bit misses;
+  `tlb_addr_mask_l=0` masks key[40:25] and misses a nonzero VA; key v4=0 masks
+  the VA47_28 mismatch and hits (`CAM_V4_0_IGNORES_VA47_HIT`).
+- Zero hit with `cam_vld=1`: `rd_tte_data` becomes X (`CAM_MISS_HIT0` ->
+  `CAM_MISS_DATA_X`).
+- Multi-hit (>1 hit): `rd_tte_data` becomes X **and every hit entry's data RAM
+  is overwritten with X** (`CAM_MULTIHIT_HITMASK=...05`,
+  `CAM_MULTIHIT_ENTRY0_DATA_X`, `CAM_MULTIHIT_ENTRY2_DATA_X`); tag RAM stays
+  intact (`CAM_MULTIHIT_ENTRY0_TAG_INTACT`).
+- CAM hit + same-entry write in one cycle: array gets new data DB2, but the CAM
+  block runs after the write-through NBA in the same negedge block and returns
+  old data DB (`CAM_WR_COLL_ARR1_data=2b2b...`, `rd_tte_data=222...`,
+  `CAM_WR_COLL_T2_OLD_DATA_DB`); the next CAM lookup sees DB2
+  (`CAM_AFTER_WR_SEES_NEW_DB2`).
+
+**Demap/reset/replacement/vectors:**
+- Non-auto page demap: hit vector has bit5 (`DEMAP_TE_HI hitmask=...20`), negedge
+  clears valid, raw tag RAM V bit remains 1, read tag output V=0
+  (`DEMAP_TE_LO vld5=0 raw_tag5=...c9...`, `DEMAP_TE_READ_TAG_V0`).
+- Auto demap: `ademap_hit` computed at negedge, but valid clear requires
+  `wr_vld`: without `wr_vld` valid stays 1 (`AUTODEMAP_NOWR vld4=1`);
+  with `wr_vld` and an indexed write to entry10, entry4 valid cleared while
+  entry10 was written (`AUTODEMAP_WR vld4=0 vld10=1`).
+- Demap-all: with key valid bits 0/Gk=1/pid match, `demap_hit` excludes locked
+  entry12 (`DEMAP_ALL_HI hitmask=...2407`, bit12 clear), unlocked valid entries
+  are cleared while locked vld12 stays 1 (`DEMAP_ALL_LO vld12=1 vld13=0`).
+- `rst_soft_l=0` (sync_reset) clears all valid including locked entry12 at
+  negedge (`SOFT_RESET_TICK vld12=0`); this is blocked when `rst_tri_en=1`
+  (`SOFT_RESET_BLOCKED_TICK vld13=1`).
+- `arst_l=0` (`async_reset=~arst_l`) clears valid immediately on assertion and
+  the `always @(async_reset)` block fires on both edges; write attempts while
+  `arst_l=0` are suppressed by `rw_disable` and old tag/data remain
+  (`ARST_LOW vld14=0`, `ARST_REL vld14=0`,
+  `ARST_CLEARED_VALID14_OLD_TAG_DATA`).  Locked/used arrays are not reset by
+  `arst_l`/`rst_soft_l`; arrays themselves are not reset by either.
+- Replacement: priority encoder picks the lowest entry with `used=0`
+  (`used = tlb_entry_used & tlb_entry_vld`), two posedge stages
+  (`replace` -> `replace_d2`).  With entries 0..3 valid and U=1, `d2[4]=1` and
+  a `rw_index_vld=0` write landed entry4 (`REPL_WRITE_LANDED_ENTRY4`); after
+  that entry (U=1) `d2[5]=1` and the next replacement write landed entry5
+  (`REPL_WRITE_2_LANDED_ENTRY5`).  Note an entry written with U=0 remains
+  unused and keeps winning replacement until its used bit is set/cleared
+  appropriately.
+- pgnum: `va_tag_plus` captures on posedge; `tlb_pgnum_crit` is the same-cycle
+  combinational `pgnum_m` while `tlb_pgnum` is `pgnum_g` one posedge later
+  (`PGN_BYPASS_HI_CRIT` -> `PGN_BYPASS_T2_G`).  With `tlb_bypass=1` the value
+  is `{key_comp[26:0], tlb_bypass_va}` (measured `19e1189d`); with
+  `bypass=0` the TTE data PA fields plus `SEL_15_13` override were confirmed
+  (`PGN_PHYS_EXPECT=2af2a555`, selector bit12 -> `2af2a55d`).
+- `cache_way_hit` compares `pgnum_g` against captured `cache_ptag_w*_g` masked
+  by `cache_set_vld_g`; in this non-FPGA branch it is **not** gated by
+  `cam_hit_any_or_bypass` (hits observed with `tlb_cam_hit=0`).  Mismatch and
+  `set_vld=0` mask hits; two ways OR (`CACHE_WAY1_HIT way=2`,
+  `CACHE_WAY0_WAY1_BOTH way=3`).
+- `hold=1` holds the captured read controls/index (index3 stayed while live
+  changed to 4, `HOLD_KEEPS_IDX3`/`HOLD_STILL_IDX3`; releasing read index4
+  `HOLD_REL_IDX4_T2D2`); per RTL it also holds `va_tag_plus`, while
+  `pgnum_g`/`cache_*_g` always capture on posedge.
+
+`collisions_observed=4` (indexed read+write, tri read+write skip, CAM-hit +
+same-entry write, and CAM multi-hit destructive X).
+
+## Map refinements from this round
+
+1. **l2t:** registered tag/wayselect outputs on a normal read+write collision
+   are **0**, not X: the negedge write block clears `temp_tag_way*` after the
+   combinational X; X only reaches the registered outputs when `rst_tri_en=1`
+   skips that block.  `lkup_tag_d1` is sampled at the output-register posedge
+   (live), and tag compare ignores bit0.  `RTL_L2_POR_INIT` clears arrays and
+   registered outputs but not the d1 control flops (first-cycle `ws=xxx`
+   observed); zeroed tags make key 0 hit every way.
+2. **l2d:** `stop_1_cyc` kills the next cycle's read or write whenever
+   `col_offset & |way_sel` was active (not just column-offset repeats), so
+   back-to-back accesses alternate active/killed.  Active read always drives
+   X on `decc_out`, read data appears one cycle later through
+   `keep_rd_out/decc_out_d1`, then 0.  Dual-way RMW takes its base from way0
+   when both way bits are set and overwrites both ways with that merge.
+   `sehold` holds controls but not `decc_in_d1`; `arst_l` touches only fuse
+   registers (s_red uninitialized until loaded); POR clears arrays but not
+   pipeline flops.
+3. **tlb:** `rst_tri_en=1` gates reads as well as writes through `rw_disable`
+   (collision holds prior output, array/valid unchanged); the write-loop
+   read-wins else branch is unreachable.  On a same-index collision the tag
+   read's locked bit comes from the blocking write update while used comes from
+   the old (NBA) state, giving a mixed V/L/U tag.  `wr_tte_tag/data` are live
+   at negedge; `rd_tte` is registered to outputs at next posedge.  CAM zero-hit
+   returns X, multi-hit corrupts hit-entry data RAM with X (tags intact);
+   auto-demap valid clear requires `wr_vld`; demap-all respects locked, and
+   masks per key valid bits/Gk; `rst_tri_en_lat` updates only on clk edges;
+   `cache_way_hit` is not gated by CAM hit/bypass in the active non-FPGA
+   branch; replacement requires used (`U=1` valid) entries to advance.

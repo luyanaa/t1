@@ -1,0 +1,98 @@
+@0 INIT_RAW rdtag=xxxxxxxxxxxxxxx rddata=xxxxxxxxxxx hit=0 pgn=xxxxxxxx pgnc=xxxxxxxx chit=x way=x extra=00000000
+@3 INIT_SETTLED rdtag=xxxxxxxxxxxxxxx rddata=xxxxxxxxxxx hit=0 pgn=xxxxxxxX pgnc=xxxxxxxX chit=0 way=0 extra=00000000
+@5 WR3_WRITETHRU_OUT rdtag=1048d155dab6abc rddata=123456789ab hit=0 pgn=12345020 pgnc=12345020 chit=0 way=0 extra=00000000
+@7 RD3_IDX_BOTH rdtag=1048d155dab6abc rddata=123456789ab hit=0 pgn=12345020 pgnc=12345020 chit=0 way=0 extra=00000000
+@9 WR4_WRITETHRU_OUT rdtag=1048d196eafaabd rddata=23456789abc hit=0 pgn=23456f00 pgnc=23456f00 chit=0 way=0 extra=00000000
+@11 RD3_TAG_ONLY_DATA_HOLDS_WR4 rdtag=1048d155dab6abc rddata=23456789abc hit=0 pgn=23456f00 pgnc=23456f00 chit=0 way=0 extra=00000000
+@13 RD3_DATA_ONLY_TAG_HOLDS rdtag=1048d155dab6abc rddata=123456789ab hit=0 pgn=12345020 pgnc=12345020 chit=0 way=0 extra=00000000
+@15 RD4_BOTH rdtag=1048d196eafaabd rddata=23456789abc hit=0 pgn=23456f00 pgnc=23456f00 chit=0 way=0 extra=00000000
+@16 IDLE_HOLD_1 rdtag=1048d196eafaabd rddata=23456789abc hit=0 pgn=23456f00 pgnc=23456f00 chit=0 way=0 extra=00000000
+@17 IDLE_HOLD_2 rdtag=1048d196eafaabd rddata=23456789abc hit=0 pgn=23456f00 pgnc=23456f00 chit=0 way=0 extra=00000000
+@17 RD_LAT_HI_AFTER_CAPTURE_OUT_PREV rdtag=1048d196eafaabd rddata=23456789abc hit=0 pgn=23456f00 pgnc=23456f00 chit=0 way=0 extra=00000000
+@17 RD_LAT_HI_INT rd_tte_tag=1048d196eafaabd rd_tte_data=23456789abc
+@18 RD_LAT_LO_AFTER_NEGEDGE_OUT_PREV rdtag=1048d196eafaabd rddata=23456789abc hit=0 pgn=23456f00 pgnc=12345020 chit=0 way=0 extra=00000000
+@18 RD_LAT_LO_INT rd_tte_tag=1048d155dab6abc rd_tte_data=123456789ab
+@19 RD_LAT_T2_OUT_T1D1 rdtag=1048d155dab6abc rddata=123456789ab hit=0 pgn=12345020 pgnc=12345020 chit=0 way=0 extra=00000000
+@21 HOLD_KEEPS_IDX3 rdtag=1048d155dab6abc rddata=123456789ab hit=0 pgn=12345020 pgnc=12345020 chit=0 way=0 extra=00000000
+@22 HOLD_STILL_IDX3 rdtag=1048d155dab6abc rddata=123456789ab hit=0 pgn=12345020 pgnc=12345020 chit=0 way=0 extra=00000000
+@24 HOLD_REL_IDX4_T2D2 rdtag=1048d196eafaabd rddata=23456789abc hit=0 pgn=23456f00 pgnc=23456f00 chit=0 way=0 extra=00000000
+@27 WR_LIVE_HI_ARR22 tag=1048d155dab6abc data=123456789ab
+@28 WR_LIVE_LO_ARR22 tag=21559e21ccae222 data=1c1c1c1c1c1
+@30 WR_LIVE_READBACK_22_T10D20 rdtag=21559e21ccae222 rddata=1c1c1c1c1c1 hit=0 pgn=1c1c0030 pgnc=1c1c0030 chit=0 way=0 extra=00000000
+@35 COLL6_PRE rdtag=1048d155dab6abc rddata=123456789ab hit=0 pgn=12345020 pgnc=12345020 chit=0 way=0 extra=00000000
+@36 COLL6_AFTER_NEG arr_tag=1048d196eafaabd arr_data=23456789abc rd_tte_tag=1048d155fab6abc rd_tte_data=123456789ab vld=1 lck=1 usd=0
+@37 COLL6_RD_OUT_OLD_TAG_L_U_MIX rdtag=1048d155fab6abc rddata=123456789ab hit=0 pgn=12345020 pgnc=12345020 chit=0 way=0 extra=00000000
+@39 COLL6_READBACK_NEW_T2D2 rdtag=1048d196eafaabd rddata=23456789abc hit=0 pgn=23456f00 pgnc=23456f00 chit=0 way=0 extra=00000000
+@44 TRI_COLL7_PRE rdtag=1048d155dab6abc rddata=123456789ab hit=0 pgn=12345020 pgnc=12345020 chit=0 way=0 extra=00000000
+@45 TRI_COLL7_T1_OUT_HOLD rdtag=1048d155dab6abc rddata=123456789ab hit=0 pgn=12345020 pgnc=12345020 chit=0 way=0 extra=00000000
+@45 TRI_COLL7_ARR arr_tag=1048d155dab6abc arr_data=123456789ab rd_tte_tag=1048d155dab6abc rd_tte_data=123456789ab vld7=1
+@46 TRI_COLL7_T2_OUT_HOLD rdtag=1048d155dab6abc rddata=123456789ab hit=0 pgn=12345020 pgnc=12345020 chit=0 way=0 extra=00000000
+@49 TRI_COLL7_READBACK_OLD_T1D1 rdtag=1048d155dab6abc rddata=123456789ab hit=0 pgn=12345020 pgnc=12345020 chit=0 way=0 extra=00000000
+@59 CAM_TA_HIT_CYCLE rdtag=21159ed4c97b114 rddata=44444444444 hit=1 pgn=04444890 pgnc=11111898 chit=0 way=0 extra=00000000
+@59 CAM_TA_HITMASK=0000000000000001 used0=1
+@60 CAM_TA_DATA_DA rdtag=21159ed4c97b114 rddata=11111111111 hit=1 pgn=11111898 pgnc=11111898 chit=0 way=0 extra=00000000
+@62 CAM_TA_TAG_USED1 rdtag=21159e11d8af111 rddata=11111111111 hit=0 pgn=11111898 pgnc=11111898 chit=0 way=0 extra=00000000
+@62 CAM_TA_RAW_ARR_TAG=21159e11c8af111
+@63 CAM_WRONG_PID_MISS rdtag=21159e11d8af111 rddata=11111111111 hit=0 pgn=11111898 pgnc=xxxxxxxX chit=0 way=0 extra=00000000
+@64 CAM_WRONG_CTXT_GK0_MISS rdtag=21159e11d8af111 rddata=xxxxxxxxxxx hit=0 pgn=xxxxxxxX pgnc=xxxxxxxX chit=0 way=0 extra=00000000
+@65 CAM_GK1_IGNORE_CTXT_HIT rdtag=21159e11d8af111 rddata=xxxxxxxxxxx hit=1 pgn=xxxxxxxX pgnc=11111898 chit=0 way=0 extra=00000000
+@66 CAM_WRONG_REAL_BIT_MISS rdtag=21159e11d8af111 rddata=11111111111 hit=0 pgn=11111898 pgnc=xxxxxxxX chit=0 way=0 extra=00000000
+@67 CAM_MASK0_UPPER_VA_MISS rdtag=21159e11d8af111 rddata=xxxxxxxxxxx hit=0 pgn=xxxxxxxX pgnc=xxxxxxxX chit=0 way=0 extra=00000000
+@68 CAM_V4_0_IGNORES_VA47_HIT rdtag=21159e11d8af111 rddata=xxxxxxxxxxx hit=1 pgn=xxxxxxxX pgnc=11111898 chit=0 way=0 extra=00000000
+@69 CAM_MISS_HIT0 rdtag=21159e11d8af111 rddata=11111111111 hit=0 pgn=11111898 pgnc=xxxxxxxX chit=0 way=0 extra=00000000
+@70 CAM_MISS_DATA_X rdtag=21159e11d8af111 rddata=xxxxxxxxxxx hit=0 pgn=xxxxxxxX pgnc=xxxxxxxX chit=0 way=0 extra=00000000
+@71 CAM_WR_COLL_T1_HIT_OLD_DATA_OUT_PREV rdtag=21159e11d8af111 rddata=xxxxxxxxxxx hit=1 pgn=xxxxxxxX pgnc=22222448 chit=0 way=0 extra=00000000
+@71 CAM_WR_COLL_ARR1_data=2b2b2b2b2b2 rd_tte_data=22222222222
+@72 CAM_WR_COLL_T2_OLD_DATA_DB rdtag=21159e52c8f3112 rddata=22222222222 hit=1 pgn=22222448 pgnc=2b292660 chit=0 way=0 extra=00000000
+@74 CAM_WR_COLL_READBACK_DATA_DB2 rdtag=21159e52c8f3112 rddata=2b2b2b2b2b2 hit=0 pgn=2b292660 pgnc=2b292660 chit=0 way=0 extra=00000000
+@76 CAM_AFTER_WR_SEES_NEW_DB2 rdtag=21159e52c8f3112 rddata=2b2b2b2b2b2 hit=1 pgn=2b292660 pgnc=2b292660 chit=0 way=0 extra=00000000
+@80 CAM_MULTIHIT_HITMASK=0000000000000005
+@80 CAM_MULTIHIT_CYCLE rdtag=21159e11c8af111 rddata=2b2b2b2b2b2 hit=1 pgn=2b292660 pgnc=xxxxxxxX chit=0 way=0 extra=00000000
+@81 CAM_MULTIHIT_DATA_X rdtag=21159e11c8af111 rddata=xxxxxxxxxxx hit=1 pgn=xxxxxxxX pgnc=xxxxxxxX chit=0 way=0 extra=00000000
+@83 CAM_MULTIHIT_ENTRY0_DATA_X rdtag=21159e11c8af111 rddata=xxxxxxxxxxx hit=0 pgn=xxxxxxxX pgnc=xxxxxxxX chit=0 way=0 extra=00000000
+@85 CAM_MULTIHIT_ENTRY2_DATA_X rdtag=21159e11c8af111 rddata=xxxxxxxxxxx hit=0 pgn=xxxxxxxX pgnc=xxxxxxxX chit=0 way=0 extra=00000000
+@87 CAM_MULTIHIT_ENTRY0_TAG_INTACT rdtag=21159e11d8af111 rddata=xxxxxxxxxxx hit=0 pgn=xxxxxxxX pgnc=xxxxxxxX chit=0 way=0 extra=00000000
+@90 DEMAP_TE_HI hitmask=0000000000000020 vld5=1
+@91 DEMAP_TE_LO hitmask=0000000000000000 vld5=0 raw_tag5=21159f15c9bf115
+@94 DEMAP_TE_READ_TAG_V0 rdtag=21159f1589bf115 rddata=55555555555 hit=0 pgn=15555898 pgnc=15555898 chit=0 way=0 extra=00000000
+@96 DEMAP_OTHER_ENTRY1_VALID_KEPT rdtag=21159e52d8f3112 rddata=55555555555 hit=0 pgn=15555898 pgnc=15555898 chit=0 way=0 extra=00000000
+@100 AUTODEMAP_NOWR vld4=1 ademap4=1 raw_tag4=21159ed4c97b114
+@103 AUTODEMAP_NO_WRVLD_VALID_KEPT rdtag=21159ed4c97b114 rddata=44444444444 hit=0 pgn=04444890 pgnc=04444890 chit=0 way=0 extra=00000000
+@104 AUTODEMAP_WR vld4=0 ademap4=1 vld10=1 raw_tag4=21159ed4c97b114
+@107 AUTODEMAP_WITH_WRVLD_VLD4_CLEARED rdtag=21159ed4897b114 rddata=0a0a0a0a0a0 hit=0 pgn=0a091428 pgnc=0a091428 chit=0 way=0 extra=00000000
+@109 AUTODEMAP_WITH_WRVLD_ENTRY10_WRITTEN rdtag=21559e21ccae222 rddata=0a0a0a0a0a0 hit=0 pgn=0a091428 pgnc=0a091428 chit=0 way=0 extra=00000000
+@113 DEMAP_ALL_HI hitmask=0000000000002407 vld12=1 vld13=1 vld1=1 vld5=0
+@114 DEMAP_ALL_LO hitmask=0000000000000000 vld12=1 vld13=0 vld1=0 vld5=0
+@117 DEMAP_ALL_LOCKED12_VALID_KEPT rdtag=21159f56e9e7116 rddata=77777777777 hit=0 pgn=37777898 pgnc=37777898 chit=0 way=0 extra=00000000
+@119 DEMAP_ALL_UNLOCKED13_VALID0 rdtag=21159f978a2b117 rddata=77777777777 hit=0 pgn=37777898 pgnc=37777898 chit=0 way=0 extra=00000000
+@120 SOFT_RESET_TICK vld12=0 vld13=0 vld1=0
+@123 SOFT_RESET_LOCKED12_VALID0 rdtag=21159f56a9e7116 rddata=77777777777 hit=0 pgn=37777898 pgnc=37777898 chit=0 way=0 extra=00000000
+@129 SOFT_RESET_BLOCKED_TICK vld13=1
+@133 SOFT_RESET_BLOCKED_BY_TRI_VALID1 rdtag=21159f97ca2b117 rddata=77777777777 hit=0 pgn=37777898 pgnc=37777898 chit=0 way=0 extra=00000000
+@136 ARST_LOW vld14=0
+@137 ARST_REL vld14=0
+@140 ARST_CLEARED_VALID14_OLD_TAG_DATA rdtag=21159f56a9e7116 rddata=66666666666 hit=0 pgn=26666cd8 pgnc=26666cd8 chit=0 way=0 extra=00000000
+@144 TRI_LAT_PRE_HIT1 rdtag=21159e52c8f3112 rddata=22222222222 hit=1 pgn=22222448 pgnc=22222448 chit=0 way=0 extra=00000000
+@144 TRI_LAT_STALE_BEFORE_CLK_HIT1 rdtag=21159e52c8f3112 rddata=22222222222 hit=1 pgn=22222448 pgnc=22222448 chit=0 way=0 extra=00000000
+@145 TRI_LAT_AFTER_CLK_HIT0 rdtag=21159e52c8f3112 rddata=22222222222 hit=0 pgn=22222448 pgnc=22222448 chit=0 way=0 extra=00000000
+@145 TRI_LAT_STALE_LOW_BEFORE_CLK_HIT0 rdtag=21159e52c8f3112 rddata=22222222222 hit=0 pgn=22222448 pgnc=22222448 chit=0 way=0 extra=00000000
+@146 TRI_LAT_RECOVER_HIT1 rdtag=21159e52c8f3112 rddata=22222222222 hit=1 pgn=22222448 pgnc=22222448 chit=0 way=0 extra=00000000
+@157 REPL_D2_BITS d2[4]=1 d2[5]=0
+@161 REPL_WRITE_LANDED_ENTRY4 rdtag=21959f35d1be737 rddata=0a0a0a0a0a0 hit=0 pgn=0a092428 pgnc=0a092428 chit=0 way=0 extra=00000000
+@164 REPL_D2_BITS2 d2[5]=1
+@168 REPL_WRITE_2_LANDED_ENTRY5 rdtag=21159e52c8f3112 rddata=22222222222 hit=0 pgn=22222448 pgnc=22222448 chit=0 way=0 extra=00000000
+@170 PGN_BYPASS_HI_CRIT rdtag=21159e52c8f3112 rddata=22222222222 hit=0 pgn=22222448 pgnc=19e1189d chit=0 way=0 extra=00000000
+@170 PGN_BYPASS_EXPECT=19e1189d crit=19e1189d
+@171 PGN_BYPASS_T2_G rdtag=21159e52c8f3112 rddata=22222222222 hit=0 pgn=19e1189d pgnc=19e1189d chit=0 way=0 extra=00000000
+@172 CACHE_WAY1_HIT rdtag=21159e52c8f3112 rddata=22222222222 hit=0 pgn=19e1189d pgnc=19e1189d chit=1 way=2 extra=00000000
+@173 CACHE_WAY1_MISMATCH_0 rdtag=21159e52c8f3112 rddata=22222222222 hit=0 pgn=19e1189d pgnc=19e1189d chit=0 way=0 extra=00000000
+@174 CACHE_SET_VLD0_MASKS rdtag=21159e52c8f3112 rddata=22222222222 hit=0 pgn=19e1189d pgnc=19e1189d chit=0 way=0 extra=00000000
+@175 CACHE_WAY0_WAY1_BOTH rdtag=21159e52c8f3112 rddata=22222222222 hit=0 pgn=19e1189d pgnc=19e1189d chit=1 way=3 extra=00000000
+@181 LOAD_RD_TTE_DATA_DT rdtag=21959e31d0af333 rddata=2af2a2a4000 hit=0 pgn=19e1189d pgnc=19e1189d chit=0 way=0 extra=00000000
+@182 PGN_PHYS_CRIT rdtag=21959e31d0af333 rddata=2af2a2a4000 hit=0 pgn=19e1189d pgnc=2af2a555 chit=0 way=0 extra=00000000
+@182 PGN_PHYS_EXPECT=2af2a555 crit=2af2a555
+@183 PGN_PHYS_T2_G rdtag=21959e31d0af333 rddata=2af2a2a4000 hit=0 pgn=2af2a555 pgnc=2af2a555 chit=0 way=0 extra=00000000
+@188 LOAD_RD_TTE_DATA_DT1 rdtag=21959e31d0af333 rddata=2af2a2a5000 hit=0 pgn=2af2a55d pgnc=2af2a55d chit=0 way=0 extra=00000000
+@189 PGN_PHYS_SEL12_CRIT rdtag=21959e31d0af333 rddata=2af2a2a5000 hit=0 pgn=2af2a55d pgnc=2af2a55d chit=0 way=0 extra=00000000
+@189 PGN_PHYS_SEL12_EXPECT=2af2a55d crit=2af2a55d
+TB_DONE collisions_observed=4

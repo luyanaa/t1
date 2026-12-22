@@ -5289,3 +5289,52 @@ Program status: 13 of 19 wrapper types converted (~211/367 c2
 instances).  Remaining: l2t, l2d, tlb, irf, frf - the negedge/
 latch/race-heavy large-array families - plus the out-of-scope
 bw_rf_16x65/81 + bw_r_efa.
+
+## uncore 7.2 round 22: big L2 arrays converted (l2t/l2d/tlb) - unit goldens diff-empty x3, seven-lane validation identical 7/7 under normalized compare (2026-12-22)
+
+Fifth conversion pass.  Scope: bw_r_l2t (6 instances, L2 tags),
+bw_r_l2d (8 instances, L2 data - the largest arrays in the design),
+bw_r_tlb (8 instances, TLB CAM+RAM).  Family-specific structures
+carried verbatim:
+
+- l2t: internal bw_r_l2t_subbank module moved with the core.  The
+  collision-clear-to-ZERO semantics (comb temp_tag set X on
+  collision, then the negedge write block clears it to 0 while
+  writing the array) reproduce exactly - ordering of the comb read
+  and the negedge write is load-bearing.  rst_tri_en=1 skips the
+  negedge block and THEN outputs go all-X (both measured).
+  Registered tag/wayselect pipeline, lookup compare [27:1], BIST
+  mux, zeroed-tag key-0-hit-all-ways under POR.
+- l2d: module STACK converted by hierarchy move (dcm precedent):
+  bw_r_l2d_32k/rep_bot/rep_top now internal modules inside
+  t1mem_l2d_core.v; their standalone files deleted after grep-proof
+  of no external users; Flist entries updated.  stop_1_cyc request
+  kill on alternate accesses, col_offset RMW, keep_rd_out/decc_out
+  OR pipeline, word_en 39b-slice masks, dual-way write with way0 as
+  RMW base, mem_write_disable, arst_l affecting ONLY fuse registers
+  - all verbatim.
+- tlb: active non-FPGA 64-entry behavioral branch (the FPGA branch
+  was dead and removed): posedge capture, negedge array/valid/CAM
+  update with LIVE wr_tte_tag/data, the mixed blocking-vs-NBA update
+  order (locked bit blocking, used bit NBA) that produces the
+  measured mixed V/L/U tag on collision, CAM multi-hit X corruption
+  of hit entries' data RAM, demap/locked/replacement pipeline,
+  rst_tri_en read gating via rw_disable, rst_tri_en_lat sampling
+  only on clk changes.
+
+Bench note: the three type benches observe internals through XMRs;
+the hierarchy migration dut.* -> dut.core.* was applied mechanically
+to the observation paths only (round-20 icv/dva precedent), no
+stimulus or golden changes.
+
+Unit evidence: diff empty x3 vs pre-conversion goldens, full
+run_golden.sh 16/16 rc=0 re-verified by the orchestrator.
+
+Integration evidence: netlists rebuilt x2 (elaboration PASS),
+seven-lane set identical 7/7 under the round-20 normalization.  Raw
+diffs show only the inherited $finish line-number artifact.
+
+Program status: 16 of 19 wrapper types converted (~340/367 c2
+instances; l2d/l2t dominate instance area).  Remaining: irf, frf
+(the windowed register files) plus out-of-scope bw_rf_16x65/81 +
+bw_r_efa.
