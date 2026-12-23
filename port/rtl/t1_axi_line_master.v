@@ -15,8 +15,31 @@
 //
 //   write: wr_req pulse + wr_pa + full line data/ecc; wr_accept when the
 //          master is write-idle (single write in flight).  wr_done pulses
-//          at BRESP; wr_done_err for non-OKAY.  The adapter owns data
-//          retention until wr_done.
+//          at BRESP OKAY; wr_done_err is now never asserted (kept in the
+//          port list for interface stability - a failing write is
+//          retried and, if retries exhaust, becomes wr_fatal).  The adapter
+//          owns data retention until wr_done.
+//
+//   write error disposal: bounded retry then fatal escalation.  On a
+//   non-OKAY BRESP the master RE-ISSUES the write (WAW -> WDATA -> WB)
+//   from the retained wline/wecc/wpa registers, up to RETRY_BOUND times
+//   (default 4).  wr_retry_event pulses one cycle per retry attempt;
+//   wr_done/wr_done_err do not pulse for retried attempts.  If every
+//   retry fails the master enters WFATAL: a permanent wedge where
+//   awvalid/wvalid never assert again, rd_accept never asserts again
+//   (the memory image is inconsistent, so continuing is worse), and
+//   wr_done never pulses.  The level output wr_fatal asserts and stays
+//   high until reset.
+//
+//   Safety of re-issue: full-line writes in this closed system are
+//   idempotent.  There is a sole master per channel and RAW/WAR ordering
+//   is enforced at the adapter, so no other agent can touch the line
+//   between the original issue and BRESP.  Re-writing the identical full
+//   line is therefore safe even if the slave partially applied the
+//   original attempt.  Errors in FPGA memory controllers/interconnect
+//   are typically permanent, so the fatal path is the architecturally
+//   important one; transient tolerance is nearly free because wline/
+//   wecc/wpa retention already exists for the adapter's benefit.
 //
 // AXI4 v1 geometry: 128-bit data, 4-beat INCR per 64B line, AxSIZE=4
 // (16 bytes/beat), AxLEN=3, AxBURST=INCR.  WUSER/RUSER[27:0] carry the
@@ -30,7 +53,7 @@
 // MSB-first in [111:0].  WSTRB is all-ones (full-line writes only).
 // ---------------------------------------------------------------------
 
-module t1_axi_line_master (
+module t1_axi_line_master #(parameter RETRY_BOUND = 4) (
    input              clk,
    input              rst_l,
 
@@ -54,6 +77,8 @@ module t1_axi_line_master (
    output             wr_accept,
    output reg         wr_done,
    output reg         wr_done_err,
+   output reg         wr_fatal,       // sticky level: retries exhausted
+   output reg         wr_retry_event, // one-cycle pulse per retry attempt
 
    // AXI4 write address
    output reg [3:0]   awid,
@@ -105,7 +130,8 @@ module t1_axi_line_master (
 
    wire rdq_full  = (rdq_cnt == RDQ[3:0]);
    wire rdq_empty = (rdq_cnt == 4'd0);
-   assign rd_accept = rd_req & ~rdq_full;
+   // WFATAL wedges the read side too: the memory image is inconsistent.
+   assign rd_accept = rd_req & ~rdq_full & ~wr_fatal;
 
    // AR engine: when idle and the FIFO is non-empty, present the head;
    // pop on handshake.  arvalid drops exactly one cycle after handshake
@@ -185,21 +211,26 @@ module t1_axi_line_master (
    //   WIDLE: capture at wr_accept (data+pa+ecc snapshotted)
    //   WAW:   present AW until handshake
    //   WDATA: present beats 0..3, advance per handshake
-   //   WB:    drain - wait for B, report wr_done/err, back to WIDLE
+   //   WB:    drain - wait for B; OKAY -> wr_done/WIDLE, non-OKAY ->
+   //          re-issue from retained wline/wecc/wpa while retries
+   //          remain, else WFATAL
+   //   WFATAL: permanent wedge (sticky wr_fatal high, all AXI quiesced)
    // The FSM guarantees wvalid drops after the final beat handshake:
    // the pre-FSM version re-presented the last beat forever, poisoning
    // every write after the first.
    // ================================================================
-   localparam WIDLE = 2'd0;
-   localparam WAW   = 2'd1;
-   localparam WDATA = 2'd2;
-   localparam WB    = 2'd3;
+   localparam WIDLE  = 3'd0;
+   localparam WAW    = 3'd1;
+   localparam WDATA  = 3'd2;
+   localparam WB     = 3'd3;
+   localparam WFATAL = 3'd4;
 
-   reg [1:0]   wfsm;
+   reg [2:0]   wfsm;
    reg [511:0] wline;
    reg [111:0] wecc;
    reg [33:0]  wpa;
    reg [1:0]   wbeat;
+   reg [7:0]   wretry;      // failed attempts so far for this write
 
    assign wr_accept = wr_req & (wfsm == WIDLE);
 
@@ -212,6 +243,7 @@ module t1_axi_line_master (
          wecc     <= 112'd0;
          wpa      <= 34'd0;
          wbeat    <= 2'd0;
+         wretry   <= 8'd0;
          awvalid  <= 1'b0;
          awid     <= 4'd0;
          awaddr   <= 40'd0;
@@ -226,17 +258,21 @@ module t1_axi_line_master (
          bready   <= 1'b1;
          wr_done  <= 1'b0;
          wr_done_err <= 1'b0;
+         wr_fatal     <= 1'b0;
+         wr_retry_event <= 1'b0;
       end else begin
-         wr_done <= 1'b0;
+         wr_done        <= 1'b0;
+         wr_retry_event <= 1'b0;
 
          case (wfsm)
            WIDLE: begin
               if (wr_req) begin
-                 wline <= wr_data;
-                 wecc  <= wr_ecc;
-                 wpa   <= wr_pa;
-                 wbeat <= 2'd0;
-                 wfsm  <= WAW;
+                 wline  <= wr_data;
+                 wecc   <= wr_ecc;
+                 wpa    <= wr_pa;
+                 wbeat  <= 2'd0;
+                 wretry <= 8'd0;
+                 wfsm   <= WAW;
               end
            end
 
@@ -278,12 +314,36 @@ module t1_axi_line_master (
               end
            end
 
-           default: begin  // WB
+           WB: begin
               if (bvalid && bready) begin
-                 wr_done     <= 1'b1;
-                 wr_done_err <= (bresp != 2'b00);
-                 wfsm        <= WIDLE;
+                 if (bresp == 2'b00) begin
+                    wr_done     <= 1'b1;
+                    wr_done_err <= 1'b0;
+                    wfsm        <= WIDLE;
+                 end else if (wretry < RETRY_BOUND) begin
+                    // re-issue identical full line from retained registers
+                    wretry         <= wretry + 8'd1;
+                    wbeat          <= 2'd0;
+                    wvalid         <= 1'b0;
+                    wlast          <= 1'b0;
+                    awvalid        <= 1'b0;
+                    wr_retry_event <= 1'b1;
+                    wfsm           <= WAW;
+                 end else begin
+                    // retries exhausted: permanent wedge, sticky fatal
+                    wvalid  <= 1'b0;
+                    wlast   <= 1'b0;
+                    awvalid <= 1'b0;
+                    wr_fatal <= 1'b1;
+                    wfsm      <= WFATAL;
+                 end
               end
+           end
+
+           default: begin  // WFATAL: permanent wedge, no AXI activity
+              awvalid <= 1'b0;
+              wvalid  <= 1'b0;
+              wlast   <= 1'b0;
            end
          endcase
       end

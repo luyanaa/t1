@@ -17,7 +17,10 @@
 // Backdoor tasks for the bench: mem_write64/mem_read64/mem_flip/mem_clear
 // with the same names/semantics as dram_l2mem's, so dram_be_adapter's
 // preload/RAS-injection flow ports mechanically.
-// Error injection knobs (plusargs) live in the testbench, not here.
+// Stress/capability plusargs (all default-off; zero plusargs preserves the
+// original deterministic timing exactly): +axi_ar_stall/+axi_r_stall/
+// +axi_aw_stall/+axi_w_stall/+axi_b_stall=<pct>, +axi_rerr_pct/
+// +axi_werr_pct=<pct>, +axi_interleave, +axi_seed=<n>, +axi_verbose.
 // ---------------------------------------------------------------------
 
 module axi_sram_model (
@@ -80,6 +83,83 @@ module axi_sram_model (
       end
    end
 
+   // ----------------------------------------------------------------
+   // stress knobs: all plusargs, all default-OFF (no plusargs => the
+   // original deterministic timing/behavior).  Seeded by +axi_seed so
+   // runs are reproducible.
+   //   +axi_ar_stall=<pct>  +axi_r_stall=<pct>
+   //   +axi_aw_stall=<pct>  +axi_w_stall=<pct>  +axi_b_stall=<pct>
+   //   +axi_rerr_pct=<pct>  +axi_werr_pct=<pct>
+   //   +axi_interleave      (multi-RID out-of-order R beat scheduler)
+   //   +axi_verbose         (startup configuration print)
+   // ----------------------------------------------------------------
+   integer axi_seed;
+   integer axi_ar_stall_pct, axi_r_stall_pct;
+   integer axi_aw_stall_pct, axi_w_stall_pct, axi_b_stall_pct;
+   integer axi_rerr_pct, axi_werr_pct;
+   integer axi_interleave_en, axi_verbose;
+   integer seed_ar, seed_r, seed_aw, seed_w, seed_b, seed_rerr, seed_werr;
+   reg [31:0] rv_rd, rv_wr;
+
+   initial begin
+      if (!$value$plusargs("axi_seed=%d", axi_seed))
+         axi_seed = 32'h5eed1234;
+      if (!$value$plusargs("axi_ar_stall=%d", axi_ar_stall_pct))
+         axi_ar_stall_pct = 0;
+      if (!$value$plusargs("axi_r_stall=%d", axi_r_stall_pct))
+         axi_r_stall_pct = 0;
+      if (!$value$plusargs("axi_aw_stall=%d", axi_aw_stall_pct))
+         axi_aw_stall_pct = 0;
+      if (!$value$plusargs("axi_w_stall=%d", axi_w_stall_pct))
+         axi_w_stall_pct = 0;
+      if (!$value$plusargs("axi_b_stall=%d", axi_b_stall_pct))
+         axi_b_stall_pct = 0;
+      if (!$value$plusargs("axi_rerr_pct=%d", axi_rerr_pct))
+         axi_rerr_pct = 0;
+      if (!$value$plusargs("axi_werr_pct=%d", axi_werr_pct))
+         axi_werr_pct = 0;
+      axi_interleave_en = $test$plusargs("axi_interleave") ? 1 : 0;
+      axi_verbose       = $test$plusargs("axi_verbose") ? 1 : 0;
+      if (axi_ar_stall_pct < 0) axi_ar_stall_pct = 0;
+      if (axi_ar_stall_pct > 100) axi_ar_stall_pct = 100;
+      if (axi_r_stall_pct < 0) axi_r_stall_pct = 0;
+      if (axi_r_stall_pct > 100) axi_r_stall_pct = 100;
+      if (axi_aw_stall_pct < 0) axi_aw_stall_pct = 0;
+      if (axi_aw_stall_pct > 100) axi_aw_stall_pct = 100;
+      if (axi_w_stall_pct < 0) axi_w_stall_pct = 0;
+      if (axi_w_stall_pct > 100) axi_w_stall_pct = 100;
+      if (axi_b_stall_pct < 0) axi_b_stall_pct = 0;
+      if (axi_b_stall_pct > 100) axi_b_stall_pct = 100;
+      if (axi_rerr_pct < 0) axi_rerr_pct = 0;
+      if (axi_rerr_pct > 100) axi_rerr_pct = 100;
+      if (axi_werr_pct < 0) axi_werr_pct = 0;
+      if (axi_werr_pct > 100) axi_werr_pct = 100;
+      // independent streams per channel so timing of one cannot perturb
+      // the random sequence of another
+      seed_ar   = axi_seed ^ 32'h1a2b3c4d;
+      seed_r    = axi_seed ^ 32'h2b3c4d5e;
+      seed_aw   = axi_seed ^ 32'h3c4d5e6f;
+      seed_w    = axi_seed ^ 32'h4d5e6f70;
+      seed_b    = axi_seed ^ 32'h5e6f7081;
+      seed_rerr = axi_seed ^ 32'h6f708192;
+      seed_werr = axi_seed ^ 32'h708192a3;
+      if (axi_verbose)
+         $display("axi_sram_model: seed=%0h ar=%0d r=%0d aw=%0d w=%0d b=%0d rerr=%0d werr=%0d interleave=%0d",
+                  axi_seed, axi_ar_stall_pct, axi_r_stall_pct,
+                  axi_aw_stall_pct, axi_w_stall_pct, axi_b_stall_pct,
+                  axi_rerr_pct, axi_werr_pct, axi_interleave_en);
+   end
+
+   function chance;
+      input integer pct;
+      input [31:0] r;
+      begin
+         if (pct <= 0)       chance = 1'b0;
+         else if (pct >= 100) chance = 1'b1;
+         else                chance = (((r & 32'h7fffffff) % 100) < pct);
+      end
+   endfunction
+
    wire [9:0]  aset = araddr[15:6];
    wire [33:0] atag = araddr[39:6];
    wire [9:0]  wset = awaddr[15:6];
@@ -99,10 +179,12 @@ module axi_sram_model (
    endfunction
 
    // ----------------------------------------------------------------
-   // read engine: accept one AR at a time (arready only when idle),
-   // then stream 4 beats.  Multiple masters' ARs are serialized here -
-   // interleaving across IDs is therefore impossible in v1, which is
-   // the most conservative legal AXI behavior.
+   // read engine.
+   // default mode: accept one AR at a time (arready only when idle),
+   // then stream 4 beats; exact original timing, with optional random
+   // channel stalls.  +axi_interleave enables the multi-outstanding
+   // out-of-order scheduler below (up to 8 in-flight ARs, beat-by-beat
+   // round-robin across IDs, per-ID ordering preserved).
    // ----------------------------------------------------------------
    reg        r_busy;
    reg [1:0]  r_beat;
@@ -110,65 +192,234 @@ module axi_sram_model (
    reg [9:0]  r_set;
    reg [3:0]  r_id;
    reg        r_miss;
+   reg        r_randerr;
+
+   reg        ar_en;
+   reg        ar_stall_r, r_stall_r;
+
+   // interleave-mode state
+   reg        il_active [0:7];
+   reg [3:0]  il_id     [0:7];
+   reg [33:0] il_tag    [0:7];
+   reg [9:0]  il_set    [0:7];
+   reg [1:0]  il_beat   [0:7];
+   reg        il_miss   [0:7];
+   reg        il_randerr[0:7];
+   reg [15:0] il_seq    [0:7];
+   reg [15:0] il_seq_next;
+   reg [2:0]  il_rr;
+   reg [2:0]  il_cur;
+   reg        il_has_free;
+   reg [2:0]  il_free_idx;
+   reg        il_sel_valid;
+   reg [2:0]  il_sel_idx;
+   integer    il_init_i, il_free_i, il_rst_i, il_k, il_j;
+
+   initial begin
+      for (il_init_i = 0; il_init_i < 8; il_init_i = il_init_i + 1) begin
+         il_active[il_init_i] = 1'b0;
+         il_id[il_init_i]     = 4'd0;
+         il_tag[il_init_i]    = 34'd0;
+         il_set[il_init_i]    = 10'd0;
+         il_beat[il_init_i]   = 2'd0;
+         il_miss[il_init_i]   = 1'b0;
+         il_randerr[il_init_i]= 1'b0;
+         il_seq[il_init_i]    = 16'd0;
+      end
+      il_seq_next = 16'd0;
+      il_rr = 3'd0;
+      il_cur = 3'd0;
+   end
+
+   // free-slot scan for interleave AR acceptance
+   always @(*) begin
+      il_has_free = 1'b0;
+      il_free_idx = 3'd0;
+      for (il_free_i = 7; il_free_i >= 0; il_free_i = il_free_i - 1)
+         if (!il_active[il_free_i]) begin
+            il_has_free = 1'b1;
+            il_free_idx = il_free_i[2:0];
+         end
+   end
+
+   // next-beat slot selection: round-robin from il_rr, and never pick
+   // a slot that would overtake an older active slot with the same ID.
+   reg        il_elig;
+   reg [2:0]  il_cand;
+   always @(*) begin
+      il_sel_valid = 1'b0;
+      il_sel_idx   = 3'd0;
+      il_elig      = 1'b0;
+      il_cand      = 3'd0;
+      for (il_k = 7; il_k >= 0; il_k = il_k - 1) begin
+         il_cand = il_rr + il_k;
+         il_elig = il_active[il_cand];
+         for (il_j = 0; il_j < 8; il_j = il_j + 1)
+            if (il_active[il_j] && il_id[il_j] == il_id[il_cand] &&
+                il_seq[il_j] < il_seq[il_cand])
+               il_elig = 1'b0;
+         if (il_elig) begin
+            il_sel_valid = 1'b1;
+            il_sel_idx   = il_cand;
+         end
+      end
+   end
+
+   always @(*) arready = (axi_interleave_en ? il_has_free : ar_en) & ~ar_stall_r;
 
    always @(posedge clk) begin
       if (!rst_l) begin
-         arready <= 1'b1;
-         rvalid  <= 1'b0;
-         rlast   <= 1'b0;
-         r_busy  <= 1'b0;
-         r_beat  <= 2'd0;
-      end else begin
-         if (arvalid && arready && !r_busy) begin
-            arready <= 1'b0;
-            r_busy  <= 1'b1;
-            r_beat  <= 2'd0;
-            r_tag   <= atag;
-            r_set   <= aset;
-            r_id    <= arid;
-            r_miss  <= (hitway(aset, atag) == 3'd7);
+         ar_en    <= 1'b1;
+         rvalid   <= 1'b0;
+         rlast    <= 1'b0;
+         r_busy   <= 1'b0;
+         r_beat   <= 2'd0;
+         r_randerr<= 1'b0;
+         ar_stall_r <= 1'b0;
+         r_stall_r  <= 1'b0;
+         for (il_rst_i = 0; il_rst_i < 8; il_rst_i = il_rst_i + 1) begin
+            il_active[il_rst_i]  <= 1'b0;
+            il_id[il_rst_i]      <= 4'd0;
+            il_tag[il_rst_i]     <= 34'd0;
+            il_set[il_rst_i]     <= 10'd0;
+            il_beat[il_rst_i]    <= 2'd0;
+            il_miss[il_rst_i]    <= 1'b0;
+            il_randerr[il_rst_i] <= 1'b0;
+            il_seq[il_rst_i]     <= 16'd0;
          end
-         if (r_busy) begin
-            if (!rvalid) begin
-               // present beat r_beat
-               rvalid <= 1'b1;
-               rid    <= r_id;
-               rresp  <= is_err_line(r_tag) ? 2'b10 : 2'b00;
-               rlast  <= (r_beat == 2'd3);
-               begin : rsel
+         il_seq_next <= 16'd0;
+         il_rr       <= 3'd0;
+         il_cur      <= 3'd0;
+      end else begin
+         // per-cycle random channel stalls (no RNG consumption at pct=0)
+         if (axi_ar_stall_pct > 0 && axi_ar_stall_pct < 100) begin
+            rv_rd = $random(seed_ar);
+            ar_stall_r <= chance(axi_ar_stall_pct, rv_rd);
+         end else
+            ar_stall_r <= (axi_ar_stall_pct >= 100);
+         if (axi_r_stall_pct > 0 && axi_r_stall_pct < 100) begin
+            rv_rd = $random(seed_r);
+            r_stall_r <= chance(axi_r_stall_pct, rv_rd);
+         end else
+            r_stall_r <= (axi_r_stall_pct >= 100);
+
+         if (axi_interleave_en) begin
+            // ---- multi-RID interleaved read engine ----
+            if (arvalid && arready && il_has_free) begin
+               il_active[il_free_idx]  <= 1'b1;
+               il_id[il_free_idx]      <= arid;
+               il_tag[il_free_idx]     <= atag;
+               il_set[il_free_idx]     <= aset;
+               il_beat[il_free_idx]    <= 2'd0;
+               il_miss[il_free_idx]    <= (hitway(aset, atag) == 3'd7);
+               il_seq[il_free_idx]     <= il_seq_next;
+               il_seq_next             <= il_seq_next + 16'd1;
+               if (axi_rerr_pct > 0 && axi_rerr_pct < 100) begin
+                  rv_rd = $random(seed_rerr);
+                  il_randerr[il_free_idx] <= chance(axi_rerr_pct, rv_rd);
+               end else
+                  il_randerr[il_free_idx] <= (axi_rerr_pct >= 100);
+            end
+            if (rvalid) begin
+               if (rready) begin
+                  rvalid <= 1'b0;
+                  rlast  <= 1'b0;
+                  if (il_beat[il_cur] == 2'd3)
+                     il_active[il_cur] <= 1'b0;
+                  else
+                     il_beat[il_cur] <= il_beat[il_cur] + 2'd1;
+               end
+            end else if (il_sel_valid && !r_stall_r) begin
+               rvalid  <= 1'b1;
+               rid     <= il_id[il_sel_idx];
+               rresp   <= (is_err_line(il_tag[il_sel_idx]) ||
+                           il_randerr[il_sel_idx]) ? 2'b10 : 2'b00;
+               rlast   <= (il_beat[il_sel_idx] == 2'd3);
+               il_cur  <= il_sel_idx;
+               il_rr   <= il_sel_idx + 3'd1;
+               begin : il_rsel
                   reg [511:0] l;
                   reg [111:0] e;
                   integer w;
-                  w = hitway(r_set, r_tag);
-                  if (r_miss || w == 7) begin
+                  w = hitway(il_set[il_sel_idx], il_tag[il_sel_idx]);
+                  if (il_miss[il_sel_idx] || w == 7) begin
                      l = 512'd0; e = 112'd0;
                   end else begin
                      case (w)
-                       0: begin l = lin0[r_set]; e = ecc0[r_set]; end
-                       1: begin l = lin1[r_set]; e = ecc1[r_set]; end
-                       2: begin l = lin2[r_set]; e = ecc2[r_set]; end
-                       default: begin l = lin3[r_set]; e = ecc3[r_set]; end
+                       0: begin l = lin0[il_set[il_sel_idx]]; e = ecc0[il_set[il_sel_idx]]; end
+                       1: begin l = lin1[il_set[il_sel_idx]]; e = ecc1[il_set[il_sel_idx]]; end
+                       2: begin l = lin2[il_set[il_sel_idx]]; e = ecc2[il_set[il_sel_idx]]; end
+                       default: begin l = lin3[il_set[il_sel_idx]]; e = ecc3[il_set[il_sel_idx]]; end
                      endcase
                   end
-                  case (r_beat)
+                  case (il_beat[il_sel_idx])
                     2'd0: begin rdata <= l[511:384]; ruser <= e[111:84]; end
                     2'd1: begin rdata <= l[383:256]; ruser <= e[83:56];  end
                     2'd2: begin rdata <= l[255:128]; ruser <= e[55:28];  end
                     default: begin rdata <= l[127:0]; ruser <= e[27:0];  end
                   endcase
                end
-            end else if (rready) begin
-               // beat taken
-               if (r_beat == 2'd3) begin
-                  rvalid  <= 1'b0;
-                  rlast   <= 1'b0;
-                  r_busy  <= 1'b0;
-                  arready <= 1'b1;
-               end else begin
-                  rvalid <= 1'b0;    // re-present next cycle (1-cycle bubble, fine for v1)
-                  rlast  <= 1'b0;
+            end
+         end else begin
+            // ---- default serialized read engine (original behavior) ----
+            if (arvalid && arready && !r_busy) begin
+               ar_en   <= 1'b0;
+               r_busy  <= 1'b1;
+               r_beat  <= 2'd0;
+               r_tag   <= atag;
+               r_set   <= aset;
+               r_id    <= arid;
+               r_miss  <= (hitway(aset, atag) == 3'd7);
+               if (axi_rerr_pct > 0 && axi_rerr_pct < 100) begin
+                  rv_rd = $random(seed_rerr);
+                  r_randerr <= chance(axi_rerr_pct, rv_rd);
+               end else
+                  r_randerr <= (axi_rerr_pct >= 100);
+            end
+            if (r_busy) begin
+               if (!rvalid) begin
+                  if (!r_stall_r) begin
+                     // present beat r_beat
+                     rvalid <= 1'b1;
+                     rid    <= r_id;
+                     rresp  <= (is_err_line(r_tag) || r_randerr) ? 2'b10 : 2'b00;
+                     rlast  <= (r_beat == 2'd3);
+                     begin : rsel
+                        reg [511:0] l;
+                        reg [111:0] e;
+                        integer w;
+                        w = hitway(r_set, r_tag);
+                        if (r_miss || w == 7) begin
+                           l = 512'd0; e = 112'd0;
+                        end else begin
+                           case (w)
+                             0: begin l = lin0[r_set]; e = ecc0[r_set]; end
+                             1: begin l = lin1[r_set]; e = ecc1[r_set]; end
+                             2: begin l = lin2[r_set]; e = ecc2[r_set]; end
+                             default: begin l = lin3[r_set]; e = ecc3[r_set]; end
+                           endcase
+                        end
+                        case (r_beat)
+                          2'd0: begin rdata <= l[511:384]; ruser <= e[111:84]; end
+                          2'd1: begin rdata <= l[383:256]; ruser <= e[83:56];  end
+                          2'd2: begin rdata <= l[255:128]; ruser <= e[55:28];  end
+                          default: begin rdata <= l[127:0]; ruser <= e[27:0];  end
+                        endcase
+                     end
+                  end
+               end else if (rready) begin
+                  // beat taken
+                  if (r_beat == 2'd3) begin
+                     rvalid  <= 1'b0;
+                     rlast   <= 1'b0;
+                     r_busy  <= 1'b0;
+                     ar_en   <= 1'b1;
+                  end else begin
+                     rvalid <= 1'b0;    // re-present next cycle (1-cycle bubble, fine for v1)
+                     rlast  <= 1'b0;
+                  end
+                  r_beat <= r_beat + 2'd1;
                end
-               r_beat <= r_beat + 2'd1;
             end
          end
       end
@@ -177,7 +428,8 @@ module axi_sram_model (
    // ----------------------------------------------------------------
    // write engine: accept AW when idle, then 4 W beats, then BRESP.
    // WSTRB is expected all-ones (full-line writes); partial strobes are
-   // honored per-byte anyway.
+   // honored per-byte anyway.  Random stalls gate the ready outputs and
+   // defer BVALID assertion (never deassert an asserted BVALID).
    // ----------------------------------------------------------------
    reg        w_busy;
    reg        wpend;     // commit armed, fires next cycle
@@ -186,17 +438,49 @@ module axi_sram_model (
    reg [33:0] w_tag;
    reg [511:0] w_line;
    reg [111:0] w_ecc;
+   reg        w_en;
+   reg        aw_en;
+   reg        aw_stall_r, w_stall_r, b_stall_r;
+   reg        w_randerr;
+   reg        b_pend;
+   reg [1:0]  b_pend_resp;
    integer    bi;
+
+   always @(*) awready = aw_en & ~aw_stall_r;
+   always @(*) wready  = w_en  & ~w_stall_r;
 
    always @(posedge clk) begin
       if (!rst_l) begin
-         awready <= 1'b1;
-         wready  <= 1'b0;
+         aw_en   <= 1'b1;
+         w_en    <= 1'b0;
          bvalid  <= 1'b0;
          w_busy  <= 1'b0;
          wpend   <= 1'b0;
          w_beat  <= 2'd0;
+         w_randerr <= 1'b0;
+         b_pend  <= 1'b0;
+         b_pend_resp <= 2'b00;
+         aw_stall_r <= 1'b0;
+         w_stall_r  <= 1'b0;
+         b_stall_r  <= 1'b0;
       end else begin
+         // per-cycle random channel stalls (no RNG consumption at pct=0)
+         if (axi_aw_stall_pct > 0 && axi_aw_stall_pct < 100) begin
+            rv_wr = $random(seed_aw);
+            aw_stall_r <= chance(axi_aw_stall_pct, rv_wr);
+         end else
+            aw_stall_r <= (axi_aw_stall_pct >= 100);
+         if (axi_w_stall_pct > 0 && axi_w_stall_pct < 100) begin
+            rv_wr = $random(seed_w);
+            w_stall_r <= chance(axi_w_stall_pct, rv_wr);
+         end else
+            w_stall_r <= (axi_w_stall_pct >= 100);
+         if (axi_b_stall_pct > 0 && axi_b_stall_pct < 100) begin
+            rv_wr = $random(seed_b);
+            b_stall_r <= chance(axi_b_stall_pct, rv_wr);
+         end else
+            b_stall_r <= (axi_b_stall_pct >= 100);
+
          if (wpend) begin
             // commit the fully-assembled line (final beat included)
             wpend <= 1'b0;
@@ -218,19 +502,35 @@ module axi_sram_model (
                endcase
                lru[w_set] <= (w == 3) ? 2'd0 : w + 1;
             end
+            if (b_stall_r) begin
+               b_pend      <= 1'b1;
+               b_pend_resp <= (is_err_line(w_tag) || w_randerr) ? 2'b10 : 2'b00;
+            end else begin
+               bvalid <= 1'b1;
+               bid    <= 4'h0;
+               bresp  <= (is_err_line(w_tag) || w_randerr) ? 2'b10 : 2'b00;
+            end
+         end
+         if (b_pend && !bvalid && !b_stall_r) begin
+            b_pend <= 1'b0;
             bvalid <= 1'b1;
             bid    <= 4'h0;
-            bresp  <= is_err_line(w_tag) ? 2'b10 : 2'b00;
+            bresp  <= b_pend_resp;
          end
          if (awvalid && awready) begin
-            awready <= 1'b0;
-            wready  <= 1'b1;
-            w_busy  <= 1'b1;
-            w_beat  <= 2'd0;
-            w_set   <= wset;
-            w_tag   <= wtag;
-            w_line  <= 512'd0;
-            w_ecc   <= 112'd0;
+            aw_en  <= 1'b0;
+            w_en   <= 1'b1;
+            w_busy <= 1'b1;
+            w_beat <= 2'd0;
+            w_set  <= wset;
+            w_tag  <= wtag;
+            w_line <= 512'd0;
+            w_ecc  <= 112'd0;
+            if (axi_werr_pct > 0 && axi_werr_pct < 100) begin
+               rv_wr = $random(seed_werr);
+               w_randerr <= chance(axi_werr_pct, rv_wr);
+            end else
+               w_randerr <= (axi_werr_pct >= 100);
          end
          if (wvalid && wready) begin
             // merge the beat (full strobes in practice)
@@ -254,7 +554,7 @@ module axi_sram_model (
                // final beat merge and commit cannot share an edge:
                // the nonblocking merge above is invisible here.  Arm
                // the commit; it fires next cycle with the full line.
-               wready <= 1'b0;
+               w_en   <= 1'b0;
                wpend  <= 1'b1;
                w_busy <= 1'b0;
             end else begin
@@ -262,8 +562,8 @@ module axi_sram_model (
             end
          end
          if (bvalid && bready) begin
-            bvalid  <= 1'b0;
-            awready <= 1'b1;
+            bvalid <= 1'b0;
+            aw_en  <= 1'b1;
          end
       end
    end

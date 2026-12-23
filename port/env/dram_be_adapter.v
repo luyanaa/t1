@@ -121,48 +121,48 @@ module dram_be_adapter(
       // AXI backend: lm_wr_done pulses at BRESP, after the model has
       // already committed the line.  wshift is the full assembled line,
       // wline_pa is PA[39:6].
-      if (cmp_top.iop.dram02.l2mem_ad0.lm_wr_done) begin
+      if (cmp_top.iop.dram02.aximem.l2mem_ad0.lm_wr_done) begin
          wb_vld[0]      <= 1'b1;
-         wb_data[511:0] <= cmp_top.iop.dram02.l2mem_ad0.wshift;
-         if (cmp_top.iop.dram02.l2mem_ad0.wline_pa[33:14] == 20'hFFF00) begin
+         wb_data[511:0] <= cmp_top.iop.dram02.aximem.l2mem_ad0.wshift;
+         if (cmp_top.iop.dram02.aximem.l2mem_ad0.wline_pa[33:14] == 20'hFFF00) begin
             wb_reg[0]    <= 1'b1;
-            wb_idx[15:0] <= {2'b0, cmp_top.iop.dram02.l2mem_ad0.wline_pa[13:0]};
+            wb_idx[15:0] <= {2'b0, cmp_top.iop.dram02.aximem.l2mem_ad0.wline_pa[13:0]};
          end else begin
             wb_reg[0]    <= 1'b0;
-            wb_idx[15:0] <= cmp_top.iop.dram02.l2mem_ad0.wline_pa[15:0];
+            wb_idx[15:0] <= cmp_top.iop.dram02.aximem.l2mem_ad0.wline_pa[15:0];
          end
       end
-      if (cmp_top.iop.dram02.l2mem_ad1.lm_wr_done) begin
+      if (cmp_top.iop.dram02.aximem.l2mem_ad1.lm_wr_done) begin
          wb_vld[1]          <= 1'b1;
-         wb_data[1023:512]  <= cmp_top.iop.dram02.l2mem_ad1.wshift;
-         if (cmp_top.iop.dram02.l2mem_ad1.wline_pa[33:14] == 20'hFFF00) begin
+         wb_data[1023:512]  <= cmp_top.iop.dram02.aximem.l2mem_ad1.wshift;
+         if (cmp_top.iop.dram02.aximem.l2mem_ad1.wline_pa[33:14] == 20'hFFF00) begin
             wb_reg[1]    <= 1'b1;
-            wb_idx[31:16] <= {2'b0, cmp_top.iop.dram02.l2mem_ad1.wline_pa[13:0]};
+            wb_idx[31:16] <= {2'b0, cmp_top.iop.dram02.aximem.l2mem_ad1.wline_pa[13:0]};
          end else begin
             wb_reg[1]    <= 1'b0;
-            wb_idx[31:16] <= cmp_top.iop.dram02.l2mem_ad1.wline_pa[15:0];
+            wb_idx[31:16] <= cmp_top.iop.dram02.aximem.l2mem_ad1.wline_pa[15:0];
          end
       end
-      if (cmp_top.iop.dram13.l2mem_ad0.lm_wr_done) begin
+      if (cmp_top.iop.dram13.aximem.l2mem_ad0.lm_wr_done) begin
          wb_vld[2]          <= 1'b1;
-         wb_data[1535:1024] <= cmp_top.iop.dram13.l2mem_ad0.wshift;
-         if (cmp_top.iop.dram13.l2mem_ad0.wline_pa[33:14] == 20'hFFF00) begin
+         wb_data[1535:1024] <= cmp_top.iop.dram13.aximem.l2mem_ad0.wshift;
+         if (cmp_top.iop.dram13.aximem.l2mem_ad0.wline_pa[33:14] == 20'hFFF00) begin
             wb_reg[2]    <= 1'b1;
-            wb_idx[47:32] <= {2'b0, cmp_top.iop.dram13.l2mem_ad0.wline_pa[13:0]};
+            wb_idx[47:32] <= {2'b0, cmp_top.iop.dram13.aximem.l2mem_ad0.wline_pa[13:0]};
          end else begin
             wb_reg[2]    <= 1'b0;
-            wb_idx[47:32] <= cmp_top.iop.dram13.l2mem_ad0.wline_pa[15:0];
+            wb_idx[47:32] <= cmp_top.iop.dram13.aximem.l2mem_ad0.wline_pa[15:0];
          end
       end
-      if (cmp_top.iop.dram13.l2mem_ad1.lm_wr_done) begin
+      if (cmp_top.iop.dram13.aximem.l2mem_ad1.lm_wr_done) begin
          wb_vld[3]          <= 1'b1;
-         wb_data[2047:1536] <= cmp_top.iop.dram13.l2mem_ad1.wshift;
-         if (cmp_top.iop.dram13.l2mem_ad1.wline_pa[33:14] == 20'hFFF00) begin
+         wb_data[2047:1536] <= cmp_top.iop.dram13.aximem.l2mem_ad1.wshift;
+         if (cmp_top.iop.dram13.aximem.l2mem_ad1.wline_pa[33:14] == 20'hFFF00) begin
             wb_reg[3]    <= 1'b1;
-            wb_idx[63:48] <= {2'b0, cmp_top.iop.dram13.l2mem_ad1.wline_pa[13:0]};
+            wb_idx[63:48] <= {2'b0, cmp_top.iop.dram13.aximem.l2mem_ad1.wline_pa[13:0]};
          end else begin
             wb_reg[3]    <= 1'b0;
-            wb_idx[63:48] <= cmp_top.iop.dram13.l2mem_ad1.wline_pa[15:0];
+            wb_idx[63:48] <= cmp_top.iop.dram13.aximem.l2mem_ad1.wline_pa[15:0];
          end
       end
 `else

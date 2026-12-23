@@ -3,10 +3,24 @@
 // module dram (RTL_AXI_DRAM build).
 //
 // Same port list and DDR-PHY tie-offs as design/sys/iop/dram/rtl/dram_l2mem.v.
-// Each L2 channel is:
-//   sctag/scbuf <-> t1_l2mem_axi_ch <-> t1_axi_line_master <-> axi_sram_model
-// The model instance names l2mem_ch0/l2mem_ch1 are load-bearing: the bench
-// (dram_be_adapter / cmp_top_env) reaches their back-door tasks by XMR.
+//
+// ROUND 30: this module is BENCH-INTEGRATION GLUE ONLY, not the export
+// boundary.  Its port list is frozen by iop.v's instantiation and no AXI
+// signal can leave iop, so `module dram` can never be the liftable
+// synthesizable memory subsystem.  That boundary is now module
+// t1_axi_mem (port/rtl/t1_axi_mem.v), which owns both channels:
+//   sctag/scbuf <-> t1_l2mem_axi_ch <-> t1_axi_line_master <-> AXI4 m0_*
+//
+// This shell contains only:
+//   * one t1_axi_mem instance (aximem) wired to the sctag-facing pins,
+//   * two axi_sram_model instances as SIBLINGS (l2mem_ch0 / l2mem_ch1)
+//     attached to aximem's exported m0_*/m1_* AXI4 master ports,
+//   * the existing DDR-PHY / scrub tie-offs.
+// The two SRAM models are sim-model-adjacent by necessity and are NOT
+// part of the export.  Their instance names l2mem_ch0/l2mem_ch1 are
+// load-bearing: the bench (dram_be_adapter / cmp_top_env) reaches their
+// back-door tasks by XMR at dram level.  The adapters/masters live one
+// level deeper under aximem (probe paths dramNN.aximem.l2mem_adN/lmN).
 // =====================================================================
 `ifdef RTL_AXI_DRAM
 
@@ -256,366 +270,262 @@ input			ctu_tst_short_chain;
    wire l2mem_ch0_addr_err, l2mem_ch0_proto_err, l2mem_ch0_wr_err;
    wire l2mem_ch1_addr_err, l2mem_ch1_proto_err, l2mem_ch1_wr_err;
 
-   // ---------------- channel 0: adapter / line master / model ----------
-   wire        c0_lm_rd_req;
-   wire [33:0] c0_lm_rd_pa;
-   wire [2:0]  c0_lm_rd_id;
-   wire        c0_lm_rd_accept;
-   wire        c0_lm_rd_beat_vld;
-   wire [2:0]  c0_lm_rd_beat_id;
-   wire [127:0] c0_lm_rd_beat_data;
-   wire [27:0] c0_lm_rd_beat_ecc;
-   wire        c0_lm_rd_beat_err;
-   wire        c0_lm_rd_beat_last;
-   wire        c0_lm_wr_req;
-   wire [33:0] c0_lm_wr_pa;
-   wire [511:0] c0_lm_wr_data;
-   wire [111:0] c0_lm_wr_ecc;
-   wire        c0_lm_wr_accept;
-   wire        c0_lm_wr_done;
-   wire        c0_lm_wr_done_err;
+   // ---------------- channel 0: export boundary / SRAM model ----------
+   wire [39:0] m0_awaddr;
+   wire [7:0]  m0_awlen;
+   wire [2:0]  m0_awsize;
+   wire [1:0]  m0_awburst;
+   wire        m0_awvalid;
+   wire        m0_awready;
+   wire [127:0] m0_wdata;
+   wire [15:0] m0_wstrb;
+   wire [27:0] m0_wuser;
+   wire        m0_wlast;
+   wire        m0_wvalid;
+   wire        m0_wready;
+   wire [3:0]  m0_bid;
+   wire [1:0]  m0_bresp;
+   wire        m0_bvalid;
+   wire        m0_bready;
+   wire [3:0]  m0_arid;
+   wire [39:0] m0_araddr;
+   wire [7:0]  m0_arlen;
+   wire [2:0]  m0_arsize;
+   wire [1:0]  m0_arburst;
+   wire        m0_arvalid;
+   wire        m0_arready;
+   wire [3:0]  m0_rid;
+   wire [127:0] m0_rdata;
+   wire [27:0] m0_ruser;
+   wire [1:0]  m0_rresp;
+   wire        m0_rlast;
+   wire        m0_rvalid;
+   wire        m0_rready;
 
-   wire [3:0]   c0_awid;
-   wire [39:0]  c0_awaddr;
-   wire [7:0]   c0_awlen;
-   wire [2:0]   c0_awsize;
-   wire [1:0]   c0_awburst;
-   wire         c0_awvalid;
-   wire         c0_awready;
-   wire [127:0] c0_wdata;
-   wire [15:0]  c0_wstrb;
-   wire [27:0]  c0_wuser;
-   wire         c0_wlast;
-   wire         c0_wvalid;
-   wire         c0_wready;
-   wire [3:0]   c0_bid;
-   wire [1:0]   c0_bresp;
-   wire         c0_bvalid;
-   wire         c0_bready;
-   wire [3:0]   c0_arid;
-   wire [39:0]  c0_araddr;
-   wire [7:0]   c0_arlen;
-   wire [2:0]   c0_arsize;
-   wire [1:0]   c0_arburst;
-   wire         c0_arvalid;
-   wire         c0_arready;
-   wire [3:0]   c0_rid;
-   wire [127:0] c0_rdata;
-   wire [27:0]  c0_ruser;
-   wire [1:0]   c0_rresp;
-   wire         c0_rlast;
-   wire         c0_rvalid;
-   wire         c0_rready;
+   wire [39:0] m1_awaddr;
+   wire [7:0]  m1_awlen;
+   wire [2:0]  m1_awsize;
+   wire [1:0]  m1_awburst;
+   wire        m1_awvalid;
+   wire        m1_awready;
+   wire [127:0] m1_wdata;
+   wire [15:0] m1_wstrb;
+   wire [27:0] m1_wuser;
+   wire        m1_wlast;
+   wire        m1_wvalid;
+   wire        m1_wready;
+   wire [3:0]  m1_bid;
+   wire [1:0]  m1_bresp;
+   wire        m1_bvalid;
+   wire        m1_bready;
+   wire [3:0]  m1_arid;
+   wire [39:0] m1_araddr;
+   wire [7:0]  m1_arlen;
+   wire [2:0]  m1_arsize;
+   wire [1:0]  m1_arburst;
+   wire        m1_arvalid;
+   wire        m1_arready;
+   wire [3:0]  m1_rid;
+   wire [127:0] m1_rdata;
+   wire [27:0] m1_ruser;
+   wire [1:0]  m1_rresp;
+   wire        m1_rlast;
+   wire        m1_rvalid;
+   wire        m1_rready;
 
-   t1_l2mem_axi_ch l2mem_ad0 (
-      .clk              (cmp_gclk),
-      .rst_l            (cmp_grst_l),
-      .pa               (sctag0_dram_addr[39:5]),
-      .rd_req           (sctag0_dram_rd_req),
-      .rd_req_id        (sctag0_dram_rd_req_id[2:0]),
-      .rd_dummy_req     (sctag0_dram_rd_dummy_req),
-      .wr_req           (sctag0_dram_wr_req),
-      .wr_data_vld      (scbuf0_dram_data_vld_r5),
-      .wr_data          (scbuf0_dram_wr_data_r5[63:0]),
-      .rd_ack           (dram_sctag0_rd_ack),
-      .wr_ack           (dram_sctag0_wr_ack),
-      .data_vld_r0      (dram_sctag0_data_vld_r0),
-      .chunk_id_r0      (dram_sctag0_chunk_id_r0[1:0]),
-      .rd_req_id_r0     (dram_sctag0_rd_req_id_r0[2:0]),
-      .data_r2          (dram_scbuf0_data_r2[127:0]),
-      .ecc_r2           (dram_scbuf0_ecc_r2[27:0]),
-      .mecc_err_r2      (dram_sctag0_mecc_err_r2),
-      .secc_err_r2      (dram_sctag0_secc_err_r2),
-      .addr_err         (l2mem_ch0_addr_err),
-      .proto_err        (l2mem_ch0_proto_err),
-      .wr_err           (l2mem_ch0_wr_err),
-      .lm_rd_req        (c0_lm_rd_req),
-      .lm_rd_pa         (c0_lm_rd_pa),
-      .lm_rd_id         (c0_lm_rd_id),
-      .lm_rd_accept     (c0_lm_rd_accept),
-      .lm_rd_beat_vld   (c0_lm_rd_beat_vld),
-      .lm_rd_beat_id    (c0_lm_rd_beat_id),
-      .lm_rd_beat_data  (c0_lm_rd_beat_data),
-      .lm_rd_beat_ecc   (c0_lm_rd_beat_ecc),
-      .lm_rd_beat_err   (c0_lm_rd_beat_err),
-      .lm_rd_beat_last  (c0_lm_rd_beat_last),
-      .lm_wr_req        (c0_lm_wr_req),
-      .lm_wr_pa         (c0_lm_wr_pa),
-      .lm_wr_data       (c0_lm_wr_data),
-      .lm_wr_ecc        (c0_lm_wr_ecc),
-      .lm_wr_accept     (c0_lm_wr_accept),
-      .lm_wr_done       (c0_lm_wr_done),
-      .lm_wr_done_err   (c0_lm_wr_done_err)
+   wire        l2mem_ch0_wr_fatal, l2mem_ch0_wr_retry_event;
+   wire        l2mem_ch1_wr_fatal, l2mem_ch1_wr_retry_event;
+   wire [3:0]  m0_awid, m1_awid;
+
+   t1_axi_mem aximem (
+      .clk                      (cmp_gclk),
+      .rst_l                    (cmp_grst_l),
+
+      // channel 0 sctag-facing
+      .sctag0_dram_addr         (sctag0_dram_addr[39:5]),
+      .sctag0_dram_rd_req       (sctag0_dram_rd_req),
+      .sctag0_dram_rd_req_id    (sctag0_dram_rd_req_id[2:0]),
+      .sctag0_dram_rd_dummy_req (sctag0_dram_rd_dummy_req),
+      .sctag0_dram_wr_req       (sctag0_dram_wr_req),
+      .scbuf0_dram_data_vld_r5  (scbuf0_dram_data_vld_r5),
+      .scbuf0_dram_wr_data_r5   (scbuf0_dram_wr_data_r5[63:0]),
+      .dram_sctag0_rd_ack       (dram_sctag0_rd_ack),
+      .dram_sctag0_wr_ack       (dram_sctag0_wr_ack),
+      .dram_sctag0_data_vld_r0  (dram_sctag0_data_vld_r0),
+      .dram_sctag0_chunk_id_r0  (dram_sctag0_chunk_id_r0[1:0]),
+      .dram_sctag0_rd_req_id_r0 (dram_sctag0_rd_req_id_r0[2:0]),
+      .dram_scbuf0_data_r2      (dram_scbuf0_data_r2[127:0]),
+      .dram_scbuf0_ecc_r2       (dram_scbuf0_ecc_r2[27:0]),
+      .dram_sctag0_mecc_err_r2  (dram_sctag0_mecc_err_r2),
+      .dram_sctag0_secc_err_r2  (dram_sctag0_secc_err_r2),
+
+      // channel 0 exported AXI4 master
+      .m0_awid                  (m0_awid),
+      .m0_awaddr                (m0_awaddr),
+      .m0_awlen                 (m0_awlen),
+      .m0_awsize                (m0_awsize),
+      .m0_awburst               (m0_awburst),
+      .m0_awvalid               (m0_awvalid),
+      .m0_awready               (m0_awready),
+      .m0_wdata                 (m0_wdata),
+      .m0_wstrb                 (m0_wstrb),
+      .m0_wuser                 (m0_wuser),
+      .m0_wlast                 (m0_wlast),
+      .m0_wvalid                (m0_wvalid),
+      .m0_wready                (m0_wready),
+      .m0_bid                   (m0_bid),
+      .m0_bresp                 (m0_bresp),
+      .m0_bvalid                (m0_bvalid),
+      .m0_bready                (m0_bready),
+      .m0_arid                  (m0_arid),
+      .m0_araddr                (m0_araddr),
+      .m0_arlen                 (m0_arlen),
+      .m0_arsize                (m0_arsize),
+      .m0_arburst               (m0_arburst),
+      .m0_arvalid               (m0_arvalid),
+      .m0_arready               (m0_arready),
+      .m0_rid                   (m0_rid),
+      .m0_rdata                 (m0_rdata),
+      .m0_ruser                 (m0_ruser),
+      .m0_rresp                 (m0_rresp),
+      .m0_rlast                 (m0_rlast),
+      .m0_rvalid                (m0_rvalid),
+      .m0_rready                (m0_rready),
+      .m0_wr_fatal              (l2mem_ch0_wr_fatal),
+      .m0_wr_retry_event        (l2mem_ch0_wr_retry_event),
+      .m0_addr_err              (l2mem_ch0_addr_err),
+      .m0_proto_err             (l2mem_ch0_proto_err),
+      .m0_wr_err                (l2mem_ch0_wr_err),
+
+      // channel 1 sctag-facing
+      .sctag1_dram_addr         (sctag1_dram_addr[39:5]),
+      .sctag1_dram_rd_req       (sctag1_dram_rd_req),
+      .sctag1_dram_rd_req_id    (sctag1_dram_rd_req_id[2:0]),
+      .sctag1_dram_rd_dummy_req (sctag1_dram_rd_dummy_req),
+      .sctag1_dram_wr_req       (sctag1_dram_wr_req),
+      .scbuf1_dram_data_vld_r5  (scbuf1_dram_data_vld_r5),
+      .scbuf1_dram_wr_data_r5   (scbuf1_dram_wr_data_r5[63:0]),
+      .dram_sctag1_rd_ack       (dram_sctag1_rd_ack),
+      .dram_sctag1_wr_ack       (dram_sctag1_wr_ack),
+      .dram_sctag1_data_vld_r0  (dram_sctag1_data_vld_r0),
+      .dram_sctag1_chunk_id_r0  (dram_sctag1_chunk_id_r0[1:0]),
+      .dram_sctag1_rd_req_id_r0 (dram_sctag1_rd_req_id_r0[2:0]),
+      .dram_scbuf1_data_r2      (dram_scbuf1_data_r2[127:0]),
+      .dram_scbuf1_ecc_r2       (dram_scbuf1_ecc_r2[27:0]),
+      .dram_sctag1_mecc_err_r2  (dram_sctag1_mecc_err_r2),
+      .dram_sctag1_secc_err_r2  (dram_sctag1_secc_err_r2),
+
+      // channel 1 exported AXI4 master
+      .m1_awid                  (m1_awid),
+      .m1_awaddr                (m1_awaddr),
+      .m1_awlen                 (m1_awlen),
+      .m1_awsize                (m1_awsize),
+      .m1_awburst               (m1_awburst),
+      .m1_awvalid               (m1_awvalid),
+      .m1_awready               (m1_awready),
+      .m1_wdata                 (m1_wdata),
+      .m1_wstrb                 (m1_wstrb),
+      .m1_wuser                 (m1_wuser),
+      .m1_wlast                 (m1_wlast),
+      .m1_wvalid                (m1_wvalid),
+      .m1_wready                (m1_wready),
+      .m1_bid                   (m1_bid),
+      .m1_bresp                 (m1_bresp),
+      .m1_bvalid                (m1_bvalid),
+      .m1_bready                (m1_bready),
+      .m1_arid                  (m1_arid),
+      .m1_araddr                (m1_araddr),
+      .m1_arlen                 (m1_arlen),
+      .m1_arsize                (m1_arsize),
+      .m1_arburst               (m1_arburst),
+      .m1_arvalid               (m1_arvalid),
+      .m1_arready               (m1_arready),
+      .m1_rid                   (m1_rid),
+      .m1_rdata                 (m1_rdata),
+      .m1_ruser                 (m1_ruser),
+      .m1_rresp                 (m1_rresp),
+      .m1_rlast                 (m1_rlast),
+      .m1_rvalid                (m1_rvalid),
+      .m1_rready                (m1_rready),
+      .m1_wr_fatal              (l2mem_ch1_wr_fatal),
+      .m1_wr_retry_event        (l2mem_ch1_wr_retry_event),
+      .m1_addr_err              (l2mem_ch1_addr_err),
+      .m1_proto_err             (l2mem_ch1_proto_err),
+      .m1_wr_err                (l2mem_ch1_wr_err)
    );
 
-   t1_axi_line_master l2mem_lm0 (
-      .clk             (cmp_gclk),
-      .rst_l           (cmp_grst_l),
-      .rd_req          (c0_lm_rd_req),
-      .rd_pa           (c0_lm_rd_pa),
-      .rd_id           (c0_lm_rd_id),
-      .rd_accept       (c0_lm_rd_accept),
-      .rd_beat_vld     (c0_lm_rd_beat_vld),
-      .rd_beat_id      (c0_lm_rd_beat_id),
-      .rd_beat_data    (c0_lm_rd_beat_data),
-      .rd_beat_ecc     (c0_lm_rd_beat_ecc),
-      .rd_beat_err     (c0_lm_rd_beat_err),
-      .rd_beat_last    (c0_lm_rd_beat_last),
-      .wr_req          (c0_lm_wr_req),
-      .wr_pa           (c0_lm_wr_pa),
-      .wr_data         (c0_lm_wr_data),
-      .wr_ecc          (c0_lm_wr_ecc),
-      .wr_accept       (c0_lm_wr_accept),
-      .wr_done         (c0_lm_wr_done),
-      .wr_done_err     (c0_lm_wr_done_err),
-      .awid            (c0_awid),
-      .awaddr          (c0_awaddr),
-      .awlen           (c0_awlen),
-      .awsize          (c0_awsize),
-      .awburst         (c0_awburst),
-      .awvalid         (c0_awvalid),
-      .awready         (c0_awready),
-      .wdata           (c0_wdata),
-      .wstrb           (c0_wstrb),
-      .wuser           (c0_wuser),
-      .wlast           (c0_wlast),
-      .wvalid          (c0_wvalid),
-      .wready          (c0_wready),
-      .bid             (c0_bid),
-      .bresp           (c0_bresp),
-      .bvalid          (c0_bvalid),
-      .bready          (c0_bready),
-      .arid            (c0_arid),
-      .araddr          (c0_araddr),
-      .arlen           (c0_arlen),
-      .arsize          (c0_arsize),
-      .arburst         (c0_arburst),
-      .arvalid         (c0_arvalid),
-      .arready         (c0_arready),
-      .rid             (c0_rid),
-      .rdata           (c0_rdata),
-      .ruser           (c0_ruser),
-      .rresp           (c0_rresp),
-      .rlast           (c0_rlast),
-      .rvalid          (c0_rvalid),
-      .rready          (c0_rready)
-   );
-
+   // The two AXI SRAM models stay at dram level with their load-bearing
+   // instance names (bench XMR back-door access: dramNN.l2mem_chN).
    axi_sram_model l2mem_ch0 (
       .clk             (cmp_gclk),
       .rst_l           (cmp_grst_l),
-      .awid            (c0_awid),
-      .awaddr          (c0_awaddr),
-      .awlen           (c0_awlen),
-      .awsize          (c0_awsize),
-      .awburst         (c0_awburst),
-      .awvalid         (c0_awvalid),
-      .awready         (c0_awready),
-      .wdata           (c0_wdata),
-      .wstrb           (c0_wstrb),
-      .wuser           (c0_wuser),
-      .wlast           (c0_wlast),
-      .wvalid          (c0_wvalid),
-      .wready          (c0_wready),
-      .bid             (c0_bid),
-      .bresp           (c0_bresp),
-      .bvalid          (c0_bvalid),
-      .bready          (c0_bready),
-      .arid            (c0_arid),
-      .araddr          (c0_araddr),
-      .arlen           (c0_arlen),
-      .arsize          (c0_arsize),
-      .arburst         (c0_arburst),
-      .arvalid         (c0_arvalid),
-      .arready         (c0_arready),
-      .rid             (c0_rid),
-      .rdata           (c0_rdata),
-      .ruser           (c0_ruser),
-      .rresp           (c0_rresp),
-      .rlast           (c0_rlast),
-      .rvalid          (c0_rvalid),
-      .rready          (c0_rready)
-   );
-
-   // ---------------- channel 1: adapter / line master / model ----------
-   wire        c1_lm_rd_req;
-   wire [33:0] c1_lm_rd_pa;
-   wire [2:0]  c1_lm_rd_id;
-   wire        c1_lm_rd_accept;
-   wire        c1_lm_rd_beat_vld;
-   wire [2:0]  c1_lm_rd_beat_id;
-   wire [127:0] c1_lm_rd_beat_data;
-   wire [27:0] c1_lm_rd_beat_ecc;
-   wire        c1_lm_rd_beat_err;
-   wire        c1_lm_rd_beat_last;
-   wire        c1_lm_wr_req;
-   wire [33:0] c1_lm_wr_pa;
-   wire [511:0] c1_lm_wr_data;
-   wire [111:0] c1_lm_wr_ecc;
-   wire        c1_lm_wr_accept;
-   wire        c1_lm_wr_done;
-   wire        c1_lm_wr_done_err;
-
-   wire [3:0]   c1_awid;
-   wire [39:0]  c1_awaddr;
-   wire [7:0]   c1_awlen;
-   wire [2:0]   c1_awsize;
-   wire [1:0]   c1_awburst;
-   wire         c1_awvalid;
-   wire         c1_awready;
-   wire [127:0] c1_wdata;
-   wire [15:0]  c1_wstrb;
-   wire [27:0]  c1_wuser;
-   wire         c1_wlast;
-   wire         c1_wvalid;
-   wire         c1_wready;
-   wire [3:0]   c1_bid;
-   wire [1:0]   c1_bresp;
-   wire         c1_bvalid;
-   wire         c1_bready;
-   wire [3:0]   c1_arid;
-   wire [39:0]  c1_araddr;
-   wire [7:0]   c1_arlen;
-   wire [2:0]   c1_arsize;
-   wire [1:0]   c1_arburst;
-   wire         c1_arvalid;
-   wire         c1_arready;
-   wire [3:0]   c1_rid;
-   wire [127:0] c1_rdata;
-   wire [27:0]  c1_ruser;
-   wire [1:0]   c1_rresp;
-   wire         c1_rlast;
-   wire         c1_rvalid;
-   wire         c1_rready;
-
-   t1_l2mem_axi_ch l2mem_ad1 (
-      .clk              (cmp_gclk),
-      .rst_l            (cmp_grst_l),
-      .pa               (sctag1_dram_addr[39:5]),
-      .rd_req           (sctag1_dram_rd_req),
-      .rd_req_id        (sctag1_dram_rd_req_id[2:0]),
-      .rd_dummy_req     (sctag1_dram_rd_dummy_req),
-      .wr_req           (sctag1_dram_wr_req),
-      .wr_data_vld      (scbuf1_dram_data_vld_r5),
-      .wr_data          (scbuf1_dram_wr_data_r5[63:0]),
-      .rd_ack           (dram_sctag1_rd_ack),
-      .wr_ack           (dram_sctag1_wr_ack),
-      .data_vld_r0      (dram_sctag1_data_vld_r0),
-      .chunk_id_r0      (dram_sctag1_chunk_id_r0[1:0]),
-      .rd_req_id_r0     (dram_sctag1_rd_req_id_r0[2:0]),
-      .data_r2          (dram_scbuf1_data_r2[127:0]),
-      .ecc_r2           (dram_scbuf1_ecc_r2[27:0]),
-      .mecc_err_r2      (dram_sctag1_mecc_err_r2),
-      .secc_err_r2      (dram_sctag1_secc_err_r2),
-      .addr_err         (l2mem_ch1_addr_err),
-      .proto_err        (l2mem_ch1_proto_err),
-      .wr_err           (l2mem_ch1_wr_err),
-      .lm_rd_req        (c1_lm_rd_req),
-      .lm_rd_pa         (c1_lm_rd_pa),
-      .lm_rd_id         (c1_lm_rd_id),
-      .lm_rd_accept     (c1_lm_rd_accept),
-      .lm_rd_beat_vld   (c1_lm_rd_beat_vld),
-      .lm_rd_beat_id    (c1_lm_rd_beat_id),
-      .lm_rd_beat_data  (c1_lm_rd_beat_data),
-      .lm_rd_beat_ecc   (c1_lm_rd_beat_ecc),
-      .lm_rd_beat_err   (c1_lm_rd_beat_err),
-      .lm_rd_beat_last  (c1_lm_rd_beat_last),
-      .lm_wr_req        (c1_lm_wr_req),
-      .lm_wr_pa         (c1_lm_wr_pa),
-      .lm_wr_data       (c1_lm_wr_data),
-      .lm_wr_ecc        (c1_lm_wr_ecc),
-      .lm_wr_accept     (c1_lm_wr_accept),
-      .lm_wr_done       (c1_lm_wr_done),
-      .lm_wr_done_err   (c1_lm_wr_done_err)
-   );
-
-   t1_axi_line_master l2mem_lm1 (
-      .clk             (cmp_gclk),
-      .rst_l           (cmp_grst_l),
-      .rd_req          (c1_lm_rd_req),
-      .rd_pa           (c1_lm_rd_pa),
-      .rd_id           (c1_lm_rd_id),
-      .rd_accept       (c1_lm_rd_accept),
-      .rd_beat_vld     (c1_lm_rd_beat_vld),
-      .rd_beat_id      (c1_lm_rd_beat_id),
-      .rd_beat_data    (c1_lm_rd_beat_data),
-      .rd_beat_ecc     (c1_lm_rd_beat_ecc),
-      .rd_beat_err     (c1_lm_rd_beat_err),
-      .rd_beat_last    (c1_lm_rd_beat_last),
-      .wr_req          (c1_lm_wr_req),
-      .wr_pa           (c1_lm_wr_pa),
-      .wr_data         (c1_lm_wr_data),
-      .wr_ecc          (c1_lm_wr_ecc),
-      .wr_accept       (c1_lm_wr_accept),
-      .wr_done         (c1_lm_wr_done),
-      .wr_done_err     (c1_lm_wr_done_err),
-      .awid            (c1_awid),
-      .awaddr          (c1_awaddr),
-      .awlen           (c1_awlen),
-      .awsize          (c1_awsize),
-      .awburst         (c1_awburst),
-      .awvalid         (c1_awvalid),
-      .awready         (c1_awready),
-      .wdata           (c1_wdata),
-      .wstrb           (c1_wstrb),
-      .wuser           (c1_wuser),
-      .wlast           (c1_wlast),
-      .wvalid          (c1_wvalid),
-      .wready          (c1_wready),
-      .bid             (c1_bid),
-      .bresp           (c1_bresp),
-      .bvalid          (c1_bvalid),
-      .bready          (c1_bready),
-      .arid            (c1_arid),
-      .araddr          (c1_araddr),
-      .arlen           (c1_arlen),
-      .arsize          (c1_arsize),
-      .arburst         (c1_arburst),
-      .arvalid         (c1_arvalid),
-      .arready         (c1_arready),
-      .rid             (c1_rid),
-      .rdata           (c1_rdata),
-      .ruser           (c1_ruser),
-      .rresp           (c1_rresp),
-      .rlast           (c1_rlast),
-      .rvalid          (c1_rvalid),
-      .rready          (c1_rready)
+      .awid            (m0_awid),
+      .awaddr          (m0_awaddr),
+      .awlen           (m0_awlen),
+      .awsize          (m0_awsize),
+      .awburst         (m0_awburst),
+      .awvalid         (m0_awvalid),
+      .awready         (m0_awready),
+      .wdata           (m0_wdata),
+      .wstrb           (m0_wstrb),
+      .wuser           (m0_wuser),
+      .wlast           (m0_wlast),
+      .wvalid          (m0_wvalid),
+      .wready          (m0_wready),
+      .bid             (m0_bid),
+      .bresp           (m0_bresp),
+      .bvalid          (m0_bvalid),
+      .bready          (m0_bready),
+      .arid            (m0_arid),
+      .araddr          (m0_araddr),
+      .arlen           (m0_arlen),
+      .arsize          (m0_arsize),
+      .arburst         (m0_arburst),
+      .arvalid         (m0_arvalid),
+      .arready         (m0_arready),
+      .rid             (m0_rid),
+      .rdata           (m0_rdata),
+      .ruser           (m0_ruser),
+      .rresp           (m0_rresp),
+      .rlast           (m0_rlast),
+      .rvalid          (m0_rvalid),
+      .rready          (m0_rready)
    );
 
    axi_sram_model l2mem_ch1 (
       .clk             (cmp_gclk),
       .rst_l           (cmp_grst_l),
-      .awid            (c1_awid),
-      .awaddr          (c1_awaddr),
-      .awlen           (c1_awlen),
-      .awsize          (c1_awsize),
-      .awburst         (c1_awburst),
-      .awvalid         (c1_awvalid),
-      .awready         (c1_awready),
-      .wdata           (c1_wdata),
-      .wstrb           (c1_wstrb),
-      .wuser           (c1_wuser),
-      .wlast           (c1_wlast),
-      .wvalid          (c1_wvalid),
-      .wready          (c1_wready),
-      .bid             (c1_bid),
-      .bresp           (c1_bresp),
-      .bvalid          (c1_bvalid),
-      .bready          (c1_bready),
-      .arid            (c1_arid),
-      .araddr          (c1_araddr),
-      .arlen           (c1_arlen),
-      .arsize          (c1_arsize),
-      .arburst         (c1_arburst),
-      .arvalid         (c1_arvalid),
-      .arready         (c1_arready),
-      .rid             (c1_rid),
-      .rdata           (c1_rdata),
-      .ruser           (c1_ruser),
-      .rresp           (c1_rresp),
-      .rlast           (c1_rlast),
-      .rvalid          (c1_rvalid),
-      .rready          (c1_rready)
+      .awid            (m1_awid),
+      .awaddr          (m1_awaddr),
+      .awlen           (m1_awlen),
+      .awsize          (m1_awsize),
+      .awburst         (m1_awburst),
+      .awvalid         (m1_awvalid),
+      .awready         (m1_awready),
+      .wdata           (m1_wdata),
+      .wstrb           (m1_wstrb),
+      .wuser           (m1_wuser),
+      .wlast           (m1_wlast),
+      .wvalid          (m1_wvalid),
+      .wready          (m1_wready),
+      .bid             (m1_bid),
+      .bresp           (m1_bresp),
+      .bvalid          (m1_bvalid),
+      .bready          (m1_bready),
+      .arid            (m1_arid),
+      .araddr          (m1_araddr),
+      .arlen           (m1_arlen),
+      .arsize          (m1_arsize),
+      .arburst         (m1_arburst),
+      .arvalid         (m1_arvalid),
+      .arready         (m1_arready),
+      .rid             (m1_rid),
+      .rdata           (m1_rdata),
+      .ruser           (m1_ruser),
+      .rresp           (m1_rresp),
+      .rlast           (m1_rlast),
+      .rvalid          (m1_rvalid),
+      .rready          (m1_rready)
    );
 
 endmodule

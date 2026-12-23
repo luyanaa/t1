@@ -5731,3 +5731,164 @@ FOLLOW-UPS CARRIED: rf32x80-TSA/scpd + idct-SPU-MAMEM directed same-
 address tests; icd BRAM repacking (2.4% utilization); iop_fpga scrub
 handshake ports (round 31, P1 inventory); irf/TLB/dcm fabric-cost
 re-architecture options for round 32 config decision.
+
+=== ROUND 30: real AXI4 master export + error interface (TODO 7.3 round 30, review items A.1/A.2/A.3) ===
+
+CLOSES review items A.1 and A.2 completely and A.3 at both unit and
+system level.  All evidence quoted exactly; validation matrix serial
+(SJM_RUNDIR is a shared directory), artifacts in
+/tmp/opencode/r30sys/ + port/build/sparc-smt4-fpu1/regress-axi-stress/.
+
+1. WRITE-ERROR DISPOSAL ARCHITECTURE (review item A.1 - CLOSED).
+   Decision of record: bounded retry then fatal escalation.
+   - t1_axi_line_master: RETRY_BOUND=4; non-OKAY BRESP re-issues the
+     full line from retained wline/wecc/wpa (WAW->WDATA->WB), pulsing
+     wr_retry_event per attempt; wr_done only on OKAY.  On exhaustion
+     WFATAL: permanent wedge — awvalid/wvalid never assert again,
+     rd_accept never asserts again, wr_done never pulses; sticky
+     wr_fatal level output.
+   - t1_l2mem_axi_ch: wr_err is a combinational pass-through of the
+     master wr_fatal (the round-29 sticky-bit-and-continue semantics —
+     'observability, not disposal' — are gone).  On fatal the adapter
+     wedges in WS_FLIGHT by construction: slot never releases, wr_ack
+     never re-asserts, sctag backpressure propagates.  This observable
+     machine-check-class wedge is INTENDED.
+   - Why this is the only honest disposal (lane-1 evidence): T1 has
+     NO architected write-error path — UCB dead in both backends
+     (dram_axi.v tie-offs, dram_l2mem.v:757-764), no machine-check
+     CSR, dram scrub-error pins tied 0; read-side errors reach core
+     traps via the CPX err field path (lsu_dctl.v:4781-4808) but
+     writes have no analog.  The L2 considers dirty data disposed at
+     a FIXED 12-cycle timer after wr_ack (sctag_wbctl.v:717-721,
+     release logic at :453/:489-490) — long before BRESP; the
+     adapter/master copies are the only survivors at error time.
+   - Retry safety proof: full-line writes are idempotent in this
+     closed system.  Sole master per channel; adapter RAW/WAR hazard
+     coverage spans the entire write lifetime including retries
+     (wstate!=WS_IDLE blocks reads; writes serialize through the
+     single master).  No intervening access to the line can reach
+     memory before wr_done, so re-writing the identical full line is
+     safe even when the slave partially or fully applied the original
+     attempt (the stress model commits the write on the last W beat
+     BEFORE erroring BRESP — the harsher case).  Errors in FPGA
+     memory controllers/interconnect are typically permanent, so the
+     fatal path is the architecturally important one; transient
+     tolerance is nearly free because retention already existed.
+
+2. SoC EXPORT BOUNDARY (review item A.2 - CLOSED).
+   - NEW port/rtl/t1_axi_mem.v: module t1_axi_mem, the liftable
+     synthesizable memory subsystem: both channels (adapter+master
+     each, instance names l2mem_ad0/1 + l2mem_lm0/1), exported
+     per-channel AXI4 master port sets m0_*/m1_* (incl. wuser/ruser),
+     per-channel error interface mN_wr_fatal / mN_wr_retry_event /
+     mN_wr_err / mN_addr_err / mN_proto_err.
+   - ECC backend policy contract written in the header: 4x28b stored-
+     ECC sideband per 64B line on wuser/ruser; backend MUST store-
+     and-forward verbatim; ECC encode/decode inside the boundary;
+     read errors surface as mecc/secc to sctag; write errors per the
+     retry/fatal contract.  Ordinary DDR controllers cannot carry
+     this — the review's note is now an explicit written requirement
+     on any backend attached to these ports.
+   - module dram (dram_axi.v) reduced to bench-integration glue: one
+     t1_axi_mem + the two axi_sram_model instances as siblings
+     (l2mem_ch0/1 names preserved at dram level — the bench XMR
+     backdoor contract) + tie-offs.  The dram shell is sim-model-
+     adjacent BY NECESSITY and is NOT part of the export: its port
+     list is frozen by iop.v's instantiation and no AXI signal can
+     leave iop, so module dram can never be the export boundary.
+     t1_axi_mem is what round-32's t1_soc_top instantiates.
+   - Probe-path migration: adapter/master debug XMRs move one level
+     deeper (dramNN.aximem.l2mem_adN); cmp_top_env.v and
+     dram_be_adapter.v updated purely path-wise (diff-verified —
+     no other content touched).
+
+3. MEMORY-PATH STRESS VALIDATION (review item A.3 - CLOSED, per-item):
+   a. axi_sram_model stress-capable, all default-off: +axi_seed +
+      five stall knobs (AXI-legal: valid-hold rule verified by
+      inspection) + rerr/werr per-transaction injection + multi-RID
+      interleave engine (+axi_interleave, correctly default-off: NOT
+      timing-invisible downstream — finish shifts 7200000->7440000).
+      Zero-plusarg byte-identity proven on both harnesses; same-seed
+      determinism byte-exact.
+   b. Contract TB extended to 13/13 checks: check10/11 rewritten for
+      retry/fatal (permanent: 5 BRESP errors, 4 retry events, fatal
+      wedge, no wr_done; transient: exactly 1 retry, clean completion,
+      correct readback) plus the never-implemented WAR header item
+      closed as check12 (war_hazard non-vacuous, write issue blocked
+      4 cycles behind in-flight same-line read).  axi-l2mem-unit PASS
+      at settled state.
+   c. NEW tb_axi_stress.v constrained-random harness: independent
+      line-granular oracle, multi-FBID flooding (8 outstanding),
+      RAW/WAR/WAW cross pressure (30% read bias toward active write
+      lines), coverage minimums enforced.  Results: baseline +
+      interleave + heavy-stalls(40%) + mixed(stalls25/rerr10/werr10/
+      interleave: 10 retries recovered, 92 rerr beats across 23 fills
+      all correctly mecc-flagged, no silent corruption) all PASS;
+      werr100 PASS-FATAL (wedge verified 200 cycles).  Negative
+      control: 1-bit oracle corruption -> 1040 errors caught.
+      Determinism byte-identical run-to-run.  axi-stress-configs PASS
+      at settled state.  (Covers: RAW/WAR/WAW cross pressure,
+      multi-RID interleave, random backpressure, BRESP injection —
+      unit level.)
+   d. NEW diag mem_evict_mb.s: multi-bank dirty eviction — 16 dirty
+      aliases in EVERY bank concurrently (bank=PA[7:6] rotated inner
+      loop), self-checking patterns 0x22220000+bank*16+k.  PASS proto
+      AND legacy, writebacks spread across ALL FOUR channels both
+      modes (proto: 30/30/30/28 ch0/1/2/3, write-backs=59 words-
+      checked=59 data-mismatch=0 mem-mismatch=0; legacy: identical
+      counts).  Wired into regress-memif/-legacy with MAXCYCLE=60000.
+      Diagnostic erratum of record: initial 30000 budget starved the
+      diag at log store 52/64 with every commit mem=OK — starvation,
+      not a defect (evidence: 114 WB lines balanced 30/28/28/28 in
+      the starved run).
+   e. System stress lanes (regress-axi-stress, mem_evict vehicle,
+      16 dirty evictions per run):
+      - random AXI backpressure (all five stalls at 30): DIAG PASS,
+        SCB write-backs=16 words-checked=16 data-mismatch=0 mem-
+        mismatch=0 — correct data delivered under stall;
+      - transient BRESP injection (werr 20): DIAG PASS, identical
+        SCB, MEMRETRY ch=0 count=2 — retry path NON-VACUOUSLY
+        exercised at system level (the grep gate fails the lane
+        vacuously otherwise);
+      - permanent write error (werr 100): MEMFATAL ch=0 fired at
+        t=7309500, NO DIAG PASS — machine wedged observably; new
+        cmp-diag-memfatal harness PASS semantics (MEMFATAL present +
+        no DIAG PASS + sim self-terminates inside CMP_TIMEOUT).
+      HONEST LIMITATION: lane 2 also carried rerr 10 but read-error
+      injection at system level is UNVERIFIED either way (no
+      instrument counts rerr events; SLVERR reads return correct
+      data in the model so no functional impact is expected or
+      observed).  Read-side error validation remains unit-level
+      (check9 + stress harness mecc accounting) only.  Follow-up
+      carried: trap-enable vehicle or rerr instrumentation.
+   f. Frozen seven-lane byte-comparison under the enumerated
+      normalization (POR-cleared display lines + $finish source line
+      canonicalization): 7/7 NORMALIZED-IDENTICAL — fp_cmp proto,
+      ras_ceue proto, ras_ceue legacy, smp_xcore proto, smp_xcore
+      legacy, fp_smp_solo proto, mmu_shoot proto.  Raw-diff artifact
+      inventory unchanged in kind: exactly the 2 POR-cleared display
+      lines (reference only) and the $finish source line number —
+      finish TIMESTAMPS byte-identical (e.g. smp_xcore 13168500).
+      No MEMFATAL/MEMRETRY line in any frozen lane — round-30
+      instrumentation proven invisible on the golden paths.
+      Driver artifact of record: the first c2 pass used c2-built
+      diag images and diverged; canonical lanes use c1-built images
+      even for CORES=2 runs (outer-make BUILD semantics — the r15
+      references prove it: ras_ceue_legacy.log boots
+      build/sparc-smt4-fpu1/diag/ras_ceue).  Byte-comparison caught
+      the artifact (four lanes boot-image-path-only, ras_ceue_legacy
+      image content).  Canonical re-run: 5/5 NORMALIZED-IDENTICAL.
+
+BENCH INSTRUMENTS ADDED (zero-impact verified): MEMFATAL edge monitor
+(always-on, prints once per channel on wr_fatal rise — mem_evict
+control log carries zero occurrences), MEMRETRY counters (end-of-test
+print only when nonzero), p5_dram_idle wfsm width corrected 2'd0->
+3'd0 for the new 3-bit master FSM (4 probe sites).  mem_evict control
+run on the restructured system: CMP-DIAG PASS write-backs=16, MEMFATAL
+/MEMRETRY count 0 — instrumentation proven invisible on error-free
+runs before the frozen lanes even ran.
+
+FOLLOW-UPS CARRIED: rerr system-level validation (trap-enable vehicle
+or rerr instrumentation); mem_evict_mb runtime ~25min/lane noted for
+regression scheduling; mem_evict remains the only writeback vehicle
+(16 writebacks, single bank/set) — mem_evict_mb now complements it.

@@ -626,6 +626,48 @@ module cmp_top;
     scb_mem_bad_n = 0; scb_ovf = 0;
   end
 
+`ifdef RTL_AXI_DRAM
+  // ---------------------------------------------------------------
+  // Round-30 memory-error interface observation (axi backend only).
+  // The write-error disposal contract is bounded retry then fatal
+  // wedge inside t1_axi_mem (t1_axi_line_master); there is no
+  // architected write-error path in T1, so the bench IS the error
+  // interface observer.  Two always-on instruments, both zero-output
+  // on error-free runs (frozen golden lanes never inject errors):
+  //   MEMFATAL: one line per channel when wr_fatal first rises
+  //             (edge-detected on the shell wire wr_err, which is the
+  //             adapter pass-through of the master wr_fatal).
+  //   MEMRETRY: counted per channel on every wr_retry_event pulse;
+  //             end-of-test print ONLY when nonzero.
+  // ---------------------------------------------------------------
+  reg  [3:0] memfatal_seen = 4'b0000;
+  integer    memretry_n [0:3];
+  integer    mri;
+  initial for (mri = 0; mri < 4; mri = mri + 1) memretry_n[mri] = 0;
+
+  wire [3:0] memfatal_lvl = {
+    cmp_top.iop.dram13.l2mem_ch1_wr_err,
+    cmp_top.iop.dram13.l2mem_ch0_wr_err,
+    cmp_top.iop.dram02.l2mem_ch1_wr_err,
+    cmp_top.iop.dram02.l2mem_ch0_wr_err};
+  wire [3:0] memretry_pulse = {
+    cmp_top.iop.dram13.l2mem_ch1_wr_retry_event,
+    cmp_top.iop.dram13.l2mem_ch0_wr_retry_event,
+    cmp_top.iop.dram02.l2mem_ch1_wr_retry_event,
+    cmp_top.iop.dram02.l2mem_ch0_wr_retry_event};
+
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    for (mri = 0; mri < 4; mri = mri + 1) begin
+      if (memfatal_lvl[mri] === 1'b1 && !memfatal_seen[mri]) begin
+        memfatal_seen[mri] = 1'b1;
+        $display("[cmp_top_env] MEMFATAL ch=%0d t=%0t", mri, $time);
+      end
+      if (memretry_pulse[mri] === 1'b1)
+        memretry_n[mri] = memretry_n[mri] + 1;
+    end
+  end
+`endif
+
   // Byte mask -> 64-bit mask, so a subword store only claims the bytes it
   // actually wrote.  The table is keyed by the 8B word: consecutive byte
   // stores into the same word accumulate, which is exactly how the L2 builds
@@ -2713,12 +2755,12 @@ module cmp_top;
     cmp_top.iop.sctag0_dram02_rd_req_d1,       // [23]
     cmp_top.iop.sctag0_dram02_addr[13:5],      // [22:14]
 `ifdef RTL_AXI_DRAM
-    cmp_top.iop.dram02.l2mem_ad0.ord_cnt,      // [13:10]
-    cmp_top.iop.dram02.l2mem_ad0.ord_wr,       // [9:7]
-    cmp_top.iop.dram02.l2mem_ad0.ord_rd,       // [6:4]
-    cmp_top.iop.dram02.l2mem_ad0.em_active,    // [3]
-    (cmp_top.iop.dram02.l2mem_ad0.wstate != 2'd0), // [2]
-    cmp_top.iop.dram02.l2mem_ad0.lm_wr_req,    // [1]
+    cmp_top.iop.dram02.aximem.l2mem_ad0.ord_cnt,      // [13:10]
+    cmp_top.iop.dram02.aximem.l2mem_ad0.ord_wr,       // [9:7]
+    cmp_top.iop.dram02.aximem.l2mem_ad0.ord_rd,       // [6:4]
+    cmp_top.iop.dram02.aximem.l2mem_ad0.em_active,    // [3]
+    (cmp_top.iop.dram02.aximem.l2mem_ad0.wstate != 2'd0), // [2]
+    cmp_top.iop.dram02.aximem.l2mem_ad0.lm_wr_req,    // [1]
     1'b0                                       // [0]
 `else
     cmp_top.iop.dram02.l2mem_ch0.q_cnt,        // [13:10]
@@ -2731,7 +2773,7 @@ module cmp_top;
 `endif
   };
 `ifdef RTL_AXI_DRAM
-  wire ch0_l2mem_rst_l = cmp_top.iop.dram02.l2mem_ad0.rst_l;
+  wire ch0_l2mem_rst_l = cmp_top.iop.dram02.aximem.l2mem_ad0.rst_l;
 `else
   wire ch0_l2mem_rst_l = cmp_top.iop.dram02.l2mem_ch0.rst_l;
 `endif
@@ -2896,10 +2938,10 @@ module cmp_top;
     (cmp_top.iop.sctag0.iqctl.que_cnt === 5'd0)};
 `ifdef RTL_AXI_DRAM
   wire [3:0] p5_dram_idle = {
-    (cmp_top.iop.dram13.l2mem_ad1.ord_cnt === 4'd0) && (cmp_top.iop.dram13.l2mem_ad1.wstate === 2'd0) && (cmp_top.iop.dram13.l2mem_ad1.wpending === 1'b0) && (cmp_top.iop.dram13.l2mem_ad1.em_active === 1'b0) && (cmp_top.iop.dram13.l2mem_ad1.ri_valid === 1'b0) && (cmp_top.iop.dram13.l2mem_lm1.rdq_cnt === 4'd0) && (cmp_top.iop.dram13.l2mem_lm1.wfsm === 2'd0),
-    (cmp_top.iop.dram13.l2mem_ad0.ord_cnt === 4'd0) && (cmp_top.iop.dram13.l2mem_ad0.wstate === 2'd0) && (cmp_top.iop.dram13.l2mem_ad0.wpending === 1'b0) && (cmp_top.iop.dram13.l2mem_ad0.em_active === 1'b0) && (cmp_top.iop.dram13.l2mem_ad0.ri_valid === 1'b0) && (cmp_top.iop.dram13.l2mem_lm0.rdq_cnt === 4'd0) && (cmp_top.iop.dram13.l2mem_lm0.wfsm === 2'd0),
-    (cmp_top.iop.dram02.l2mem_ad1.ord_cnt === 4'd0) && (cmp_top.iop.dram02.l2mem_ad1.wstate === 2'd0) && (cmp_top.iop.dram02.l2mem_ad1.wpending === 1'b0) && (cmp_top.iop.dram02.l2mem_ad1.em_active === 1'b0) && (cmp_top.iop.dram02.l2mem_ad1.ri_valid === 1'b0) && (cmp_top.iop.dram02.l2mem_lm1.rdq_cnt === 4'd0) && (cmp_top.iop.dram02.l2mem_lm1.wfsm === 2'd0),
-    (cmp_top.iop.dram02.l2mem_ad0.ord_cnt === 4'd0) && (cmp_top.iop.dram02.l2mem_ad0.wstate === 2'd0) && (cmp_top.iop.dram02.l2mem_ad0.wpending === 1'b0) && (cmp_top.iop.dram02.l2mem_ad0.em_active === 1'b0) && (cmp_top.iop.dram02.l2mem_ad0.ri_valid === 1'b0) && (cmp_top.iop.dram02.l2mem_lm0.rdq_cnt === 4'd0) && (cmp_top.iop.dram02.l2mem_lm0.wfsm === 2'd0)};
+    (cmp_top.iop.dram13.aximem.l2mem_ad1.ord_cnt === 4'd0) && (cmp_top.iop.dram13.aximem.l2mem_ad1.wstate === 2'd0) && (cmp_top.iop.dram13.aximem.l2mem_ad1.wpending === 1'b0) && (cmp_top.iop.dram13.aximem.l2mem_ad1.em_active === 1'b0) && (cmp_top.iop.dram13.aximem.l2mem_ad1.ri_valid === 1'b0) && (cmp_top.iop.dram13.aximem.l2mem_lm1.rdq_cnt === 4'd0) && (cmp_top.iop.dram13.aximem.l2mem_lm1.wfsm === 3'd0),
+    (cmp_top.iop.dram13.aximem.l2mem_ad0.ord_cnt === 4'd0) && (cmp_top.iop.dram13.aximem.l2mem_ad0.wstate === 2'd0) && (cmp_top.iop.dram13.aximem.l2mem_ad0.wpending === 1'b0) && (cmp_top.iop.dram13.aximem.l2mem_ad0.em_active === 1'b0) && (cmp_top.iop.dram13.aximem.l2mem_ad0.ri_valid === 1'b0) && (cmp_top.iop.dram13.aximem.l2mem_lm0.rdq_cnt === 4'd0) && (cmp_top.iop.dram13.aximem.l2mem_lm0.wfsm === 3'd0),
+    (cmp_top.iop.dram02.aximem.l2mem_ad1.ord_cnt === 4'd0) && (cmp_top.iop.dram02.aximem.l2mem_ad1.wstate === 2'd0) && (cmp_top.iop.dram02.aximem.l2mem_ad1.wpending === 1'b0) && (cmp_top.iop.dram02.aximem.l2mem_ad1.em_active === 1'b0) && (cmp_top.iop.dram02.aximem.l2mem_ad1.ri_valid === 1'b0) && (cmp_top.iop.dram02.aximem.l2mem_lm1.rdq_cnt === 4'd0) && (cmp_top.iop.dram02.aximem.l2mem_lm1.wfsm === 3'd0),
+    (cmp_top.iop.dram02.aximem.l2mem_ad0.ord_cnt === 4'd0) && (cmp_top.iop.dram02.aximem.l2mem_ad0.wstate === 2'd0) && (cmp_top.iop.dram02.aximem.l2mem_ad0.wpending === 1'b0) && (cmp_top.iop.dram02.aximem.l2mem_ad0.em_active === 1'b0) && (cmp_top.iop.dram02.aximem.l2mem_ad0.ri_valid === 1'b0) && (cmp_top.iop.dram02.aximem.l2mem_lm0.rdq_cnt === 4'd0) && (cmp_top.iop.dram02.aximem.l2mem_lm0.wfsm === 3'd0)};
 `else
   wire [3:0] p5_dram_idle = {
     (cmp_top.iop.dram13.l2mem_ch1.q_cnt === 4'd0) && (cmp_top.iop.dram13.l2mem_ch1.active === 1'b0) && (cmp_top.iop.dram13.l2mem_ch1.wr_busy === 1'b0),
@@ -3042,6 +3084,13 @@ module cmp_top;
       if (scb_ovf != 0)
         $display("[cmp_top_env] SCB FAIL SUMMARY: scoreboard overflow, %0d store(s) unrecorded",
                  scb_ovf);
+`ifdef RTL_AXI_DRAM
+      // round-30 retry observability: print only nonzero counts, so
+      // error-free frozen lanes produce no new output at all.
+      for (mri = 0; mri < 4; mri = mri + 1)
+        if (memretry_n[mri] != 0)
+          $display("[cmp_top_env] MEMRETRY ch=%0d count=%0d", mri, memretry_n[mri]);
+`endif
       be_dump_arrays;
     end
     if (scb_summed && finish_on_diag && !finish_done) begin

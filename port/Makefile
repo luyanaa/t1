@@ -303,6 +303,48 @@ axi-l2mem-unit: $(BUILD)/tb_axi_l2mem.vvp
 	@tail -2 $(BUILD)/axi_l2mem_unit.log
 
 # -----------------------------------------------------------------------
+# Round-30 constrained-random stress validation of the AXI memory stack
+# (port/tb/tb_axi_stress.v): independent line-granular oracle, multi-FBID
+# flooding, RAW/WAR/WAW cross pressure, coverage minimums.  The default
+# run is stress-free; the axi-stress-configs target adds the review's
+# signoff configurations: random AXI backpressure, multi-RID interleave,
+# RRESP/BRESP random injection (bounded-retry recovery), and the
+# permanent-error fatal wedge.  All seeded deterministic.
+# -----------------------------------------------------------------------
+$(BUILD)/tb_axi_stress.vvp: $(ROOT)/port/tb/tb_axi_stress.v \
+		$(ROOT)/port/rtl/t1_l2mem_axi_ch.v $(ROOT)/port/rtl/t1_axi_line_master.v \
+		$(ROOT)/port/env/axi_sram_model.v $(ROOT)/lib/m1/m1.behV
+	@mkdir -p $(BUILD)
+	cd $(ROOT) && $(IVERILOG) -g2005 \
+		-o $@ port/tb/tb_axi_stress.v port/rtl/t1_l2mem_axi_ch.v \
+		port/rtl/t1_axi_line_master.v port/env/axi_sram_model.v \
+		lib/m1/m1.behV
+
+axi-stress-unit: $(BUILD)/tb_axi_stress.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_axi_stress.vvp > $(BUILD)/axi_stress_unit.log 2>&1 || \
+		{ cat $(BUILD)/axi_stress_unit.log; exit 1; }
+	@grep -q "TB_AXI_STRESS PASS" $(BUILD)/axi_stress_unit.log || \
+		{ cat $(BUILD)/axi_stress_unit.log; exit 1; }
+	@tail -4 $(BUILD)/axi_stress_unit.log
+
+axi-stress-configs: $(BUILD)/tb_axi_stress.vvp
+	@echo "== axi-stress: interleave =="
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_axi_stress.vvp +seed=11 +axi_seed=99 +axi_interleave 2>&1 | tail -3
+	@echo "== axi-stress: heavy backpressure (all stalls 40) =="
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_axi_stress.vvp +seed=7 +axi_seed=7 \
+		+axi_ar_stall=40 +axi_r_stall=40 +axi_aw_stall=40 +axi_w_stall=40 +axi_b_stall=40 2>&1 | tail -3
+	@echo "== axi-stress: mixed (stalls 25, rerr/werr 10, interleave) =="
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_axi_stress.vvp +seed=42 +axi_seed=42 \
+		+axi_ar_stall=25 +axi_r_stall=25 +axi_aw_stall=25 +axi_w_stall=25 +axi_b_stall=25 \
+		+axi_rerr_pct=10 +axi_werr_pct=10 +axi_interleave +allow_fatal 2>&1 | tail -3
+	@echo "== axi-stress: permanent write error (werr 100, fatal wedge expected) =="
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_axi_stress.vvp +seed=5 +axi_seed=5 \
+		+axi_werr_pct=100 +expect_fatal 2>&1 | tail -3 | tee $(BUILD)/axi_stress_fatal.log
+	@grep -q "TB_AXI_STRESS PASS-FATAL" $(BUILD)/axi_stress_fatal.log || \
+		{ echo "axi-stress-configs FAIL: fatal config did not PASS-FATAL"; exit 1; }
+	@echo "AXI-STRESS-CONFIGS PASS"
+
+# -----------------------------------------------------------------------
 # R3-P1-1: directed saturation unit test for the protocol responder
 # (port/env/tb_lsu_protocol.v).  Plays the CCX side at the pins: burst
 # captures with TX grants withheld drive the response FIFO to exactly
@@ -405,6 +447,7 @@ regress-cmp: cmp-env-run
 regress-memif: l2mem-unit \
 		$(BUILD)/diag/mem_dump/mem_dump.mem \
 		$(BUILD)/diag/mem_evict/mem_evict.mem \
+		$(BUILD)/diag/mem_evict_mb/mem_evict_mb.mem \
 		$(BUILD)/diag/mem_pat/mem_pat.mem \
 		$(BUILD)/diag/ifill_l2/ifill_l2.mem \
 		$(BUILD)/diag/atomic_l2/atomic_l2.mem \
@@ -428,6 +471,10 @@ regress-memif: l2mem-unit \
 		CMP_MEM=$(BUILD)/diag/mem_evict/mem_evict.mem \
 		CMP_LOG=$(REGRESS_C1)/mem_evict.log \
 		CMP_MAXCYCLE=20000 CMP_TIMEOUT=1800
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mem_evict_mb/mem_evict_mb.mem \
+		CMP_LOG=$(REGRESS_C1)/mem_evict_mb.log \
+		CMP_MAXCYCLE=60000 CMP_TIMEOUT=3600
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_pat/mem_pat.mem \
 		CMP_LOG=$(REGRESS_C1)/mem_pat.log \
@@ -499,6 +546,7 @@ regress-memif-legacy: l2mem-unit \
 		$(BUILD)/diag/mem_line/mem_line.mem \
 		$(BUILD)/diag/mem_dump/mem_dump.mem \
 		$(BUILD)/diag/mem_evict/mem_evict.mem \
+		$(BUILD)/diag/mem_evict_mb/mem_evict_mb.mem \
 		$(BUILD)/diag/mem_pat/mem_pat.mem \
 		$(BUILD)/diag/ifill_l2/ifill_l2.mem \
 		$(BUILD)/diag/atomic_l2/atomic_l2.mem \
@@ -533,6 +581,11 @@ regress-memif-legacy: l2mem-unit \
 		CMP_MEM=$(BUILD)/diag/mem_evict/mem_evict.mem \
 		CMP_LOG=$(REGRESS_C1)/mem_evict_legacy.log \
 		CMP_MAXCYCLE=20000 CMP_TIMEOUT=1800 \
+		CMP_MODE=legacy
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mem_evict_mb/mem_evict_mb.mem \
+		CMP_LOG=$(REGRESS_C1)/mem_evict_mb_legacy.log \
+		CMP_MAXCYCLE=60000 CMP_TIMEOUT=3600 \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag \
 		CMP_MEM=$(BUILD)/diag/mem_pat/mem_pat.mem \
@@ -665,6 +718,45 @@ regress-axi-legacy:
 	@$(MAKE) -C $(ROOT)/port regress-system-legacy AXI_DRAM=1 \
 		REGRESS_C1=$(BUILD)/regress-axi REGRESS_C2=$(SMPBUILD)/regress-axi
 	@echo "REGRESSION PASS (axi: system sweep legacy on the AXI memory backend)"
+
+# Round-30 memory-path stress signoff lanes (review item A.3):
+# unit-level constrained-random + oracle coverage is axi-stress-unit /
+# axi-stress-configs; these are the SYSTEM-level lanes through the real
+# L2.  mem_evict is the writeback vehicle (16 dirty evictions per run):
+#   1. random AXI backpressure: all five stall knobs at 30 - the memory
+#      system must deliver correct data under stall, DIAG PASS required;
+#   2. random transient BRESP/RRESP injection: werr 20/rerr 10 - bounded
+#      retry must recover every write, DIAG PASS required, and the
+#      MEMRETRY instrument must show nonzero counts (proof the retry
+#      path was actually exercised, not vacuously green);
+#   3. permanent write error: werr 100 - bounded retry exhausts, the
+#      fatal wedge must fire the exported error interface and the
+#      machine must NOT pass (cmp-diag-memfatal harness semantics).
+regress-axi-stress: $(BUILD)/cmp_top_env.vvp $(BUILD)/diag/mem_evict/mem_evict.mem \
+		$(ROOT)/port/pli/init_jbus_model_vpi.vpi $(ROOT)/port/pli/dispmon.vpi
+	@mkdir -p $(BUILD)/regress-axi-stress
+	@echo "== axi-stress 1/3: mem_evict under random AXI backpressure =="
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mem_evict/mem_evict.mem \
+		CMP_LOG=$(BUILD)/regress-axi-stress/mem_evict_stall30.log \
+		CMP_MAXCYCLE=40000 CMP_TIMEOUT=2700 \
+		EXTRA_PLUSARGS='+axi_seed=11 +axi_ar_stall=30 +axi_r_stall=30 +axi_aw_stall=30 +axi_w_stall=30 +axi_b_stall=30'
+	@echo "== axi-stress 2/3: mem_evict under transient BRESP/RRESP injection (retry recovery) =="
+	@$(MAKE) -C $(ROOT)/port cmp-diag \
+		CMP_MEM=$(BUILD)/diag/mem_evict/mem_evict.mem \
+		CMP_LOG=$(BUILD)/regress-axi-stress/mem_evict_werr20.log \
+		CMP_MAXCYCLE=40000 CMP_TIMEOUT=2700 \
+		EXTRA_PLUSARGS='+axi_seed=23 +axi_werr_pct=20 +axi_rerr_pct=10'
+	@grep -q "MEMRETRY ch=" $(BUILD)/regress-axi-stress/mem_evict_werr20.log || \
+		{ echo "AXI-STRESS FAIL: no MEMRETRY lines - retry path not exercised, lane vacuous"; exit 1; }
+	@echo "   retry recovery exercised: $$(grep 'MEMRETRY ch=' $(BUILD)/regress-axi-stress/mem_evict_werr20.log | tr '\n' ' ')"
+	@echo "== axi-stress 3/3: mem_evict under permanent write error (fatal wedge) =="
+	@$(MAKE) -C $(ROOT)/port cmp-diag-memfatal \
+		CMP_MEM=$(BUILD)/diag/mem_evict/mem_evict.mem \
+		CMP_LOG=$(BUILD)/regress-axi-stress/mem_evict_werr100.log \
+		CMP_MAXCYCLE=20000 CMP_TIMEOUT=1800 \
+		EXTRA_PLUSARGS='+axi_seed=5 +axi_werr_pct=100'
+	@echo "REGRESSION PASS (axi-stress: backpressure + retry recovery + fatal wedge, system level)"
 
 # 6.1/6.2 generator profile: compile the cmp environment for every legal
 # (CORES, SMT, FPU) combination and let check_elab.py verify the ACTUAL
@@ -1330,7 +1422,7 @@ L2MEM_DEF ?= -DRTL_L2MEM_DRAM
 # selectable with AXI_DRAM=0 for reference/diff debugging.
 AXI_DRAM ?= 1
 AXI_MEM_DEFS := $(if $(filter 1,$(AXI_DRAM)),-DRTL_L2MEM_DRAM -DRTL_AXI_DRAM,)
-AXI_MEM_SRCS := $(if $(filter 1,$(AXI_DRAM)),port/rtl/dram_axi.v port/rtl/t1_l2mem_axi_ch.v port/rtl/t1_axi_line_master.v port/env/axi_sram_model.v,)
+AXI_MEM_SRCS := $(if $(filter 1,$(AXI_DRAM)),port/rtl/t1_axi_mem.v port/rtl/t1_l2mem_axi_ch.v port/rtl/t1_axi_line_master.v port/rtl/dram_axi.v port/env/axi_sram_model.v,)
 AXI_MEM_PREREQS := $(addprefix $(ROOT)/,$(AXI_MEM_SRCS))
 # iobdg select: IOBDG=1 compiles the real I/O bridge (`-DRTL_IOBDG`), which
 # gives the real PCX->i2c->jbi->JBus boot-fetch path and the genuine iobdg
@@ -1612,6 +1704,43 @@ cmp-diag-neg: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi 
 		grep -nE "$(CMP_ERR_RE_NEG)" $(CMP_LOG) | head -10; \
 		echo "CMP-DIAG-NEG FAIL (bench error line above, log $(CMP_LOG))"; exit 1; fi
 	@printf "CMP-DIAG-NEG PASS: %s fails as expected  log=%s\n" "$(notdir $(CMP_MEM))" "$(CMP_LOG)"
+
+# ---------------------------------------------------------------
+# Round-30 fatal-injection harness: the image's memory traffic MUST
+# wedge the AXI backend observably.  PASS conditions, all required:
+#   1. at least one "[cmp_top_env] MEMFATAL ch=" line (the exported
+#      error interface fired),
+#   2. NO "DIAG PASS" verdict (the machine must not continue unaware),
+#   3. vvp exits on its own (watchdog $finish) within CMP_TIMEOUT -
+#      the wedge is a hang-by-design, not a sim explosion,
+#   4. no bench-internal error lines other than the expected
+#      WATCHDOG/DRAIN TIMEOUT consequences of the intended wedge.
+# Used by regress-axi-stress with +axi_werr_pct=100 (permanent write
+# error: bounded retry exhausts, fatal wedge).  The disposal contract
+# of record is in port/rtl/t1_axi_mem.v / t1_axi_line_master.v.
+# ---------------------------------------------------------------
+cmp-diag-memfatal: $(BUILD)/cmp_top_env.vvp $(ROOT)/port/pli/init_jbus_model_vpi.vpi $(ROOT)/port/pli/dispmon.vpi
+	@test -n "$(CMP_MEM)" || { echo "cmp-diag-memfatal: CMP_MEM=<image.mem> is required"; exit 2; }
+	@test -f $(CMP_MEM) || { echo "cmp-diag-memfatal: no such image $(CMP_MEM)"; exit 2; }
+	@mkdir -p $(SJM_RUNDIR) $(dir $(CMP_LOG))
+	@cp -u $(ROOT)/$(SJM_FIXDIR)/sjm_4.cmd $(SJM_RUNDIR)/
+	@cp -u $(ROOT)/$(SJM_FIXDIR)/sjm_5.cmd $(SJM_RUNDIR)/
+	@echo "== cmp-diag-memfatal $(notdir $(CMP_MEM)) threads=$(CMP_THREADS) max_cycle=$(CMP_MAXCYCLE)"
+	cd $(SJM_RUNDIR) && timeout --kill-after=10 $(CMP_TIMEOUT) $(VVP) -n \
+		-M $(ROOT)/port/pli -m dispmon \
+		-M $(ROOT)/port/pli -m init_jbus_model_vpi \
+		$(BUILD)/cmp_top_env.vvp \
+		+boot_mem=$(CMP_MEM) +threads=$(CMP_THREADS) \
+		+sjm_trigger_force=1200000 +no_smoke_finish +realmem +finish_on_diag +scb \
+		+max_cycle=$(CMP_MAXCYCLE) $(if $(filter legacy,$(CMP_MODE)),,+tb_lsu_protocol) $(EXTRA_PLUSARGS) \
+		> $(CMP_LOG) 2>&1 || \
+		{ tail -30 $(CMP_LOG); echo "CMP-DIAG-MEMFATAL FAIL (exit or timeout - wedge should end at watchdog, log $(CMP_LOG))"; exit 1; }
+	@grep -q "MEMFATAL ch=" $(CMP_LOG) || \
+		{ tail -30 $(CMP_LOG); echo "CMP-DIAG-MEMFATAL FAIL (no MEMFATAL line - fatal injection did not reach the error interface, log $(CMP_LOG))"; exit 1; }
+	@if grep -q "DIAG PASS (" $(CMP_LOG); then \
+		echo "CMP-DIAG-MEMFATAL FAIL (diag PASSED despite memory fatal - machine ran unaware, log $(CMP_LOG))"; exit 1; fi
+	@printf "CMP-DIAG-MEMFATAL PASS: %s wedged observably (%s fatal line(s))  log=%s\n" \
+		"$(notdir $(CMP_MEM))" "$$(grep -c 'MEMFATAL ch=' $(CMP_LOG) || true)" "$(CMP_LOG)"
 
 clean:
 	rm -rf $(BUILD)

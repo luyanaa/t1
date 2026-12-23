@@ -484,6 +484,19 @@ A. AXI backend (7.1 addenda - NOT production-ready yet):
       signoff items: mem_evict, multi-bank dirty eviction, random AXI
       backpressure, RAW/WAR/WAW cross pressure, multi-RID interleave,
       BRESP error injection.
+   [round 30 CLOSED items 1-3: A.1 bounded retry (RETRY_BOUND=4) then
+   fatal wedge - the only honest disposal given T1's dead UCB, absent
+   machine-check CSR and 12-cycle post-wr_ack WBB release; A.2 NEW
+   t1_axi_mem liftable export boundary (m0_/m1_ AXI4 master ports +
+   per-channel error interface, ECC sideband backend policy contract
+   written in the header), module dram reduced to sim-adjacent bench
+   glue by necessity (its port list is frozen by iop.v); A.3 oracle-
+   checked unit stress (RAW/WAR/WAW, interleave, injection, negative
+   control live) + system lanes (multi-bank dirty eviction PASS
+   proto+legacy all four channels, backpressure PASS, retry recovery
+   non-vacuous MEMRETRY count=2, permanent-error fatal wedge no-DIAG-
+   PASS).  Read-error injection at system level documented as an
+   honest limitation - no trap-enable vehicle exists.]
 
 B. SRAM generator truth-in-labeling: what rounds 18-23 delivered is
    logical primitive extraction, NOT a synthesizable hardware
@@ -566,6 +579,15 @@ E. Round sequence of record (supersedes ad-hoc ordering):
                                                 FPGA_MEM_MAP.md]
    30  real AXI4 master export + error iface -> independent AXI slave
                                                 stress validation
+                                                [CLOSED r30: retry-
+                                                then-fatal disposal,
+                                                t1_axi_mem export
+                                                boundary, 13/13
+                                                contract + oracle
+                                                stress + system
+                                                backpressure/retry/
+                                                fatal lanes PASS,
+                                                7/7 frozen identical]
    31  IOB/UCB + clock spine + boot path     -> no critical functional
                                                 bench force
    32  minimal pre-FPGA SoC                  -> standalone Boot ROM,

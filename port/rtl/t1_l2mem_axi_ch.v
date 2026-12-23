@@ -24,9 +24,18 @@
 //     write waits for BRESP before its AXI read is issued (RAW).  The
 //     write waits for any matching in-flight read burst before issue
 //     (WAR).  Line identity is PA[39:6] - PA[5] is inside the line.
-//   - RRESP non-OKAY forces mecc on the affected beats (never clean);
-//     BRESP non-OKAY raises the sticky wr_err output (fail-stop
-//     observability - the sctag interface has no write-error return).
+//   - RRESP non-OKAY forces mecc on the affected beats (never clean).
+//     Write errors are disposed of in the line master as bounded retry
+//     then fatal escalation; the master reports a permanent failure
+//     with its sticky wr_fatal.  This adapter's wr_err output is a
+//     direct combinational pass-through of that wr_fatal (the old
+//     sticky-bit-and-continue semantics are gone: errors are no longer
+//     left in an internal sticky bit while the system runs unaware).
+//     On fatal the master never pulses lm_wr_done, so the adapter
+//     naturally wedges in WS_FLIGHT: the write slot never releases,
+//     wr_ack never re-asserts, and sctag backpressure propagates.  That
+//     observable machine-check-class wedge is INTENDED - the memory
+//     image is inconsistent and continuing is worse.
 // ---------------------------------------------------------------------
 
 module t1_l2mem_axi_ch (
@@ -52,7 +61,7 @@ module t1_l2mem_axi_ch (
    output         secc_err_r2,
    output reg     addr_err,
    output reg     proto_err,
-   output reg     wr_err,         // sticky: BRESP non-OKAY (fail-stop)
+   output         wr_err,         // pass-through of master wr_fatal (sticky)
 
    // line-master read interface
    output reg     lm_rd_req,
@@ -73,7 +82,8 @@ module t1_l2mem_axi_ch (
    output reg [111:0] lm_wr_ecc,
    input          lm_wr_accept,
    input          lm_wr_done,
-   input          lm_wr_done_err
+   input          lm_wr_done_err,
+   input          lm_wr_fatal
 );
 
    // ----------------------------------------------------------------
@@ -251,6 +261,7 @@ module t1_l2mem_axi_ch (
    reg rack_r, wack_r;
    assign rd_ack = rack_r;
    assign wr_ack = wack_r;
+   assign wr_err = lm_wr_fatal;
 
    // scan result for read issue: lowest-id waiting slot without a RAW
    // hazard, combinationally.
@@ -316,7 +327,6 @@ module t1_l2mem_axi_ch (
          lm_wr_ecc <= 112'd0;
          addr_err  <= 1'b0;
          proto_err <= 1'b0;
-         wr_err    <= 1'b0;
       end else begin
          rack_r <= 1'b0;
          wack_r <= 1'b0;
@@ -428,9 +438,9 @@ module t1_l2mem_axi_ch (
          end
 
          // ---------------- write completion: BRESP ends retention -------
+         // lm_wr_done arrives only after an OKAY BRESP (the master retries
+         // or wedges on errors), so no error latching is needed here.
          if (lm_wr_done && (wstate == WS_FLIGHT)) begin
-            if (lm_wr_done_err)
-               wr_err <= 1'b1;
             if (wpending) begin
                wack_r      <= 1'b1;
                wstate      <= WS_COLLECT;

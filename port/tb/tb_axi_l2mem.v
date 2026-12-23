@@ -17,7 +17,16 @@
 //   7. WAR: write issue waits for an in-flight same-line read burst
 //   8. 8-FBID storm: exactly-once completion per accepted id
 //   9. RRESP error: affected beats raise mecc, never masquerade clean
-//  10. BRESP error: sticky wr_err output raises, slot still frees
+//  10. BRESP error (permanent): bounded retry then fatal escalation.
+//      RETRY_BOUND+1 errors -> sticky wr_fatal/wr_err, exactly
+//      RETRY_BOUND wr_retry_event pulses, wedge (no rd_accept/awvalid/
+//      wvalid/wr_done ever again)
+//  11. BRESP error (transient): one retry succeeds, wr_done pulses,
+//      no wr_fatal, readback correct, exactly 1 wr_retry_event
+//  12. WAR (header item 7, numbered after 11): write issue waits for an
+//      in-flight same-line read burst; no AW/lm_wr_accept until the
+//      read's last beat; read returns OLD data, write then commits,
+//      post-write readback returns NEW data
 // ---------------------------------------------------------------------
 `timescale 1ns/1ps
 
@@ -46,6 +55,7 @@ module tb_axi_l2mem;
    wire [127:0] lm_rd_beat_data;
    wire [27:0]  lm_rd_beat_ecc;
    wire        lm_wr_req, lm_wr_accept, lm_wr_done, lm_wr_done_err;
+   wire        lm_wr_fatal, lm_wr_retry_event;
    wire [33:0] lm_wr_pa;
    wire [511:0] lm_wr_data;
    wire [111:0] lm_wr_ecc;
@@ -90,7 +100,8 @@ module tb_axi_l2mem;
       .lm_rd_beat_err(lm_rd_beat_err), .lm_rd_beat_last(lm_rd_beat_last),
       .lm_wr_req(lm_wr_req), .lm_wr_pa(lm_wr_pa), .lm_wr_data(lm_wr_data),
       .lm_wr_ecc(lm_wr_ecc), .lm_wr_accept(lm_wr_accept),
-      .lm_wr_done(lm_wr_done), .lm_wr_done_err(lm_wr_done_err)
+      .lm_wr_done(lm_wr_done), .lm_wr_done_err(lm_wr_done_err),
+      .lm_wr_fatal(lm_wr_fatal)
    );
 
    t1_axi_line_master mst (
@@ -103,6 +114,7 @@ module tb_axi_l2mem;
       .wr_req(lm_wr_req), .wr_pa(lm_wr_pa), .wr_data(lm_wr_data),
       .wr_ecc(lm_wr_ecc), .wr_accept(lm_wr_accept),
       .wr_done(lm_wr_done), .wr_done_err(lm_wr_done_err),
+      .wr_fatal(lm_wr_fatal), .wr_retry_event(lm_wr_retry_event),
       .awid(awid), .awaddr(awaddr), .awlen(awlen), .awsize(awsize),
       .awburst(awburst), .awvalid(awvalid), .awready(awready),
       .wdata(wdata), .wstrb(wstrb), .wuser(wuser), .wlast(wlast),
@@ -217,6 +229,14 @@ module tb_axi_l2mem;
       begin nbeats = 0; dbeat = 0; end
    endtask
 
+   // write-error observability monitors (checks 10/11)
+   integer nretry, nberr, wdone_cnt;
+   always @(posedge clk) begin
+      if (lm_wr_retry_event) nretry <= nretry + 1;
+      if (bvalid && bready && (bresp != 2'b00)) nberr <= nberr + 1;
+      if (lm_wr_done) wdone_cnt <= wdone_cnt + 1;
+   end
+
    // wait for N fill beats then check the group
    task wait_beats;
       input integer n;
@@ -281,6 +301,7 @@ module tb_axi_l2mem;
       pa = 0; rd_req = 0; rd_dummy_req = 0; wr_req = 0;
       wr_data_vld = 0; rd_req_id = 0; wr_data = 0;
       nbeats = 0; dbeat = 0; v1 = 0; v2 = 0; v3 = 0;
+      nretry = 0; nberr = 0; wdone_cnt = 0;
       repeat (4) @(negedge clk);
       rst_l = 1'b1;
       repeat (2) @(negedge clk);
@@ -494,14 +515,193 @@ module tb_axi_l2mem;
       mem.clear_err(2'd0);
       $display("check9 done errors=%0d", errors);
 
-      // ===== check 10: BRESP error -> sticky wr_err ===================
+      // ===== check 10: permanent BRESP error -> retries -> WFATAL =====
+      // Error slot 1 stays armed for write line BASE3.  Every attempt
+      // gets SLVERR: RETRY_BOUND retries (4 wr_retry_event pulses) then
+      // the 5th non-OKAY response escalates to WFATAL.  wr_done never
+      // pulses, wr_fatal/wr_err go high, and the machine wedges.
       mem.set_err(BASE3[39:6], 2'd1);
       if (wr_err) fail("c10: wr_err raised before any error");
+      nretry = 0; nberr = 0; wdone_cnt = 0;
       do_write(BASE3, 0);
-      repeat (80) @(negedge clk);
-      if (!wr_err) fail("c10: BRESP error did not raise sticky wr_err");
-      mem.clear_err(2'd1);
+      begin : c10_wait_fatal
+         integer t;
+         t = 0;
+         while (!lm_wr_fatal && t < 2000) begin
+            @(negedge clk); t = t + 1;
+         end
+         if (!lm_wr_fatal) fail("c10: wr_fatal never asserted");
+      end
+      repeat (10) @(negedge clk);
+      if (lm_wr_fatal !== 1'b1) fail("c10: wr_fatal not high");
+      if (wr_err      !== 1'b1) fail("c10: wr_err not high after fatal");
+      if (nberr       !== 5)    fail("c10: expected RETRY_BOUND+1=5 BRESP errors");
+      if (nretry      !== 4)    fail("c10: expected RETRY_BOUND=4 wr_retry_event");
+      if (wdone_cnt   !== 0)    fail("c10: wr_done pulsed during retries/fatal");
+      // observable wedge: reads are never accepted, no write AXI activity,
+      // no further wr_done.
+      reset_collect;
+      do_read(BASE1, 3'd2, 1'b0);
+      begin : c10_wedge
+         integer t;
+         reg bad;
+         bad = 1'b0;
+         for (t = 0; t < 150; t = t + 1) begin
+            @(negedge clk);
+            if (lm_rd_accept) bad = 1'b1;
+            if (awvalid || wvalid) bad = 1'b1;
+            if (lm_wr_done) bad = 1'b1;
+         end
+         if (bad) fail("c10: wedge violated (activity after fatal)");
+      end
+      if (dbeat !== 0)     fail("c10: read beats returned after fatal");
+      if (wdone_cnt !== 0) fail("c10: wr_done pulsed after fatal");
       $display("check10 done errors=%0d", errors);
+
+      // reset clears the fatal wedge so the transient check can run.
+      mem.clear_err(2'd1);
+      @(negedge clk); rst_l = 1'b0;
+      repeat (4) @(negedge clk);
+      rst_l = 1'b1;
+      repeat (2) @(negedge clk);
+      if (lm_wr_fatal) fail("c10: wr_fatal survived reset");
+      if (wr_err)      fail("c10: wr_err survived reset");
+
+      // ===== check 11: transient BRESP error -> one retry succeeds =====
+      // Slot 2 is armed before the write, so the first BRESP is SLVERR.
+      // The master re-issues from its retained wline/wecc/wpa.  The tb
+      // clears the slot as soon as that first error response is visible
+      // on B (bvalid&&bready&&bresp!=OKAY), many cycles before the retry
+      // reaches AW/WDATA/commit, so the retry's BRESP is OKAY.
+      nretry = 0; nberr = 0; wdone_cnt = 0;
+      mem.set_err(BASE3[39:6], 2'd2);
+      do_write(BASE3, 0);
+      begin : c11_first_err
+         integer t;
+         reg seen;
+         seen = 1'b0;
+         t = 0;
+         while (!seen && t < 500) begin
+            @(negedge clk);
+            if (bvalid && bready && (bresp != 2'b00)) seen = 1'b1;
+            else t = t + 1;
+         end
+         if (!seen) fail("c11: first BRESP error never observed");
+      end
+      mem.clear_err(2'd2);
+      begin : c11_wait_done
+         integer t;
+         t = 0;
+         while (!lm_wr_done && t < 500) begin
+            @(negedge clk); t = t + 1;
+         end
+         if (!lm_wr_done) fail("c11: write did not complete after transient");
+      end
+      repeat (10) @(negedge clk);
+      if (nretry    !== 1) fail("c11: expected exactly 1 wr_retry_event");
+      if (lm_wr_fatal)     fail("c11: wr_fatal asserted on transient");
+      if (wr_err)          fail("c11: wr_err asserted on transient");
+      if (wdone_cnt !== 1) fail("c11: wr_done did not pulse exactly once");
+      // readback: both attempts wrote the same full line (idempotent)
+      reset_collect;
+      do_read(BASE3, 3'd4, 1'b0);
+      wait_beats(4, 400);
+      if (got_data[0] !== exp_chunk(0) || got_data[1] !== exp_chunk(1) ||
+          got_data[2] !== exp_chunk(2) || got_data[3] !== exp_chunk(3))
+         fail("c11: readback mismatch after transient retry");
+      $display("check11 done errors=%0d", errors);
+
+      // ===== check 12 (WAR): write issue waits for in-flight read ====
+      // Header item 7, implemented as check12 after 11 to keep all
+      // existing check numbers/outputs unchanged.  Contract from the
+      // adapter: war_hazard holds a read line in ST_FILLING from blocking
+      // write issue (wstate==WS_READY && !war_hazard).  A same-line read
+      // is accepted first; while its R burst streams we pulse wr_req for
+      // the same line and drive all 8 write data beats with no gaps, so
+      // the write reaches WS_READY while the read is still ST_FILLING.
+      // Expectation: no lm_wr_accept/AW until the read's last beat has
+      // been captured (then the write proceeds and commits), the read
+      // returns OLD data (it was accepted first), and a post-write
+      // readback returns NEW data.
+      begin : c12_war
+         reg [39:0] L;
+         integer k;
+         integer t;
+         reg saw_last;
+         reg aw_early;
+         reg accept_early;
+         reg war_stall_seen;
+         L = 40'h00_0400_0000;
+         // old contents via backdoor
+         for (k = 0; k < 8; k = k + 1)
+           mem.mem_write64(L + k*8, pat_word(k));
+         reset_collect;
+         nretry = 0; nberr = 0; wdone_cnt = 0;
+         // issue read of L (accepted first)
+         @(negedge clk);
+         pa = L[39:5]; rd_req_id = 3'd1; rd_dummy_req = 1'b0; rd_req = 1'b1;
+         @(negedge clk);
+         rd_req = 1'b0;
+         // immediately pulse wr_req for the same line
+         wr_req = 1'b1;
+         @(negedge clk);
+         wr_req = 1'b0;
+         while (!wr_ack) @(negedge clk);
+         // stream all 8 write beats back-to-back, monitoring WAR
+         saw_last = 1'b0;
+         aw_early = 1'b0;
+         accept_early = 1'b0;
+         war_stall_seen = 1'b0;
+         for (k = 0; k < 8; k = k + 1) begin
+            wr_data = ~pat_word(k);
+            wr_data_vld = 1'b1;
+            @(negedge clk);
+            wr_data_vld = 1'b0;
+            if (dut.wstate == 2'd2 && dut.war_hazard) war_stall_seen = 1'b1;
+            if (lm_rd_beat_vld && lm_rd_beat_last) saw_last = 1'b1;
+            if (!saw_last && awvalid) aw_early = 1'b1;
+            if (!saw_last && lm_wr_accept) accept_early = 1'b1;
+         end
+         t = 0;
+         while (!lm_wr_accept && t < 400) begin
+            @(negedge clk); t = t + 1;
+            if (dut.wstate == 2'd2 && dut.war_hazard) war_stall_seen = 1'b1;
+            if (lm_rd_beat_vld && lm_rd_beat_last) saw_last = 1'b1;
+            if (!saw_last && awvalid) aw_early = 1'b1;
+            if (!saw_last && lm_wr_accept) accept_early = 1'b1;
+         end
+         if (!lm_wr_accept) fail("c12: write never accepted after read");
+         if (!saw_last) fail("c12: read last beat not observed");
+         if (!war_stall_seen)
+            fail("c12: write never stalled on war_hazard (setup missed overlap)");
+         if (aw_early) fail("c12: AW asserted during in-flight read (WAR violated)");
+         if (accept_early) fail("c12: lm_wr_accept during in-flight read (WAR violated)");
+         // read was accepted first -> OLD data
+         wait_beats(4, 500);
+         if (got_data[0] !== exp_chunk(0) || got_data[1] !== exp_chunk(1) ||
+             got_data[2] !== exp_chunk(2) || got_data[3] !== exp_chunk(3))
+            fail("c12: read did not return OLD pre-write data");
+         // write now completes
+         t = 0;
+         while (!lm_wr_done && t < 400) begin
+            @(negedge clk); t = t + 1;
+         end
+         if (!lm_wr_done) fail("c12: write did not complete after WAR wait");
+         repeat (5) @(negedge clk);
+         if (wdone_cnt !== 1) fail("c12: wr_done did not pulse exactly once");
+         if (nretry !== 0) fail("c12: unexpected retry during WAR check");
+         if (lm_wr_fatal) fail("c12: fatal asserted during WAR check");
+         // post-write readback -> NEW data
+         reset_collect;
+         do_read(L, 3'd2, 1'b0);
+         wait_beats(4, 500);
+         if (got_data[0] !== {~pat_word(0), ~pat_word(1)} ||
+             got_data[1] !== {~pat_word(2), ~pat_word(3)} ||
+             got_data[2] !== {~pat_word(4), ~pat_word(5)} ||
+             got_data[3] !== {~pat_word(6), ~pat_word(7)})
+            fail("c12: readback did not return NEW post-write data");
+      end
+      $display("check12 done errors=%0d", errors);
 
       // ===============================================================
       if (errors == 0)
