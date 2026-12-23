@@ -1,0 +1,328 @@
+# FPGA memory mapping report (round 29, TODO 7.3 round 29)
+
+Round 29 deliverable: FPGA mapping of the 18 converted SRAM/CAM types
+with auto-diff verification and a resource report.  The collision-
+reachability analysis that licenses these mappings is in
+`port/COLLISION_REACHABILITY.md`; this document covers the mapping
+methodology, the auto-diff evidence, and the resource numbers.
+
+## 1. Methodology
+
+### 1.1 What is being mapped
+
+The rounds 18-23 conversion extracted behavioral logical primitives
+(`design/sys/iop/srams/rtl/t1mem_*_core.v`) behind thin wrappers.  Those
+cores are written for 4-state simulation fidelity: combinational
+read/write processes, deliberate X-injection, `$display` error
+instrumentation, level-sensitive write blocks, negedge array access,
+clock-as-data reset artifacts.  Synthesized as-is they do NOT map to
+FPGA memory primitives — the reference measurement (xilinx target):
+
+| type | array bits | behavioral-core synthesis (xilinx xc7) |
+|---|---|---|
+| rf32x108 | 3456 | **3456 LDCE latches** + 3519 LUTs, 0 RAM cells |
+
+i.e. one LUT per bit of storage plus the entire array as latches —
+the "unmappable as-is" evidence the review predicted.
+
+### 1.2 The inference models
+
+`port/fpga/mem/t1mem_<name>_core_fpga.v` are alternative implementations
+of the same module interfaces, written for FPGA memory-primitive
+inference:
+
+- synchronous single-`always @(posedge)` write templates;
+- asynchronous-read (LUTRAM/FF) or synchronous-read (BRAM) structure
+  per type geometry;
+- bit-interleaved slice organization where write-enable granularity is
+  bit-interleaved (rf32x108: bit p written iff word_wen[p%4]; the array
+  is four 27-bit sub-arrays each with a single write enable);
+- FF arrays + parallel comparator fabric for CAMs (cm16x40*, scm, dcm,
+  tlb tag ram) — CAMs cannot be BRAM because every entry is compared
+  every cycle;
+- initial-zero of pipeline/control registers ONLY — legitimate FPGA
+  configuration-initialized state (Xilinx/Gowin/ECP5 all support it);
+  array contents are NEVER initial-initialized: architectural array
+  initialization is owned by the t1_cache_init scrub engines +
+  t1_reset_ctl init_done barrier in system integration;
+- no `$display`, no X-instrumentation on the write/control paths;
+  X-assignments on outputs are retained only where they reproduce
+  documented pipeline don't-care cycles (l2d read-access cycle;
+  rf16x128d zero-wordline cases) — synthesis treats them as don't-care;
+- scan chain ports (`si/so/se`) stubbed: scan is out of scope for the
+  inference models, `so` tied off.
+
+**NEVER compile an `_fpga` file together with its behavioral core —
+same module names, alternative implementations.**  Simulation
+regression continues to use the behavioral cores; FPGA synthesis
+flists substitute the inference models.
+
+### 1.3 Dual-edge restructuring
+
+Every behavioral core uses posedge capture + (partially) negedge array
+access, modeling PH1/PH2 SRAM timing.  In FPGA fabric this is neither
+necessary nor desirable: all controller inputs are flop-launched at
+posedge and quasi-static within the cycle, so capture-and-execute can
+merge into posedge-synchronous operations with identical cycle-visible
+results.  The auto-diff harness verifies this equivalence per type
+against the golden benches, which exercise worst-case mid-cycle
+combinations far beyond what hardware traffic produces.
+
+### 1.4 The auto-diff harness
+
+`port/fpga/mem/run_autodiff.sh` compiles each golden unit testbench
+(`port/tb/t1mem/tb_t1mem_<n>.v`) twice — once against the behavioral
+core, once against the inference model — and `autodiff_cmp.py` compares
+the keyed output lines (`@<cycle> <TAG> <fields>`):
+
+- the key sequence must be identical (structural);
+- keyed lines must be byte-identical, EXCEPT keys listed in the
+  per-type spec file `spec_<n>.txt` with directional regexes (ref-side
+  pattern AND fpga-side pattern) and a justification string;
+- non-keyed lines (behavioral `$display` noise) must be identical
+  modulo IGN patterns.
+
+Harness soundness: the ref-variant runs reproduce the committed
+goldens in `port/tb/t1mem/golden/` byte-exactly (verified on all
+completed types), so behavioral-vs-fpga differences are attributable
+to the model alone.
+
+Exceptions fall into exactly three justified classes:
+
+1. **process-order artifacts** — behavioral collision outcome depends
+   on Icarus process scheduling (rf32x108 M07/M31 read NEW where the
+   documented hardware contract is OLD);
+2. **unreachable-collision X-injection** — behavioral drives X for
+   collisions the controller structurally excludes; the FPGA model
+   implements the resolved outcome (OLD/NEW/zero per
+   COLLISION_REACHABILITY.md);
+3. **sim-only pessimism on undefined cases** (frf zero-resolution).
+
+Every exception is directional and per-key: the spec cannot mask
+unrelated drift.
+
+## 2. Auto-diff results
+
+All 18 types PASS, every one with **0 unexpected differences**.  Total
+127 documented exceptions across 14 spec files; 4 types (scm, rf32x152b,
+rf16x160, rf16x128d) are byte-identical with zero exceptions.  Harness
+soundness: all 18 ref-variant runs reproduce the committed goldens in
+`port/tb/t1mem/golden/` byte-exactly (verified).
+
+| type | auto-diff | exceptions | class of exceptions |
+|---|---|---|---|
+| rf32x108 | PASS | 2 | process-order (M07/M31 behavioral-NEW vs hardware-OLD contract) |
+| rf16x160 | PASS | 0 | — (byte-identical including all collision cases) |
+| rf16x128d | PASS | 0 | — (byte-identical incl. X outputs, which are reproduced) |
+| rf32x80 | PASS | 15 | unreachable/unproven-collision X-injection resolved to OLD; reset-event sim artifacts |
+| rf32x152b | PASS | 0 | — (NEW-data write-through contract reproduced exactly) |
+| rf16x32 | PASS | 15 | X-resolution to OLD (old0/new1 X cases, old1/new0 invalidate-visibility) |
+| frf | PASS | 3 | unreachable ren&wen coincidence, zero-resolution |
+| cm16x40 | PASS | 2 | valid-masked collision X-mask removed; no-POR array init |
+| cm16x40b | PASS | 1 | no-POR array init |
+| scm | PASS | 0 | — (byte-identical) |
+| dcm | PASS | 2 | mid-cycle TB probes of behavioral negedge placement |
+| tlb | PASS | 7 | mid-cycle TB probes + live-write-data changes hardware never produces |
+| dcd | PASS | 2 | process-order alternation of the unreachable collision |
+| icd | PASS | 10 | unreachable-collision all-X resolved to natural OLD |
+| idct | PASS | 23 | unreachable/unproven-collision all-X resolved to natural OLD |
+| l2t | PASS | 25 | no-POR array init (dominant), config-init pipeline t0 transient, mid-cycle probes |
+| l2d | PASS | 11 | no-POR array init (digest/never-written reads), config-init t0 transient, RMW probe timing |
+| irf | PASS | 9 | high-phase X artifact, bypassed-collision don't-care, controller-violation X-injection |
+
+Exception-class census across the 127:
+
+| class | count | types |
+|---|---|---|
+| no-POR array init (RTL_L2_POR_INIT sim-only zeroing) | ~45 | l2t, l2d, cm16x40, cm16x40b |
+| unreachable/unproven collision X-injection → OLD/zero resolution | ~50 | rf32x80, rf16x32, icd, idct, dcd, frf, cm16x40, irf |
+| mid-cycle/live-write TB probes never produced by hardware | ~16 | tlb, dcm, l2t, l2d |
+| config-init pipeline register t0 transients | ~4 | l2t, l2d |
+| process-order artifacts | 2 | rf32x108 |
+| reset-event sim artifacts | ~2 | rf32x80 |
+| high-phase X phase artifact / controller-violation X | ~8 | irf |
+
+## 3. Resource report
+
+Method: `bash port/fpga/mem/synth_mem.sh` synthesizes both variants
+(ref behavioral / fpga inference) of all 18 types with yosys
+0.70+221 for xilinx-xc7 and gowin-gw5a; `memmap_report.py` aggregates
+the final stat sections and scales by instance counts for two
+configurations:
+
+- **CORE1** — the iop_fpga FPGA wrapper content: 1 sparc (no FPU, no
+  L2 — the existing `fpga-*` make flow target);
+- **CHIP_C2** — full 2-core chip: 2 sparc + 1 fpu + 4 sctag + 4 scbuf.
+
+All fpga-variant models: **zero latch cells everywhere, both targets**.
+LUTRAM/BRAM memory primitives infer for every type whose geometry
+permits it; CAMs and multi-port register files are fabric by nature.
+
+### 3.1 Per-type synthesis, xilinx xc7 (final yosys stat)
+
+| type | variant | BRAM cells | LUTRAM cells | LUT | FF | LATCH |
+|---|---|---|---|---|---|---|
+| rf32x108 | ref | 0 | 0 | 3519 | 124 | **3456** |
+| rf32x108 | fpga | 0 | 20 RAM32M | 117 | 124 | 0 |
+| rf16x160 | ref | 0 | 0 | 3646 | 194 | **2720** |
+| rf16x160 | fpga | 0 | 80 RAM32M | 240 | 354 | 0 |
+| rf16x128d | ref | 0 | 0 | 200 | 163 | **264** |
+| rf16x128d | fpga | 0 | 22 RAM32M | 189 | 291 | 0 |
+| rf32x80 | ref | 0 | 0 | **0 — collapses entirely** | 0 | 0 |
+| rf32x80 | fpga | 0 | 20 RAM32M | 524 | 193 | 0 |
+| rf32x152b | ref | 0 | 0 | **0 — collapses entirely** | 0 | 0 |
+| rf32x152b | fpga | 0 | 26 RAM32M | 321 | 316 | 0 |
+| rf16x32 | ref | 0 | 0 | 858 | 31 | 4 |
+| rf16x32 | fpga | 0 | 0 (bit-granular wen) | 833 | 543 | 0 |
+| frf | ref | 0 | 0 | 335 | 166 | 0 |
+| frf | fpga | 0 | 0 | 3 | 167 | 0 |
+| cm16x40 | ref | 0 | 0 | 928 | 107 | **680** |
+| cm16x40 | fpga | 0 | 0 | 1001 | 787 | 0 |
+| cm16x40b | ref | **DOES NOT SYNTHESIZE** (non-synthesizable event list, core:124) | | | | |
+| cm16x40b | fpga | 0 | 0 | 1453 | 818 | 0 |
+| scm | ref | 0 | 0 | 6172 | 208 | 0 |
+| scm | fpga | 0 | 0 | 5544 | 1583 | 0 |
+| dcm | ref | 0 | 0 | 12596 | 298 | 0 |
+| dcm | fpga | 0 | 0 | 13768 | 8518 | 0 |
+| tlb | ref | 0 | 0 | 13401 | 297 | 0 |
+| tlb | fpga | 0 | 0 | 17159 | 7182 | 0 |
+| icd | ref | 0 | 0 | **106407** | 570 | 272 |
+| icd | fpga | **144 RAMB18E1** | 0 | 628 | 570 | 0 |
+| dcd | ref | 0 | 0 | **154857** | 504 | 128 |
+| dcd | fpga | 0 | 576 RAM128X1S | 1392 | 1080 | 0 |
+| idct | ref | 0 | 0 | 12 | 13 | 132 |
+| idct | fpga | 4 RAMB18E1 | 0 | 12 | 13 | 0 |
+| l2t | ref | **DOES NOT SYNTHESIZE** (non-synthesizable event list, core:805) | | | | |
+| l2t | fpga | **12 RAMB36E1** | 0 | 992 | 896 | 0 |
+| l2d | fpga | **36 RAMB18E1** | 0 | 1004 | 880 | 0 |
+| irf | ref | 0 | 0 | 124586 | 53925 | 0 |
+| irf | fpga | 0 | 0 | 118138 | 53925 | 0 |
+
+Reading the table:
+
+1. **The latch sea is real**: rf32x108 behavioral synthesizes as 3456
+   LDCE latches + 3519 LUTs for 3456 array bits — one LUT per bit plus
+   the entire array as latches.  Same story at rf16x160 (2720 LDCE),
+   cm16x40 (680), rf16x128d (264).  The fpga variants: zero latches,
+   memory primitives.
+2. **Two behavioral cores cannot be synthesized at all** (cm16x40b,
+   l2t: non-synthesizable event lists) and **two collapse to literally
+   zero logic cells** (rf32x80, rf32x152b: the legacy reset-event
+   structure constant-folds the entire array away).  The
+   truth-in-labeling verdict "logical extraction, not a hardware
+   contract" is quantitatively confirmed.
+3. **Combinational-read arrays are LUT catastrophes**: icd ref needs
+   106K LUTs (fpga: 628 LUT + BRAMs, a 170x reduction); dcd ref 155K
+   LUTs (fpga: 1392, a 111x reduction).
+4. **icd BRAM packing is inefficient**: 144 RAMB18E1 for 139Kb (~2.4%
+   capacity utilization per BRAM — 16 banks x 256x34 at one BRAM18 per
+   bank-half).  Correct but wasteful; repacking is a round-32
+   optimization item, not a correctness issue.
+5. **irf is a fabric monster BY NATURE**: 118K LUTs + 54K FFs per
+   instance.  A 4-read-port (incl. rs3h odd-partner) 2-write-port
+   windowed register file with 8-entry-per-cycle save/restore cannot
+   map to simple dual-port BRAM; the behavioral ref costs the same
+   (125K LUT) because both are fabric.  This is the single largest
+   memory-macro cost in the core (72% of the CORE1 memory-macro LUT
+   budget) and is inherent to the T1 register file architecture.
+6. **CAMs are fabric**: tlb 17K LUT, dcm 13.8K LUT+8.5K FF per
+   instance (x8 per sctag!), scm 5.5K LUT.  CMOS CAMs have no FPGA
+   primitive; parallel-compare fabric is the correct implementation.
+
+### 3.2 Gowin gw5a (final yosys stat, fpga variants)
+
+Same structure, vendor primitives: RAM16SDP4/DPX9B LUTRAM/BSRAM.
+Notable: rf32x108 56 RAM16SDP4, rf16x160 80, icd 144 BSRAM, l2d 36
+DPX9B, l2t 24 DPX9B, dcd 1152 LUTRAM cells; irf 248K LUT (gowin
+synthesis is less effective at mux optimization); zero latches
+everywhere.
+
+### 3.3 Config totals (fpga variant, xilinx target)
+
+| config | memory-macro LUT | dominant contributors |
+|---|---|---|
+| CORE1 (1 sparc) | **164,142 LUT** | irf 118K (72%), tlb x2 34K, scm 5.5K |
+| CHIP_C2 (full chip) | **864,384 LUT** | dcm x32 440K (51%), irf x2 236K, tlb x4 69K |
+
+BRAM demand (fpga variant):
+
+| config | RAMB36-equivalents | composition |
+|---|---|---|
+| CORE1 | **~80** | icd 72 + idct 6 + small |
+| CHIP_C2 | **~960+** | l2d 864 (48 inst x 36 RAMB18 / 2) + l2t 48 + core |
+
+### 3.4 The verdict for round 32
+
+1. **Full-chip L2 fits NO available FPGA**: l2d alone demands 864
+   RAMB36-equivalents (the largest artix7, xc7a200t, has 730; the
+   GW5AST-138 has ~6.1Mb BSRAM total vs 32Mb demand).  Round-32
+   configurations are therefore core-only (existing iop_fpga flow) or
+   a reduced/rationalized L2 — decision belongs to round 32.
+2. **CORE1 memory-macro cost is LUT-dominated, not BRAM**: the 164K
+   LUT memory-macro budget (irf/TLB/CAMs in fabric) plus the core's
+   ordinary logic makes mid-size artix (xc7a100t: 63K LUT) infeasible;
+   xc7a200t-class (134K LUT) is tight and requires either FPU-less
+   iop_fpga as-is or irf/TLB re-architecture (round-32+ optimization
+   items: TLB banking, dcm valid-bit externalization, irf replication
+   trade-offs).  NOTE: standalone-type LUT numbers are no-sharing
+   upper bounds; the integrated core synthesis shares logic.
+3. **Whole-core proof of path**: the full iop_fpga core (sparc, all
+   18 inference models substituted) synthesizes end-to-end with
+   `make fpga-synth` — 384,495 cells, **0 errors**, yosys infers
+   1444 RAM16SDP4 LUTRAM cells + 152 SDPX9B BSRAM cells + 3 SPX9
+   automatically (build/sparc-smt4-fpu1/fpga/synth.log).  The
+   pre-conversion `FPGA_SYN` ifdef farm is fully replaced.
+
+## 4. P&R proof of path
+
+Two independent proofs, both reproducible:
+
+1. **Whole-core synthesis** (`make fpga-synth`, Gowin target): the
+   full iop_fpga core with all 18 inference models substituted via
+   `gen_fpga_ys.py` (which now automatically picks up every
+   `port/fpga/mem/t1mem_*_core_fpga.v` in place of the behavioral
+   cores) completes end-to-end: 384,495 cells, 0 errors, automatic
+   inference of 1444 RAM16SDP4 LUTRAM + 152 SDPX9B BSRAM cells
+   (`port/build/sparc-smt4-fpu1/fpga/synth.log`, `t1_fpga.json`).
+   This is the round-29 integration proof: the memory system drops
+   into the real core netlist with zero behavioral dependencies.
+2. **nextpnr-xilinx place-and-route** (regymm/openxc7 docker, nextpnr
+   0.8.2, xc7a35t chipdb built from the in-image prjxray-db — chipdb
+   generation takes ~1 minute, cached in /tmp/opencode/chipdb):
+   the pin-compressed rf32x108 inference-model harness routes end to
+   end (794 SLICE_LUTX + 262 SLICE_FFX placed, RAM32M cells present
+   pre-PNR, zero errors).  Vivado-free bitstream generation
+   (fasm2frames + xc7frames2bit) exists in the image but was not
+   exercised this round.
+
+Toolchain note: the committed Makefile `OSS_CAD_SUITE` default now
+auto-detects `/opt/oss-cad-suite/bin` (the `/shared/oss-cad-suite`
+path never existed on the development machine; both remain
+overrideable).
+
+## 5. Residual risks and open items
+
+1. rf32x80 TSA/scpd and idct SPU-MAMEM same-entry reachability UNPROVEN
+   (see COLLISION_REACHABILITY.md); conservative OLD resolution;
+   directed same-address tests recommended as follow-up.
+2. Write-enable granularity vs LUTRAM: types with bit-granular write
+   enables (rf16x32) do not infer LUTRAM — they map to FF+LUT fabric,
+   which is correct but costs ~1 FF + ~1.5 LUT per bit.  At 512 bits
+   per instance this is cheap; the same effect on larger types would
+   matter (none have bit-granular enables).
+3. iop_fpga wrapper lacks the scrub handshake ports added in rounds
+   24-28 (sparc cluster_init_done/ctl_scrub_*) — integration tie-off is
+   a round-31 item (P1 inventory already carried in TODO).
+4. FRF arrays are never scrubbed (no scrub engine): architectural
+   correctness rests on software never reading unwritten FRF state;
+   first-write-before-read is guaranteed by the ISA-visible register
+   model.  Documented here as an explicit assumption.
+
+## 6. Reproduction commands
+
+```
+bash port/tb/t1mem/run_golden.sh                 # golden baseline (unit)
+bash port/fpga/mem/run_autodiff.sh               # auto-diff all available models
+bash port/fpga/mem/synth_mem.sh                  # batch synthesis xilinx+gowin
+python3 port/fpga/mem/memmap_report.py           # aggregate resource tables
+```

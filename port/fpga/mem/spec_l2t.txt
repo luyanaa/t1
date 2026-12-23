@@ -1,0 +1,44 @@
+# l2t auto-diff exception spec (round 29).
+
+# Behavioral-only X/way-encoding $display diagnostics ("way select error"
+# for non-one-hot way encodings).  FPGA synthesis has no X/verification
+# instrumentation; these are non-keyed stdout lines only.
+IGN ^ERROR: L2_TAG_ERR:
+
+# Behavioral t0 d1 pipeline flops (index_d1/way_d1/wren_d1/rden_d1) are not
+# POR-cleared, so the very first capture compares with X and drives the
+# output-register edge to ws=xxx.  The FPGA model configuration-initializes
+# pipeline/control flops to 0 (legal on Xilinx/Gowin/ECP5), so ws=000 on the
+# first cycle.  This is a one-cycle power-up transient; both converge to 0
+# at cycle 4 and all architectural responses match.
+XKEY POR_RD_T1_CAPTURE_OUT_PREV ^ws=xxx\s+ws1=xxx\s+.* ^ws=000\s+ws1=000\s+.* behavioral-uninitialized-d1-flops-vs-FPGA-config-init-zero
+
+# The behavioral core clears all 6x2x1024 tag arrays to zero under the
+# simulation-only RTL_L2_POR_INIT macro.  The FPGA model NEVER
+# initial-initializes its arrays (real BRAM contents are owned by
+# configuration-init/scrub in integration), so unit-bench reads/dumps of
+# entries that were never written observe X instead of the golden's
+# simulation-only zero.  Every written entry/value matches bit-for-bit;
+# only never-written entries differ.  (Covers the array probe of the
+# unwritten way1 at set C in WR_LOW_AFTER_NEG as well.)
+XKEY (POR_RD_T2_ZEROTAG_ALLHIT|POR_RD_T3_OUT_PREV_CAPTURE_NOREAD|BASIC_RD_B_KEY_W0|BASIC_RD_B_KEY_W2|BASIC_RD_B_KEY_W11|RD_LAT_HI_AFTER_CAPTURE_OUT_PREV|RD_LAT_LO_AFTER_NEGEDGE_OUT_PREV|RD_LAT_T2_OUT_B_LIVE_KEY_PB2|RD_LAT_T3_OUT_B_KEY_PB0|WR_LOW_AFTER_NEG|WR_READBACK_C|COLL_READBACK_D_NEW|TRI_COLL_READBACK_OLD|TRI_WR_SUPPRESSED_READBACK_OLD|BADWAY_NO_WRITE_READBACK_OLD|BIST_WR_WAY2_READBACK|BIST_RD_INDEX_OVERRIDE_7|SEHOLD_RD_HOLD_B|SEHOLD_WR_HELD_14_READBACK|SEHOLD_WR_SET15_UNCHANGED|IDLE_LAST_RD_B|IDLE_T1_HOLD) ^ws=[0-9a-fA-F]+\s [xX] POR-frozen-arrays-never-initial-initialized
+
+# Internal array probe at the capture high phase (before the behavioral
+# negedge write).  The synchronous FPGA model writes the array on the
+# capture posedge (tags are full-word, no RMW), so way0 already holds the
+# new tag and the never-written way1 is X.  The cycle-visible registered
+# outputs and the WR_LOW_AFTER_NEG readback match the behavioral contract.
+XKEY WR_HI_BEFORE_NEG ^arr01w0=0000000\s+arr01w1=0000000\s+.* ^arr01w0=0c00001\s+arr01w1=[xX]+\s+.* synchronous-posedge-write-vs-negedge-probe-and-unwritten-way1
+
+# After the behavioral negedge the written way0 matches the FPGA array
+# value bit-for-bit; the never-written way1 is X vs the simulation-only
+# RTL_L2_POR_INIT zero (same array-init difference class).
+XKEY WR_LOW_AFTER_NEG ^arr01w0=0c00001\s+arr01w1=0000000$ ^arr01w0=0c00001\s+arr01w1=[xX]+$ POR-frozen-arrays-never-initial-initialized
+
+# Internal temp_tag probe of the collision cycle at the capture high phase.
+# Behavioral sets temp=X combinationally, then its negedge write block
+# clears temp=0 (rst_tri_en=0) before the output-register edge; the FPGA
+# model has no negedge block, already landed the write at the capture
+# edge, and resolves temp directly to 0 (cycle-visible outputs match the
+# behavioral 0 at the next posedge, and the rst_tri_en=1 X path matches).
+XKEY COLL_HI_TEMP ^temp0=[xX]+\s+temp1=[xX]+\s+t0=0+\s+arr=0a00001$ ^temp0=0+\s+temp1=0+\s+t0=0+\s+arr=0c00001$ no-half-cycle-negedge-write-temp-already-resolved

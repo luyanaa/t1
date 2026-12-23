@@ -1,0 +1,9 @@
+# rf32x152b auto-diff exception spec (round 29).
+# Zero keyed exceptions: the FPGA inference model reproduces the entire
+# recorded golden sequence, including the deterministic NEW-data
+# write-through bypass on same-address collisions and the reset-edge
+# all-X output injection (modelled synchronously with flags plus a
+# combinational output mux).  The behavioral X-pointer $display
+# instrumentation never fires for this bench's legal stimulus; include
+# an IGN for it defensively.
+IGN ^ERROR: rf32x152b_error:

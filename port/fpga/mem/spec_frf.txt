@@ -1,0 +1,9 @@
+# frf auto-diff exception spec (round 29).
+# The golden harness compiles WITHOUT RTL_FF_POR_INIT, so the behavioral
+# core emits all-X on ren&wen coincidence.  That collision is UNREACHABLE
+# from the FFU (ctl_frf_wen ANDed with ~ctl_frf_ren in sparc_ffu_ctl.v:1416-
+# 1417) and doubly suppressed in the core itself; X is sim-only pessimism.
+# The FPGA model implements the RTL_FF_POR_INIT-variant outcome (zero),
+# which is the defined-state resolution and matches what configuration-
+# initialized FPGA hardware would compute.
+XKEY COLL_.* data=xxxx.* data=00000000000000000000.* ren-and-wen collision unreachable from FFU; behavioral X is sim-only, FPGA resolves to zero (RTL_FF_POR_INIT outcome)

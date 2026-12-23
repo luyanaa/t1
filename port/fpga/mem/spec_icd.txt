@@ -1,0 +1,10 @@
+# icd auto-diff exception spec.
+# Read/write collision at the shared index is functionally unreachable:
+# fetch read requires inst_access_bf, fill write requires ~inst_access_bf
+# (strictly complementary); ASI/fwd/MBIST operations are command-exclusive
+# and stall the pipe.  The behavioral core drives both 136b read buses all-X
+# on rdreq&wrreq; that is sim-only X instrumentation.  The FPGA model gives
+# the natural pre-write OLD array data and still lands the write.  Keys
+# covered: matrix collision cycles, the explicit collision pipeline, and the
+# rst_tri_en collision (write suppressed, read still T1 X in behavioral).
+XKEY (M[0-9][0-9]|COLL_T1_OUT_X|TRI_COLL_READ_X) fet=x+.* fet=[0-9a-f]+\stop=[0-9a-f]+.* behavioral all-X on unreachable rd+wr collision; FPGA natural OLD data

@@ -57,6 +57,24 @@ def main():
         if not os.path.isabs(extra):
             extra = os.path.join(root, extra)
         files.append(os.path.abspath(extra))
+
+    # Round 29 (TODO 7.3): substitute the FPGA inference models for the
+    # behavioral memory cores.  The bw_r_* wrappers in the flist
+    # instantiate t1mem_*_core modules; the behavioral implementations
+    # in design/sys/iop/srams/rtl are simulation artifacts (latches,
+    # X-injection, $display) that do not infer FPGA memory primitives.
+    # Every inference model present in port/fpga/mem/ is added; types
+    # without an inference model yet would fall back to the behavioral
+    # core, so the behavioral cores are NOT added here at all - a
+    # missing inference model fails loudly at hierarchy -check, which
+    # is the intended truth-in-labeling behavior.
+    memdir = os.path.join(root, "port", "fpga", "mem")
+    if os.path.isdir(memdir):
+        models = sorted(
+            os.path.join(memdir, f) for f in os.listdir(memdir)
+            if f.startswith("t1mem_") and f.endswith("_core_fpga.v"))
+        files.extend(models)
+
     check_sources(files, "FPGA synthesis")
 
     defines = list(DEFAULT_DEFINES)

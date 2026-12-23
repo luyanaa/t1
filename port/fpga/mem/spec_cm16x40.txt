@@ -1,0 +1,16 @@
+# cm16x40 auto-diff exception spec.
+
+# Behavioral-only $display ERROR lines (sim-only instrumentation).
+IGN ^ERROR: PH[12]_CAM2_ERROR:
+
+# Behavioral X-conflict mask on the written entry's match bits is
+# simulation-only pessimism (writes target invalid slots, consumer hit
+# vector ANDs external valid bits, C3->C1 bypass supplies correct hit).
+# FPGA implements plain equality compare; the write lands, so entry 0
+# (now K2=E0B) does not match K1 and only entry 5 matches.
+XKEY COLL_LOOKUP_WR_E0 match=002X\s+midx=002X.* match=0020\s+midx=0020.* X-conflict-mask sim pessimism; hardware masked externally/bypass
+
+# FPGA arrays are never initial-initialized (no POR clear). The behavioral
+# RTL_L2_POR_INIT zeroing makes never-written entries match key 0; FPGA
+# case-equality reports those unknown entries as non-matches (0000).
+XKEY LOOKUP_ZERO_KEY_POR match=7fd6\s+midx=7fd6.* match=0000\s+midx=0000.* no array POR init (never-written entries unknown)

@@ -1,0 +1,36 @@
+# tlb auto-diff exception spec.
+#
+# All seven exceptions below are testbench mid-cycle / live-write probes that
+# cannot be reproduced by a single-edge (posedge-synchronous) FPGA
+# restructure of the behavioral core's posedge-capture + negedge-execute
+# structure.  In real hardware every controller-driven input (including
+# tlb_wr_tte_tag/data and rst_tri_en) is launched by a posedge flop and is
+# quasi-static across the whole cycle, so capture-and-execute merges into one
+# posedge operation and the cycle-visible output for every tick matches the
+# behavioral core (all other keys match byte-for-byte).  These keys explicitly
+# sample internal state between the posedge and negedge (or change live write
+# data after posedge) to observe the behavioral negedge ordering.
+#
+# 1/2. RD_LAT_HI_*: displayed at #1 after the posedge before the negedge.  In
+#      the FPGA model the read already executed at that posedge, so rd_tte_*
+#      and pgnum_crit (combinational from rd_tte_data) already show the new
+#      entry-3 read; the registered output pipeline and pgnum_g still hold the
+#      previous values on both sides.
+XKEY RD_LAT_HI_AFTER_CAPTURE_OUT_PREV pgnc=23456f00 pgnc=12345020 mid-cycle probe: single-edge model executes read at posedge so pgnum_crit is new
+XKEY RD_LAT_HI_INT rd_tte_tag=1048d196eafaabd rd_tte_tag=1048d155dab6abc mid-cycle probe: rd_tte updated at posedge instead of negedge in single-edge model
+# 3/4/5. WR_LIVE_*: testbench changes live tlb_wr_tte_tag/data and the live
+#      index after posedge but before negedge (capture index stays 22).  The
+#      behavioral negedge write samples the changed live tag/data; the
+#      single-edge model samples the posedge bus (T2/D2, captured index 22)
+#      since hardware controller outputs are posedge-launched and fixed for
+#      the cycle.  The live index change is ignored by both, as captured.
+XKEY WR_LIVE_HI_ARR22 tag=1048d155dab6abc tag=1048d196eafaabd mid-cycle probe: single-edge write already landed at posedge (values before live change)
+XKEY WR_LIVE_LO_ARR22 tag=21559e21ccae222 tag=1048d196eafaabd live wr_tte changed after posedge not seen by posedge-sampled model; hardware bus is cycle-static
+XKEY WR_LIVE_READBACK_22_T10D20 rdtag=21559e21ccae222 rdtag=1048d196eafaabd readback of live-change write: single-edge model wrote posedge-sampled T2/D2
+# 6/7. DEMAP_*_HI: displayed at #1 after the posedge before the negedge.  The
+#      behavioral valid bits clear at negedge, so the pre-negedge probe still
+#      shows the hit mask / valid bits being cleared; the single-edge model
+#      clears valid and updates hit mask at the posedge already.  The post-
+#      negedge DEMAP_*_LO lines match exactly.
+XKEY DEMAP_TE_HI hitmask=0000000000000020 hitmask=0000000000000000 mid-cycle probe: single-edge model cleared valid/demap_hit at posedge before probe
+XKEY DEMAP_ALL_HI hitmask=0000000000002407 hitmask=0000000000000000 mid-cycle probe: single-edge model cleared unlocked valid entries at posedge before probe

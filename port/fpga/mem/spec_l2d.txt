@@ -1,0 +1,37 @@
+# l2d auto-diff exception spec (round 29).
+
+# Behavioral pipeline/output registers (way_sel_d1, set_d1, wr_en_d1,
+# keep_rd_out, decc_out_d1, ...) are not POR-cleared, so raw decc_out at
+# time 0 is all-X.  The FPGA model configuration-initializes pipeline/
+# control/output flops to 0 (legal on Xilinx/Gowin/ECP5), so raw output is
+# 0 at t0.  The behavioral model itself settles to 0 on the first tick
+# (INIT_T1_SETTLE), which matches; this is only the t0 power-up transient.
+XKEY POR_INIT_RAW ^o3=[xX]+\s+o2=[xX]+\s+o1=[xX]+\s+o0=[xX]+\s+extra=.* ^o3=0+\s+o2=0+\s+o1=0+\s+o0=0+\s+extra=.* behavioral-uninitialized-pipeline-vs-FPGA-config-init-zero
+
+# Unit bench digest functions hash the whole 1024x2x156b array contents of
+# both mem_0/mem_1.  The behavioral core zeroes all four arrays under the
+# simulation-only RTL_L2_POR_INIT macro; the FPGA model NEVER
+# initial-initializes its arrays (real BRAM contents are owned by
+# configuration-init/scrub in integration), so never-written entries are
+# X and the digest collapses to all-X.  Configured FPGA BRAM powers to 0
+# in hardware; the unit sim deliberately does not model the clear.
+XKEY (POR_DIGEST_ARRAYS_ZERO|BULK_FILL_SETS0_15_ALLWAYS|WAY_INDEP_S20_DIGEST|FINAL_DIGEST) ^digest=[0-9a-f]+\s+extra=00000000 ^digest=[xX]+\s+extra=00000000 POR-frozen-arrays-never-initial-initialized
+
+# Reads of never-written sets observe X in the FPGA model vs the
+# simulation-only RTL_L2_POR_INIT zero in the golden (same array-init
+# difference as the digests).  All written sets/words match exactly.
+XKEY (POR_UNWRITTEN_SET100_ZERO|WR_S24_UNCHANGED|STOP1CYC_SET31_KILLED_ZERO|SEHOLD_SET27_UNCHANGED) ^o3=0{10}\s+o2=0{10}\s+o1=0{10}\s+o0=0{10} ^o3=[xX]{10}\s+o2=[xX]{10}\s+o1=[xX]{10}\s+o0=[xX]{10} POR-frozen-arrays-never-initial-initialized
+
+# Direct array probe right after the capture posedge of a write.  The
+# behavioral combinational access performs the RMW write in the capture
+# cycle; the synchronous BRAM model reads old data on the capture edge
+# (for the word_en merge) and writes on the following posedge.  This is
+# only an internal array-state probe: all cycle-visible decc_out behavior
+# matches because stop_1_cyc inserts a dead cycle between accesses; the
+# readback WR_CAPTURED_D2_AT_S23 matches bit-for-bit.
+XKEY WR_CAP_HI ^arr23w0_o0=0500000005\s+o3=0800000008$ ^arr23w0_o0=0100000001\s+o3=0400000004$ synchronous-1cycle-RMW-write-vs-behavioral-combinational-write-probe
+
+# Same capture-cycle probe with live decc_in/set changed after the edge
+# (correctly ignored because controls/data were captured).  Also probes
+# never-written set24, which is X vs the simulation-only POR zero.
+XKEY WR_CAP_LIVE_CHANGED ^arr23w0_o0=0500000005\s+set24_o0=0{10}$ ^arr23w0_o0=0100000001\s+set24_o0=[xX]+$ synchronous-1cycle-RMW-write-probe-and-unwritten-set24

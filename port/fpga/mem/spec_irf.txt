@@ -1,0 +1,36 @@
+# irf auto-diff exception spec (round 29).
+#
+# Directional rules: ref-rest-regex matches the behavioral golden line,
+# fpga-rest-regex matches the FPGA model line.  (Regex fields cannot
+# contain literal spaces: the spec parser splits on whitespace, so use
+# \s+ between fields.)
+#
+# 1. High-phase phase artifact: the behavioral read ports are written as
+#    `always @(clk)` blocks that force all-X whenever clk=1.  Consumers
+#    sample at the next posedge when the low-phase value is valid; the
+#    FPGA model has continuously valid (asynchronous) read outputs.  These
+#    keys sample mid-high-phase or at an rclk-high reset edge, so the ref
+#    shows the clocked-read X while the FPGA shows the valid low-phase word.
+XKEY READ_HIGH_PHASE_X ^rs1=x{18}\s+rs2=x{18}\s+rs3=x{18}\s+rs3h=x{8}\s+raw1=x{18}\s+raw3h=x{8}\s+extra=00000000$ ^rs1=112233445566778899\s+rs2=2233445566778899aa\s+rs3=33445566778899aabb\s+rs3h=8899aabb\s+raw1=eeddccbbaa99887766\s+raw3h=77665544\s+extra=00000000$ behavioral always@(clk) high-phase X phase artifact
+XKEY (RST_RCLK_HIGH_EDGE_X|RST_RISE_RCLK_HI_X) ^rs1=x{18}\s+rs2=x{18}\s+rs3=x{18}\s+rs3h=x{8}\s+raw1=x{18}\s+raw3h=x{8}\s+extra=00000000$ ^rs1=2233445566778899aa\s+rs2=33445566778899aabb\s+rs3=112233445566778899\s+rs3h=778899aa\s+raw1=ddccbbaa9988776655\s+raw3h=88776655\s+extra=00000000$ behavioral always@(clk) high-phase X phase artifact
+#
+# 2. Same-thread same-register read/write collision: reachable by design
+#    every dependent-instruction cycle (EXU bypass forwards correct data
+#    externally), so the array-level collision outcome is architecturally
+#    don't-care.  Behavioral injects X into the read output; the FPGA
+#    model returns the natural pre-write array contents.
+XKEY COLL_W1_SAME_RS1_X ^rs1=x{18}\s+rs2=33445566778899aabb\s+rs3=445566778899aabbcc\s+rs3h=aabbccdd\s+raw1=x{18}\s+raw3h=55443322\s+extra=00000000$ ^rs1=2233445566778899aa\s+rs2=33445566778899aabb\s+rs3=445566778899aabbcc\s+rs3h=aabbccdd\s+raw1=ddccbbaa9988776655\s+raw3h=55443322\s+extra=00000000$ same-thread same-reg read/write collision don't-care (EXU bypass); FPGA returns pre-write data
+XKEY COLL_W2_SAME_RS1_X ^rs1=x{18}\s+rs2=33445566778899aabb\s+rs3=5566778899aabbccdd\s+rs3h=8899aabb\s+raw1=x{18}\s+raw3h=77665544\s+extra=00000000$ ^rs1=445566778899aabbcc\s+rs2=33445566778899aabb\s+rs3=5566778899aabbccdd\s+rs3h=8899aabb\s+raw1=bbaa99887766554433\s+raw3h=77665544\s+extra=00000000$ same-thread same-reg read/write collision don't-care (EXU bypass); FPGA returns pre-write data
+XKEY COLL_W1_RS3H_X_RS3_VALID ^rs1=5566778899aabbccdd\s+rs2=x{18}\s+rs3=5566778899aabbccdd\s+rs3h=x{8}\s+raw1=aa9988776655443322\s+raw3h=x{8}\s+extra=00000000$ ^rs1=5566778899aabbccdd\s+rs2=33445566778899aabb\s+rs3=5566778899aabbccdd\s+rs3h=8899aabb\s+raw1=aa9988776655443322\s+raw3h=77665544\s+extra=00000000$ same-thread same-reg rs3h/rs2 read vs write collision don't-care; FPGA returns pre-write data
+XKEY WREN_LATE_COLL_X_AT_NEGEDGE ^rs1=x{18}\s+rs2=8899aabbccddeeff00\s+rs3=66778899aabbccddee\s+rs3h=aabbccdd\s+raw1=x{18}\s+raw3h=55443322\s+extra=00000000$ ^rs1=33445566778899aabb\s+rs2=8899aabbccddeeff00\s+rs3=66778899aabbccddee\s+rs3h=aabbccdd\s+raw1=ccbbaa998877665544\s+raw3h=55443322\s+extra=00000000$ live-wen read/write collision don't-care; FPGA returns pre-write data
+#
+# 3. Two write ports to the same {tid,reg}: behavioral staging conflict is
+#    sim instrumentation of an unreachable controller violation (injects X
+#    on port 1, drops port 2).  FPGA natural behavior: both stage, commit
+#    order makes W2 win.
+XKEY WCOLL_SAME_ADDR_R5_X ^rs1=x{18}\s+rs2=x{18}\s+rs3=x{18}\s+rs3h=x{8}\s+raw1=x{18}\s+raw3h=x{8}\s+extra=00000000$ ^rs1=33445566778899aabb\s+rs2=33445566778899aabb\s+rs3=33445566778899aabb\s+rs3h=8899aabb\s+raw1=ccbbaa998877665544\s+raw3h=77665544\s+extra=00000000$ two-port same-destination write behavioral X instrumentation; FPGA W2-wins
+#
+# 4. Back-to-back same-thread window swap: behavioral X-injection is sim
+#    instrumentation of a disallowed controller sequence.  FPGA performs
+#    the natural save/restore, leaving unchanged data.
+XKEY GSWAP_BACK_TO_BACK_SAME_TID_X ^rs1=x{18}\s+rs2=x{18}\s+rs3=x{18}\s+rs3h=x{8}\s+raw1=x{18}\s+raw3h=x{8}\s+extra=00000000$ ^rs1=112233445566778899\s+rs2=2233445566778899aa\s+rs3=112233445566778899\s+rs3h=66778899\s+raw1=eeddccbbaa99887766\s+raw3h=99887766\s+extra=00000000$ back-to-back same-thread swap behavioral X instrumentation; FPGA natural save/restore

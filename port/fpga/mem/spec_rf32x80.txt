@@ -1,0 +1,39 @@
+# rf32x80 auto-diff exception spec (round 29).
+#
+# Collision X-injection exceptions (13 lines):
+# The behavioral core injects 80'hx on any same-address read/write
+# collision.  The FPGA inference model implements the uniform OLD-data
+# collision outcome (the natural pre-write read sample of a synchronous-
+# write array), which is the silicon-consistent choice:
+#   - for the STB-data instance the controller excludes same-entry
+#     collisions (bug3610/bug4988 guards in lsu_stb_rwctl.v);
+#   - for the TSA/scpd instances collision reachability is unproven (no
+#     exclusion or forwarding found), so X is behavioral-only pessimism.
+# Every ref-X vs fpga-OLD line in the TB is listed below; the fpga values
+# also expose the stale-hold propagation of OLD through subsequent
+# read-off cycles (M06/M08/M30, HOLD1_READ_OFF).
+XKEY M05 dout=x{20} dout=23232323232323232323 behavioral-X-injection vs hardware-OLD collision
+XKEY M06 dout=x{20} dout=23232323232323232323 behavioral stale-hold of prior collision X vs OLD
+XKEY M07 dout=x{20} dout=23232323232323232323 behavioral-X-injection vs hardware-OLD collision
+XKEY M08 dout=x{20} dout=23232323232323232323 behavioral stale-hold of prior collision X vs OLD
+XKEY M29 dout=x{20} dout=45454545454545454545 behavioral-X-injection vs hardware-OLD collision
+XKEY M30 dout=x{20} dout=45454545454545454545 behavioral stale-hold of prior collision X vs OLD
+XKEY M31 dout=x{20} dout=45454545454545454545 behavioral-X-injection vs hardware-OLD collision
+XKEY F01_FRESH_BOTH dout=x{20} dout=12121212121212121212 behavioral-X-injection vs hardware-OLD collision
+XKEY F02_WRPTR_INTO_A dout=x{20} dout=12121212121212121212 behavioral-X-injection vs hardware-OLD collision
+XKEY F03_RDPTR_ONLY dout=x{20} dout=23232323232323232323 behavioral-X-injection vs hardware-OLD collision
+XKEY HOLD0_D1 dout=x{20} dout=12121212121212121212 behavioral-X-injection vs hardware-OLD collision
+XKEY HOLD1_WRDATA_ONLY dout=x{20} dout=12121212121212121212 behavioral-X-injection vs hardware-OLD collision
+XKEY HOLD1_READ_OFF dout=x{20} dout=12121212121212121212 behavioral stale-hold of prior collision X vs OLD
+#
+# Legacy reset-replay read-output exceptions (2 lines):
+# The behavioral core has an `always @(posedge reset_l)` read block that
+# acts as a reset-as-clock edge replaying the captured _d1 read controls
+# when rclk is high.  The FPGA model reproduces the replayed WRITE
+# synchronously (so REPLAY_WR_READBACK_A and REPLAY_COLL_ARRAY_A match,
+# as does the netlist-style reset clear), but cannot produce the
+# asynchronous read-output update at the reset_l rising edge without a
+# reset-clocked element.  At that instant the model holds the synchronous
+# reset clear value 0.
+XKEY REPLAY_RD_POSEDGE_RST dout=12121212121212121212 dout=0{20} async reset-as-clock read replay not synthesizable
+XKEY REPLAY_COLL_POSEDGE_RST dout=x{20} dout=0{20} async reset-as-clock collision replay read (behavioral X) not synthesizable

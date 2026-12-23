@@ -1,0 +1,14 @@
+# rf32x108 auto-diff exception spec (round 29).
+# Behavioral core collision outcome for same-address read/write is
+# Icarus process-order dependent: M07/M31 read NEW data while M29 and
+# the directed F01/F02 cases read OLD.  The documented hardware
+# contract (bw_r_rf32x108.v R14 comment: the L2 vuad_sel_c2/c4 bypass
+# network exists because silicon collision outcome is OLD data) is
+# uniform OLD, which is what the synchronous-write/asynchronous-read
+# FPGA inference model produces structurally.  These two keys are the
+# only behavioral-NEW cases in the matrix.
+XKEY M07 dout=3456789ab3456789ab3456789ab.* dout=23456789a23456789a23456789a.* behavioral-NEW-vs-hardware-OLD collision (process-order artifact)
+XKEY M31 dout=3456789ab3456789ab3456789ab.* dout=456789abc456789abc456789abc.* behavioral-NEW-vs-hardware-OLD collision (process-order artifact)
+# behavioral-only X-instrumentation $display lines (never fire in this
+# bench's legal stimulus but the comparator ignores the class)
+IGN ^ERROR: rf_error:

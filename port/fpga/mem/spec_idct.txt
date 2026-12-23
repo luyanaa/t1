@@ -1,0 +1,10 @@
+# idct auto-diff exception spec.
+# Any simultaneous rdreq_y & wrreq_y drives all four 33b ways to X in the
+# behavioral core (shared index, no address compare).  ict/dtag collisions
+# are functionally unreachable (memref_e / inst_access_bf exclusions); SPU
+# MAMEM collision reachability is unproven (spu_maexp.v historical comment),
+# but the conservative FPGA model keeps natural synchronous behavior: the
+# collision read returns pre-write OLD data and the write still lands.
+# Keys include collision matrix cycles, the directed fresh/HOLD/TRI/subset
+# collisions, and the read-off cycles that stale-hold the preceding X.
+XKEY (M[0-9][0-9]|COLL_SUBSET_WAY_READ_X|F01_FRESH_BOTH|F02_WRPTR_INTO_A|F03_RDPTR_ONLY|HOLD0_D1|HOLD1_WRDATA_ONLY|HOLD1_READ_OFF_HOLD_X|TRI_COLL_READ_X) w0=x+.* w0=[0-9a-f]+\sw1=[0-9a-f]+\sw2=[0-9a-f]+\sw3=[0-9a-f]+.* behavioral all-X on collision (or stale-held X); FPGA natural OLD data

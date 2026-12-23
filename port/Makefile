@@ -61,7 +61,14 @@ VERILATOR ?= verilator
 YOSYS ?= yosys
 JOBS ?= $(shell nproc 2>/dev/null || echo 2)
 
+# Toolchain search order: /opt/oss-cad-suite (this machine's install),
+# then the legacy /shared path.  Round 29: the committed /shared default
+# was dead on the development machine; both are overrideable.
+ifeq ($(wildcard /opt/oss-cad-suite/bin/yosys),)
 OSS_CAD_SUITE ?= /shared/oss-cad-suite/bin
+else
+OSS_CAD_SUITE ?= /opt/oss-cad-suite/bin
+endif
 FPGA_YOSYS ?= $(if $(wildcard $(OSS_CAD_SUITE)/yosys),$(OSS_CAD_SUITE)/yosys,$(YOSYS))
 NEXTPNR ?= $(OSS_CAD_SUITE)/nextpnr-himbaechel
 GOWIN_PACK ?= $(OSS_CAD_SUITE)/gowin_pack

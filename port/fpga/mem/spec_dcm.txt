@@ -1,0 +1,15 @@
+# dcm auto-diff exception spec.
+
+# Behavioral-only $display ERROR lines (sim-only instrumentation).
+IGN ^ERROR: L2_DIR_ERR:
+
+# Behavioral core has negedge rd_data/array update while the FPGA model
+# resolves the captured-address read/write at the posedge capture edge
+# (hardware controls are flop-launched and quasi-static within the cycle).
+# The TB mid-cycle probes below expose this edge-placement difference:
+#  - probe right after posedge sees rd_data already updated (ref holds old
+#    until negedge);
+#  - live wr_data change between posedge and negedge is not seen by the
+#    single-edge model, which sampled the flop-launched wr_data at posedge.
+XKEY NEG_AFTER_POSEDGE_HOLDS_OLD d0=8d159e26.* d0=0000048f.* posedge-vs-negedge rd_data probe (bench mid-cycle artifact)
+XKEY NEG_WRDATA_LIVE_AT_NEGEDGE_PD d0=159e26ad.* d0=d159e26a.* live mid-cycle wr_data probe (bench artifact; real inputs flop-launched)

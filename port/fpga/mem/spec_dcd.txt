@@ -1,0 +1,9 @@
+# dcd auto-diff exception spec.
+# Behavioral core same-set read/write collision is an Icarus process-order
+# race between two negedge blocks; it alternates OLD/NEW on successive
+# falling edges (COLL_SAME_D1_WR_D3_HI and RACE_PHASE_2 read NEW D3).
+# Same-address collision is functionally unreachable (load requires
+# memref_e=1; fill/STB-drain/diag writes require ~memref_e).  The FPGA
+# synchronous model has a uniform pre-write OLD outcome (hardware contract).
+XKEY COLL_SAME_D1_WR_D3_HI data=2d3c4b5a69788796\spar=e5.* data=0f1e2d3c4b5a6978\spar=a1.* behavioral process-order NEW race vs uniform hardware OLD
+XKEY RACE_PHASE_2 data=2d3c4b5a69788796\spar=e5.* data=0f1e2d3c4b5a6978\spar=a1.* behavioral process-order NEW race vs uniform hardware OLD

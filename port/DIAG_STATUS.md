@@ -5634,3 +5634,100 @@ checks se only at trigger (rst_tri_en/sehold coverage deferred to
 the P1 scan/BIST matrix); ctl_init_done tied 1 pending class-(a)
 control-flop conversion; the monitor's HOLD-PASS/summary pair prints
 twice (cosmetic, default-off instrument).
+
+
+=== ROUND 29: SRAM golden harness + FPGA mapping (TODO 7.3 round 29) ===
+
+DELIVERED (three parts, per the round-of-record requirement "auto diff
++ resource report"):
+
+1. COLLISION-REACHABILITY ANALYSIS (port/COLLISION_REACHABILITY.md) —
+   the binding review item B next-step.  Verdict per type with
+   controller-side file:line evidence (four parallel recon passes over
+   the current RTL tree):
+   - exactly ONE type requires NEW data on collision: rf32x152b (LSU
+     DFQ lookahead rptr, lsu_qctl2.v:1765-1767) — write-through
+     implemented;
+   - OLD-or-don't-care with external bypass: rf32x108 (vuad_sel_c2/c4
+     bypass network), rf16x160 (iqctl/oqctl/fpu explicit forwards),
+     irf (EXU bypass muxes make the collision architecturally
+     don't-care);
+   - UNREACHABLE by controller structure: rf16x128d, scm, tlb, dcd,
+     icd, ict/dtag side of idct, l2t, l2d, frf (double-excluded);
+   - REACHABLE but valid-masked: cm16x40, cm16x40b (external valid
+     bits + insert bypass);
+   - dcm invalidation is inherently the same operation as lookup
+     (pre-write compare semantics, reproduced exactly);
+   - rf16x32 valid arrays: X-merge is not a hardware contract —
+     resolved architecturally to uniform OLD with the ordering
+     justification documented (conservative for both fill-validate and
+     invalidate directions);
+   - the review-flagged dcd Icarus process-order alternation is
+     UNREACHABLE in real operation (load implies memref_e=1; both
+     write sources require ~memref_e) — the alternation was never a
+     hardware contract because the collision itself is impossible;
+   - TWO UNPROVEN RESIDUES carried honestly: rf32x80 TSA/scpd and
+     idct SPU-MAMEM (spu_maexp.v:115-121 documents a real historical
+     collision under error/abort overlap) — both conservatively
+     resolved to OLD, flagged for directed same-address testing.
+
+2. FPGA INFERENCE MODELS + AUTO-DIFF HARNESS (port/fpga/mem/):
+   - 18 alternative implementations t1mem_*_core_fpga.v, same module
+     names, NEVER compiled with behavioral cores; synchronous
+     inference templates, zero latches, arrays never
+     initial-initialized (scrub owns array init), pipeline/control
+     regs config-init-zeroed (legitimate FPGA init);
+   - auto-diff: each golden TB compiled once against behavioral core,
+     once against the inference model, keyed-line comparison with
+     directional per-key exception specs.  RESULT: 18/18 PASS,
+     0 unexpected diffs, 127 documented exceptions in 14 spec files,
+     every one justified (classes: no-POR array init ~45,
+     unreachable/unproven-collision X resolution ~50, mid-cycle TB
+     probes never produced by hardware ~16, config-init t0 transients
+     ~4, process-order artifacts 2, reset-event artifacts ~2,
+     irf phase/violation X ~8).  4 types byte-identical with zero
+     exceptions (scm, rf32x152b, rf16x160, rf16x128d);
+   - harness soundness: all 18 ref-variant runs reproduce the
+     committed goldens byte-exactly; goldens untouched (git-clean);
+   - acceptance log: /tmp/opencode/autodiff_final.log —
+     "autodiff overall: PASS (18 types compared)".
+
+3. RESOURCE REPORT (port/FPGA_MEM_MAP.md) — yosys 0.70 both targets:
+   - unmappability quantified: rf32x108 behavioral = 3456 LDCE latches
+     + 3519 LUT for 3456 bits; icd ref = 106K LUT vs fpga 628 LUT
+     +144 RAMB18E1; cm16x40b/l2t behavioral DO NOT SYNTHESIZE AT ALL
+     (non-synthesizable event lists); rf32x80/rf32x152b behavioral
+     collapse to ZERO logic cells (legacy reset-event structure
+     constant-folds away);
+   - fpga variants: zero latches everywhere, memory primitives infer
+     (RAM32M/RAMB18E1/RAMB36E1 xilinx, RAM16SDP4/DPX9B gowin);
+   - cost shape: irf dominates fabric (118K LUT+54K FF per instance,
+     inherent to 4R2W windowed RF); dcm CAMs dominate chip-scale
+     (13.8K LUT x 32 instances = 440K LUT, 51% of CHIP_C2 memory
+     budget); full-chip L2 BRAM demand ~960 RAMB36-eq — fits NO
+     artix7 (xc7a200t has 730) and is 5x over GW5AST-138 BSRAM;
+     round-32 configs are core-only or reduced-L2;
+   - WHOLE-CORE INTEGRATION PROOF: make fpga-synth completes end to
+     end with all 18 models substituted — 384,495 cells, 0 errors,
+     1444 RAM16SDP4 + 152 SDPX9B inferred automatically.  The
+     pre-conversion FPGA_SYN ifdef farm is fully replaced;
+   - nextpnr-xilinx P&R proof (openxc7 docker, xc7a35t): pin-
+     compressed harness routes clean (794 SLICE_LUTX + 262 SLICE_FFX).
+
+DEVIATIONS/ERRATA documented: idct keeps a negedge write+capture
+structure (live write data is its contract — still infers RAMB18E1
+zero-latch); irf negedge write staging (FF fabric anyway); cm16x40
+uses case-equality against X-poisoning (synth-equal); truth-doc
+erratum fixed (rf16x32 is 32 sets not 128); COLLISION_TRUTH.md
+rf32x80 mentions a duplicate plain-read block the current core no
+longer has (lane-noted, cosmetic).
+
+REGRESSION SCOPE: no changes to anything compiled into cmp benches —
+port/fpga/mem is additive; Makefile/gen_fpga_ys.py changes affect only
+fpga-* targets; COLLISION_TRUTH.md got the one-line erratum.  Golden
+layer byte-stable (regenerated outputs identical, git-clean).
+
+FOLLOW-UPS CARRIED: rf32x80-TSA/scpd + idct-SPU-MAMEM directed same-
+address tests; icd BRAM repacking (2.4% utilization); iop_fpga scrub
+handshake ports (round 31, P1 inventory); irf/TLB/dcm fabric-cost
+re-architecture options for round 32 config decision.

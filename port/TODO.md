@@ -498,6 +498,13 @@ B. SRAM generator truth-in-labeling: what rounds 18-23 delivered is
    contract.  Next step: collision-reachability analysis per type -
    guarantee old-data, guarantee new-data, or prove controller-side
    collision impossibility.
+   [round 29 CLOSED this item: analysis in port/COLLISION_REACHABILITY.md
+   (verdict per type with controller-side evidence; exactly one type
+   requires NEW data, three tolerate OLD via external bypass, rest
+   unreachable/masked; two UNPROVEN residues carried: rf32x80 TSA/scpd,
+   idct SPU-MAMEM), implementation + proof in port/FPGA_MEM_MAP.md -
+   the dcd process-order alternation is unreachable in operation
+   (memref_e complementarity), closing the flagged non-contract.]
 
 C. Reset infrastructure P0s (govern rounds 27-28):
    1. Scrub FSM itself depends on initial blocks (bootstrapping
@@ -549,7 +556,14 @@ E. Round sequence of record (supersedes ad-hoc ordering):
    28  global init_done barrier              -> short-POR/late-clock
                                                 negative tests PASS
    29  SRAM golden harness + FPGA mapping    -> auto diff + resource
-                                                report
+                                                report   [CLOSED r29:
+                                                18/18 auto-diff PASS,
+                                                127 doc'd exceptions,
+                                                0 unexpected; analysis
+                                                COLLISION_REACHABILITY.
+                                                md; report+0-error
+                                                full-core synth
+                                                FPGA_MEM_MAP.md]
    30  real AXI4 master export + error iface -> independent AXI slave
                                                 stress validation
    31  IOB/UCB + clock spine + boot path     -> no critical functional

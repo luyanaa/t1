@@ -1,0 +1,51 @@
+# rf16x32 auto-diff exception spec (round 29).
+#
+# Binding architectural decision for the FPGA inference model
+# (t1mem_rf16x32_core_fpga.v header): same-set read/write collisions are
+# reachable (icv fetch-read vs invalidate/ASI write, dva load-E read vs
+# fill/snoop-E write) and consumers have NO bypass.  The behavioral merge
+# table is old0/new0->0, old0/new1->X, old1/new0->0, old1/new1->1, but X is
+# not implementable in hardware.  The FPGA model implements uniform
+# OLD-data collision outcome (read resolves from pre-write array state).
+#
+# Justification (orchestrator decision, verbatim):
+#   (1) for the fill/validate direction, OLD is the conservative-safe
+#       outcome - a load reading the colliding valid bit sees valid=0,
+#       takes a miss, and orders behind the completing fill; NEW would
+#       expose a hit on data whose array write has not yet landed
+#       (coherence violation);
+#   (2) for the invalidate direction, OLD means the load observes the
+#       pre-invalidation state, which is TSO-defensible because the load
+#       can be ordered before the store that caused the invalidation;
+#   (3) the behavioral X for old0->new1 documents that the original
+#       authors did not define this case - it is sim-only pessimism, not
+#       a contract.
+# The behavioral old1/new0 -> 0 result (invalidate visible immediately)
+# is the one case where OLD differs from a behavioral non-X outcome; those
+# keys are spec-excepted below with the same justification.
+# NOTE: XKEY regex fields must not contain literal spaces (the comparator
+# splits spec fields on whitespace); use \s for the space before extra=.
+
+# -- same-set collision matrix: old0/new1 (behavioral X, FPGA OLD 0)
+XKEY ^M05$ dout=x1x1\sextra=00101 dout=0101\sextra=00101 behavioral-X-old0-new1-collision-FPGA-uniform-OLD-data-conservative-safe
+XKEY ^M29$ dout=1x1x\sextra=11101 dout=1010\sextra=11101 behavioral-X-old0-new1-collision-FPGA-uniform-OLD-data-conservative-safe
+# -- same-set collision matrix: old1/new0 (behavioral 0, FPGA OLD 1)
+XKEY ^M07$ dout=0000\sextra=00111 dout=0101\sextra=00111 behavioral-old1-new0-0-FPGA-uniform-OLD-TSO-defensible-pre-invalidation
+XKEY ^M31$ dout=0000\sextra=11111 dout=1010\sextra=11111 behavioral-old1-new0-0-FPGA-uniform-OLD-TSO-defensible-pre-invalidation
+
+# -- per-way truth table: old0/new1 (behavioral X, FPGA OLD 0)
+XKEY ^TRUTH$ w=0\s+old=0\s+new=1\s+dout=000x$ w=0\s+old=0\s+new=1\s+dout=0000$ behavioral-X-old0-new1-collision-FPGA-uniform-OLD-data-conservative-safe
+XKEY ^TRUTH$ w=1\s+old=0\s+new=1\s+dout=00x0$ w=1\s+old=0\s+new=1\s+dout=0000$ behavioral-X-old0-new1-collision-FPGA-uniform-OLD-data-conservative-safe
+XKEY ^TRUTH$ w=2\s+old=0\s+new=1\s+dout=0x00$ w=2\s+old=0\s+new=1\s+dout=0000$ behavioral-X-old0-new1-collision-FPGA-uniform-OLD-data-conservative-safe
+XKEY ^TRUTH$ w=3\s+old=0\s+new=1\s+dout=x000$ w=3\s+old=0\s+new=1\s+dout=0000$ behavioral-X-old0-new1-collision-FPGA-uniform-OLD-data-conservative-safe
+# -- per-way truth table: old1/new0 (behavioral 0, FPGA OLD 1)
+XKEY ^TRUTH$ w=0\s+old=1\s+new=0\s+dout=0000$ w=0\s+old=1\s+new=0\s+dout=0001$ behavioral-old1-new0-0-FPGA-uniform-OLD-TSO-defensible-pre-invalidation
+XKEY ^TRUTH$ w=1\s+old=1\s+new=0\s+dout=0000$ w=1\s+old=1\s+new=0\s+dout=0010$ behavioral-old1-new0-0-FPGA-uniform-OLD-TSO-defensible-pre-invalidation
+XKEY ^TRUTH$ w=2\s+old=1\s+new=0\s+dout=0000$ w=2\s+old=1\s+new=0\s+dout=0100$ behavioral-old1-new0-0-FPGA-uniform-OLD-TSO-defensible-pre-invalidation
+XKEY ^TRUTH$ w=3\s+old=1\s+new=0\s+dout=0000$ w=3\s+old=1\s+new=0\s+dout=1000$ behavioral-old1-new0-0-FPGA-uniform-OLD-TSO-defensible-pre-invalidation
+
+# -- same-set different-line masked collision: old0/new1 -> behavioral X, FPGA OLD
+XKEY ^SAMESET_DIFFLINE_MASKED_L1$ dout=x1x1\sextra=00000000 dout=0101\sextra=00000000 behavioral-X-old0-new1-collision-FPGA-uniform-OLD-data-conservative-safe
+# -- high-phase latch test collision: old0/new1 -> behavioral X (latch holds X), FPGA OLD
+XKEY ^LATCH_HIGH_POSEDGE_MERGE_X$ dout=000x\sextra=00000000 dout=0000\sextra=00000000 behavioral-X-old0-new1-in-SA-latch-FPGA-uniform-OLD-data-conservative-safe
+XKEY ^LATCH_LOW_AFTER_NEGEDGE$ dout=000x\sextra=00000000 dout=0000\sextra=00000000 behavioral-X-old0-new1-in-SA-latch-FPGA-uniform-OLD-data-conservative-safe

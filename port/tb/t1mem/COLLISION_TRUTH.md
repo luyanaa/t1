@@ -609,7 +609,10 @@ consecutive runs.  No RTL was modified.
 
 ## bw_r_rf16x32
 
-512-bit array = 128 sets x 4 **lines** x 4 **ways** x 1b.  `wr_adr[6:2]` is the
+512-bit array = 32 sets x 4 **lines** x 4 **ways** x 1b (round-29 erratum:
+this section used to say "128 sets" - 512/16 = 32, and `wr_adr[6:2]` is a
+5-bit index; behavior analysis below is unaffected since the stimulus
+only exercises sets 3 and 7).  `wr_adr[6:2]` is the
 set; the 4-bit line group is selected by the position of `bit_wen[15:0]` (bits
 4*line+way), not by any write-address line field.  Read address
 `rd_index = rd_adr1_sel ? rd_adr1 : rd_adr2` is captured on posedge, read data

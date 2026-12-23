@@ -1,0 +1,9 @@
+# cm16x40b auto-diff exception spec.
+
+# Behavioral-only $display ERROR lines (sim-only instrumentation).
+IGN ^ERROR: PH[12]_CAM2_ERROR:
+
+# FPGA arrays are never initial-initialized (no POR clear). The behavioral
+# RTL_L2_POR_INIT zeroing makes never-written entries match key 0; FPGA
+# case-equality reports those unknown entries as non-matches (0000).
+XKEY LOOKUP_ZERO_KEY_POR match=7fd6\s+midx=7fd6.* match=0000\s+midx=0000.* no array POR init (never-written entries unknown)
