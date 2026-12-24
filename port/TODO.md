@@ -590,6 +590,17 @@ E. Round sequence of record (supersedes ad-hoc ordering):
                                                 7/7 frozen identical]
    31  IOB/UCB + clock spine + boot path     -> no critical functional
                                                 bench force
+                                                [CLOSED r31: TAP clock
+                                                config default, POR-init
+                                                coverage elimination,
+                                                convergence-released
+                                                stretch assist, real
+                                                SPI-boot 4-thread PASS;
+                                                functional force ledger
+                                                empty (div/jrst documented
+                                                non-functional artifacts);
+                                                equivalence-class
+                                                validation + refs r31]
    32  minimal pre-FPGA SoC                  -> standalone Boot ROM,
                                                 UART, timer, DDR
    FPU anomaly tracked continuously in parallel.

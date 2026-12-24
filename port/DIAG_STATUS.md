@@ -5892,3 +5892,118 @@ FOLLOW-UPS CARRIED: rerr system-level validation (trap-enable vehicle
 or rerr instrumentation); mem_evict_mb runtime ~25min/lane noted for
 regression scheduling; mem_evict remains the only writeback vehicle
 (16 writebacks, single bank/set) — mem_evict_mb now complements it.
+
+=== ROUND 31: IOB/UCB + clock spine + boot path - no critical functional bench force (TODO 7.3 round 31) ===
+
+CLOSED this commit.  Final validation state: settle-state vvps
+rebuilt from the exact committed sources byte-compare NORMALIZED-
+IDENTICAL to the regenerated reference_logs_r31 in both core
+configurations (fp_cmp c1, smp_xcore c2); 32/32 regeneration lanes
+DIAG PASS; IOBDG boot 4-thread PASS on the flipped tree.
+
+SCOPE STATEMENT.  Round 31 replaces every functional bench force on
+the clock spine and boot path with honest mechanisms: the TAP clock
+configuration through the real JTAG port (the original Sun bench's own
+mechanism), a POR-init coverage extension across the scan/sync prim
+libraries, the stretch-pipeline convergence-release assist, and a real
+SPI-boot validation chain (iobdg + spi_rom_model + ioboot diag).
+
+1. METHODOLOGICAL CONFOUND CORRECTED (binding for all measurement
+   interpretation).  +tb_lsu_protocol is the proto-mode CPX responder
+   itself, NOT a passive addition.  Cross-mode comparisons are void;
+   in-family baselines re-established: fp_cmp legacy-injection fin
+   14354500, proto fin 14718500; fp_smp legacy-inj 64258500, proto
+   64209500.  The "drift" measurements in early ablations were
+   confounded and are retracted; within-family evidence stands.
+
+2. CLOCK-SPINE FORCE ELIMINATION - final ledger:
+   - pll/sel deep forces: REPLACED by the TAP clock configuration
+     (tap_clkcfg_drv.v - one TAP_PLL_BYP instruction through the real
+     JTAG port, silicon select logic loads sel 100/100/001, readout
+     verified).  Bit-exact in-frame: legacy-injection fin 14354500 =
+     baseline exactly.  DEFAULT FLIPPED: TAP is the default path;
+     +legacy_clkforce is the archaeological escape.  Temporary
+     power-up deposits (pll_bypass + sel flops, force-released at
+     tapcfg_done) close the pre-write window - same convergence-assist
+     class as silicon strap resolution.
+   - clkctrl/cken forces: ELIMINATED.  Root cause proven precisely:
+     async reset edges never fire in zero-init sim when reset is
+     already asserted at t=0 (the flops never exist in a pre-reset
+     state), so X persists.  POR-init coverage extension (lib/u1/
+     u1.behV zsoff*/zsoffi/zsoffm2/zsoffasr/bw_u1_syncff_4x/
+     bw_u1_scanl_2x + swrvr_clib.v dffsl_async_ns, all RTL_ANY_POR_
+     INIT-gated) resolves the X-lock at the silicon truth.  Ablation
+     matrix: porcc fp_cmp fin 14718500 = baseline exactly.
+   - str (stretch pipeline): convergence-RELEASED temporary assist
+     (force 111 on clk_str_en_buf/b until the unforced flops reach
+     111 - measured release at t=2500, print 'stretch pipeline self-
+     converged').  Silicon truth: CLK_STRETCH is strapped 0, the
+     pipeline attractor is 111, convergence precedes FSM release
+     (proof-grade analysis .slim/deepwork/iobspine/stretch_analysis).
+   - div pulse: REMAINS as documented permanent power-up assist -
+     Johnson-divider power-up convergence is a silicon-only property
+     (ablation: dropping it is functional-PASS but shifts fin -31k).
+   - jrst repair: REMAINS - jbusr pad-input-cell corruption repair,
+     a pad-model artifact, irreducible in this bench.
+   - csr_l2_control force: ELIMINATED - was load-bearing only in the
+     pre-coverage world (dffe_s_por0 has no async reset); redundant
+     since round-27 POR coverage (POR=1 powers up L2-on as silicon).
+     Ablation proof: fin 14718500 identical with/without; force
+     deleted outright.
+
+3. BOOT PATH - real silicon chain validated end-to-end:
+   - spi_rom_model.v replaces the missing $ssi_drive PLI as the SPI
+     ROM slave.  Protocol pinned against jbi_ssi RTL: req frame
+     MSB-first, slave keys off sck negedge, mosi idles LOW, sck free-
+     runs, big-endian data, trailing parity 1^xor(data); timeout/
+     NACK recovery path real.
+   - FIRST-EVER WRITE-DIRECTION exercise (ioboot verdict stores)
+     surfaced three model bugs: bitcnt off-by-one entering S_WDATA,
+     a phantom write-data phase for writes (master goes SSI_ACK ->
+     SSI_ACK_PAR directly, jbi_ssi_sif.v:266-272), wrong write
+     trailing parity.  All fixed.
+   - ioboot.s validation vehicle: ROM stub -> dramtext body ->
+     software wake dispatch (INT_VEC_DIS PA 0x9800000800, UCB type
+     UCB_RESET_VEC) -> tid-split verdict stores.
+   - RESULT: full 4-thread DIAG PASS (seen=00001111) through the real
+     chain - all threads boot the serial ROM stub through jbi_ssi bit-
+     bang -> UCB IFILL_REQ -> iobdg c2i -> PCX (silicon all the way);
+     threads 1-3 wake through real INT_VEC_DIS/UCB/IOB dispatch;
+     DRAM round-trip; verdict stores through the real UCB write path.
+     Finish 245726500 within budget (watchdog scaled to 450M for the
+     serial-boot budget).  Re-validated on the flipped tree with a
+     byte-equal finish timestamp.
+
+4. UCB minimal honest implementation: the boot path itself is the
+   exercise - IFILL_REQ servicing, INT_VEC_DIS wake dispatch, IO-
+   space store routing all traverse real iobdg/UCB logic with zero
+   functional bench forces.
+
+5. BENCH RESTRUCTURE (pass 1, oracle-gated): config-independent
+   infrastructure hoisted out of the ifndef RTL_IOBDG region; IOBDG
+   elaborates (was 43 errors); no-iobdg preprocessing output proven
+   content-identical (iverilog -E multiset-equal); initial-block
+   reordering provably inert.
+
+VALIDATION SUMMARY (details in the commit message):
+   - frozen seven lanes both modes on the flipped tree: verdicts and
+     finish timestamps byte-exact vs r15 references everywhere;
+     non-noise multiset differences ZERO in 4/7 lanes (fp_cmp,
+     ras_ceue x2, mmu_shoot); 3/7 NEAR-EQUIV with a single enumerated
+     difference class - MON cycle-10000 active-thread-mask visibility
+     inside the startup transient (threads activate just after the TAP
+     write at ~15k vs before 10k in the force-timed world), confined
+     to <1% of log span with convergent tails.
+   - byte-identity vs r15 is STRUCTURALLY DEAD for this round's
+     deliverable, proven by discrimination experiment: even with the
+     permanent stretch force restored bit-exactly (+str_permanent),
+     divergence persists - the POR-init coverage itself reorders the
+     startup noise (margin print timing, SJM print interleaving) while
+     macro behavior converges exactly.  Any honest startup mechanism
+     inherently cannot reproduce the accidental ordering of force-
+     timed startup.  Acceptance evidence = equivalence documentation
+     + reproducibility invariant + regenerated references.
+   - reproducibility invariant GREEN: two independent identical end-
+     state invocations normalized-byte-IDENTICAL to each other.
+   - reference_logs_r31 regenerated at the end state (15 diags x
+     proto+legacy); r15 retained as historical baseline.

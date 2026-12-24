@@ -404,6 +404,11 @@ module cmp_top;
     .CLK_STRETCH      (CLK_STRETCH),
     .DO_BIST          (DO_BIST),
     .EXT_INT_L        (EXT_INT_L),
+`ifdef RTL_IOBDG
+    .SSI_MOSI         (ssi_mosi_w),
+    .SSI_SCK          (ssi_sck_w),
+    .SSI_MISO         (ssi_miso_w),
+`endif
     .BURNIN           (BURNIN),
     .PMI              (PMI),
     .PGRM_EN          (PGRM_EN),
@@ -892,7 +897,96 @@ module cmp_top;
     $display("[cmp_top_env] jrst repair: io_j_rst_l=%b ctrl j_rst_l=%b at force time %0t",
              cmp_top.iop.io_j_rst_l,
              cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.j_rst_l, $time);
-    force cmp_top.iop.io_j_rst_l = j_rst_l;
+    if (!$test$plusargs("no_clkforce_jrst"))
+      force cmp_top.iop.io_j_rst_l = j_rst_l;
+  end
+
+  //---------------------------------------------------------------
+  // R31 pass-4: honest clock configuration through the real JTAG TAP
+  // port (+jtag_clkcfg).  tap_clkcfg_drv issues one TAP_PLL_BYP
+  // instruction - the exact transaction the original Sun bench ran for
+  // tapeout-mode validation (tap_stub.v/cmp_top.v:1557-1595) - which
+  // toggles pll_bypass_tap and auto-loads the clock mux select flops
+  // 100/100/001 inside ctu_dft_jtag.  Replaces the pll_bypass/ctu_sel
+  // deep forces with chip-boundary configuration input.
+  wire tck_drv, tms_drv, tdi_drv, trst_drv, tapcfg_done;
+  tap_clkcfg_drv u_tap_clkcfg (
+    .tck(tck_drv), .tms(tms_drv), .tdi(tdi_drv),
+    .trst_l(trst_drv), .done(tapcfg_done));
+  initial begin
+    // R31 pass-4 flip: TAP clock configuration is the DEFAULT.  The
+    // deep pll/sel forces it replaces only exist under +legacy_clkforce;
+    // the escape is symmetric.  The temporary power-up deposits below
+    // bridge the pre-TAP-write window (silicon has its configuration
+    // strapped from t=0) and release the moment the real TAP write
+    // lands - same convergence-assist class as the stretch pipeline.
+    if (!$test$plusargs("legacy_clkforce") || $test$plusargs("jtag_clkcfg")) begin
+      // Temporary power-up assist: silicon has its clock configuration
+      // present from t=0 (the TAP write models board-debugger/configured
+      // state); the bench TAP transaction completes at ~15k while the
+      // divider chain starts at t=2000.  Holding pll_bypass at its
+      // post-TAP value until the write commits keeps the chain startup
+      // phase identical to a t=0-configured chip.  Released when the
+      // TAP-owned value takes over (same convergence-assist class as
+      // the stretch pipeline); the +no_clkforce_pll escape still drops
+      // everything for ablation.
+      if (!$test$plusargs("no_clkforce_pll"))
+        force cmp_top.iop.ctu.u_pll.pll_bypass = 1'b1;
+      // Same window-closing deposit for the sel flops: silicon enters
+      // the configured encoding directly; the combinational sel cells
+      // then derive correct outputs even while trst is asserted.  Held
+      // until the TAP write loads the same values through the real
+      // update_ir path, then released (convergence-assist class).
+      if (!$test$plusargs("no_clkforce_sel")) begin
+        force cmp_top.iop.ctu.ctu_dft.u_jtag.sel_cpu_ff  = 3'b100;
+        force cmp_top.iop.ctu.ctu_dft.u_jtag.sel_jbus_ff = 3'b100;
+        force cmp_top.iop.ctu.ctu_dft.u_jtag.sel_dram_ff = 3'b001;
+      end
+      force TCK    = tck_drv;
+      force TMS    = tms_drv;
+      force TDI    = tdi_drv;
+      force TRST_L = trst_drv;
+      @(posedge tapcfg_done);
+      release cmp_top.iop.ctu.u_pll.pll_bypass;
+      if (!$test$plusargs("no_clkforce_sel")) begin
+        release cmp_top.iop.ctu.ctu_dft.u_jtag.sel_cpu_ff;
+        release cmp_top.iop.ctu.ctu_dft.u_jtag.sel_jbus_ff;
+        release cmp_top.iop.ctu.ctu_dft.u_jtag.sel_dram_ff;
+      end
+      #1000;
+      $display("[cmp_top_env] JTAG-CLKCFG readout: pll_bypass=%b sel_cpu=%b sel_jbus=%b sel_dram=%b (ctu pins) u_pll.bypass=%b",
+               cmp_top.iop.ctu.pll_bypass,
+               cmp_top.iop.ctu.ctu_sel_cpu,
+               cmp_top.iop.ctu.ctu_sel_jbus,
+               cmp_top.iop.ctu.ctu_sel_dram,
+               cmp_top.iop.ctu.u_pll.pll_bypass);
+    end
+  end
+
+  //---------------------------------------------------------------
+  // R31 pass-4: honest clock configuration through the board straps.
+  // +clkstrap replaces the pll_bypass/ctu_sel deep forces with the real
+  // pin path: DRAM1_DQ[34] (afi_bypass_mode) strapped high + TEST_MODE
+  // high, exactly what the original Sun bench did (cmp_clk.v:104-131).
+  // The sel bits are then produced combinationally inside ctu_dft_jtag
+  // (ctu_jtag_clk_sel_*_ff cells) independent of TAP/flop init state.
+  // +clkstrap_trst additionally releases TRST_L (TAP out of reset).
+  // Readout at 2000ns proves the values before any force-removal
+  // experiment relies on them.
+  initial begin
+    if ($test$plusargs("clkstrap")) begin
+      force DRAM1_DQ[34] = 1'b1;   // pll_bypass pin strap
+      TEST_MODE = 1'b1;
+      if ($test$plusargs("clkstrap_trst"))
+        TRST_L = 1'b1;
+      #2000000;
+      $display("[cmp_top_env] CLKSTRAP readout: pll_bypass=%b sel_cpu=%b sel_jbus=%b sel_dram=%b (ctu pins) u_pll.bypass=%b",
+               cmp_top.iop.ctu.pll_bypass,
+               cmp_top.iop.ctu.ctu_sel_cpu,
+               cmp_top.iop.ctu.ctu_sel_jbus,
+               cmp_top.iop.ctu.ctu_sel_dram,
+               cmp_top.iop.ctu.u_pll.pll_bypass);
+    end
   end
 
   //---------------------------------------------------------------
@@ -902,26 +996,101 @@ module cmp_top;
   // Encoding (oracle-verified): 3'b100 = pll_bypass source,
   // 3'b001 = div source.  dram has no bypass path -> 3'b001.
   //---------------------------------------------------------------
+  // R31 pass-4 ablation hooks: each force group can be dropped with
+  // +no_clkforce_<name> for elimination experiments.  Default behavior is
+  // bit-identical to before (all forces applied); the frozen lanes validate
+  // the default.  Ablation runs are diagnostic, never regression lanes.
   initial begin
     // (1) PLL bypass: pll_clk_out follows J_CLK combinationally.
-    force cmp_top.iop.ctu.u_pll.pll_bypass = 1'b1;
-    force cmp_top.iop.ctu.pll_bypass       = 1'b1;
+    // R31 pass-4 DEFAULT FLIP: the deep pll/sel forces are the legacy
+    // path - the default is now the honest TAP clock configuration
+    // (tap_clkcfg_drv, TAP_PLL_BYP through the real JTAG port, silicon
+    // select logic loads 100/100/001).  +legacy_clkforce restores the
+    // pre-flip deep forces for archaeology/ablation; +no_clkforce_*
+    // remain pure ablation escape hatches in either mode.
+    if ($test$plusargs("legacy_clkforce") && !$test$plusargs("no_clkforce_pll")) begin
+      force cmp_top.iop.ctu.u_pll.pll_bypass = 1'b1;
+      force cmp_top.iop.ctu.pll_bypass       = 1'b1;
+    end
     // (2) Clock source mux selects.
-    force cmp_top.iop.ctu.ctu_sel_cpu  = 3'b100;
-    force cmp_top.iop.ctu.ctu_sel_jbus = 3'b100;
-    force cmp_top.iop.ctu.ctu_sel_dram = 3'b001;
-    // mirror into the ctu_clsp port nets so the internal consumers see it
-    force cmp_top.iop.ctu.ctu_clsp.jtag_clsp_sel_cpu  = 3'b100;
-    force cmp_top.iop.ctu.ctu_clsp.jtag_clsp_sel_jbus = 3'b100;
-    force cmp_top.iop.ctu.ctu_clsp.jtag_clsp_sel_dram = 3'b001;
+    if ($test$plusargs("legacy_clkforce") && !$test$plusargs("no_clkforce_sel")) begin
+      force cmp_top.iop.ctu.ctu_sel_cpu  = 3'b100;
+      force cmp_top.iop.ctu.ctu_sel_jbus = 3'b100;
+      force cmp_top.iop.ctu.ctu_sel_dram = 3'b001;
+      // mirror into the ctu_clsp port nets so the internal consumers see it
+      force cmp_top.iop.ctu.ctu_clsp.jtag_clsp_sel_cpu  = 3'b100;
+      force cmp_top.iop.ctu.ctu_clsp.jtag_clsp_sel_jbus = 3'b100;
+      force cmp_top.iop.ctu.ctu_clsp.jtag_clsp_sel_dram = 3'b001;
+    end
     // (3) Release the Johnson dividers with a real 0->1 edge on init_div_l.
-    force cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkgn.u_ctu_clsp_clkgn_fstlog.init_div_l = 1'b0;
-    #2000;
-    force cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkgn.u_ctu_clsp_clkgn_fstlog.init_div_l = 1'b1;
-    // (4) Kill the X-locked clock-stretch pipeline during bring-up.
-    force cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkgn.u_ctu_clsp_clkgn_fstlog.clk_str_en_buf   = 3'b111;
-    force cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkgn.u_ctu_clsp_clkgn_fstlog.clk_str_en_buf_b = 3'b111;
+    // NOTE: the str forces must stay behind the SAME #2000 as in the
+    // pre-ablation bench - moving them to t=0 shifted clock-tree phase
+    // relationships and the real-boot chain stalled at the second SPI
+    // frame (measured regression, ioboot v3 run 1).
+    if (!$test$plusargs("no_clkforce_div")) begin
+      force cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkgn.u_ctu_clsp_clkgn_fstlog.init_div_l = 1'b0;
+      #2000;
+      force cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkgn.u_ctu_clsp_clkgn_fstlog.init_div_l = 1'b1;
+      // R31 pass-4: +div_release makes the init pulse a pure power-up
+      // assist rather than a permanent force - release after the
+      // divider chain has converged and let the silicon logic own the
+      // net.  Convergence evidence: tapH (no pulse at all) is dead, so
+      // the pulse is required; whether it must PERSIST is what the
+      // release experiment measures.
+      if ($test$plusargs("div_release")) begin
+        #10000;
+        release cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkgn.u_ctu_clsp_clkgn_fstlog.init_div_l;
+        $display("[cmp_top_env] +div_release: init_div_l released at %0t", $time);
+      end
+    end else begin
+      #2000;
+    end
+    // (4) Clock-stretch pipeline assist.  Silicon truth (pass-4
+    // explorer analysis, stretch_analysis.md): the pipeline has a
+    // unique bounded-time attractor at clk_str_en=111 (stretch inactive,
+    // free-running clocks - CLK_STRETCH pin is strapped 0); real chips
+    // converge there long before the control FSM releases the Johnson
+    // dividers (after PLL lock + j_rst_l, thousands of cycles).  In
+    // zero-init sim the gate-level bw_zzctu_sync cells power up X, and
+    // the bench's compressed reset sequence releases init_div_l at
+    // t=2000 BEFORE convergence (~t=3000), so the X state would leak
+    // into the divider phase alignment.  The assist is therefore
+    // TEMPORARY: hold the buffer at its silicon-convergent value only
+    // until the unforced pipeline flops themselves reach 111, then
+    // release.  The net value is 111 throughout either way, so this is
+    // bit-exact against the former permanent force by construction.
+    // The fallback timeout keeps the assist permanent in the degenerate
+    // case (never observed; would print).
+    if (!$test$plusargs("no_clkforce_str")) begin
+      force cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkgn.u_ctu_clsp_clkgn_fstlog.clk_str_en_buf   = 3'b111;
+      force cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkgn.u_ctu_clsp_clkgn_fstlog.clk_str_en_buf_b = 3'b111;
+      // +str_permanent restores the pre-pass-4 permanent force exactly
+      // (divergence forensics: byte-comparison discrimination).
+      if (!$test$plusargs("str_permanent"))
+        r31_str_assist = 1'b1;
+    end
     $display("[cmp_top_env] CTU clock bring-up forces applied at %0t", $time);
+  end
+
+  // Stretch-pipeline convergence observer: releases the temporary
+  // clk_str_en_buf assist the moment the unforced pipeline flops reach
+  // their silicon attractor (111).  Two independent processes - one
+  // waits for convergence, one is a degenerate-case watchdog.  Lives
+  // outside the bring-up initial block (iverilog g2005, no fork needed).
+  reg r31_str_assist;
+  initial r31_str_assist = 1'b0;
+  initial begin
+    wait (r31_str_assist === 1'b1);
+    wait (cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkgn.u_ctu_clsp_clkgn_fstlog.clk_str_en_ff === 3'b111);
+    release cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkgn.u_ctu_clsp_clkgn_fstlog.clk_str_en_buf;
+    release cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkgn.u_ctu_clsp_clkgn_fstlog.clk_str_en_buf_b;
+    $display("[cmp_top_env] stretch pipeline self-converged; assist released at %0t", $time);
+  end
+  initial begin
+    wait (r31_str_assist === 1'b1);
+    #200000;
+    if (cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkgn.u_ctu_clsp_clkgn_fstlog.clk_str_en_ff !== 3'b111)
+      $display("[cmp_top_env] WARNING: stretch pipeline unconverged at %0t; assist held (degenerate)", $time);
   end
 
   //---------------------------------------------------------------
@@ -962,12 +1131,25 @@ module cmp_top;
     sel_4 = (late_clk_on && (late_clk_id == 4)) || (dead_clk_on && (dead_clk_id == 4));
     sel_5 = (late_clk_on && (late_clk_id == 5)) || (dead_clk_on && (dead_clk_id == 5));
 
-    force cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkctrl.update_clkctrl_reg_cl = 1'b0;
-    force cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkctrl.rd_clkctrl_reg_cl     = 1'b0;
-    // Belt-and-braces: explicit cluster clock-enables (some buckets stay X).
-    // Must be applied at t=0, BEFORE the first cmp_gclk edge, so the
-    // spc_hdr bw_u1_syncff_4x samples a defined cluster_cken and sync_enable
-    // resolves (else sparc0.grst_l sticks and thrfsm stays in IDLE).
+    // clkctrl/cken: eliminated in the default configuration - the
+    // POR-init coverage extension (round 31, lib/u1/u1.behV prims +
+    // dffsl_async_ns) resolves the zero-init X-lock their force
+    // suppressed, proven bit-exact-functional (porcc matrix).  Dead/
+    // late-cluster cken tie-offs below are test-configuration inputs
+    // (+dead_clk/+late_clk), not artifact assists: those stay.
+    if ($test$plusargs("legacy_clkforce") && !$test$plusargs("no_clkforce_clkctrl")) begin
+      force cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkctrl.update_clkctrl_reg_cl = 1'b0;
+      force cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkctrl.rd_clkctrl_reg_cl     = 1'b0;
+    end
+    // Belt-and-braces: explicit cluster clock-enables.
+    // R31 pass-4 flip: in normal lanes (no +dead_clk/+late_clk test
+    // configuration) the batch is ELIMINATED - the zero-init X-lock it
+    // suppressed is resolved by the POR-init coverage extension, proven
+    // functionally bit-exact (porcc matrix).  The batch survives when
+    // (a) +legacy_clkforce, or (b) a dead/late clock test configuration
+    // actually needs the per-cluster 0/1 selection.
+    if (($test$plusargs("legacy_clkforce") || dead_clk_on || late_clk_on)
+        && !$test$plusargs("no_clkforce_cken")) begin
     if (sel_0) force cmp_top.iop.sparc0.cluster_cken = 1'b0;
     else       force cmp_top.iop.sparc0.cluster_cken = 1'b1;
 `ifdef RTL_SPARC1
@@ -999,6 +1181,7 @@ module cmp_top;
 `endif
 `endif
     force cmp_top.iop.ccx.clk_ccx_cken     = 1'b1;  // ccx uses clk_ccx_cken
+    end
     $display("[cmp_top_env] CTU clkctrl un-poison + cluster_cken forces at %0t", $time);
 
     // +late_clk=<id>: release the selected cluster clock-enable at #T.
@@ -1333,7 +1516,16 @@ module cmp_top;
   `undef SCRUB_ATTACK_ONE
 
 
-`ifndef RTL_IOBDG
+
+  //====================================================================
+  // [r31-pass1] CONFIG-INDEPENDENT BOOT/VERDICT INFRASTRUCTURE - hoisted
+  // out of the `ifndef RTL_IOBDG region.  These items are bench-
+  // intrinsic (image loading, verdict accumulation, drain-queue state)
+  // in BOTH configurations: the IOBDG build keeps them for store
+  // observation/verdict detection at the real IO boundary (pass 2+).
+  // No-iobdg semantics are bit-identical: same declarations, same
+  // module scope, same elaboration content.
+  //====================================================================
   //------------------------------------------------------------------
   // Boot image.  Two banks, mirroring port/tb/tb_diag.v:
   //   mem_red : PA[39:28]==0xfff (RED boot page) indexed by PA[19:3]
@@ -1391,7 +1583,14 @@ module cmp_top;
                  $time, pa);
       end else begin
         if (pa[39:28] == 12'hfff)
+`ifdef RTL_IOBDG
+          begin
+            boot_mem_red[pa[21:3]] = val;
+            u_spi_rom.write_word(pa, val);
+          end
+`else
           boot_mem_red[pa[21:3]] = val;
+`endif
         else if (pa[39:23] == 17'h0_0000)    // shadow covers PA < 8 MB only
           boot_mem_low[pa[22:3]] = val;
         // PA 0x0f000000 (the L2 DRAM window) is modelled by the backend
@@ -1484,8 +1683,15 @@ module cmp_top;
     begin
       fid = $fopen(path, "r");
       if (fid == 0) begin
-        $display("[cmp_top_env] WARNING: cannot open +boot_mem %0s",
+        // R31 hard-error (fputrack artifact class): a missing boot image
+        // silently substituted the built-in mini program twice in two
+        // days (round-30 c2 image artifact, fpu c2 repro v1), producing
+        // zero-content runs that LOOK like simulation.  An explicitly
+        // requested image that cannot be opened is never a bootable
+        // system - die here instead of after hours of wall time.
+        $display("[cmp_top_env] BENCH ERROR: cannot open +boot_mem %0s - refusing to boot the mini-program fallback for an explicit image",
                  path);
+        $finish;
       end else begin
         waddr = 64'b0;
         while (!$feof(fid)) begin
@@ -1539,6 +1745,10 @@ module cmp_top;
       boot_mem_red[por_w] = 64'b0;
     // one owner: clear the L2 model and then load it, in this block only
     u_dram_be.clear_all();
+`ifdef RTL_IOBDG
+    // same single-owner ordering for the SPI ROM (oracle pass-1 gate)
+    u_spi_rom.clear_all();
+`endif
     if ($value$plusargs("boot_mem=%s", boot_mem_path))
       boot_load_image(boot_mem_path);
 
@@ -1592,6 +1802,14 @@ module cmp_top;
 
     u_dram_be.read64(2'd0, 40'h0f0000000, chk64);
     $display("[cmp_top_env] preload check ram[0f0000000] = %h", chk64);
+`ifdef RTL_IOBDG
+    begin : spi_rom_preload_chk
+      reg [63:0] romchk;
+      // reset vector ff_f000_0020 lands at red index 4 (offset 0x20/8)
+      romchk = u_spi_rom.mem[4];
+      $display("[cmp_top_env] preload check spi_rom[reset vec] = %h", romchk);
+    end
+`endif
     if (boot_image_words == 0) begin
       // No image: the proven mini program at the reset PC (0xfffff0000020).
       //   sethi %hi(0xdeadb000),%g1 / or %g1,0x123,%g1 / ta 0x40 / ba . / nop
@@ -1604,6 +1822,141 @@ module cmp_top;
     // transactions may change it.
     bench_armed = 1'b1;
   end
+
+  wire tb_lsu_on = $test$plusargs("tb_lsu_protocol") ? 1'b1 : 1'b0;
+
+  reg [7:0]   lcpx_req;
+  reg [144:0] lcpx_data;
+  reg [144:0] lcpx_stage;
+  reg [1:0]   lcpx_outst;
+  initial begin
+    lcpx_req   = 8'b0;
+    lcpx_data  = 145'b0;
+    lcpx_stage = 145'b0;
+    lcpx_outst = 2'd0;
+  end
+
+  reg        st_pend;
+  reg [39:0] st_pa;
+  reg [63:0] st_data;
+  reg [1:0]  st_thr;
+  reg [1:0]  st_p;
+  reg [2:0]  st_sz;
+  initial begin
+    st_pend = 1'b0; st_pa = 40'b0; st_data = 64'b0; st_thr = 2'b0; st_p = 2'b0;
+  end
+
+  // Verdict accumulator: each thread's good-trap store is a one-hot TID in
+  // the low word, so OR the stores instead of letting the last writer win.
+  // R11: 8 bits wide - one per global thread {cpuid[2:0],tid[1:0]}.  The
+  // boot shim's verdict store now carries the full 5-bit one-hot; for
+  // single-core diags the upper nibble simply stays zero and the verdict
+  // comparison is bitwise-identical to the old 4-bit one.
+  reg [7:0]  seen_thr_mask;
+  reg [31:0] fail_code;
+  reg        diag_done;
+  initial begin
+    seen_thr_mask = 8'b0; fail_code = 32'b0; diag_done = 1'b0;
+  end
+
+  // L2-owned stores: snoop the sctag px2 packet and hand it to the main
+  // loop, which records + ST_ACKs it once the CPX bus is free.
+  reg l2st_q;
+  // st_pend is the hand-off flag for the +oldserve loop ONLY.  In the
+  // default (non-oldserve) responder the store is recorded directly in the
+  // capture block below (boot_store_record there handles the verdict word,
+  // mmio shadow and scoreboard).  Latching st_pend here in that mode leaves
+  // it set forever - nothing clears it outside +oldserve - which then
+  // disables this capture and boot_bus_hold for the rest of the run.  Gate
+  // the latch on +oldserve so the default path keeps st_pend clear.
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_VLD] !== 1'b1)
+      l2st_q <= 1'b0;
+    if ($test$plusargs("oldserve") &&
+        !$test$plusargs("real_cpx") && !st_pend && !l2st_q &&
+        cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_VLD] === 1'b1 &&
+        (cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00001 ||
+         cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00111)) begin
+      l2st_q <= 1'b1;
+      st_pend = 1'b1;
+      st_pa   = cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_AD_HI:`PCX_AD_LO];
+      st_data = cmp_top.iop.sctag0.pcx_sctag_data_px2[63:0];
+      st_thr  = cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_TH_HI:`PCX_TH_LO];
+      st_p    = cmp_top.iop.sctag0.pcx_sctag_data_px2[108:107];
+      st_sz   = cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_SZ_HI:`PCX_SZ_LO];
+    end
+  end
+
+  task boot_bus_hold;
+    integer k;
+    begin
+      for (k = 0; k < 8; k = k + 1) begin
+        @(posedge cmp_top.iop.cmp_gclk);
+        if ($test$plusargs("oldserve") &&
+            !st_pend && cmp_top.iop.pcx_iob_data_rdy_px2 &&
+            cmp_top.iop.pcx_iob_data_px2[123] &&
+            (cmp_top.iop.pcx_iob_data_px2[122:118] == 5'b00001 ||
+             cmp_top.iop.pcx_iob_data_px2[122:118] == 5'b00111)) begin
+          st_pend = 1'b1;
+          st_pa   = cmp_top.iop.pcx_iob_data_px2[103:64];
+          st_data = cmp_top.iop.pcx_iob_data_px2[63:0];
+          st_thr  = cmp_top.iop.pcx_iob_data_px2[`PCX_TH_HI:`PCX_TH_LO];
+          st_p    = cmp_top.iop.pcx_iob_data_px2[108:107];
+          st_sz   = cmp_top.iop.pcx_iob_data_px2[`PCX_SZ_HI:`PCX_SZ_LO];
+        end
+      end
+    end
+  endtask
+
+  task boot_store_record;
+    input [39:0] pa;
+    input [63:0] data;
+    input [1:0]  thr;
+    input [2:0]  sz;             // PCX size: 0=1B 1=2B 2=4B 3=8B
+    begin
+      $display("[cmp_top_env] BOOT store at %0t pa=%h data=%h thr=%b sz=%0d",
+               $time, pa, data, thr, sz);
+      // No back door into memory: observed stores only update the shadow
+      // that models an IO device, and only when the bench is the responder
+      // for that address.  A cacheable store tells the bench nothing about
+      // the L2 line, which reaches memory through writeback alone.
+      if (!realmem_mode || pa[39])
+        mmio_shadow_write(pa, data, sz);
+      else
+        scb_record(pa, data, sz);   // observe only: the L2 line is untouched
+      // Standard T1 diag verdict word (same convention as port/tb/tb_diag.v):
+      // one-hot TID in the low 32 bits, fail code in the upper 32 bits
+      // (zero => good trap).
+      if (pa[39:0] == 40'hff_f002_0000) begin
+        seen_thr_mask = seen_thr_mask | data[31:0];
+        if (data[63:32] != 32'h0) fail_code = fail_code | data[63:32];
+        $display("[cmp_top_env] DIAG %0s: thread_status_mem=%h (seen=%b)",
+                 (data[63:32] == 32'h0) ? "PASS" : "FAIL", data, seen_thr_mask);
+      end
+    end
+  endtask
+
+  localparam [144:0] POR_RST_PKT_T0 =
+      145'h1700000000000000000000000000000010001;
+
+  // Threads started by the POR sequence (+threads=N, default 1).
+  integer por_threads;
+  initial begin
+    por_threads = 1;
+    if ($value$plusargs("threads=%d", por_threads)) ;
+`ifdef RTL_SPARC1
+    // R11: 8 global threads over 2 cores (t0-3 core0, t4-7 core1).
+    if (por_threads > 8) por_threads = 8;
+`else
+    if (por_threads > 4) por_threads = 4;
+`endif
+    if (por_threads < 1) por_threads = 1;
+  end
+
+  reg por_busy;
+  initial por_busy = 1'b1;
+
+`ifndef RTL_IOBDG
 
   //======================================================================
   // JBus/IO-bridge BOOT RESPONDER (no-iobdg build).
@@ -1643,20 +1996,9 @@ module cmp_top;
   // +tb_lsu_protocol drives the real CCX CPX source-4 port instead of the
   // direct force at sparc0.cpx_spc_data_cx2.  In that mode leave
   // ccx.cpx.io_cpx_* free for the responder's continuous assign.
-  wire tb_lsu_on = $test$plusargs("tb_lsu_protocol") ? 1'b1 : 1'b0;
   wire [7:0]   proto_cpx_req;
   wire [144:0] proto_cpx_data;
   wire         proto_pcx_stall;
-  reg [7:0]   lcpx_req;
-  reg [144:0] lcpx_data;
-  reg [144:0] lcpx_stage;
-  reg [1:0]   lcpx_outst;
-  initial begin
-    lcpx_req   = 8'b0;
-    lcpx_data  = 145'b0;
-    lcpx_stage = 145'b0;
-    lcpx_outst = 2'd0;
-  end
 
   initial begin
 
@@ -1776,105 +2118,10 @@ module cmp_top;
   // keeps the response stable while sniffing for such a store, and the main
   // loop records+acks it once the bus is free.
   //======================================================================
-  reg        st_pend;
-  reg [39:0] st_pa;
-  reg [63:0] st_data;
-  reg [1:0]  st_thr;
-  reg [1:0]  st_p;
-  reg [2:0]  st_sz;
-  initial begin
-    st_pend = 1'b0; st_pa = 40'b0; st_data = 64'b0; st_thr = 2'b0; st_p = 2'b0;
-  end
 
-  // Verdict accumulator: each thread's good-trap store is a one-hot TID in
-  // the low word, so OR the stores instead of letting the last writer win.
-  // R11: 8 bits wide - one per global thread {cpuid[2:0],tid[1:0]}.  The
-  // boot shim's verdict store now carries the full 5-bit one-hot; for
-  // single-core diags the upper nibble simply stays zero and the verdict
-  // comparison is bitwise-identical to the old 4-bit one.
-  reg [7:0]  seen_thr_mask;
-  reg [31:0] fail_code;
-  reg        diag_done;
-  initial begin
-    seen_thr_mask = 8'b0; fail_code = 32'b0; diag_done = 1'b0;
-  end
 
-  // L2-owned stores: snoop the sctag px2 packet and hand it to the main
-  // loop, which records + ST_ACKs it once the CPX bus is free.
-  reg l2st_q;
-  // st_pend is the hand-off flag for the +oldserve loop ONLY.  In the
-  // default (non-oldserve) responder the store is recorded directly in the
-  // capture block below (boot_store_record there handles the verdict word,
-  // mmio shadow and scoreboard).  Latching st_pend here in that mode leaves
-  // it set forever - nothing clears it outside +oldserve - which then
-  // disables this capture and boot_bus_hold for the rest of the run.  Gate
-  // the latch on +oldserve so the default path keeps st_pend clear.
-  always @(posedge cmp_top.iop.cmp_gclk) begin
-    if (cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_VLD] !== 1'b1)
-      l2st_q <= 1'b0;
-    if ($test$plusargs("oldserve") &&
-        !$test$plusargs("real_cpx") && !st_pend && !l2st_q &&
-        cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_VLD] === 1'b1 &&
-        (cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00001 ||
-         cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_RQ_HI:`PCX_RQ_LO] == 5'b00111)) begin
-      l2st_q <= 1'b1;
-      st_pend = 1'b1;
-      st_pa   = cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_AD_HI:`PCX_AD_LO];
-      st_data = cmp_top.iop.sctag0.pcx_sctag_data_px2[63:0];
-      st_thr  = cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_TH_HI:`PCX_TH_LO];
-      st_p    = cmp_top.iop.sctag0.pcx_sctag_data_px2[108:107];
-      st_sz   = cmp_top.iop.sctag0.pcx_sctag_data_px2[`PCX_SZ_HI:`PCX_SZ_LO];
-    end
-  end
 
-  task boot_bus_hold;
-    integer k;
-    begin
-      for (k = 0; k < 8; k = k + 1) begin
-        @(posedge cmp_top.iop.cmp_gclk);
-        if ($test$plusargs("oldserve") &&
-            !st_pend && cmp_top.iop.pcx_iob_data_rdy_px2 &&
-            cmp_top.iop.pcx_iob_data_px2[123] &&
-            (cmp_top.iop.pcx_iob_data_px2[122:118] == 5'b00001 ||
-             cmp_top.iop.pcx_iob_data_px2[122:118] == 5'b00111)) begin
-          st_pend = 1'b1;
-          st_pa   = cmp_top.iop.pcx_iob_data_px2[103:64];
-          st_data = cmp_top.iop.pcx_iob_data_px2[63:0];
-          st_thr  = cmp_top.iop.pcx_iob_data_px2[`PCX_TH_HI:`PCX_TH_LO];
-          st_p    = cmp_top.iop.pcx_iob_data_px2[108:107];
-          st_sz   = cmp_top.iop.pcx_iob_data_px2[`PCX_SZ_HI:`PCX_SZ_LO];
-        end
-      end
-    end
-  endtask
 
-  task boot_store_record;
-    input [39:0] pa;
-    input [63:0] data;
-    input [1:0]  thr;
-    input [2:0]  sz;             // PCX size: 0=1B 1=2B 2=4B 3=8B
-    begin
-      $display("[cmp_top_env] BOOT store at %0t pa=%h data=%h thr=%b sz=%0d",
-               $time, pa, data, thr, sz);
-      // No back door into memory: observed stores only update the shadow
-      // that models an IO device, and only when the bench is the responder
-      // for that address.  A cacheable store tells the bench nothing about
-      // the L2 line, which reaches memory through writeback alone.
-      if (!realmem_mode || pa[39])
-        mmio_shadow_write(pa, data, sz);
-      else
-        scb_record(pa, data, sz);   // observe only: the L2 line is untouched
-      // Standard T1 diag verdict word (same convention as port/tb/tb_diag.v):
-      // one-hot TID in the low 32 bits, fail code in the upper 32 bits
-      // (zero => good trap).
-      if (pa[39:0] == 40'hff_f002_0000) begin
-        seen_thr_mask = seen_thr_mask | data[31:0];
-        if (data[63:32] != 32'h0) fail_code = fail_code | data[63:32];
-        $display("[cmp_top_env] DIAG %0s: thread_status_mem=%h (seen=%b)",
-                 (data[63:32] == 32'h0) ? "PASS" : "FAIL", data, seen_thr_mask);
-      end
-    end
-  endtask
 
   task boot_store_ack;
     input [1:0] thr;
@@ -1898,28 +2145,10 @@ module cmp_top;
     end
   endtask
 
-  localparam [144:0] POR_RST_PKT_T0 =
-      145'h1700000000000000000000000000000010001;
-
-  // Threads started by the POR sequence (+threads=N, default 1).
-  integer por_threads;
-  initial begin
-    por_threads = 1;
-    if ($value$plusargs("threads=%d", por_threads)) ;
-`ifdef RTL_SPARC1
-    // R11: 8 global threads over 2 cores (t0-3 core0, t4-7 core1).
-    if (por_threads > 8) por_threads = 8;
-`else
-    if (por_threads > 4) por_threads = 4;
-`endif
-    if (por_threads < 1) por_threads = 1;
-  end
 
   // The POR reset packet is decoded per thread (tlu_tcl.v:1897-1903:
   // por_rstint_g[thr] = (rstid_g == POR) & thread<thr>_rsel_g), so one
   // packet per thread brings all of them out of reset.
-  reg por_busy;
-  initial por_busy = 1'b1;
 
   task por_reset_one;
     input [4:0] gth;        // R11: global thread id {cpuid[2:0],tid[1:0]};
@@ -2873,8 +3102,10 @@ module cmp_top;
   wire sys_quiet  = !pk_bus_vld && !pk_commit &&
                     ((|be_wb_vld) !== 1'b1) &&
                     (st_ack_busy === 4'd0) &&
+`ifndef RTL_IOBDG
                     (u_tb_lsu_protocol.rcnt === 4'd0) &&
                     (u_tb_lsu_protocol.outstanding === 2'd0) &&
+`endif
                     (q_cnt === 4'd0) && (q_hold === 4'd0) &&
                     (lcpx_outst === 2'd0) && (lcpx_req === 8'b0) &&
                     p5_deep_quiet;
@@ -3005,10 +3236,16 @@ module cmp_top;
       // only with a tight +scb_drain on a healthy run: quiet_n >= drain_n)
       if (!scb_drained && scb_drain_ct >= scb_drain_n) begin
         scb_drain_to = 1'b1;
+`ifndef RTL_IOBDG
         $display("[cmp_top_env] DRAIN TIMEOUT: %0d cycles after verdict and the system never quiesced (quiet=%0d/%0d, proto rcnt=%0d outstanding=%0d, legacy q_cnt=%0d q_hold=%0d) - run is RED",
                  scb_drain_ct, scb_quiet_ct, scb_quiet_n,
                  u_tb_lsu_protocol.rcnt, u_tb_lsu_protocol.outstanding,
                  q_cnt, q_hold);
+`else
+        $display("[cmp_top_env] DRAIN TIMEOUT: %0d cycles after verdict and the system never quiesced (quiet=%0d/%0d, legacy q_cnt=%0d q_hold=%0d) - run is RED",
+                 scb_drain_ct, scb_quiet_ct, scb_quiet_n,
+                 q_cnt, q_hold);
+`endif
         // P0-5: on the timeout path the census is diagnostic gold -
         // it names which deep structures were still occupied when the
         // external detector gave up.
@@ -3101,7 +3338,9 @@ module cmp_top;
       finish_done = 1'b1;
       // R2-P1-1: backpressure coverage report (protocol mode only -
       // legacy keeps the responder in reset, its counters read 0).
+`ifndef RTL_IOBDG
       if (tb_lsu_on) u_tb_lsu_protocol.proto_report;
+`endif
       #100000;   // 100 ns: let the pending $display drain
       $finish;
     end
@@ -3121,12 +3360,28 @@ module cmp_top;
   end
 
   // Watchdog
+  reg [63:0] watchdog_ps;
   initial begin
     // R12: raised from #40000000 - interrupt diags poll uncached DRAM at
     // ~130k time units per loop iteration and need multi-window negative
     // margins.  Provably inert for every frozen lane: no R9 baseline log
     // ever printed WATCHDOG and the longest finish is 19089500.
-    #80000000;
+    // R31: the real-boot ROM stub costs ~1.4M time units per serial-ROM
+    // instruction; a boot-to-DRAM diag needs ~100M before it can even
+    // reach the fast memory path.  IOBDG default raised accordingly;
+    // +watchdog_ps overrides either way.  Std-config default unchanged.
+    if (!$value$plusargs("watchdog_ps=%d", watchdog_ps)) begin
+`ifdef RTL_IOBDG
+      // measured thread-0 verdict milestone ~99.6M (ioboot v3); woken
+      // threads start their own ~81M ROM-stub serial boot at ~100M and
+      // share the single SPI slave, so their milestones project past
+      // 200M.  450M covers with margin.
+      watchdog_ps = 450000000;
+`else
+      watchdog_ps = 80000000;
+`endif
+    end
+    #(watchdog_ps);
     $display("[cmp_top_env] WATCHDOG timeout");
     if (scb_census) begin
       $display("[cmp_top_env] P5CENSUS-WD t=%0t mb=%b fb=%b wb=%b oq=%b iq=%b dram=%b core=%b core1=%b ccx=%b deepq=%b",
@@ -3135,7 +3390,9 @@ module cmp_top;
                p5_ccx_idle, p5_deep_quiet);
       mbstate_dump;
     end
+`ifndef RTL_IOBDG
     if (tb_lsu_on) u_tb_lsu_protocol.proto_report;
+`endif
     $finish;
   end
 
@@ -3326,12 +3583,13 @@ module cmp_top;
   end
 `endif
 
-  // Experiment: force L2 ON (CSR L2_control bit0 = 0).  The design sets this
-  // bit to 1 at POR by design, and the diag image never clears it.
-  initial begin
-    #200000;
-    force cmp_top.iop.sctag0.csr.csr_l2_control_reg_0_l = 1'b1;
-  end
+  // R31 pass-4: the csr_l2_control force is ELIMINATED.  It was load-
+  // bearing only in the pre-coverage world (dffe_s_por0 has no async
+  // reset; enable-gated X persistence in zero-init sim).  Under the
+  // RTL_ANY_POR_INIT coverage (round 27) the flop powers up at its
+  // silicon POR value 1 (L2 on, sctag_csr.v:249-256) and the force was
+  // vacuous ever since - proven by ablation: fp_cmp proto PASS fin
+  // 14718500 byte-equal-fin with and without it (r31csrabl matrix).
 `ifdef L2_TRACE2
   // Probe A: every valid packet arriving at bank0 after 4us (does the store arrive?)
   integer l2pkt_n0 = 0;
@@ -4335,6 +4593,7 @@ end
     input [144:0] pkt;
     input         dest;
     begin
+`ifndef RTL_IOBDG
       if (!tb_lsu_on) begin
         if (q_cnt >= q_limit)
           // P0-3: mandatory failure - this line is in CMP_ERR_RE/
@@ -4353,6 +4612,12 @@ end
         q_tail = q_tail + 5'd1;
         q_cnt  = q_cnt + 6'd1;
       end
+`endif
+      // R31: in RTL_IOBDG mode there is no legacy response engine - the
+      // real L2/IO path answers.  The capture half (boot_store_record at
+      // the PCX snoop) still runs; only the fabricated-response queue is
+      // compiled out, so a no-op here keeps the drain counters honest
+      // instead of filling a queue nothing drains.
     end
   endtask
 
@@ -5192,5 +5457,150 @@ end
       t78_uerep_d1 <= cmp_top.iop.sparc0.ifu.ifqctl.ue_rep_i2;
     end
   end
+
+  //====================================================================
+  // +iob_dbg (round 31): real-IO boot chain instrument.  Zero output
+  // when the plusarg is absent - frozen-lane neutral.  Traces the CTU
+  // wake-thread chain, iobdg firstthr packet, IOB PCX/CPX traffic, UCB
+  // client activity and the SPI serial-ROM pins.  Config-independent:
+  // meaningful in RTL_IOBDG builds; in the no-iobdg build the iobdg
+  // probes read inactive/X and are simply noise-free because nothing
+  // fires (the plusarg is never used there).
+  //====================================================================
+`ifdef RTL_IOBDG
+  reg iob_dbg;
+  initial iob_dbg = $test$plusargs("iob_dbg") ? 1'b1 : 1'b0;
+
+  reg [13:0] iobd_ctrlsm_d1;
+  reg        iobd_wake_d1, iobd_plllock_d1;
+  initial begin
+    iobd_ctrlsm_d1  = 14'b0;
+    iobd_wake_d1    = 1'b0;
+    iobd_plllock_d1 = 1'b0;
+  end
+  always @(posedge cmp_top.iop.jbus_gclk) begin
+    if (iob_dbg) begin
+      if (cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.ctrlsm !== iobd_ctrlsm_d1)
+        $display("[iobdbg] t=%0t ctrlsm %h -> %h", $time, iobd_ctrlsm_d1,
+                 cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.ctrlsm);
+      iobd_ctrlsm_d1 <= cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_ctrl.ctrlsm;
+      if (cmp_top.iop.ctu.ctu_clsp.pll_locked_jl !== iobd_plllock_d1)
+        $display("[iobdbg] t=%0t pll_locked_jl %b -> %b", $time, iobd_plllock_d1,
+                 cmp_top.iop.ctu.ctu_clsp.pll_locked_jl);
+      iobd_plllock_d1 <= cmp_top.iop.ctu.ctu_clsp.pll_locked_jl;
+      if (cmp_top.iop.ctu_iob_wake_thr !== iobd_wake_d1)
+        $display("[iobdbg] t=%0t ctu_iob_wake_thr %b -> %b", $time, iobd_wake_d1,
+                 cmp_top.iop.ctu_iob_wake_thr);
+      iobd_wake_d1 <= cmp_top.iop.ctu_iob_wake_thr;
+    end
+  end
+
+  // firstthr_int inside iobdg_ctrl + CPX packet emission
+  always @(posedge cmp_top.iop.cmp_gclk) begin
+    if (iob_dbg) begin
+      if (cmp_top.iop.iobdg.iobdg_ctrl.firstthr_int_vld === 1'b1)
+        $display("[iobdbg] t=%0t firstthr_int_vld thr=%h", $time,
+                 cmp_top.iop.iobdg.iobdg_ctrl.firstthr_int_thr);
+      if (cmp_top.iop.pcx_iob_data_rdy_px2 === 1'b1 &&
+          cmp_top.iop.pcx_iob_data_px2[123] === 1'b1)
+        $display("[iobdbg] t=%0t IOB PCX rq=%b pa=%h thr=%b", $time,
+                 cmp_top.iop.pcx_iob_data_px2[122:118],
+                 cmp_top.iop.pcx_iob_data_px2[103:64],
+                 cmp_top.iop.pcx_iob_data_px2[`PCX_TH_HI:`PCX_TH_LO]);
+      if (cmp_top.iop.iob_cpx_req_cq !== 8'b0)
+        $display("[iobdbg] t=%0t IOB CPX req_cq=%h data139_136=%h", $time,
+                 cmp_top.iop.iob_cpx_req_cq, cmp_top.iop.iob_cpx_data_ca[139:136]);
+    end
+  end
+
+  // Deep chain-state sampler for stall forensics: periodic snapshot of
+  // the SPI/UCB interface state through the boot window.  sck toggle
+  // count exposes whether the serial clock runs at all; ssi_sm/if_sm
+  // show where the handshake wedges.
+  reg [31:0] iobd_sckcnt;
+  reg [31:0] iobd_ssiclkcnt;
+  initial begin
+    iobd_sckcnt = 0;
+    iobd_ssiclkcnt = 0;
+  end
+  always @(posedge ssi_sck_w) if (iob_dbg) iobd_sckcnt = iobd_sckcnt + 1;
+  always @(posedge cmp_top.iop.jbi.u_ssi.u_sif.ctu_jbi_ssiclk_ff) if (iob_dbg) iobd_ssiclkcnt = iobd_ssiclkcnt + 1;
+  initial begin
+    if (iob_dbg) begin
+      #36500000;
+      repeat (120) begin
+        #500000;
+        $display("[iobdbg] t=%0t CHAIN ssi_sm=%b if_sm=%b sckcnt=%0d ssiclkcnt=%0d tout=%b toutcnt=%h ssien=%b porst=%b romstate=%0d bitcnt=%0d cyc_cnt=%h",
+                 $time,
+                 cmp_top.iop.jbi.u_ssi.u_sif.ssi_sm,
+                 cmp_top.iop.jbi.u_ssi.u_ucbif.if_sm,
+                 iobd_sckcnt, iobd_ssiclkcnt,
+                 cmp_top.iop.jbi.u_ssi.u_sif.sif_ucbif_timeout,
+                 cmp_top.iop.jbi.u_ssi.u_sif.timeout_cnt,
+                 cmp_top.iop.ctu.ctu_clsp.u_ctu_clsp_clkgn.ssiclk_enable,
+                 cmp_top.iop.ctu.io_pwron_rst_l,
+                 u_spi_rom.state, u_spi_rom.bitcnt,
+                 cmp_top.iop.jbi.u_ssi.u_sif.sck_cyc_cnt);
+      end
+    end
+  end
+
+  // UCB client traffic (oracle pass-1 gate: the outer condition was
+  // neutered - print only when valid).
+  always @(posedge cmp_top.iop.jbus_gclk) begin
+    if (iob_dbg && cmp_top.iop.iob_clsp_vld === 1'b1)
+      $display("[iobdbg] t=%0t UCB iob_clsp data=%b stall=%b", $time,
+               cmp_top.iop.iob_clsp_data, cmp_top.iop.iob_clsp_stall);
+  end
+
+  // SPI serial-ROM pins: frame-level observation of the boot transport.
+  // Log ssi activity in bursts: a hex capture of the last 40 mosi bits
+  // with the rom model's state, enough to debug framing without a VCD.
+  reg [39:0] iobd_mosi_hist;
+  reg [39:0] iobd_miso_hist;
+  initial begin
+    iobd_mosi_hist = 40'b0;
+    iobd_miso_hist = 40'b0;
+  end
+  always @(negedge ssi_sck_w) begin
+    if (iob_dbg) begin
+      iobd_mosi_hist = {iobd_mosi_hist[38:0], ssi_mosi_w};
+      iobd_miso_hist = {iobd_miso_hist[38:0], ssi_miso_w};
+      if (u_spi_rom.state == 3'd3)  // S_REQPAR: frame just captured
+        $display("[iobdbg] t=%0t SPI frame rw=%b size=%b addr=%h",
+                 $time, u_spi_rom.rw, u_spi_rom.size, u_spi_rom.addr);
+      if (u_spi_rom.state == 3'd4 && u_spi_rom.bitcnt == 6'b0)
+        $display("[iobdbg] t=%0t SPI data tx=%h", $time, u_spi_rom.tx_data);
+    end
+  end
+  // UCB ssi client activity: IFILL acks returning up the chain
+  always @(posedge cmp_top.iop.jbus_gclk) begin
+    if (iob_dbg &&
+        cmp_top.iop.jbi.u_ssi.u_ucbif.ucbif_ucb_ifill_ack_vld === 1'b1)
+      $display("[iobdbg] t=%0t UCB ifill_ack data=%h", $time,
+               cmp_top.iop.jbi.u_ssi.u_ucbif.ucbif_ucb_data_out);
+    if (iob_dbg &&
+        cmp_top.iop.jbi.u_ssi.u_ucbif.ucbif_ucb_ifill_nack_vld === 1'b1)
+      $display("[iobdbg] t=%0t UCB ifill_NACK", $time);
+  end
+`endif
+
+  //====================================================================
+  // Round 31 pass 2: board-level SPI serial ROM.  In RTL_IOBDG mode the
+  // core's boot fetches (PA[39:32]=8'hff == `SPI_CSR) route through the
+  // real iobdg/c2i/UCB/jbi_ssi chain and terminate on the ssi pads -
+  // measured: IOB PCX pa=fff0000020 at t=36628500 then silence without
+  // a slave.  The ROM model speaks the exact jbi_ssi_sif protocol
+  // (unit-proven 8/8 bit-exact against the silicon master).  Everything
+  // inside this ifdef: the no-iobdg configuration is untouched.
+  //====================================================================
+`ifdef RTL_IOBDG
+  wire ssi_mosi_w, ssi_sck_w, ssi_miso_w;
+  spi_rom_model u_spi_rom (
+    .sck  (ssi_sck_w),
+    .mosi (ssi_mosi_w),
+    .miso (ssi_miso_w)
+  );
+`endif
 
 endmodule

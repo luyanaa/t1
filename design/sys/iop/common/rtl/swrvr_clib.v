@@ -1055,6 +1055,13 @@ output  [SIZE-1:0]      q ;     // output
 
 reg     [SIZE-1:0]      q ;
 
+// R31: power-up state is the post-set value (silicon truth once the
+// async set pulse has passed; in zero-init sim the set edge never fires
+// because set_l is already low when the flop comes into existence).
+`ifdef RTL_ANY_POR_INIT
+initial q[SIZE-1:0] = {SIZE{1'b1}};
+`endif
+
 // synopsys async_set_reset "set_l"
 always @ (posedge clk or negedge set_l)
   if (~set_l) q[SIZE-1:0] <= {SIZE{1'b1}};

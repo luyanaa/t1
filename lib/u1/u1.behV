@@ -3872,6 +3872,9 @@ output so;
 input sd, ck;
 
 reg so_l;
+`ifdef RTL_ANY_POR_INIT
+    initial so_l = 1'b1;
+`endif
 
     assign so = ~so_l;
     always @ ( ck or sd )
@@ -3888,6 +3891,9 @@ output q, so;
 input  ck, d, se, sd;
 
 reg    q_r;
+`ifdef RTL_ANY_POR_INIT
+  initial q_r = 1'b0;
+`endif
   always @ (posedge ck)
       q_r <= se ? sd : d;
   assign q  = q_r;
@@ -4047,6 +4053,9 @@ module zsoff_prim (q, so, ck, d, se, sd);
 output q, so;
 input  ck, d, se, sd;
 reg    q_r;
+`ifdef RTL_ANY_POR_INIT
+  initial q_r = 1'b0;
+`endif
   always @ (posedge ck)
       q_r <= se ? sd : d;
   assign q  = q_r;
@@ -4058,6 +4067,9 @@ module zsoffr_prim (q, so, ck, d, se, sd, r_l);
 output q, so;
 input  ck, d, se, sd, r_l;
 reg    q_r;
+`ifdef RTL_ANY_POR_INIT
+  initial q_r = 1'b0;
+`endif
   always @ (posedge ck)
       q_r <= se ? sd : (d & r_l) ;
   assign q  = q_r;
@@ -4069,6 +4081,9 @@ module zsoffi_prim (q_l, so, ck, d, se, sd);
 output q_l, so;
 input  ck, d, se, sd;
 reg    q_r;
+`ifdef RTL_ANY_POR_INIT
+  initial q_r = 1'b0;
+`endif
   always @ (posedge ck)
       q_r <= se ? sd : d;
   assign q_l = ~q_r;
@@ -4081,6 +4096,9 @@ module zsoffm2_prim (q, so, ck, d0, d1, s, se, sd);
 output q, so;
 input  ck, d0, d1, s, se, sd;
 reg    q_r;
+`ifdef RTL_ANY_POR_INIT
+  initial q_r = 1'b0;
+`endif
   always @ (posedge ck)
       q_r <= se ? sd : (s ? d1 : d0) ;
   assign q  = q_r;
@@ -4094,6 +4112,9 @@ module zsoffasr_prim (q, so, ck, d, r_l, s_l, se, sd);
   // asynchronous reset and asynchronous set
   // (priority: r_l > s_l > se > d)
   reg q;
+`ifdef RTL_ANY_POR_INIT
+  initial q = 1'b0;
+`endif
   wire so;
 
   always @ (posedge ck or negedge r_l or negedge s_l) begin

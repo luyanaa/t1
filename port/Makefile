@@ -1539,6 +1539,8 @@ $(BUILD)/.cmp_env.args: FORCE
 $(BUILD)/cmp_top_env.vvp: $(BUILD)/.cmp_env.args $(BUILD)/core1_rtl.f $(ROOT)/$(ENV_SRC) $(ROOT)/$(CMP_DRAM_F) \
 		$(ROOT)/$(SJM_RTL) $(ROOT)/port/env/dram_be_adapter.v \
 		$(ROOT)/port/pli/sjm/sjm.vpi $(ROOT)/port/env/tb_lsu_protocol.v \
+		$(ROOT)/port/env/spi_rom_model.v \
+		$(ROOT)/port/env/tap_clkcfg_drv.v \
 		$(ROOT)/port/env/mem_backdoor.v $(ROOT)/port/env/monitor_min.v \
 		$(AXI_MEM_PREREQS) \
 		$(wildcard $(ROOT)/port/env/dram/*.v) \
@@ -1551,7 +1553,7 @@ $(BUILD)/cmp_top_env.vvp: $(BUILD)/.cmp_env.args $(BUILD)/core1_rtl.f $(ROOT)/$(
 		-f $(BUILD)/core1_rtl.f \
 		$(ENV_SRC) -f $(CMP_DRAM_F) $(SJM_RTL) $(AXI_MEM_SRCS) \
 		port/env/mem_backdoor.v port/env/dram_be_adapter.v \
-		port/env/monitor_min.v port/env/tb_lsu_protocol.v $(if $(EXTRA_ENV_SRC),$(ROOT)/$(EXTRA_ENV_SRC)) \
+		port/env/monitor_min.v port/env/tb_lsu_protocol.v port/env/spi_rom_model.v port/env/tap_clkcfg_drv.v $(if $(EXTRA_ENV_SRC),$(ROOT)/$(EXTRA_ENV_SRC)) \
 		-DIVPORT_NO_MON \
 		-L $(ROOT)/port/pli/sjm -m sjm \
 		-o $(BUILD)/cmp_top_env.vvp \
