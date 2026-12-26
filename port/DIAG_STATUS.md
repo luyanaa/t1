@@ -6007,3 +6007,123 @@ VALIDATION SUMMARY (details in the commit message):
      state invocations normalized-byte-IDENTICAL to each other.
    - reference_logs_r31 regenerated at the end state (15 diags x
      proto+legacy); r15 retained as historical baseline.
+
+=== ROUND 32: minimal pre-FPGA SoC - standalone Boot ROM, UART, timer, exported AXI DDR seam (TODO 7.3 round 32) ===
+
+CLOSED this commit.  User-selected scope: "small CPX-seam SoC +
+exported AXI" - a single core plus standalone Boot ROM, UART and timer
+served at the CPU PCX/CPX seam, with the cacheable-DRAM path entering
+t1_axi_mem channel 0 and its AXI4 master ports exported as the future
+DDR boundary.  No real IOB/L2/DDR controller/PHY is implemented.
+New RTL is synthesizable, has no bench forces or simulation-model
+dependencies, and lifts as a pre-FPGA SoC top.
+
+BEFORE -> AFTER:
+  before (HEAD 36fefbd, round 31 closed):
+    - t1_axi_mem export boundary exists (round 30), but no SoC consumes
+      it; no standalone boot ROM, UART, timer or t1_soc_top exists;
+      iop_fpga is a single-core PCX/CPX slice whose sparc scrub ports are
+      unconnected (known P1 gap).
+    - initial boot bring-up FAIL: make -C port soc-sim produced
+      "status cyc=3504 tid=0 word=0000000f00000001" -> SOC FAIL.
+      Diagnosis via PCX/CPX trace: the boot program's timer STATUS clear
+      store was followed by an immediate re-set because compare remained
+      <= the free-running counter.  Fixed in t1_timer with a one-shot
+      armed latch (COMPARE write arms; first counter>=compare sets
+      pending and disarms; STATUS clear does not re-arm).  This negative
+      result is recorded rather than hidden.
+  after (this commit):
+    - port/rtl/t1_cmp.v: single unmodified `sparc sparc0` wrapper with
+      iop_fpga straps (cpuid 0, maskid 0x20, scan tid 1, all scan/BIST/
+      fuse/tck inputs inactive); exposes PCX/CPX, cluster_init_done and
+      ctl_scrub_rst_l/ctl_scrub_start (closing the iop_fpga scrub gap).
+    - port/rtl/t1_soc_top.v: shape t1_soc_top { t1_reset_ctl, t1_cmp,
+      t1_iob, t1_axi_mem } with no sim model inside the boundary.
+      Raw reset_l -> 2FF async-assert/sync-release cmp_arst_l;
+      t1_reset_ctl .cluster_done({5'b0,cluster_init_done}),
+      .cluster_mask(6'b000001), .ctl_init_done(1'b1); cmp_grst_l =
+      cmp_arst_l & init_done_all gates sparc and t1_axi_mem.  Exports
+      m0_*/m1_* AXI4 master pins, per-channel error outputs, UART pins,
+      status_we/status_word/status_tid and dram_read_err.  Channel 1
+      sctag inputs are tied off; its AXI pins are still exported.
+    - port/rtl/t1_iob.v: synthesizable PCX/CPX responder matching the
+      tb_diag contract (grant/atom register pair, 16-entry request
+      queue, single CPX response FSM, thread-0 INT_RET reset packet
+      offered after functional reset release).  Serves IMISS (two 16B
+      IFILL halves), LOAD (16B RET_LOAD line), STORE/STQ (RET_STACK).
+      PA[39]=1 region: 64 KiB Boot ROM (PA[39:16]==0xfff000),
+      UART page 0xfff0021000, timer page 0xfff0022000, status sink
+      0xfff0020000 (independent status monitor captured on pcx_fire).
+      PA[39]=0 DRAM path: channel 0 sctag read (single outstanding FBID
+      0; 3-cycle data_vld_r0->data_r2 capture pipeline; 64B line
+      assembled by chunk_id) for IMISS low/high chunks 2*PA[5]/(+1) and
+      LOAD chunk PA[5:4]; STORE/STQ performs RMW (read 64B line, merge
+      big-endian store bytes, wr_req, wait wr_ack, 8x64b beats) before
+      RET_STACK.  Same-line RAW ordering is owned by t1_l2mem_axi_ch.
+      Peripheral byte-lane writes follow PCX big-endian store lanes.
+    - port/rtl/t1_uart.v (1 start + 8 LSB-first + 1 stop, BIT_CLKS=8
+      parametric divider, RX half-bit sampling, RXDATA read clears
+      rx_valid; txstat/rxdata/rxstat registers) and port/rtl/t1_timer.v
+      (64b free-running counter, byte-merged COMPARE write, one-shot
+      armed pending, STATUS clear).
+    - port/scripts/soc_boot.s + soc_boot.ld + soc_romgen.py: standalone
+      boot program (vectors at VA 0xfffff0000000, boot body 0x4000,
+      tests 0x8000, status alias 0xfff0020000) builds with
+      sparc64-linux-gnu-as -Av9b / ld -T; diag2hex -> 2152 words;
+      soc_romgen emits port/rtl/t1_boot_rom.v with 615 nonzero words in
+      the 64 KiB window and 1 outside status word ignored.
+      Boot tests in order: UART loopback 0xA5 + valid-clears-on-read;
+      timer COUNTER/COMPARE readback + pending + clear; DRAM at
+      PA 0x00f0000000 stx -> ldx round-trip, then stb partial store ->
+      ldx merged word 0x112233AA55667788.  PASS writes status 1, FAIL
+      writes 0xf00000001, halt via ASR26 bit0.
+    - port/tb/tb_soc_top.v + port/env/axi_sram_model.v (external slave):
+      bench instantiates t1_soc_top, attaches axi_sram_model l2mem_ch0
+      OUTSIDE the exported m0_* AXI boundary (m1_* inputs tied 0), loops
+      uart_txd back to uart_rxd, and takes its verdict from the exported
+      status monitor plus a read-only model backdoor check of the DRAM
+      word.  No bench forces or hierarchical writes to the SoC.
+    - port/Makefile: NEW targets soc-boot, soc-rom (regenerate+diff
+      against committed t1_boot_rom.v), soc-sim, soc-synth (gen_fpga_ys
+      --synth none hierarchy check on 174 sources + proc/opt/check
+      -assert lint on t1_iob and t1_axi_mem).
+
+FINAL VALIDATION EVIDENCE (exact commands / exit status / logs):
+  - make -C port soc-sim -> exit 0; log
+    port/build/sparc-smt4-fpu1/soc_sim.log:
+      "TB: status cyc=4202 tid=0 word=0000000000000001"
+      "TB: PASS status cyc=4222 ar=3 aw=2 w=8 dram_word=112233aa55667788"
+      "SOC PASS: boot + UART + timer + DRAM/AXI verified"
+    (3 AXI line reads, 2 aw, 8 write beats = two 4-beat full-line
+    writes; exported boundary exercised).
+  - stall robustness: same vvp with
+    +axi_ar_stall=30 +axi_r_stall=30 +axi_aw_stall=30 +axi_w_stall=30
+    +axi_b_stall=30 -> "SOC PASS", status cyc=4210, PASS cyc=4230,
+    ar=3 aw=2 w=8 dram_word=112233aa55667788.
+  - make -C port soc-rom -> exit 0; no diff: "soc_romgen: 615 ROM words,
+    1 outside words ignored".
+  - make -C port soc-synth -> exit 0:
+      "SOC SYNTH PASS (hierarchy t1_soc_top; proc/opt/check t1_iob,
+      t1_axi_mem)"
+    Yosys hierarchy -check -top t1_soc_top elaborated submodules
+    t1_reset_ctl/t1_cmp/t1_iob/t1_axi_mem; t1_iob and t1_axi_mem
+    proc/opt/check -assert logs clean (only memory->register replacement
+    warnings for the 16-entry IOB queue and adapter line arrays).
+  - No existing core L2/backend source was modified (only Makefile
+    targets added); round-31 frozen anchors untouched.
+
+HONEST LIMITS / FOLLOW-UPS CARRIED:
+  - Single core, single thread 0 boot; no interrupt injection path
+    (UART/timer are polled); no real IOB/UCB/L2/DDR controller/PHY.
+  - m1 channel exported but unused (sctag inputs tied off); no
+    rerr-at-system trap vehicle.
+  - UART BIT_CLKS is a parametric sim-readable divider, not a baud-rate
+    generator with fractional prescaler; 16B STQ stores only contribute
+    their first 64b PCX word (boot uses stx/stb only).
+  - DRAM store RMW serializes per-request in the IOB FSM; write
+    completion (BRESP) ordering is delegated to t1_l2mem_axi_ch RAW /
+    pending-write handling; no writeback-pressure regression was added
+    here (round-30 stress lane remains the memory-path signoff).
+  - No DDR ECC RUSER/WUSER-compatible controller exists; the exported
+    AXI boundary keeps the ECC sideband policy contract documented in
+    t1_axi_mem.

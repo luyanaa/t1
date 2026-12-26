@@ -87,6 +87,7 @@ ASIC_DIR := $(ROOT)/port/asic
 	regress-store regress-store-negative regress-ccx regress-memif-legacy \
 	regress-modern regress-legacy regress-system \
 	fpga-flist fpga-sim fpga-synth fpga-pnr fpga-bitstream fpga fpga-smoke \
+	soc-boot soc-rom soc-sim soc-synth \
 	asic-smoke asic-config asic-synth \
 	playback playback-nop playback-simple_br playback-smoke \
 	diag-build cmp-build cmp-run FORCE \
@@ -1297,6 +1298,78 @@ playback-smoke:
 		{ echo "PLAYBACK SMOKE FAIL (stim/$$s.stimuli)"; exit 1; }; \
 	done
 	@echo "PLAYBACK SMOKE PASS (nop, simple_br)"
+
+# ---------------------------------------------------------------
+# Round 32: minimal pre-FPGA SoC (boot ROM + UART + timer + DDR seam)
+# ---------------------------------------------------------------
+SOC_BUILD := $(BUILD)/soc
+SOC_AS    ?= sparc64-linux-gnu-as
+SOC_LD    ?= sparc64-linux-gnu-ld
+SOC_SRCS  := port/rtl/t1_boot_rom.v port/rtl/t1_uart.v port/rtl/t1_timer.v \
+             port/rtl/t1_iob.v port/rtl/t1_cmp.v port/rtl/t1_soc_top.v \
+             port/rtl/t1_axi_mem.v port/rtl/t1_l2mem_axi_ch.v \
+             port/rtl/t1_axi_line_master.v
+
+soc-boot: $(SOC_BUILD)/soc_boot.mem
+	@echo "SOC BOOT IMAGE $(SOC_BUILD)/soc_boot.mem"
+
+$(SOC_BUILD)/soc_boot.o: $(ROOT)/port/scripts/soc_boot.s
+	@mkdir -p $(SOC_BUILD)
+	cd $(ROOT) && $(SOC_AS) -Av9b -o $@ port/scripts/soc_boot.s
+
+$(SOC_BUILD)/soc_boot.elf: $(SOC_BUILD)/soc_boot.o $(ROOT)/port/scripts/soc_boot.ld
+	cd $(ROOT) && $(SOC_LD) -T port/scripts/soc_boot.ld -o $@ $(SOC_BUILD)/soc_boot.o
+
+$(SOC_BUILD)/soc_boot.mem: $(SOC_BUILD)/soc_boot.elf $(ROOT)/port/scripts/diag2hex.py
+	$(PYTHON) $(ROOT)/port/scripts/diag2hex.py $(SOC_BUILD)/soc_boot.elf $@
+
+# Regenerates the checked-in t1_boot_rom.v from the linked boot image and
+# fails if it drifts from the committed file.
+soc-rom: $(SOC_BUILD)/soc_boot.mem $(ROOT)/port/scripts/soc_romgen.py
+	$(PYTHON) $(ROOT)/port/scripts/soc_romgen.py $(SOC_BUILD)/soc_boot.mem \
+		$(SOC_BUILD)/t1_boot_rom.v
+	diff -u $(ROOT)/port/rtl/t1_boot_rom.v $(SOC_BUILD)/t1_boot_rom.v
+
+$(BUILD)/tb_soc_top.vvp: $(BUILD)/core1_rtl.f $(addprefix $(ROOT)/,$(SOC_SRCS)) \
+		$(ROOT)/port/env/axi_sram_model.v $(ROOT)/port/tb/tb_soc_top.v
+	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s tb_soc_top $(SIM_DEFS) \
+		-f $(BUILD)/core1_rtl.f \
+		$(SOC_SRCS) port/env/axi_sram_model.v \
+		port/tb/tb_soc_top.v -o $@
+
+soc-sim: $(BUILD)/tb_soc_top.vvp $(SOC_BUILD)/soc_boot.mem soc-rom
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_soc_top.vvp \
+		> $(BUILD)/soc_sim.log 2>&1 || \
+		{ cat $(BUILD)/soc_sim.log; exit 1; }
+	@cat $(BUILD)/soc_sim.log
+	@grep -q "SOC PASS" $(BUILD)/soc_sim.log || \
+		{ echo "SOC FAIL - see $(BUILD)/soc_sim.log"; exit 1; }
+
+SOC_YS = $(BUILD)/soc_synth.ys
+
+soc-synth:
+	$(PYTHON) $(ROOT)/port/scripts/gen_fpga_ys.py \
+		--root $(ROOT) \
+		--top t1_soc_top \
+		--synth none \
+		--extra design/sys/iop/common/rtl/t1_reset_ctl.v \
+		$(foreach f,$(SOC_SRCS),--extra $(f)) \
+		$(foreach d,$(CONFIG_NAMES),--define $(d)) \
+		-o $(SOC_YS)
+	cd $(ROOT) && $(FPGA_YOSYS) -q -l $(BUILD)/soc_synth.log \
+		-s $(SOC_YS) > $(BUILD)/soc_synth.out 2>&1 || \
+		{ cat $(BUILD)/soc_synth.log $(BUILD)/soc_synth.out; exit 1; }
+	@grep -q "=== t1_soc_top ===" $(BUILD)/soc_synth.log || \
+		{ tail -40 $(BUILD)/soc_synth.log; exit 1; }
+	cd $(ROOT) && $(FPGA_YOSYS) -q \
+		-p 'read_verilog port/rtl/t1_boot_rom.v port/rtl/t1_uart.v port/rtl/t1_timer.v port/rtl/t1_iob.v; hierarchy -check -top t1_iob; proc; opt; check -assert' \
+		> $(BUILD)/soc_lint_iob.log 2>&1 || \
+		{ cat $(BUILD)/soc_lint_iob.log; exit 1; }
+	cd $(ROOT) && $(FPGA_YOSYS) -q \
+		-p 'read_verilog port/rtl/t1_axi_mem.v port/rtl/t1_l2mem_axi_ch.v port/rtl/t1_axi_line_master.v lib/m1/m1.behV; hierarchy -check -top t1_axi_mem; proc; opt; check -assert' \
+		> $(BUILD)/soc_lint_axi.log 2>&1 || \
+		{ cat $(BUILD)/soc_lint_axi.log; exit 1; }
+	@echo "SOC SYNTH PASS (hierarchy t1_soc_top; proc/opt/check t1_iob, t1_axi_mem)"
 
 # ---------------------------------------------------------------
 # Stage 3: FPGA flow (nextpnr-himbaechel / Gowin GW5AST-138)

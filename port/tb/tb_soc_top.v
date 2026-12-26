@@ -1,0 +1,248 @@
+// =====================================================================
+// port/tb/tb_soc_top.v - bench for the round-32 minimal pre-FPGA SoC.
+//
+// Instantiates t1_soc_top and attaches the simulation-only AXI SRAM
+// model OUTSIDE the exported AXI4 boundary on channel 0 (only).  Channel
+// 1's AXI inputs are tied off.  UART TX is looped back to RX.  The
+// verdict comes from the exported status monitor: thread 0 must report
+// PASS (status word == 1) and the SRAM model must hold the merged DRAM
+// test word 0x112233AA55667788 at PA 0x00f0000000.  No forces or
+// hierarchical writes are used on the SoC; only the SRAM model's
+// documented read-only backdoor check at the end.
+// =====================================================================
+`timescale 1ns/1ps
+
+module tb_soc_top;
+
+   reg gclk = 1'b0;
+   reg reset_l = 1'b0;
+
+   always #5 gclk = ~gclk;
+
+   // ---------------- SoC nets ----------------
+   wire         uart_txd;
+   wire         status_we;
+   wire [63:0]  status_word;
+   wire [1:0]   status_tid;
+   wire         dram_read_err;
+
+   // m0 AXI4 master -> external SRAM model
+   wire [3:0]   m0_awid;
+   wire [39:0]  m0_awaddr;
+   wire [7:0]   m0_awlen;
+   wire [2:0]   m0_awsize;
+   wire [1:0]   m0_awburst;
+   wire         m0_awvalid;
+   wire         m0_awready;
+   wire [127:0] m0_wdata;
+   wire [15:0]  m0_wstrb;
+   wire [27:0]  m0_wuser;
+   wire         m0_wlast;
+   wire         m0_wvalid;
+   wire         m0_wready;
+   wire [3:0]   m0_bid;
+   wire [1:0]   m0_bresp;
+   wire         m0_bvalid;
+   wire         m0_bready;
+   wire [3:0]   m0_arid;
+   wire [39:0]  m0_araddr;
+   wire [7:0]   m0_arlen;
+   wire [2:0]   m0_arsize;
+   wire [1:0]   m0_arburst;
+   wire         m0_arvalid;
+   wire         m0_arready;
+   wire [3:0]   m0_rid;
+   wire [127:0] m0_rdata;
+   wire [27:0]  m0_ruser;
+   wire [1:0]   m0_rresp;
+   wire         m0_rlast;
+   wire         m0_rvalid;
+   wire         m0_rready;
+   wire         m0_wr_fatal;
+   wire         m0_wr_retry_event;
+   wire         m0_addr_err;
+   wire         m0_proto_err;
+   wire         m0_wr_err;
+
+   // m1 error outputs (no slave needed; master stays idle)
+   wire         m1_wr_fatal;
+   wire         m1_wr_retry_event;
+   wire         m1_addr_err;
+   wire         m1_proto_err;
+   wire         m1_wr_err;
+
+   t1_soc_top dut (
+      .gclk                (gclk),
+      .reset_l             (reset_l),
+      .uart_rxd            (uart_txd),
+      .uart_txd            (uart_txd),
+      .status_we           (status_we),
+      .status_word         (status_word),
+      .status_tid          (status_tid),
+      .dram_read_err       (dram_read_err),
+
+      .m0_awid             (m0_awid),
+      .m0_awaddr           (m0_awaddr),
+      .m0_awlen            (m0_awlen),
+      .m0_awsize           (m0_awsize),
+      .m0_awburst          (m0_awburst),
+      .m0_awvalid          (m0_awvalid),
+      .m0_awready          (m0_awready),
+      .m0_wdata            (m0_wdata),
+      .m0_wstrb            (m0_wstrb),
+      .m0_wuser            (m0_wuser),
+      .m0_wlast            (m0_wlast),
+      .m0_wvalid           (m0_wvalid),
+      .m0_wready           (m0_wready),
+      .m0_bid              (m0_bid),
+      .m0_bresp            (m0_bresp),
+      .m0_bvalid           (m0_bvalid),
+      .m0_bready           (m0_bready),
+      .m0_arid             (m0_arid),
+      .m0_araddr           (m0_araddr),
+      .m0_arlen            (m0_arlen),
+      .m0_arsize           (m0_arsize),
+      .m0_arburst          (m0_arburst),
+      .m0_arvalid          (m0_arvalid),
+      .m0_arready          (m0_arready),
+      .m0_rid              (m0_rid),
+      .m0_rdata            (m0_rdata),
+      .m0_ruser            (m0_ruser),
+      .m0_rresp            (m0_rresp),
+      .m0_rlast            (m0_rlast),
+      .m0_rvalid           (m0_rvalid),
+      .m0_rready           (m0_rready),
+      .m0_wr_fatal         (m0_wr_fatal),
+      .m0_wr_retry_event   (m0_wr_retry_event),
+      .m0_addr_err         (m0_addr_err),
+      .m0_proto_err        (m0_proto_err),
+      .m0_wr_err           (m0_wr_err),
+
+      .m1_awready          (1'b0),
+      .m1_wready           (1'b0),
+      .m1_bid              (4'b0),
+      .m1_bresp            (2'b0),
+      .m1_bvalid           (1'b0),
+      .m1_arready          (1'b0),
+      .m1_rid              (4'b0),
+      .m1_rdata            (128'b0),
+      .m1_ruser            (28'b0),
+      .m1_rresp            (2'b0),
+      .m1_rlast            (1'b0),
+      .m1_rvalid           (1'b0),
+      .m1_wr_fatal         (m1_wr_fatal),
+      .m1_wr_retry_event   (m1_wr_retry_event),
+      .m1_addr_err         (m1_addr_err),
+      .m1_proto_err        (m1_proto_err),
+      .m1_wr_err           (m1_wr_err)
+   );
+
+   // external simulation-only AXI slave on channel 0
+   axi_sram_model l2mem_ch0 (
+      .clk      (gclk),
+      .rst_l    (reset_l),
+      .awid     (m0_awid),
+      .awaddr   (m0_awaddr),
+      .awlen    (m0_awlen),
+      .awsize   (m0_awsize),
+      .awburst  (m0_awburst),
+      .awvalid  (m0_awvalid),
+      .awready  (m0_awready),
+      .wdata    (m0_wdata),
+      .wstrb    (m0_wstrb),
+      .wuser    (m0_wuser),
+      .wlast    (m0_wlast),
+      .wvalid   (m0_wvalid),
+      .wready   (m0_wready),
+      .bid      (m0_bid),
+      .bresp    (m0_bresp),
+      .bvalid   (m0_bvalid),
+      .bready   (m0_bready),
+      .arid     (m0_arid),
+      .araddr   (m0_araddr),
+      .arlen    (m0_arlen),
+      .arsize   (m0_arsize),
+      .arburst  (m0_arburst),
+      .arvalid  (m0_arvalid),
+      .arready  (m0_arready),
+      .rid      (m0_rid),
+      .rdata    (m0_rdata),
+      .ruser    (m0_ruser),
+      .rresp    (m0_rresp),
+      .rlast    (m0_rlast),
+      .rvalid   (m0_rvalid),
+      .rready   (m0_rready)
+   );
+
+   // ---------------- bench state ----------------
+   integer cycles;
+   integer ar_cnt, aw_cnt, w_cnt;
+   reg pass_seen;
+   reg fail_seen;
+   reg [63:0] drain_val;
+
+   initial begin
+      cycles = 0;
+      ar_cnt = 0; aw_cnt = 0; w_cnt = 0;
+      pass_seen = 1'b0; fail_seen = 1'b0;
+      $display("TB: start");
+      repeat (20) @(posedge gclk);
+      reset_l = 1'b1;
+      $display("TB: reset released at %0t", $time);
+   end
+
+   always @(posedge gclk) begin
+      cycles <= cycles + 1;
+      if (m0_arvalid && m0_arready) ar_cnt <= ar_cnt + 1;
+      if (m0_awvalid && m0_awready) aw_cnt <= aw_cnt + 1;
+      if (m0_wvalid  && m0_wready ) w_cnt  <= w_cnt + 1;
+
+      if (status_we) begin
+         $display("TB: status cyc=%0d tid=%0d word=%h", cycles,
+                  status_tid, status_word);
+         if (status_word[63:32] == 32'h0) begin
+            if (status_word == 64'h1)
+               pass_seen <= 1'b1;
+            else
+               fail_seen <= 1'b1;
+         end else begin
+            fail_seen <= 1'b1;
+         end
+      end
+
+      if (m0_wr_fatal || m0_addr_err || m0_proto_err || m0_wr_err ||
+          m1_wr_fatal || m1_addr_err || m1_proto_err || m1_wr_err ||
+          dram_read_err) begin
+         $display("TB: ERROR fatal=%b addr=%b proto=%b wr=%.0d dram=%b",
+                  m0_wr_fatal, m0_addr_err, m0_proto_err, m0_wr_err,
+                  dram_read_err);
+         fail_seen <= 1'b1;
+      end
+   end
+
+   initial begin : verdict
+      wait (pass_seen || fail_seen);
+      if (fail_seen) begin
+         $display("SOC FAIL: status monitor reported failure");
+         $finish;
+      end
+      // PASS status observed; verify the committed DRAM line.
+      #200;
+      l2mem_ch0.mem_read64(40'h00_f000_0000, drain_val);
+      $display("TB: PASS status cyc=%0d ar=%0d aw=%0d w=%0d dram_word=%h",
+               cycles, ar_cnt, aw_cnt, w_cnt, drain_val);
+      if (drain_val !== 64'h112233aa55667788) begin
+         $display("SOC FAIL: DRAM line mismatch got %h", drain_val);
+         $finish;
+      end
+      $display("SOC PASS: boot + UART + timer + DRAM/AXI verified");
+      $finish;
+   end
+
+   initial begin : timeout
+      repeat (200000) @(posedge gclk);
+      $display("SOC FAIL: timeout cycles=%0d status_seen=%b", cycles, pass_seen);
+      $finish;
+   end
+
+endmodule

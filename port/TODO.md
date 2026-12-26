@@ -603,4 +603,22 @@ E. Round sequence of record (supersedes ad-hoc ordering):
                                                 validation + refs r31]
    32  minimal pre-FPGA SoC                  -> standalone Boot ROM,
                                                 UART, timer, DDR
+                                                [CLOSED r32 (user-selected
+                                                small CPX-seam SoC +
+                                                exported AXI scope): NEW
+                                                synthesizable t1_cmp +
+                                                t1_iob + t1_soc_top on
+                                                t1_reset_ctl + t1_axi_mem;
+                                                generated 64 KiB Boot ROM
+                                                (615 words); UART loopback,
+                                                timer one-shot compare,
+                                                DRAM stx/stb RMW through
+                                                AXI4 (ar=3 aw=2 w=8) all
+                                                verified SOC PASS in sim;
+                                                stalls PASS; yosys
+                                                hierarchy + proc/opt/check
+                                                PASS.  DDR controller/PHY
+                                                NOT implemented - only the
+                                                m0_/m1_ AXI4 boundary
+                                                exported]
    FPU anomaly tracked continuously in parallel.
