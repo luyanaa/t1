@@ -690,6 +690,37 @@ E. Round sequence of record (supersedes ad-hoc ordering):
                                                 Full-SoC techmap/P&R/bitstream
                                                 remains R38]
    36  IRF/TLB PPA optimization round 1     -> LUT/FF/BRAM comparison
+                                                [CLOSED r36: IRF active-window
+                                                fabric cache + wide 576b
+                                                backing memories (prefetch
+                                                read + save write + same-slot
+                                                bypass), real SMT1/2/4 sizing;
+                                                xilinx LUT 118138->32608
+                                                (-72.4%), FF 54086->14058
+                                                (-74.0%), 384 RAM32M;
+                                                gowin LUT 248546->78807
+                                                (-68.3%), FF 54166->13722
+                                                (-74.7%), 706 RAM16SDP4;
+                                                TLB shared single CAM compare
+                                                + direct indexed read + one-hot
+                                                OR data select + bit-clear
+                                                one-hit: xilinx LUT 17159->
+                                                9244 (-46.1%), gowin 32992->
+                                                19442 (-41.1%), FF 7182->7252;
+                                                FRF report re-audit: classifier
+                                                omitted RAM128X1S; netlist
+                                                retains 78x128=9984 bits
+                                                (gowin 3 SPX9), all outputs
+                                                readable; autodiff 18/18 PASS
+                                                126 exceptions (IRF back-to-back
+                                                global swap now exact); full
+                                                system behavioral==fpga +
+                                                SMT1/2 boot PASS; soc-xport/
+                                                err/synth/audit PASS.  Remaining
+                                                PPA: TLB BRAM/banked CAM/
+                                                prefilter/depth parameter and
+                                                IRF active-window read/pair
+                                                packing]
    37  IRQ, UART CDC, DDR ECC policy         -> interrupt/serial/mem stress
    38  FPGA full synthesis + P&R             -> bitstream + timing closure
    39  SPARC firmware and Linux boot env     -> sun4v boot interface, console
@@ -744,7 +775,16 @@ F. Post-R32 review corrections (user review 2026-12-28; govern rounds 33-39):
               pipeline stall/trap/window-state commit semantics are
               exact.  Current single-IRF report (~118K LUT + 54K FF) is
               far larger than necessary.
+              [R36 DONE for active-window cache + backing wide memories +
+              SMT sizing: xilinx 32,608 LUT/14,058 FF/384 RAM32M, gowin
+              78,807 LUT/13,722 FF/706 RAM16SDP4; SMT1/2 boot PASS.
+              Next: pack active-window pair reads/pair storage.]
        P0 TLB: banked CAM, candidate pre-filter, parameterized depth.
+              [R36 first pass DONE: single shared compare, direct indexed
+              read, one-hot OR select, bit-clear one-hit; xilinx LUT
+              17,159->9,244, gowin 32,992->19,442.  Still open: BRAM/LUTRAM
+              data/tag storage, banked CAM, candidate prefilter, depth
+              parameterization.]
        P1 I$ data: improve BRAM packing and reduce low-utilization blocks.
        P1 L2 directory: distribute by set/way/core to shrink all-parallel
               compare.
@@ -754,6 +794,10 @@ F. Post-R32 review corrections (user review 2026-12-28; govern rounds 33-39):
      must be re-audited: confirm whether the report omitted storage
      primitives and whether the synthesized netlist retains readable
      register contents.
+     [R36 CLOSED: report omitted RAM128X1S (classifier fixed); xilinx FRF
+     = 78 LUTRAM cells / 9,984 bits + 3 LUT + 167 FF; gowin = 3 SPX9
+     (36b PORT width) + 5 LUT + 89 FF; audit_frf.py proves 78/78 RAM
+     outputs reach frf_dp_data and controls/data/address are connected.]
    - FPGA validation hierarchy closure (R35/R38):
        * soc sim with both MEM_IMPL=behavioral and MEM_IMPL=fpga using the
          same Boot ROM and system transaction scoreboard;

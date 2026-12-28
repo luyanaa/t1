@@ -29,11 +29,18 @@ import instance_counts as ic
 XILINX = {
     "RAMB36E1": ("BRAM", 36864), "RAMB18E1": ("BRAM", 18432),
     "RAM32M": ("LUTRAM", None), "RAM32M16": ("LUTRAM", None),
-    "RAM64M": ("LUTRAM", None), "RAM32X1D": ("LUTRAM", None),
-    "RAM64X1D": ("LUTRAM", None), "RAM128X1D": ("LUTRAM", None),
-    "RAM32X1S": ("LUTRAM", None), "RAM64X1S": ("LUTRAM", None),
-    "FDRE": ("FF", None), "FDSE": ("FF", None), "FDCE": ("FF", None),
-    "FDPE": ("FF", None), "LDCE": ("LATCH", None),
+    "RAM64M": ("LUTRAM", None),
+    "RAM16X1S": ("LUTRAM", 16), "RAM16X1S_1": ("LUTRAM", 16),
+    "RAM32X1S": ("LUTRAM", 32), "RAM32X1S_1": ("LUTRAM", 32),
+    "RAM64X1S": ("LUTRAM", 64), "RAM64X1S_1": ("LUTRAM", 64),
+    "RAM128X1S": ("LUTRAM", 128), "RAM128X1S_1": ("LUTRAM", 128),
+    "RAM256X1S": ("LUTRAM", 256), "RAM512X1S": ("LUTRAM", 512),
+    "RAM16X1D": ("LUTRAM", 16), "RAM32X1D": ("LUTRAM", 32),
+    "RAM64X1D": ("LUTRAM", 64), "RAM128X1D": ("LUTRAM", 128),
+    "FDRE": ("FF", None), "FDRE_1": ("FF", None),
+    "FDSE": ("FF", None), "FDSE_1": ("FF", None),
+    "FDCE": ("FF", None), "FDPE": ("FF", None),
+    "LDCE": ("LATCH", None),
     "IBUF": ("IO", None), "OBUF": ("IO", None), "BUFG": ("OTHER", None),
 }
 GOWIN = {
@@ -91,7 +98,7 @@ def parse_stat(log):
 
 def summarize(cells, target):
     agg = {"BRAM": 0, "LUTRAM": 0, "LUT": 0, "FF": 0, "LATCH": 0,
-           "IO": 0, "OTHER": 0, "BRAM_bits": 0}
+           "IO": 0, "OTHER": 0, "BRAM_bits": 0, "LUTRAM_bits": 0}
     table = {"xilinx": XILINX, "gowin": GOWIN, "ecp5": ECP5}[target]
     for cell, n in cells.items():
         cls = classify(cell, target)
@@ -99,7 +106,10 @@ def summarize(cells, target):
             agg[cls] += n
         bits = table.get(cell, (None, None))[1]
         if bits:
-            agg["BRAM_bits"] += bits * n
+            if cls == "BRAM":
+                agg["BRAM_bits"] += bits * n
+            elif cls == "LUTRAM":
+                agg["LUTRAM_bits"] += bits * n
     return agg
 
 
@@ -129,15 +139,16 @@ def main():
     types = sorted(types)
     for target in args.targets.split(","):
         print(f"\n## target: {target}\n")
-        print("| type | variant | BRAM | BRAM bits | LUTRAM | LUT | FF | LATCH |")
-        print("|---|---|---|---|---|---|---|---|")
+        print("| type | variant | BRAM | BRAM bits | LUTRAM | LUTRAM bits | LUT | FF | LATCH |")
+        print("|---|---|---|---|---|---|---|---|---|")
         for t in types:
             for v in ("ref", "fpga"):
                 s = rows.get((t, v, target))
                 if not s:
                     continue
                 print(f"| {t} | {v} | {s['BRAM']} | {s['BRAM_bits']} | "
-                      f"{s['LUTRAM']} | {s['LUT']} | {s['FF']} | {s['LATCH']} |")
+                      f"{s['LUTRAM']} | {s['LUTRAM_bits']} | {s['LUT']} | "
+                      f"{s['FF']} | {s['LATCH']} |")
 
     # config totals for the fpga variant (xilinx target is canonical)
     print("\n## config totals (fpga variant, xilinx target)\n")

@@ -30,7 +30,5 @@ XKEY WREN_LATE_COLL_X_AT_NEGEDGE ^rs1=x{18}\s+rs2=8899aabbccddeeff00\s+rs3=66778
 #    order makes W2 win.
 XKEY WCOLL_SAME_ADDR_R5_X ^rs1=x{18}\s+rs2=x{18}\s+rs3=x{18}\s+rs3h=x{8}\s+raw1=x{18}\s+raw3h=x{8}\s+extra=00000000$ ^rs1=33445566778899aabb\s+rs2=33445566778899aabb\s+rs3=33445566778899aabb\s+rs3h=8899aabb\s+raw1=ccbbaa998877665544\s+raw3h=77665544\s+extra=00000000$ two-port same-destination write behavioral X instrumentation; FPGA W2-wins
 #
-# 4. Back-to-back same-thread window swap: behavioral X-injection is sim
-#    instrumentation of a disallowed controller sequence.  FPGA performs
-#    the natural save/restore, leaving unchanged data.
-XKEY GSWAP_BACK_TO_BACK_SAME_TID_X ^rs1=x{18}\s+rs2=x{18}\s+rs3=x{18}\s+rs3h=x{8}\s+raw1=x{18}\s+raw3h=x{8}\s+extra=00000000$ ^rs1=112233445566778899\s+rs2=2233445566778899aa\s+rs3=112233445566778899\s+rs3h=66778899\s+raw1=eeddccbbaa99887766\s+raw3h=99887766\s+extra=00000000$ back-to-back same-thread swap behavioral X instrumentation; FPGA natural save/restore
+# 4. Back-to-back same-thread window swap is no longer an exception:
+#    round 36 reproduces the behavioral X-injection exactly.

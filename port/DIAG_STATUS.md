@@ -6482,3 +6482,144 @@ HONEST LIMITS / FOLLOW-UPS CARRIED:
     mapping; no soc-pnr/soc-bitstream target exists yet (R38).
   - The FPGA SoC still lacks L2/ECC policy, interrupts/FPU/multithread
     closure owned by R37/R39.
+
+=== ROUND 36: IRF/TLB PPA optimization round 1 + FRF report re-audit (TODO 7.3 round 36) ===
+
+CLOSED this commit: first PPA round for the two P0 memory macros
+(IRF, TLB) and the required re-audit of the round-29 FRF synthesis
+report.  Core/uncore behavioral RTL is unchanged; the changes are in
+the FPGA inference models + resource-report/audit tooling.
+
+BEFORE -> AFTER (HEAD 77ffab2 round 35 closed -> this commit):
+  before:
+    - t1mem_irf_core_fpga kept all five 72-bit arrays (768 x 72 =
+      55,296 bits) as fabric FF arrays with 8-way window-copy muxes:
+      xilinx 118,138 LUT / 54,086 FF; gowin 248,546 LUT / 54,166 FF.
+    - t1mem_tlb_core_fpga used two full 64-entry CAM compare networks,
+      64-step priority read/write loops, a 64-entry popcount chain and
+      priority data select: xilinx 17,159 LUT / 7,182 FF; gowin
+      32,992 LUT / 7,182 FF.
+    - memmap_report.py did not classify Xilinx RAM128X1S / RAM256X1S...
+      or FDRE_1, so frf printed as "3 LUT / 167 FF / 0 RAM" for 9,984
+      bits of storage; no independent netlist audit existed.
+  after:
+    - port/fpga/mem/t1mem_irf_core_fpga.v:
+      * active window remains a fabric register-file cache (4 read
+        ports + 2 write ports + same-cycle save/restore/load), while
+        locals/odds/evens/globals are wide 8 x 72 = 576-bit backing
+        words in simple dual-port memories: synchronous save write at
+        P1, synchronous restore prefetch read launched at P1 for P2,
+        plus same-slot bypass flags/data registers so old==new swaps
+        forward the just-written word without relying on memory
+        read-during-write mode.
+      * save data is computed from pre-edge active_window with write-
+        port commits applied (behavioral blocking order); restores and
+        the global load reuse prefetched words; conflict X injection
+        for back-to-back same-thread swaps is now reproduced exactly
+        (global GSWAP_BACK_TO_BACK key now matches behavioral; one irf
+        exception rule removed, total auto-diff exceptions 127 -> 126).
+      * hierarchical view arrays (locals/odds/evens/globals) preserve
+        the golden TB XMR names/indexing; synthesis removes them.
+      * real SMT sizing: IRF_NTHREADS = 1/2/4 from SPARC_1THREAD /
+        SPARC_2THREAD / default; array depths and active-window bank
+        count shrink with SMT, TID bits masked to available threads.
+    - port/fpga/mem/t1mem_tlb_core_fpga.v:
+      * one shared 64-entry CAM compare: post-edge cam_hit/demap_hit
+        output reuses the pre-edge mismatch_x result and recomputes only
+        the one written tag entry (mismatch_q register + single-entry
+        wmismatch); removed the second parallel compare network.
+      * direct indexed tag/data read into rd_tte_tag/rd_tte_data (old
+        array value, locked mixed from write_sel), direct single write
+        port with replacement-index register, one-hot OR data select,
+        and bit-clear exactly-one-hit detection instead of a 64-step
+        popcount chain.  CAM stays fabric; data/tag storage unchanged.
+    - port/fpga/mem/memmap_report.py: classifier now includes
+      RAM16/32/64/128/256/512X1S (with per-cell bits -> new LUTRAM bits
+      column), RAM*X1D, FDRE_1/FDSE_1; summary separates BRAM_bits and
+      LUTRAM_bits.
+    - port/fpga/mem/audit_frf.py (NEW): synthesizes FRF for xilinx xc7
+      and gowin gw5a (or parses JSON with --skip-synth) and audits
+      storage retention/connectivity against expected 256 x 39 = 9,984
+      bits.
+    - port/fpga/mem/spec_irf.txt: removed obsolete GSWAP_BACK_TO_BACK
+      exception; updated model header comments.
+    - port/FPGA_MEM_MAP.md: section 7 added with round-36 before/after
+      tables, SMT scaling, FRF audit evidence and remaining PPA items.
+
+RESOURCE RESULTS (fresh yosys 0.70 synth of fpga models):
+  IRF:
+    xilinx: LUT 118,138 -> 32,608 (-72.4%); FF 54,086 -> 14,058
+            (-74.0%); LUTRAM 0 -> 384 RAM32M; BRAM 0.
+    gowin:  LUT 248,546 -> 78,807 (-68.3%); FF 54,166 -> 13,722
+            (-74.7%); LUTRAM 0 -> 706 RAM16SDP4; BRAM 0.
+    SMT sizing (xilinx, same model):
+      SMT1: 10,728 LUT / 7,136 FF
+      SMT2: 18,994 LUT / 9,445 FF
+      SMT4: 32,608 LUT / 14,058 FF
+  TLB:
+    xilinx: LUT 17,159 -> 9,244 (-46.1%); FF 7,182 -> 7,252 (+70:
+            mismatch_q 64b + replacement index 6b); LUTRAM/BRAM 0.
+    gowin:  LUT 32,992 -> 19,442 (-41.1%); FF 7,182 -> 7,252 (+70).
+  FRF re-audit:
+    xilinx fpga: 78 RAM128X1S LUTRAM cells = 78 x 128 = 9,984 bits,
+                 3 LUT, 167 FF, 0 latch (report now shows LUTRAM=78 /
+                 9,984 bits instead of 0 RAM).
+    gowin fpga:  3 SPX9 BSRAM blocks (36-bit PORT width), 5 LUT,
+                 89 FF, 0 latch.
+    audit_frf.py PASS: xilinx 78 unique D/O nets, shared 7-bit read
+    address, 2 write-enable nets (low/high halves), all 78 RAM outputs
+    reach frf_dp_data; gowin controls/data/address connected and all 78
+    frf_dp_data bits reachable from SPX9 DO bits.
+  Config totals (fpga variant, xilinx, all 18 types):
+    CORE1 memory-macro LUT 164,142 -> 62,782 (-61.8%);
+    CHIP_C2 864,384 -> 661,664 (-23.5%).
+
+FINAL VALIDATION EVIDENCE (exact commands / exit status / logs):
+  - make -C port regress-unit -> exit 0
+    (/tmp/opencode/r36_final_regress_unit.log):
+      autodiff overall PASS (18/18 types compared): 126 documented
+      expected diffs, 0 unexpected (rf32x108 2, rf32x80 15, cm16x40 2,
+      cm16x40b 1, rf16x32 15, idct 23, icd 10, dcd 2, dcm 2, l2t 25,
+      l2d 11, tlb 7, irf 8, frf 3); every behavioral ref log byte-matches
+      committed golden; fpu/l2mem/proto/dimm/axi stress all PASS.
+  - make -C port soc-sim-memimpl -> exit 0
+    (/tmp/opencode/r36_final_soc_memimpl.log): behavioral vs fpga
+    complete log byte-identical: status cyc=4388 word=1, PASS cyc=4409
+    ar=3 aw=2 wbeat=8 wlast=2 rbeat=12 rlast=3 b=2
+    dram_word=112233aa55667788, SOC PASS.
+  - make -C port soc-sim MEM_IMPL=fpga SMT=1 / SMT=2 -> both exit 0
+    (/tmp/opencode/r36_soc_smt1_fpga.log, r36_soc_smt2_fpga.log):
+    status cyc=4388, PASS cyc=4409, same AXI census/DRAM word PASS.
+  - make -C port soc-diags MEM_IMPL=fpga
+    SOC_DIAGS="mem_rw soc_mem_sub soc_atomic_l2" -> exit 0
+    (/tmp/opencode/r36_soc_diags_fpga.log): SOC DIAG PASS cycles
+    1674 / 2790 / 11509 (identical to behavioral r34/r35 runs).
+  - make -C port soc-synth -> exit 0
+    (/tmp/opencode/r36_final_soc_synth.log): hierarchy t1_soc_top +
+    proc/opt/check t1_iob/t1_axi_mem PASS with the new FPGA models.
+  - make -C port fpga-sim MEM_IMPL=fpga -> exit 0
+    (/tmp/opencode/r36_final_fpga_sim.log): FPGA WRAPPER PASS.
+  - python3 port/fpga/mem/audit_frf.py --workdir /tmp/opencode/r36_frf_audit_final
+    -> exit 0 (/tmp/opencode/r36_final_audit_frf.log): FRF AUDIT PASS.
+  - python3 port/fpga/mem/memmap_report.py --targets xilinx,gowin ->
+    /tmp/opencode/r36_report_after.md (baseline /tmp/opencode/r36_report_baseline.md).
+
+HONEST LIMITS / FOLLOW-UPS CARRIED:
+  - IRF active-window cache is still fabric (32.6K LUT xilinx / 78.8K
+    gowin); its four read muxes and same-cycle multi-write muxes are the
+    next optimization target (pair rs3/rs3h read packing or memory
+    banking).  Backing arrays map to LUTRAM cells (RAM32M/RAM16SDP4),
+    not BRAM on these synthesis settings; no `ram_style` was forced.
+  - TLB still stores tag/data arrays in fabric and CAM compare is not
+    banked/pre-filtered; depth is not yet a module parameter.  FF rose
+    by 70 for the shared-compare register/index.  Next PPA round
+    candidates: move data RAM (with poison bits) to memory, bank CAM,
+    candidate prefilter, parameterize depth.
+  - FRF "3 LUT" report was a classifier omission; fixed report and
+    audit prove storage retained as RAM128X1S/SPX9 but no post-synthesis
+    gate-level simulation was run; audit is connectivity/count based.
+  - The 126 auto-diff exceptions remain documented model/sim artifacts;
+    no attempt was made to eliminate the remaining IRF/TLB mid-cycle
+    probe exceptions.
+  - Core/uncore behavioral RTL and the small-SoC/FPGA hierarchy are
+    unchanged; round 38 full Gowin synth/P&R/bitstream remains open.

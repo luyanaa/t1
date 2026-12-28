@@ -24,11 +24,17 @@
 // negedge write staging, posedge window save/restore).
 //
 // Round 29 (TODO 7.3): alternative implementation of the
-// t1mem_irf_core module interface, written for FPGA inference.  A
-// 4R2W windowed register file cannot map to block RAM (5 logical
-// arrays with many simultaneous read/write ports); it is implemented
-// as fabric flip-flop arrays with asynchronous read muxes.  No ram_style
-// is forced.
+// t1mem_irf_core module interface, written for FPGA inference.
+// Round 36 PPA: the active window is a compact fabric register-file
+// cache (4 read ports + 2 write ports + same-cycle window swap), while
+// the backing window arrays (locals/odds/evens/globals) are stored as
+// wide 8x72-bit words in simple dual-port memories (one synchronous
+// save-write port + one synchronous restore-prefetch read port) with
+// same-slot bypass forwarding.  This removes 46,080 backing storage
+// flip-flops and their 8-way register muxes; the active-window cache
+// stays fabric because it needs four simultaneous reads and multiple
+// same-cycle updates.  The model is sized by the configured SMT thread
+// count (SPARC_1THREAD / SPARC_2THREAD / default 4 threads).
 //
 // *** NEVER compile this file together with
 // *** design/sys/iop/srams/rtl/t1mem_irf_core.v - same module name,
@@ -78,9 +84,11 @@
 //     instrumentation of an unreachable controller violation).  This
 //     model lets both ports stage and the commit order makes port 2
 //     win (W1 then W2 blocking writes); spec-excepted.
-//   - Back-to-back swaps to the same thread: behavioral X-injection is
-//     sim instrumentation of a disallowed controller sequence.  This
-//     model performs the natural save/restore; spec-excepted.
+//   - Back-to-back swaps to the same thread: the behavioral X-injection
+//     for the global-swap conflict is now reproduced exactly (the old
+//     natural save/restore divergence/exception was removed in round
+//     36).  Local/even/odd restore conflicts force the same active/backing
+//     X outcome.
 //   - CLOCK GATING: behavioral uses clk = rclk & reset_l so reset_l
 //     edges while rclk is high synthesize extra clk edges.  This model
 //     clocks directly on rclk and treats reset_l as a synchronous
@@ -159,15 +167,70 @@ module t1mem_irf_core(/*AUTOARG*/
    // scan outputs inert (scan not implemented in the FPGA model)
    assign so = 1'b0;
 
+   // Real SMT-count sizing: only the configured thread count is
+   // physically stored (SPARC_1THREAD / SPARC_2THREAD from the core
+   // config; 4 threads when unset, which is also what the standalone
+   // golden TB sees).  Unused thread address bits are masked to 0 so
+   // the storage arrays shrink with SMT while the 2-bit TID interface
+   // is unchanged.
+`ifdef SPARC_1THREAD
+   localparam integer IRF_NTHREADS = 1;
+`elsif SPARC_2THREAD
+   localparam integer IRF_NTHREADS = 2;
+`else
+   localparam integer IRF_NTHREADS = 4;
+`endif
+   localparam [1:0] IRF_TID_MASK = IRF_NTHREADS - 1;
+
    // ------------------------------------------------------------------
-   // Storage arrays (never initial-initialized; X at time 0 in sim).
-   // Names/indexing preserved for TB hierarchical probes.
+   // Storage (never initial-initialized; X at time 0 in sim).
+   //
+   // Round 36 PPA: the active window stays a fabric register file cache
+   // (4 read ports + 2 write ports + same-cycle window swap), while the
+   // backing window arrays (locals/odds/evens/globals) are stored as
+   // wide 8-register words (8 x 72 = 576b) in simple dual-port
+   // memories (one synchronous save write port + one synchronous
+   // restore prefetch read port).  The window swap pipeline always
+   // transfers a complete 8-register group in one edge, so the wide
+   // word is the natural stored unit.  A 576b wide read/write pair
+   // maps to FPGA memory primitives instead of 46,080 flip-flops plus
+   // 8-way register muxes.
+   //
+   // Read-after-write forwarding for same-slot swap (old==new) is
+   // handled by the bypass flag/data registers below; the behavioral
+   // array result is reproduced without relying on the memory port's
+   // read-during-write mode.
+   //
+   // Hierarchical view arrays with the original 72-bit element names
+   // and {tid,cwp/agp,reg} indexing are provided for the golden TB
+   // XMR probes; synthesis removes them when unused.
    // ------------------------------------------------------------------
-   reg [71:0]    active_window [127:0];
-   reg [71:0]    locals        [255:0];
-   reg [71:0]    odds          [127:0];
-   reg [71:0]    evens         [127:0];
-   reg [71:0]    globals       [127:0];
+   reg [71:0]    active_window [0:32*IRF_NTHREADS-1];
+   reg [575:0]   locals_w      [0:8*IRF_NTHREADS-1]; // {tid, cwp[2:0]}, 8x72b
+   reg [575:0]   odds_w        [0:4*IRF_NTHREADS-1]; // {tid, lo_cwp[2:1]}
+   reg [575:0]   evens_w       [0:4*IRF_NTHREADS-1]; // {tid, e_cwp[1:0]}
+   reg [575:0]   globals_w     [0:4*IRF_NTHREADS-1]; // {tid, agp[1:0]}
+
+   reg [575:0]   locals_q, odds_q, evens_q, globals_q;
+   reg           locals_byp, odds_byp, evens_byp, globals_byp;
+   reg [575:0]   locals_byp_d, odds_byp_d, evens_byp_d, globals_byp_d;
+
+   // Hierarchical views of the wide backing words (golden TB XMR names).
+   wire [71:0]   locals  [0:64*IRF_NTHREADS-1];
+   wire [71:0]   odds    [0:32*IRF_NTHREADS-1];
+   wire [71:0]   evens   [0:32*IRF_NTHREADS-1];
+   wire [71:0]   globals [0:32*IRF_NTHREADS-1];
+   genvar gv;
+   generate
+      for (gv = 0; gv < 64*IRF_NTHREADS; gv = gv + 1) begin : g_locals_view
+         assign locals[gv] = locals_w[gv >> 3][(gv & 7)*72 +: 72];
+      end
+      for (gv = 0; gv < 32*IRF_NTHREADS; gv = gv + 1) begin : g_win_view
+         assign odds[gv]    = odds_w[gv >> 3][(gv & 7)*72 +: 72];
+         assign evens[gv]   = evens_w[gv >> 3][(gv & 7)*72 +: 72];
+         assign globals[gv] = globals_w[gv >> 3][(gv & 7)*72 +: 72];
+      end
+   endgenerate
 
    // ------------------------------------------------------------------
    // Pipeline / control registers (initial-zero, legitimate FPGA
@@ -239,17 +302,37 @@ module t1mem_irf_core(/*AUTOARG*/
       active_win_thr_rd_w2_neg_wr_en   = 1'b0;
       thr_rd_w2_neg                    = 7'b0;
       rst_tri_en_neg                   = 1'b0;
+      locals_q                         = 576'b0;
+      odds_q                           = 576'b0;
+      evens_q                          = 576'b0;
+      globals_q                        = 576'b0;
+      locals_byp                       = 1'b0;
+      odds_byp                         = 1'b0;
+      evens_byp                        = 1'b0;
+      globals_byp                      = 1'b0;
+      locals_byp_d                     = 576'b0;
+      odds_byp_d                       = 576'b0;
+      evens_byp_d                      = 576'b0;
+      globals_byp_d                    = 576'b0;
    end
 
    // ------------------------------------------------------------------
    // Combined thread/register read & write pointers (captured values).
    // ------------------------------------------------------------------
-   wire [6:0] thr_rs1  = {ifu_exu_thr_d, ifu_exu_rs1_d};
-   wire [6:0] thr_rs2  = {ifu_exu_thr_d, ifu_exu_rs2_d};
-   wire [6:0] thr_rs3  = {ifu_exu_thr_d, ifu_exu_rs3_d[4:0]};
-   wire [6:0] thr_rs3h = {ifu_exu_thr_d[1:0], ifu_exu_rs3_d[4:1], 1'b1};
-   wire [6:0] thr_rd_w  = {ecl_irf_tid_w, ecl_irf_rd_w};
-   wire [6:0] thr_rd_w2 = {ecl_irf_tid_w2, ecl_irf_rd_w2};
+   wire [1:0] tid_s_eff  = ifu_exu_thr_d    & IRF_TID_MASK;
+   wire [1:0] tid_w1_eff = ecl_irf_tid_w    & IRF_TID_MASK;
+   wire [1:0] tid_w2_eff = ecl_irf_tid_w2   & IRF_TID_MASK;
+   wire [1:0] tid_gd1_eff = global_tid_d1   & IRF_TID_MASK;
+   wire [1:0] tid_gd2_eff = global_tid_d2   & IRF_TID_MASK;
+   wire [1:0] tid_cm_eff = cwpswap_tid_m    & IRF_TID_MASK;
+   wire [1:0] tid_cw_eff = cwpswap_tid_w    & IRF_TID_MASK;
+
+   wire [6:0] thr_rs1  = {tid_s_eff,  ifu_exu_rs1_d};
+   wire [6:0] thr_rs2  = {tid_s_eff,  ifu_exu_rs2_d};
+   wire [6:0] thr_rs3  = {tid_s_eff,  ifu_exu_rs3_d[4:0]};
+   wire [6:0] thr_rs3h = {tid_s_eff,  ifu_exu_rs3_d[4:1], 1'b1};
+   wire [6:0] thr_rd_w  = {tid_w1_eff, ecl_irf_rd_w};
+   wire [6:0] thr_rd_w2 = {tid_w2_eff, ecl_irf_rd_w2};
 
    wire       kill_restore_w     = (sehold) ? kill_restore_d1 : rml_irf_kill_restore_w;
    wire       swap_local_m_vld   = swap_local_m & ~rst_tri_en;
@@ -388,74 +471,213 @@ module t1mem_irf_core(/*AUTOARG*/
    end
 
    // ------------------------------------------------------------------
-   // Posedge array commit + window save/restore (blocking transfers in
-   // the behavioral order: commit writes, global save/load, local/odd/
-   // even save, then restore).
+   // Posedge active-window commit / load / restore and backing-memory
+   // save / restore-prefetch.
+   //
+   // Port-commit and save-data equations are combinational from the
+   // pre-edge state plus the write-port commit data, so the backing
+   // write data matches the behavioral blocking order (port writes
+   // happen first and are visible to a same-edge window save).
    // ------------------------------------------------------------------
-   integer j;
-   always @(posedge rclk) begin
+   wire wr1_en = active_win_thr_rd_w_neg_wr_en &
+                 (~rst_tri_en | ~rst_tri_en_neg);
+   wire wr2_en = active_win_thr_rd_w2_neg_wr_en &
+                 (~rst_tri_en | ~rst_tri_en_neg);
+   wire [6:0] wr1_idx = thr_rd_w_neg;
+   wire [6:0] wr2_idx = thr_rd_w2_neg;
+
+   wire [6:0] thr_rd_w_neg_idx  = thr_rd_w_neg;
+   wire [6:0] thr_rd_w2_neg_idx = thr_rd_w2_neg;
+
+   // ---- save data from active_window post write-port commit ----
+   wire [575:0] gsave_raw, lsave_raw, esave_raw, osave_raw;
+   genvar gk;
+   generate
+      for (gk = 0; gk < 8; gk = gk + 1) begin : g_save_slice
+         localparam [4:0] RG = gk;
+         wire [6:0] gidx = {tid_gd1_eff, RG};
+         assign gsave_raw[gk*72 +: 72] =
+            (wr2_en && (wr2_idx == gidx)) ? active_win_thr_rd_w2_neg :
+            (wr1_en && (wr1_idx == gidx)) ? active_win_thr_rd_w_neg :
+            active_window[gidx];
+
+         wire [6:0] lidx = {tid_cm_eff, 5'd16 + RG};
+         assign lsave_raw[gk*72 +: 72] =
+            (wr2_en && (wr2_idx == lidx)) ? active_win_thr_rd_w2_neg :
+            (wr1_en && (wr1_idx == lidx)) ? active_win_thr_rd_w_neg :
+            active_window[lidx];
+
+         wire [6:0] eidx = {tid_cm_eff, 5'd24 + RG};
+         assign esave_raw[gk*72 +: 72] =
+            (wr2_en && (wr2_idx == eidx)) ? active_win_thr_rd_w2_neg :
+            (wr1_en && (wr1_idx == eidx)) ? active_win_thr_rd_w_neg :
+            active_window[eidx];
+
+         wire [6:0] oidx = {tid_cm_eff, 5'd8 + RG};
+         assign osave_raw[gk*72 +: 72] =
+            (wr2_en && (wr2_idx == oidx)) ? active_win_thr_rd_w2_neg :
+            (wr1_en && (wr1_idx == oidx)) ? active_win_thr_rd_w_neg :
+            active_window[oidx];
+      end
+   endgenerate
+
+   // ---- globals backing memory ----
+   wire gload_conflict = swap_global_d2 & swap_global_d1_vld &
+                         (global_tid_d1 == global_tid_d2);
+   wire gsave_conflict = swap_global_d2 &
+                         (global_tid_d1 == global_tid_d2);
+   wire [575:0] gsave_data = gsave_conflict ? {576{1'bx}} : gsave_raw;
+   wire [3:0] gsave_addr = {tid_gd1_eff, old_agp_d1};
+   wire [3:0] gload_rest_addr = {tid_gd2_eff, new_agp_d2};
+   wire gmem_we = swap_global_d1_vld | gload_conflict;
+   wire [3:0] gmem_waddr = gload_conflict ? gload_rest_addr : gsave_addr;
+   wire [575:0] gmem_wdata = gload_conflict ? {576{1'bx}} : gsave_data;
+   wire gread_en = swap_global_d1_vld;
+   wire [3:0] gread_raddr = {tid_gd1_eff, new_agp_d1};
+   wire gread_byp = gread_en & gmem_we & (gmem_waddr == gread_raddr);
+   wire [575:0] gaload_eff = globals_byp ? globals_byp_d : globals_q;
+
+   // ---- locals backing memory ----
+   wire lsave_conflict = swap_local_w & ~kill_restore_w &
+                         (cwpswap_tid_m == cwpswap_tid_w);
+   wire [575:0] lsave_data = lsave_conflict ? {576{1'bx}} : lsave_raw;
+   wire lrest_conflict = ~kill_restore_w & swap_local_w &
+                         swap_local_m_vld &
+                         (cwpswap_tid_m == cwpswap_tid_w);
+   wire [4:0] lsave_addr = {tid_cm_eff, old_lo_cwp_m};
+   wire [4:0] lrest_addr = {tid_cw_eff, new_lo_cwp_w};
+   wire lmem_we = swap_local_m_vld | lrest_conflict;
+   wire [4:0] lmem_waddr = lrest_conflict ? lrest_addr : lsave_addr;
+   wire [575:0] lmem_wdata = lrest_conflict ? {576{1'bx}} : lsave_data;
+   wire lread_en = swap_local_m_vld;
+   wire [4:0] lread_raddr = {tid_cm_eff, new_lo_cwp_m};
+   wire lread_byp = lread_en & lmem_we & (lmem_waddr == lread_raddr);
+   wire [575:0] lread_eff = locals_byp ? locals_byp_d : locals_q;
+
+   // ---- evens backing memory ----
+   wire esave_conflict = swap_even_w & ~kill_restore_w &
+                         (cwpswap_tid_m == cwpswap_tid_w);
+   wire [575:0] esave_data = esave_conflict ? {576{1'bx}} : esave_raw;
+   wire erest_conflict = ~kill_restore_w & swap_even_w &
+                         swap_even_m_vld &
+                         (cwpswap_tid_m == cwpswap_tid_w);
+   wire [3:0] esave_addr = {tid_cm_eff, old_e_cwp_m};
+   wire [3:0] erest_addr = {tid_cw_eff, new_e_cwp_w};
+   wire emem_we = swap_even_m_vld | erest_conflict;
+   wire [3:0] emem_waddr = erest_conflict ? erest_addr : esave_addr;
+   wire [575:0] emem_wdata = erest_conflict ? {576{1'bx}} : esave_data;
+   wire eread_en = swap_even_m_vld;
+   wire [3:0] eread_raddr = {tid_cm_eff, new_e_cwp_m};
+   wire eread_byp = eread_en & emem_we & (emem_waddr == eread_raddr);
+   wire [575:0] eread_eff = evens_byp ? evens_byp_d : evens_q;
+
+   // ---- odds backing memory ----
+   wire osave_conflict = swap_odd_w & ~kill_restore_w &
+                         (cwpswap_tid_m == cwpswap_tid_w);
+   wire [575:0] osave_data = osave_conflict ? {576{1'bx}} : osave_raw;
+   wire orest_conflict = ~kill_restore_w & swap_odd_w &
+                         swap_odd_m_vld &
+                         (cwpswap_tid_m == cwpswap_tid_w);
+   wire [3:0] osave_addr = {tid_cm_eff, old_lo_cwp_m[2:1]};
+   wire [3:0] orest_addr = {tid_cw_eff, new_lo_cwp_w[2:1]};
+   wire omem_we = swap_odd_m_vld | orest_conflict;
+   wire [3:0] omem_waddr = orest_conflict ? orest_addr : osave_addr;
+   wire [575:0] omem_wdata = orest_conflict ? {576{1'bx}} : osave_data;
+   wire oread_en = swap_odd_m_vld;
+   wire [3:0] oread_raddr = {tid_cm_eff, new_lo_cwp_m[2:1]};
+   wire oread_byp = oread_en & omem_we & (omem_waddr == oread_raddr);
+   wire [575:0] oread_eff = odds_byp ? odds_byp_d : odds_q;
+
+   // ---- backing memory blocks (SDP: 1 write + 1 sync read) ----
+   always @(posedge rclk) begin : gmem_blk
       if (reset_l) begin
-         // Write-port commit (just-committed data visible to same-edge save)
-         if (active_win_thr_rd_w_neg_wr_en & (~rst_tri_en | ~rst_tri_en_neg))
-            active_window[thr_rd_w_neg] = active_win_thr_rd_w_neg;
-         if (active_win_thr_rd_w2_neg_wr_en & (~rst_tri_en | ~rst_tri_en_neg))
-            active_window[thr_rd_w2_neg] = active_win_thr_rd_w2_neg;
+         if (gmem_we)
+            globals_w[gmem_waddr] <= gmem_wdata;
+         if (gread_en)
+            globals_q <= globals_w[gread_raddr];
+         globals_byp <= gread_byp;
+         if (gread_byp)
+            globals_byp_d <= gmem_wdata;
+      end
+   end
 
-         // Globals save (P1) and load (P2)
-         if (swap_global_d1_vld) begin
-            for (j = 0; j < 8; j = j + 1) begin
-               globals[{global_tid_d1[1:0], old_agp_d1[1:0], j[2:0]}] =
-                  active_window[{global_tid_d1[1:0], j[4:0]}];
-            end
-         end
+   always @(posedge rclk) begin : lmem_blk
+      if (reset_l) begin
+         if (lmem_we)
+            locals_w[lmem_waddr] <= lmem_wdata;
+         if (lread_en)
+            locals_q <= locals_w[lread_raddr];
+         locals_byp <= lread_byp;
+         if (lread_byp)
+            locals_byp_d <= lmem_wdata;
+      end
+   end
+
+   always @(posedge rclk) begin : emem_blk
+      if (reset_l) begin
+         if (emem_we)
+            evens_w[emem_waddr] <= emem_wdata;
+         if (eread_en)
+            evens_q <= evens_w[eread_raddr];
+         evens_byp <= eread_byp;
+         if (eread_byp)
+            evens_byp_d <= emem_wdata;
+      end
+   end
+
+   always @(posedge rclk) begin : omem_blk
+      if (reset_l) begin
+         if (omem_we)
+            odds_w[omem_waddr] <= omem_wdata;
+         if (oread_en)
+            odds_q <= odds_w[oread_raddr];
+         odds_byp <= oread_byp;
+         if (oread_byp)
+            odds_byp_d <= omem_wdata;
+      end
+   end
+
+   // ---- active-window posedge update (blocking order preserved) ----
+   integer j;
+   always @(posedge rclk) begin : active_blk
+      if (reset_l) begin
+         // Write-port commit
+         if (wr1_en)
+            active_window[wr1_idx] = active_win_thr_rd_w_neg;
+         if (wr2_en)
+            active_window[wr2_idx] = active_win_thr_rd_w2_neg;
+
+         // Globals load (P2)
          if (swap_global_d2) begin
-            for (j = 0; j < 8; j = j + 1) begin
-               active_window[{global_tid_d2[1:0], j[4:0]}] =
-                  globals[{global_tid_d2[1:0], new_agp_d2[1:0], j[2:0]}];
+            if (gload_conflict) begin
+               for (j = 0; j < 8; j = j + 1)
+                  active_window[{tid_gd2_eff, j[4:0]}] = {72{1'bx}};
+            end else begin
+               for (j = 0; j < 8; j = j + 1)
+                  active_window[{tid_gd2_eff, j[4:0]}] =
+                     gaload_eff[j*72 +: 72];
             end
          end
 
-         // Locals save (active regs 16..23)
-         if (swap_local_m_vld) begin
-            for (j = 16; j < 24; j = j + 1) begin
-               locals[{cwpswap_tid_m[1:0], old_lo_cwp_m[2:0], j[2:0]}] =
-                  active_window[{cwpswap_tid_m[1:0], j[4:0]}];
-            end
-         end
-         // Evens save (active regs 24..31)
-         if (swap_even_m_vld) begin
-            for (j = 24; j < 32; j = j + 1) begin
-               evens[{cwpswap_tid_m[1:0], old_e_cwp_m[1:0], j[2:0]}] =
-                  active_window[{cwpswap_tid_m[1:0], j[4:0]}];
-            end
-         end
-         // Odds save (active regs 8..15)
-         if (swap_odd_m_vld) begin
-            for (j = 8; j < 16; j = j + 1) begin
-               odds[{cwpswap_tid_m[1:0], old_lo_cwp_m[2:1], j[2:0]}] =
-                  active_window[{cwpswap_tid_m[1:0], j[4:0]}];
-            end
-         end
-
-         // Restore phase (skipped when kill_restore_w is high)
+         // Locals/evens/odds restore (P2, skipped when kill_restore_w)
          if (~kill_restore_w) begin
             if (swap_local_w) begin
-               for (j = 16; j < 24; j = j + 1) begin
-                  active_window[{cwpswap_tid_w[1:0], j[4:0]}] =
-                     locals[{cwpswap_tid_w[1:0], new_lo_cwp_w[2:0], j[2:0]}];
-               end
+               for (j = 0; j < 8; j = j + 1)
+                  active_window[{tid_cw_eff, 5'd16 + j[4:0]}] =
+                     lrest_conflict ? {72{1'bx}} :
+                                      lread_eff[j*72 +: 72];
             end
             if (swap_even_w) begin
-               for (j = 24; j < 32; j = j + 1) begin
-                  active_window[{cwpswap_tid_w[1:0], j[4:0]}] =
-                     evens[{cwpswap_tid_w[1:0], new_e_cwp_w[1:0], j[2:0]}];
-               end
+               for (j = 0; j < 8; j = j + 1)
+                  active_window[{tid_cw_eff, 5'd24 + j[4:0]}] =
+                     erest_conflict ? {72{1'bx}} :
+                                      eread_eff[j*72 +: 72];
             end
             if (swap_odd_w) begin
-               for (j = 8; j < 16; j = j + 1) begin
-                  active_window[{cwpswap_tid_w[1:0], j[4:0]}] =
-                     odds[{cwpswap_tid_w[1:0], new_lo_cwp_w[2:1], j[2:0]}];
-               end
+               for (j = 0; j < 8; j = j + 1)
+                  active_window[{tid_cw_eff, 5'd8 + j[4:0]}] =
+                     orest_conflict ? {72{1'bx}} :
+                                      oread_eff[j*72 +: 72];
             end
          end
       end

@@ -104,8 +104,12 @@ unrelated drift.
 ## 2. Auto-diff results
 
 All 18 types PASS, every one with **0 unexpected differences**.  Total
-127 documented exceptions across 14 spec files; 4 types (scm, rf32x152b,
-rf16x160, rf16x128d) are byte-identical with zero exceptions.  Harness
+126 documented exceptions across 14 spec files; 4 types (scm, rf32x152b,
+rf16x160, rf16x128d) are byte-identical with zero exceptions.  (Round 36
+reduced the count from 127 to 126: the IRF back-to-back same-thread
+global-swap X injection is now reproduced exactly, so its spec rule was
+removed; the resource numbers in section 3 are the round-29 baseline and
+the current IRF/TLB/FRF numbers are in section 7.)  Harness
 soundness: all 18 ref-variant runs reproduce the committed goldens in
 `port/tb/t1mem/golden/` byte-exactly (verified).
 
@@ -128,9 +132,9 @@ soundness: all 18 ref-variant runs reproduce the committed goldens in
 | idct | PASS | 23 | unreachable/unproven-collision all-X resolved to natural OLD |
 | l2t | PASS | 25 | no-POR array init (dominant), config-init pipeline t0 transient, mid-cycle probes |
 | l2d | PASS | 11 | no-POR array init (digest/never-written reads), config-init t0 transient, RMW probe timing |
-| irf | PASS | 9 | high-phase X artifact, bypassed-collision don't-care, controller-violation X-injection |
+| irf | PASS | 8 | high-phase X artifact, bypassed-collision don't-care, W2-collision X-injection |
 
-Exception-class census across the 127:
+Exception-class census across the round-29 127 (126 after round 36):
 
 | class | count | types |
 |---|---|---|
@@ -322,7 +326,116 @@ overrideable).
 
 ```
 bash port/tb/t1mem/run_golden.sh                 # golden baseline (unit)
-bash port/fpga/mem/run_autodiff.sh               # auto-diff all available models
+bash port/fpga/mem/run_autodiff.sh               # auto-diff all 18 models + golden check
 bash port/fpga/mem/synth_mem.sh                  # batch synthesis xilinx+gowin
 python3 port/fpga/mem/memmap_report.py           # aggregate resource tables
+python3 port/fpga/mem/audit_frf.py               # FRF storage-retention netlist audit
 ```
+
+## 7. Round 36 PPA optimization round 1 (IRF/TLB + FRF re-audit)
+
+The resource numbers in section 3 are the round-29 baseline.  Round 36
+optimized the two largest core memory costs and re-audited the FRF
+report.  All cycle-visible contracts were re-verified with the
+auto-diff harness and the full-system Boot ROM scoreboard.
+
+### 7.1 IRF: active-window cache + wide backing memories + SMT sizing
+
+`port/fpga/mem/t1mem_irf_core_fpga.v` now keeps only the active window
+as a fabric register-file cache and stores the four backing arrays
+(locals/odds/evens/globals) as wide 8 x 72 = 576-bit words in simple
+dual-port memories: one synchronous save-write port and one synchronous
+restore-prefetch read port, with per-array bypass registers for the
+same-slot (old==new) read-after-write case.  The window swap pipeline
+already moves a whole 8-register group per edge, so this matches the
+behavior exactly, including the global-swap back-to-back X injection
+(which the old FPGA model had left as an exception).  Storage depth is
+sized by the configured thread count (`IRF_NTHREADS` = 1/2/4 from
+`SPARC_1THREAD` / `SPARC_2THREAD`, default 4; the golden TB and standalone
+model synthesis use 4 threads).
+
+| target | variant | LUT | FF | LUTRAM cells | BRAM |
+|---|---|---|---|---|---|
+| xilinx | round 29 | 118,138 | 54,086 | 0 | 0 |
+| xilinx | round 36 | **32,608** (-72.4%) | **14,058** (-74.0%) | 384 RAM32M | 0 |
+| gowin | round 29 | 248,546 | 54,166 | 0 | 0 |
+| gowin | round 36 | **78,807** (-68.3%) | **13,722** (-74.7%) | 706 RAM16SDP4 | 0 |
+
+FF counts include FDRE+FDRE_1 (the old table's 53,925 omitted FDRE_1).
+The active-window cache still dominates the remaining LUTs (four read
+muxes and multiple same-cycle writes); backing storage is now memory
+primitives (384 RAM32M on xilinx, 706 RAM16SDP4 on gowin; the 4 x 576-bit
+prefetch and bypass registers account for 4,608 fabric FFs).
+
+Xilinx SMT sizing check (same model, `-DSPARC_1THREAD` / `-DSPARC_2THREAD`)
+and full-system boot with `MEM_IMPL=fpga`:
+
+| SMT | LUT | FF | Boot status cycles |
+|---|---|---|---|
+| 1 | 10,728 | 7,136 | 4388 / 4409 PASS |
+| 2 | 18,994 | 9,445 | 4388 / 4409 PASS |
+| 4 | 32,608 | 14,058 | 4388 / 4409 PASS |
+
+### 7.2 TLB: shared compare + direct read, no priority loops
+
+`port/fpga/mem/t1mem_tlb_core_fpga.v` now shares one 64-entry CAM
+compare network between the pre-edge execution compare and the
+post-edge `cam_hit`/`demap_hit` output (recomputing only the one written
+tag entry), replaces the 64-step indexed read/write priority loops with
+direct indexing and a single write port, selects CAM-hit data with a
+one-hot OR tree, and detects exactly-one-hit with a bit-clear test
+instead of a 64-entry popcount chain.  The 64-entry parallel CAM and
+fabric tag/data arrays remain (no BRAM/LUTRAM yet); banked CAM,
+candidate pre-filter and depth parameterization stay follow-ups.
+
+| target | variant | LUT | FF |
+|---|---|---|---|
+| xilinx | round 29 | 17,159 | 7,182 |
+| xilinx | round 36 | **9,244** (-46.1%) | 7,252 (+70) |
+| gowin | round 29 | 32,992 | 7,182 |
+| gowin | round 36 | **19,442** (-41.1%) | 7,252 (+70) |
+
+The +70 FFs are the registered post-edge mismatch vector (64 b) and
+replacement index (6 b); LUTRAM/BRAM remain zero.
+
+### 7.3 FRF synthesis report re-audit
+
+The round-29 report's "3 LUT / 167 FF / 0 RAM" line was a reporting bug:
+the Xilinx classifier in `memmap_report.py` did not recognise the
+`RAM128X1S` distributed-RAM primitive.  The classifier now includes
+`RAM16/32/64/128X1S` variants (with LUTRAM bit counts) and `FDRE_1`.
+Re-running the report gives xilinx FRF = **78 RAM128X1S LUTRAM = 9,984
+bits**, 3 LUT, 167 FF, 0 latch; gowin FRF = 3 SPX9 BSRAM (36-bit PORT
+width; table capacity 55,296 bits is primitive capacity, not used bits),
+5 LUT, 89 FF.
+
+`port/fpga/mem/audit_frf.py` (with `--skip-synth`/re-synthesis) parses
+the synthesized JSON netlists and proves the storage is actually
+retained and readable, not optimized away:
+
+* xilinx: 78 RAM128X1S cells, 78 x 128 = 9,984 bits; 78 distinct D and
+  78 distinct O nets; shared 7-bit address bus, one write clock, two
+  write-enable nets (low/high 39-bit halves); every one of the 78 RAM
+  outputs reaches `frf_dp_data` (via the output pipeline) -> PASS.
+* gowin: 3 SPX9 blocks, each 36-bit PORT width; CLK/CE/WRE/RESET/AD/DI/DO
+  connected, AD/DI nonconstant; all 78 `frf_dp_data` bits reachable from
+  the BSRAM outputs -> PASS.
+
+### 7.4 Round 36 validation evidence
+
+```
+make -C port sram-autodiff        # 18/18 PASS, 126 exceptions, 0 unexpected
+make -C port soc-sim-memimpl      # behavioral vs fpga identical Boot/scoreboard
+make -C port soc-diags MEM_IMPL=fpga SOC_DIAGS="mem_rw soc_mem_sub soc_atomic_l2"
+make -C port soc-sim MEM_IMPL=fpga SMT=1   # 4388/4409 PASS
+make -C port soc-sim MEM_IMPL=fpga SMT=2   # 4388/4409 PASS
+python3 port/fpga/mem/audit_frf.py
+python3 port/fpga/mem/memmap_report.py --targets xilinx,gowin
+```
+
+Config-total effect (fpga variant, xilinx target, all 18 types):
+CORE1 memory-macro LUT total 164,142 -> **62,782** (-61.8%); CHIP_C2
+864,384 -> **661,664** (-23.5%).  The remaining CORE1 LUT total is
+dominated by the IRF active-window fabric cache (32.6K) and two TLB
+CAMs (2 x 9.2K); TLB BRAM/LUTRAM conversion or CAM banking and IRF
+active-window pair/read-port packing are the next PPA round candidates.
