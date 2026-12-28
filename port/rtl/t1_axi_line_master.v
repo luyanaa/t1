@@ -53,7 +53,16 @@
 // MSB-first in [111:0].  WSTRB is all-ones (full-line writes only).
 // ---------------------------------------------------------------------
 
-module t1_axi_line_master #(parameter RETRY_BOUND = 4) (
+`ifndef ECC_STORED_SIDEBAND
+ `define ECC_STORED_SIDEBAND 0
+ `define ECC_CONTROLLER      1
+ `define ECC_NONE            2
+`endif
+
+module t1_axi_line_master #(
+   parameter RETRY_BOUND = 4,
+   parameter integer ECC_POLICY = `ECC_STORED_SIDEBAND
+) (
    input              clk,
    input              rst_l,
 
@@ -295,10 +304,14 @@ module t1_axi_line_master #(parameter RETRY_BOUND = 4) (
                  wvalid <= 1'b1;
                  wstrb  <= 16'hffff;
                  case (wbeat)
-                   2'd0:    begin wdata <= wline[511:384]; wuser <= wecc[111:84]; end
-                   2'd1:    begin wdata <= wline[383:256]; wuser <= wecc[83:56];  end
-                   2'd2:    begin wdata <= wline[255:128]; wuser <= wecc[55:28];  end
-                   default: begin wdata <= wline[127:0];   wuser <= wecc[27:0];   end
+                   2'd0:    begin wdata <= wline[511:384];
+                                  wuser <= (ECC_POLICY == `ECC_STORED_SIDEBAND) ? wecc[111:84] : 28'd0; end
+                   2'd1:    begin wdata <= wline[383:256];
+                                  wuser <= (ECC_POLICY == `ECC_STORED_SIDEBAND) ? wecc[83:56] : 28'd0; end
+                   2'd2:    begin wdata <= wline[255:128];
+                                  wuser <= (ECC_POLICY == `ECC_STORED_SIDEBAND) ? wecc[55:28] : 28'd0; end
+                   default: begin wdata <= wline[127:0];
+                                  wuser <= (ECC_POLICY == `ECC_STORED_SIDEBAND) ? wecc[27:0] : 28'd0; end
                  endcase
                  wlast <= (wbeat == 2'd3);
               end else if (w_fire) begin

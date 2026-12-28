@@ -76,6 +76,11 @@ module tb_iob_err;
       .status_word            (status_word),
       .status_tid             (status_tid),
       .dram_read_err          (dram_read_err),
+      .axi_wr_fatal           (m0_wr_fatal),
+      .axi_wr_retry_event     (m0_wr_retry_event),
+      .axi_addr_err           (m0_addr_err),
+      .axi_proto_err          (m0_proto_err),
+      .axi_wr_err             (m0_wr_err),
       .fatal                  (xport_fatal)
    );
 
@@ -438,6 +443,72 @@ module tb_iob_err;
       end
    endtask
 
+   task wait_cpx_stack;
+      output ok;
+      integer g;
+      begin
+         ok = 1'b0;
+         g = 0;
+         while (g < 20000 && !ok) begin
+            @(posedge clk);
+            if (cpx_rdy && cpx_data[143:140] == RET_STACK)
+               ok = 1'b1;
+            g = g + 1;
+         end
+      end
+   endtask
+
+   task wait_hwint;
+      output [5:0] vec;
+      output ok;
+      integer g;
+      begin
+         vec = 6'd0;
+         ok  = 1'b0;
+         g = 0;
+         while (g < 20000 && !ok) begin
+            @(posedge clk);
+            if (cpx_rdy && cpx_data[143:140] == RET_INT &&
+                cpx_data[17:16] == 2'b00) begin
+               vec = cpx_data[5:0];
+               ok  = 1'b1;
+            end
+            g = g + 1;
+         end
+      end
+   endtask
+
+   task red_store;
+      input [39:0] addr;
+      input [63:0] data;
+      reg ok;
+      begin
+         send_dram_req(RQ_STORE, 2'd0, 2'd0, 3'b011, addr, data);
+         wait_cpx_stack(ok);
+         if (!ok) begin
+            $display("ERR TEST FAIL: red_store %h no RET_STACK", addr);
+            errors = errors + 1;
+         end
+      end
+   endtask
+
+   task red_load;
+      input [39:0] addr;
+      output [63:0] data;
+      reg [127:0] d128;
+      reg [1:0] e;
+      begin
+         send_dram_req(RQ_LOAD, 2'd0, 2'd0, 3'b011, addr, 64'h0);
+         wait_cpx_load(e, d128);
+         if (e !== 2'b00) begin
+            $display("ERR TEST FAIL: red_load %h err=%b", addr, e);
+            errors = errors + 1;
+         end
+         // 16B line chunk: offset 0 is bits [127:64], offset 8 is [63:0]
+         data = addr[3] ? d128[63:0] : d128[127:64];
+      end
+   endtask
+
    initial begin : main_test
       aw_cnt = 0; ar_cnt = 0; errors = 0;
       spc_pcx_req_pq = 0; spc_pcx_atom_pq = 0; spc_pcx_data_pa = 0;
@@ -558,6 +629,80 @@ module tb_iob_err;
          end
       end
 
+      // ---- 3c. error register / IRQ controller MMIO policy ----
+      // ERR_STATUS must record CE(bit0), UE(bit1) and unmapped RED load
+      // (bit7).  Read it through a normal RED MMIO LOAD.
+      begin : errreg_test
+         reg [63:0] er, st, en, sent, w;
+         reg [5:0]  ivec;
+         reg        ok;
+         red_load(40'hff_f002_3018, er);
+         $display("ERR TEST: ERR_STATUS=%h", er);
+         if ((er & 64'h83) !== 64'h83) begin
+            $display("ERR TEST FAIL: ERR_STATUS=%h expected bits 0,1,7", er);
+            errors = errors + 1;
+         end
+         red_store(40'hff_f002_3028, 64'hff);   // W1C all
+         red_load(40'hff_f002_3018, er);
+         if ((er & 64'hff) !== 64'h0) begin
+            $display("ERR TEST FAIL: ERR_CLEAR left ERR_STATUS=%h", er);
+            errors = errors + 1;
+         end
+         // Enable CE error interrupt (ERR_MASK bit0 + IRQ_ENABLE bit2)
+         red_store(40'hff_f002_3020, 64'h1);    // ERR_MASK
+         red_store(40'hff_f002_3008, 64'h4);    // IRQ_ENABLE error src
+         red_load(40'hff_f002_3000, st);
+         if ((st & 64'h7) !== 64'h0) begin
+            $display("ERR TEST FAIL: IRQ_STATUS not clear before event: %h", st);
+            errors = errors + 1;
+         end
+         // Generate a fresh correctable DRAM load error -> IRQ bit2
+         l2mem_ch0.mem_write64(40'h00_f000_3140, 64'h123456789abcdef0);
+         l2mem_ch0.mem_flip(40'h00_f000_3140, 32'h0000_0001);
+         send_dram_req(RQ_LOAD, 2'd0, 2'd0, 3'b011,
+                       40'h00_f000_3140, 64'h0);
+         wait_cpx_load(got_err, got_data);
+         if (got_err !== 2'b01) begin
+            $display("ERR TEST FAIL: second CE load err=%b", got_err);
+            errors = errors + 1;
+         end
+         wait_hwint(ivec, ok);
+         if (!ok || ivec !== 6'd18) begin
+            $display("ERR TEST FAIL: error hwint ok=%0d vec=%0d (want 18)",
+                     ok, ivec);
+            errors = errors + 1;
+         end
+         red_load(40'hff_f002_3018, er);
+         if (er[0] !== 1'b1) begin
+            $display("ERR TEST FAIL: ERR_STATUS bit0 not set after CE: %h", er);
+            errors = errors + 1;
+         end
+         red_load(40'hff_f002_3000, st);
+         if (st[2] !== 1'b1) begin
+            $display("ERR TEST FAIL: IRQ_STATUS bit2 not set: %h", st);
+            errors = errors + 1;
+         end
+         red_load(40'hff_f002_3010, sent);
+         if (sent[2] !== 1'b1) begin
+            $display("ERR TEST FAIL: IRQ_SENT bit2 not set: %h", sent);
+            errors = errors + 1;
+         end
+         red_store(40'hff_f002_3028, 64'h01);   // clear CE bit
+         red_store(40'hff_f002_3008, 64'h0);    // mask IRQ
+         repeat (5) @(posedge clk);
+         red_load(40'hff_f002_3000, st);
+         if ((st & 64'h7) !== 64'h0) begin
+            $display("ERR TEST FAIL: IRQ_STATUS not clear after W1C: %h", st);
+            errors = errors + 1;
+         end
+         red_load(40'hff_f002_3010, sent);
+         if (sent[2] !== 1'b0) begin
+            $display("ERR TEST FAIL: IRQ_SENT bit2 did not clear: %h", sent);
+            errors = errors + 1;
+         end
+         $display("ERR TEST: error IRQ vector=%0d status/clear PASS", ivec);
+      end
+
       // ---- 4. RMW uncorrectable: abort write, no AXI AW, fail-stop ----
       l2mem_ch0.mem_write64(40'h00_f000_3080, 64'h0102030405060708);
       l2mem_ch0.mem_flip(40'h00_f000_3080, 32'h0000_0003);
@@ -613,7 +758,7 @@ module tb_iob_err;
       end
 
       if (errors == 0)
-         $display("ERR TEST PASS: CE/UE load+IMISS error path, atomic-RMW/RMW abort fail-stop (no writeback), unmapped RED & unsupported RQ fail-stop");
+         $display("ERR TEST PASS: CE/UE load+IMISS error path, ERR_STATUS/ERR_IRQ MMIO+hwint, atomic-RMW/RMW abort fail-stop (no writeback), unmapped RED & unsupported RQ fail-stop");
       else
          $display("ERR TEST FAIL: errors=%0d", errors);
       $finish;

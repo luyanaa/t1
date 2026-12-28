@@ -97,6 +97,7 @@ ASIC_DIR := $(ROOT)/port/asic
 	regress-modern regress-legacy regress-system \
 	fpga-flist fpga-sim fpga-synth fpga-pnr fpga-bitstream fpga fpga-smoke \
 	soc-boot soc-rom soc-sim soc-sim-memimpl soc-xport soc-err soc-diags soc-synth \
+	uart-cdc-unit axi-ecc-policy-unit \
 	sram-autodiff \
 	asic-smoke asic-config asic-synth \
 	playback playback-nop playback-simple_br playback-smoke \
@@ -711,8 +712,9 @@ regress-legacy: regress-memif-legacy
 # Round 35: include the round-29 SRAM auto-diff + committed-golden lane
 # and the round-30 AXI memory stress lanes in the unit profile.
 regress-unit: fpu-unit l2mem-unit proto-unit dimm-unit \
-		axi-l2mem-unit axi-stress-unit axi-stress-configs sram-autodiff
-	@echo "REGRESSION PASS (unit: fpu+l2mem+proto+dimm+axi-stress+sram-autodiff)"
+		axi-l2mem-unit axi-stress-unit axi-stress-configs sram-autodiff \
+		uart-cdc-unit axi-ecc-policy-unit
+	@echo "REGRESSION PASS (unit: fpu+l2mem+proto+dimm+axi-stress+sram-autodiff+uart-cdc+axi-ecc-policy)"
 
 regress-mmu: regress-shoot
 	@echo "REGRESSION PASS (mmu directed: shoot proto)"
@@ -1336,6 +1338,38 @@ sram-autodiff:
 	cd $(ROOT) && bash port/fpga/mem/run_autodiff.sh
 
 # ---------------------------------------------------------------
+# Round 37: UART CDC + AXI ECC backend-policy unit tests
+# ---------------------------------------------------------------
+$(BUILD)/tb_uart_cdc.vvp: $(ROOT)/port/rtl/t1_uart.v $(ROOT)/port/tb/tb_uart_cdc.v
+	@mkdir -p $(BUILD)
+	cd $(ROOT) && $(IVERILOG) -g2005 -s tb_uart_cdc \
+		port/rtl/t1_uart.v port/tb/tb_uart_cdc.v -o $@
+
+uart-cdc-unit: $(BUILD)/tb_uart_cdc.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_uart_cdc.vvp \
+		> $(BUILD)/uart_cdc_unit.log 2>&1 || \
+		{ cat $(BUILD)/uart_cdc_unit.log; exit 1; }
+	@grep -q "UART CDC PASS" $(BUILD)/uart_cdc_unit.log || \
+		{ cat $(BUILD)/uart_cdc_unit.log; exit 1; }
+	@tail -2 $(BUILD)/uart_cdc_unit.log
+
+$(BUILD)/tb_axi_ecc_policy.vvp: $(ROOT)/port/tb/tb_axi_ecc_policy.v \
+		$(ROOT)/port/rtl/t1_l2mem_axi_ch.v $(ROOT)/port/rtl/t1_axi_line_master.v \
+		$(ROOT)/lib/m1/m1.behV
+	@mkdir -p $(BUILD)
+	cd $(ROOT) && $(IVERILOG) -g2005 -s tb_axi_ecc_policy \
+		port/rtl/t1_l2mem_axi_ch.v port/rtl/t1_axi_line_master.v \
+		lib/m1/m1.behV port/tb/tb_axi_ecc_policy.v -o $@
+
+axi-ecc-policy-unit: $(BUILD)/tb_axi_ecc_policy.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_axi_ecc_policy.vvp \
+		> $(BUILD)/axi_ecc_policy_unit.log 2>&1 || \
+		{ cat $(BUILD)/axi_ecc_policy_unit.log; exit 1; }
+	@grep -q "AXI ECC POLICY PASS" $(BUILD)/axi_ecc_policy_unit.log || \
+		{ cat $(BUILD)/axi_ecc_policy_unit.log; exit 1; }
+	@tail -4 $(BUILD)/axi_ecc_policy_unit.log
+
+# ---------------------------------------------------------------
 # Round 32: minimal pre-FPGA SoC (boot ROM + UART + timer + DDR seam)
 # ---------------------------------------------------------------
 SOC_BUILD := $(BUILD)/soc
@@ -1411,7 +1445,8 @@ SOC_DIAGS ?=
 soc-diags: $(BUILD)/core1_rtl.f
 	cd $(ROOT) && bash port/scripts/soc_diags.sh $(BUILD) $(SOC_DIAGS)
 
-soc-sim: $(BUILD)/tb_soc_top.vvp $(SOC_BUILD)/soc_boot.mem soc-rom soc-xport soc-err
+soc-sim: $(BUILD)/tb_soc_top.vvp $(SOC_BUILD)/soc_boot.mem soc-rom soc-xport soc-err \
+		uart-cdc-unit axi-ecc-policy-unit
 	cd $(ROOT) && $(VVP) $(BUILD)/tb_soc_top.vvp \
 		> $(BUILD)/soc_sim.log 2>&1 || \
 		{ cat $(BUILD)/soc_sim.log; exit 1; }

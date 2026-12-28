@@ -66,6 +66,14 @@
 //     (0x00 COUNTER R, 0x08 COMPARE RW, 0x10 STATUS R / clear W).
 //     Partial writes are translated to big-endian byte-lane enables;
 //     aligned stx writes behave like ordinary 64-bit register writes.
+//   * Round 37 IRQ / error controller at PA 0xfff0023000: IRQ_STATUS,
+//     IRQ_ENABLE, IRQ_SENT, ERR_STATUS, ERR_MASK, ERR_CLEAR (details at
+//     the declaration below).  Timer pending and UART rx_valid are
+//     level sources; each assertion delivers one CPX hardware-interrupt
+//     packet (INT_RET type 00, thread 0, vectors 16/17/18) when enabled.
+//     Recoverable errors latch in ERR_STATUS and can raise the error
+//     interrupt via ERR_MASK; unrecoverable IOB/AXI fatal conditions
+//     remain explicit fail-stop (soc_fatal) with no auto-reset.
 // =====================================================================
 
 module t1_iob (
@@ -98,6 +106,13 @@ module t1_iob (
    input          dram_mecc_err_r2,
    input          dram_secc_err_r2,
 
+   // AXI/SoC error status inputs from t1_axi_mem (round 37)
+   input          axi_wr_fatal,
+   input          axi_wr_retry_event,
+   input          axi_addr_err,
+   input          axi_proto_err,
+   input          axi_wr_err,
+
    // UART pins
    input          uart_rxd,
    output         uart_txd,
@@ -129,6 +144,10 @@ module t1_iob (
    localparam [3:0] RET_INT   = 4'b0111;
 
    localparam [39:0] STATUS_PA = 40'hff_f002_0000;
+   localparam [39:0] IRQ_PAGE  = 40'hff_f002_3000;
+   localparam [5:0]  VEC_TIMER = 6'd16;
+   localparam [5:0]  VEC_UART  = 6'd17;
+   localparam [5:0]  VEC_ERROR = 6'd18;
 
    // responder states
    localparam [4:0] R_IDLE    = 5'd0,
@@ -268,7 +287,7 @@ module t1_iob (
    reg [2:0]  atom_sz;
    reg        wr_then_atom;
    reg        fatal_r;
-   assign fatal = fatal_r;
+   assign fatal = fatal_r | axi_wr_fatal | axi_wr_err;
 
    // boot reset-packet offer state
    reg [7:0]  boot_dly;
@@ -482,6 +501,23 @@ module t1_iob (
       end
    endfunction
 
+   // Hardware interrupt CPX INT_RET packet (type 00 = hw interrupt).
+   // Vector [5:0], target {cpuid[2:0],tid[1:0]} in [12:8], type [17:16].
+   function [144:0] hwint_pkt;
+      input [1:0] tid;
+      input [5:0] vec;
+      begin
+         hwint_pkt           = 145'b0;
+         hwint_pkt[144]      = 1'b1;
+         hwint_pkt[143:140]  = RET_INT;
+         hwint_pkt[135:134]  = tid;
+         hwint_pkt[17:16]    = 2'b00;  // hw interrupt
+         hwint_pkt[12:10]    = 3'b000; // cpuid 0
+         hwint_pkt[9:8]      = tid;
+         hwint_pkt[5:0]      = vec;
+      end
+   endfunction
+
    // ----------------------------------------------------------------
    // Queue decode and side-effect decode (all combinational)
    // ----------------------------------------------------------------
@@ -503,7 +539,8 @@ module t1_iob (
    wire dq_red_mapped = (dq_addr[39:16] == 24'hFFF000) ||
                         (dq_addr[39:12] == 28'hFFF0020) ||
                         (dq_addr[39:12] == 28'hFFF0021) ||
-                        (dq_addr[39:12] == 28'hFFF0022);
+                        (dq_addr[39:12] == 28'hFFF0022) ||
+                        (dq_addr[39:12] == 28'hFFF0023);
    // STQ_RQ is a 16B store carried as two 8B PCX packets; PCX P=10 is
    // the first half at the 16B-aligned base, P=01 the second half at +8.
    // P=00 keeps the legacy single 8B store at the given address.
@@ -604,6 +641,7 @@ module t1_iob (
    wire [63:0] uart_txstat;
    wire [63:0] uart_rxdata;
    wire [63:0] uart_rxstat;
+   wire        uart_irq;
 
    t1_uart u_uart (
       .clk     (clk),
@@ -617,12 +655,14 @@ module t1_iob (
       .rxdata  (uart_rxdata),
       .rxstat  (uart_rxstat),
       .rxd     (uart_rxd),
-      .txd     (uart_txd)
+      .txd     (uart_txd),
+      .irq     (uart_irq)
    );
 
    wire [63:0] timer_counter;
    wire [63:0] timer_compare;
    wire [63:0] timer_status;
+   wire        timer_irq;
 
    t1_timer u_timer (
       .clk     (clk),
@@ -633,8 +673,98 @@ module t1_iob (
       .wr_be   (timer_wr_be),
       .counter (timer_counter),
       .compare (timer_compare),
-      .status  (timer_status)
+      .status  (timer_status),
+      .irq     (timer_irq)
    );
+
+   // ----------------------------------------------------------------
+   // Round 37 interrupt / error controller
+   //   MMIO page 0xfff0023000:
+   //     word 0 IRQ_STATUS R {err_req, uart_irq, timer_irq}
+   //     word 1 IRQ_ENABLE RW [2:0]
+   //     word 2 IRQ_SENT   R [2:0] (one-shot delivery latch)
+   //     word 3 ERR_STATUS R [7:0] sticky:
+   //       0 dram SECC, 1 dram MECC, 2 AXI wr retry, 3 AXI wr fatal/err,
+   //       4 AXI addr_err, 5 AXI proto_err, 6 IOB fatal, 7 unmapped RED
+   //     word 4 ERR_MASK   RW [7:0] -> error interrupt source bit2
+   //     word 5 ERR_CLEAR  W1C [7:0]
+   //   Hardware interrupt packet: CPX INT_RET type 00, thread 0, vector
+   //   VEC_TIMER/VEC_UART/VEC_ERROR.  Error status and IRQ status are
+   //   reported even when interrupts are masked; fatal (bit6 / axi fatal)
+   //   is an explicit fail-stop halt request (soc_fatal) with no auto-
+   //   reset while the IOB responder is wedged.
+   // ----------------------------------------------------------------
+   reg [2:0] irq_en;
+   reg [2:0] irq_sent;
+   reg [7:0] err_status;
+   reg [7:0] err_mask;
+   reg       irq_offer_q;
+
+   wire        err_irq_req = |(err_status & err_mask);
+   wire [2:0]  irq_src     = {err_irq_req, uart_irq, timer_irq};
+   wire [2:0]  irq_pending = irq_src & irq_en & ~irq_sent;
+   wire [1:0]  irq_sel     = irq_pending[2] ? 2'd2 :
+                             irq_pending[1] ? 2'd1 : 2'd0;
+   wire [5:0]  irq_vec     = (irq_sel == 2'd2) ? VEC_ERROR :
+                             (irq_sel == 2'd1) ? VEC_UART : VEC_TIMER;
+   wire        irq_any     = |irq_pending;
+   wire        irq_page_dq = (dq_addr[39:12] == 28'hFFF0023) &&
+                             (dq_addr[11:6] == 6'b0);
+   wire        irq_wr      = dq_store && irq_page_dq;
+   wire        dram_ce_evt = dv3 && dram_secc_err_r2;
+   wire        dram_ue_evt = dv3 && dram_mecc_err_r2;
+   wire        red_unmapped_ld_evt =
+                     deq && !dq_addr_dram && !dq_red_mapped &&
+                     ((dq_rq == RQ_LOAD) || (dq_rq == RQ_IMISS));
+   wire        irq_offer = rst_l && boot_done && (rsp_state == R_IDLE) &&
+                           !boot_pend && !deq && irq_any && !irq_offer_q;
+   wire [144:0] irq_pkt  = hwint_pkt(2'd0, irq_vec);
+
+   integer irq_i;
+   always @(posedge clk or negedge rst_l) begin
+      if (!rst_l) begin
+         irq_en      <= 3'd0;
+         irq_sent    <= 3'd0;
+         err_status  <= 8'd0;
+         err_mask    <= 8'd0;
+         irq_offer_q <= 1'b0;
+      end else begin
+         irq_offer_q <= irq_offer;
+         for (irq_i = 0; irq_i < 3; irq_i = irq_i + 1)
+            if (!(irq_src[irq_i] & irq_en[irq_i]))
+               irq_sent[irq_i] <= 1'b0;
+         if (irq_offer)
+            irq_sent[irq_sel] <= 1'b1;
+
+         if (irq_wr && dq_mmio[71]) begin
+            case (dq_addr[5:3])
+               3'd1: irq_en   <= dq_mmio[2:0];
+               3'd4: err_mask <= dq_mmio[7:0];
+               3'd5: begin
+                  if (dq_mmio[0]) err_status[0] <= 1'b0;
+                  if (dq_mmio[1]) err_status[1] <= 1'b0;
+                  if (dq_mmio[2]) err_status[2] <= 1'b0;
+                  if (dq_mmio[3]) err_status[3] <= 1'b0;
+                  if (dq_mmio[4]) err_status[4] <= 1'b0;
+                  if (dq_mmio[5]) err_status[5] <= 1'b0;
+                  if (dq_mmio[6]) err_status[6] <= 1'b0;
+                  if (dq_mmio[7]) err_status[7] <= 1'b0;
+               end
+               default: ;
+            endcase
+         end
+
+         // sticky system-error capture (wins over same-cycle W1C)
+         if (dram_ce_evt)               err_status[0] <= 1'b1;
+         if (dram_ue_evt)               err_status[1] <= 1'b1;
+         if (axi_wr_retry_event)        err_status[2] <= 1'b1;
+         if (axi_wr_fatal | axi_wr_err) err_status[3] <= 1'b1;
+         if (axi_addr_err)              err_status[4] <= 1'b1;
+         if (axi_proto_err)             err_status[5] <= 1'b1;
+         if (fatal_r)                   err_status[6] <= 1'b1;
+         if (red_unmapped_ld_evt)       err_status[7] <= 1'b1;
+      end
+   end
 
    // ----------------------------------------------------------------
    // Boot ROM read ports + word read mux
@@ -680,6 +810,16 @@ module t1_iob (
             2'd2:    rd_data0 = timer_status;
             default: rd_data0 = 64'b0;
          endcase
+      end else if ((rd_waddr0[39:12] == 28'hFFF0023) &&
+                   (rd_waddr0[11:6] == 6'b0)) begin
+         case (rd_waddr0[5:3])
+            3'd0:    rd_data0 = {61'b0, err_irq_req, uart_irq, timer_irq};
+            3'd1:    rd_data0 = {61'b0, irq_en};
+            3'd2:    rd_data0 = {61'b0, irq_sent};
+            3'd3:    rd_data0 = {56'b0, err_status};
+            3'd4:    rd_data0 = {56'b0, err_mask};
+            default: rd_data0 = 64'b0;
+         endcase
       end
    end
 
@@ -701,6 +841,16 @@ module t1_iob (
             2'd0:    rd_data1 = timer_counter;
             2'd1:    rd_data1 = timer_compare;
             2'd2:    rd_data1 = timer_status;
+            default: rd_data1 = 64'b0;
+         endcase
+      end else if ((rd_waddr1[39:12] == 28'hFFF0023) &&
+                   (rd_waddr1[11:6] == 6'b0)) begin
+         case (rd_waddr1[5:3])
+            3'd0:    rd_data1 = {61'b0, err_irq_req, uart_irq, timer_irq};
+            3'd1:    rd_data1 = {61'b0, irq_en};
+            3'd2:    rd_data1 = {61'b0, irq_sent};
+            3'd3:    rd_data1 = {56'b0, err_status};
+            3'd4:    rd_data1 = {56'b0, err_mask};
             default: rd_data1 = 64'b0;
          endcase
       end
@@ -737,6 +887,9 @@ module t1_iob (
       if (boot_pend && (rsp_state == R_IDLE)) begin
          cpx_rdy  = 1'b1;
          cpx_data = rst_pkt(boot_tid);
+      end else if (irq_offer) begin
+         cpx_rdy  = 1'b1;
+         cpx_data = irq_pkt;
       end else if (rsp_state == R_ILOW) begin
          cpx_rdy = 1'b1;
          if (rsp_is_dram)

@@ -12,7 +12,9 @@
 // =====================================================================
 `timescale 1ns/1ps
 
-module tb_soc_top;
+module tb_soc_top #(
+   parameter integer ECC_POLICY = 0
+);
 
    reg gclk = 1'b0;
    reg reset_l = 1'b0;
@@ -72,7 +74,7 @@ module tb_soc_top;
    wire         m1_proto_err;
    wire         m1_wr_err;
 
-   t1_soc_top dut (
+   t1_soc_top #(.ECC_POLICY(ECC_POLICY)) dut (
       .gclk                (gclk),
       .reset_l             (reset_l),
       .uart_rxd            (uart_txd),
@@ -312,7 +314,7 @@ module tb_soc_top;
          $display("SOC FAIL: DRAM line mismatch got %h", drain_val);
          $finish;
       end
-      $display("SOC PASS: boot + UART + timer + DRAM/AXI verified");
+      $display("SOC PASS: boot + UART + timer + DRAM/AXI + IRQ verified");
       $finish;
    end
 

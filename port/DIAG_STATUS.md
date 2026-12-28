@@ -6623,3 +6623,160 @@ HONEST LIMITS / FOLLOW-UPS CARRIED:
     probe exceptions.
   - Core/uncore behavioral RTL and the small-SoC/FPGA hierarchy are
     unchanged; round 38 full Gowin synth/P&R/bitstream remains open.
+
+=== ROUND 37: IRQ, UART CDC, DDR ECC policy - interrupt/serial/mem stress (TODO 7.3 round 37) ===
+
+CLOSED this commit: post-R32 review items for system interrupt/error-
+register/fail-stop policy, timer/UART interrupts, UART RX CDC, and
+parameterized AXI ECC backend policy.  Core/cache/memory-array behavior
+is otherwise unchanged; small-SoC firmware now validates hardware
+interrupt delivery through the real SPARC trap handler.
+
+BEFORE -> AFTER (HEAD 9333f10 round 36 closed -> this commit):
+  before:
+    - t1_iob emitted no hardware interrupt CPX packets; timer/UART had
+      no irq outputs; there was no IRQ/error MMIO register block.
+    - UART sampled rxd directly in the gclk domain with no synchronizer.
+    - DRAM read errors were only sticky dram_read_err + per-txn CPX
+      error bits; AXI retry/fatal/addr/proto errors were exported only
+      as raw wires; fatal semantics/halt-reset policy was not written
+      down and AXI wr_fatal did not assert soc_fatal.
+    - t1_axi_mem hard-coded the stored-sideband WUSER/RUSER contract;
+      no ECC policy parameter existed (default required backend sideband
+      storage; no explicit controller-native/none modes).
+  after:
+    - port/rtl/t1_timer.v: new level `irq` output = pending_r (cleared
+      by STATUS write).  port/rtl/t1_uart.v: new level `irq` output =
+      rx_valid (cleared by RXDATA read) plus asynchronous `rxd` 2-flop
+      synchronizer (reset idle-high), RX_START_WAIT compensation for the
+      2-cycle sync latency and center start-bit recheck (glitch reject).
+    - port/rtl/t1_iob.v:
+      * new input ports axi_wr_fatal/axi_wr_retry_event/axi_addr_err/
+        axi_proto_err/axi_wr_err wired from t1_axi_mem in t1_soc_top
+        (channel-0 OR channel-1).
+      * new MMIO block at PA 0xfff0023000: IRQ_STATUS (word0: {error,
+        uart, timer}), IRQ_ENABLE (word1, reset 0), IRQ_SENT (word2),
+        ERR_STATUS (word3 sticky [7:0]: 0 DRAM SECC, 1 DRAM MECC,
+        2 AXI wr retry, 3 AXI wr fatal/err, 4 AXI addr_err, 5 AXI
+        proto_err, 6 IOB R_FATAL, 7 unmapped RED load/IMISS),
+        ERR_MASK (word4), ERR_CLEAR W1C (word5).
+      * CPX hardware-interrupt delivery: `hwint_pkt` = INT_RET type 00,
+        thread 0, cpuid 0, vectors VEC_TIMER=16 / VEC_UART=17 /
+        VEC_ERROR=18; offered only while responder idle and no reset
+        packet pending; one packet per source assertion tracked by
+        per-source IRQ_SENT latches that clear when source&enable drops.
+      * `fatal` output = fatal_r | axi_wr_fatal | axi_wr_err; t1_soc_top
+        exports this as soc_fatal (explicit fail-stop halt/reset request).
+      * t1_iob header + new port/SOC_IRQ_ERR_POLICY.md define the full
+        interrupt / error-register / halt-or-reset policy.
+    - port/rtl/t1_axi_mem.v, t1_l2mem_axi_ch.v, t1_axi_line_master.v:
+      * parameter integer ECC_POLICY with named macros
+        ECC_STORED_SIDEBAND=0 (default), ECC_CONTROLLER=1, ECC_NONE=2.
+      * STORED keeps existing full-RAS sideband contract (WUSER=wecc,
+        RUSER decoded by zzecc_sctag_ecc39, local CE/UE flags, ecc_r2
+        forwards stored RUSER).
+      * CONTROLLER/NONE drive WUSER=0, leave the RUSER input port
+        connected but ignore it in the adapter, disable local CE/UE
+        decode, emit locally computed ecc28(data) on ecc_r2 for
+        downstream L2 coherence, and still force mecc on any RRESP
+        non-OKAY response.  RUSER is not tied off at the boundary.
+      * t1_soc_top gains parameter integer ECC_POLICY=0 forwarded to
+        t1_axi_mem.
+    - port/scripts/soc_boot.s + regenerated port/rtl/t1_boot_rom.v
+      (615 -> 682 ROM words):
+      * trap table slot tt 0x60 -> proc_hwint_trap; handler reads IOB
+        IRQ_STATUS, clears UART RXDATA / timer STATUS / ERR_CLEAR as
+        indicated, saves received UART byte in %l5, increments %l6/%l7
+        counters, clears TLU INRR via ASI 0x72 (`stxa %g0,[%g0] 0x72`),
+        membar #Sync, retry.
+      * main before PASS: IRQ_STATUS initial clear, ERR_MASK 0x55 RW
+        check, timer hardware interrupt (enable bit0, COMPARE arm, wait
+        %l7==1, disable), UART hardware interrupt (enable bit1, TX 0x3C,
+        wait %l6==1 and %l5==0x3C, disable) and final IRQ_STATUS clear.
+    - Tests/tools:
+      * port/tb/tb_iob_err.v extended with RED MMIO helpers, ERR_STATUS
+        read (=0x83 after CE+UE+unmapped load), ERR_CLEAR check, error
+        IRQ mask/enable, fresh CE event -> hwint vector 18, IRQ_STATUS/
+        IRQ_SENT checks, W1C clear and sent-latch clear (before fatal
+        tests, which wedge the responder).
+      * port/tb/tb_uart_cdc.v (NEW): async-phase frames, glitch reject,
+        irq assert/rd_clr clear.
+      * port/tb/tb_axi_ecc_policy.v (NEW): all three ECC policies with
+        WUSER/RUSER/local-flag/ecc_r2/RRESP checks.
+      * port/tb/tb_soc_top.v: ECC_POLICY parameter passthrough; PASS
+        string updated; port/tb/tb_iob_xport.v/tb_iob_err.v add new
+        t1_iob error input connections.
+      * port/Makefile: uart-cdc-unit and axi-ecc-policy-unit targets;
+        both added to regress-unit and soc-sim.
+      * port/SOC_IRQ_ERR_POLICY.md (NEW): system interrupt/error/fatal
+        policy and ECC backend policy contract.
+
+FINAL VALIDATION EVIDENCE (exact commands / exit status / logs):
+  - make -C port soc-sim -> exit 0 (/tmp/opencode/r37_final_soc_sim.log):
+      XPORT PASS: issued=240 grants=240 completed=240 max_q=16 max_h=10
+        drop=0 other=0 spec=0 stq16b=1111222233334444_aaaabbbbccccdddd
+      ERR TEST: ERR_STATUS=0000000000000083
+      ERR TEST: error IRQ vector=18 status/clear PASS
+      ERR TEST PASS: CE/UE load+IMISS error path, ERR_STATUS/ERR_IRQ
+        MMIO+hwint, atomic-RMW/RMW abort fail-stop (no writeback),
+        unmapped RED & unsupported RQ fail-stop
+      UART CDC PASS: 2FF rxd sync + async-phase frames + glitch reject
+        + irq clear
+      AXI ECC POLICY PASS: stored-sideband / controller / none
+      boot: status cyc=8715 tid=0 word=0000000000000001; PASS cyc=8736
+        ar=3 aw=2 wbeat=8 wlast=2 rbeat=12 rlast=3 b=2
+        dram_word=112233aa55667788; SOC PASS: boot + UART + timer +
+        DRAM/AXI + IRQ verified
+  - make -C port regress-unit -> exit 0
+    (/tmp/opencode/r37_final_regress_unit.log):
+      autodiff overall PASS (18/18 types compared), UART CDC PASS,
+      AXI ECC POLICY PASS; fpu/l2mem/proto/dimm/axi-stress all PASS;
+      REGRESSION PASS (unit: fpu+l2mem+proto+dimm+axi-stress+
+      sram-autodiff+uart-cdc+axi-ecc-policy)
+  - make -C port soc-synth -> exit 0
+    (/tmp/opencode/r37_final_soc_synth.log): hierarchy t1_soc_top +
+    proc/opt/check t1_iob/t1_axi_mem PASS with new IRQ/ERR/ECC logic.
+  - make -C port soc-rom -> exit 0 (/tmp/opencode/r37_soc_rom.log):
+      682 ROM words, 1 outside word ignored, diff clean.
+  - make -C port soc-diags SOC_DIAGS="mem_rw soc_mem_sub" -> exit 0
+    (/tmp/opencode/r37_soc_diags.log): SOC DIAG PASS cycles 1674/2790.
+  - full boot with non-default ECC policies (recompiled tb_soc_top with
+    -Ptb_soc_top.ECC_POLICY=1 / =2) -> both exit 0:
+      (/tmp/opencode/soc_p1.log, soc_p2.log): status cyc=8715,
+      PASS cyc=8736, same exact AXI census/DRAM word, SOC PASS.
+  - make -C port soc-sim-memimpl -> exit 0
+    (/tmp/opencode/r37_final_soc_memimpl.log): behavioral and fpga
+    complete logs byte-identical with the new boot/IRQ tests:
+      status cyc=8715, PASS cyc=8736, exact AXI census, dram_word
+      112233aa55667788, SOC PASS + IRQ verified; SOC MEM_IMPL PASS.
+
+HONEST LIMITS / FOLLOW-UPS CARRIED:
+  - Hardware interrupts target thread 0 only; per-thread interrupt
+    routing and multithread reset/wake remain open for R39 firmware/
+    Linux bring-up.
+  - Error IRQ/ERR_STATUS covers the IOB-visible sources (DRAM CE/UE,
+    AXI retry/fatal/addr/proto, IOB fatal, unmapped RED); internal core
+    error interrupts (TLU async errors, FPU/TLB parity) are not wired
+    into this small-SoC block.
+  - IOB still returns raw data + CPX error flags for correctable DRAM
+    reads; it does not rewrite the corrected line.  ECC_CONTROLLER
+    relies on controller-native correction and treats AXI RRESP non-OKAY
+    as mecc (standard AXI has no per-beat corrected-count sideband);
+    ECC_NONE explicitly disables DRAM ECC/RAS (ecc_r2 is locally
+    computed parity for downstream L2 coherence, not DRAM protection).
+    The default remains ECC_STORED_SIDEBAND for full-RAS compatibility.
+  - Fail-stop conditions (IOB R_FATAL / AXI write retry exhaustion)
+    wedge the responder/master and assert soc_fatal with no autonomous
+    reset; software cannot clear ERR_STATUS fatal bits while wedged.
+    System recovery requires reset_l/board reset.
+  - UART CDC is a single-bit 2-flop rxd synchronizer + center start
+    recheck; the UART still derives its baud counter from gclk (no
+    independent baud clock domain), and the async unit test is phase/
+    glitch based rather than a metastability-injection gate model.
+  - Interrupt sources are level-sensitive with one-shot IRQ_SENT latch;
+    software must clear the peripheral/error source and INRR.  Delivery
+    is one packet per idle responder cycle (priority error>uart>timer);
+    no nested-interrupt or interrupt-storm stress was added.
+  - Boot image grew 615 -> 682 ROM words (still well inside 64 KiB).
+    Shared FPU backend, R36 PPA follow-ups and R38 full FPGA P&R
+    remain open.

@@ -22,9 +22,20 @@
 //   t1_reset_ctl (por_l = cmp_arst_l) produces scrub_rst_l/scrub_start
 //   and init_done_all (sticky after the cluster reports init done)
 //   cmp_grst_l = cmp_arst_l & init_done_all, held low until init done.
+//
+// Round 37 system policy (see port/SOC_IRQ_ERR_POLICY.md):
+//   - ECC_POLICY parameter (0 stored sideband / 1 controller / 2 none)
+//     is forwarded to t1_axi_mem; RUSER/WUSER are not tied off here.
+//   - t1_iob combines timer/UART/error interrupts into CPX INT_RET
+//     packets and exports fatal = IOB R_FATAL | AXI wr fatal/err as
+//     soc_fatal.  soc_fatal is an explicit halt/reset request; there is
+//     no autonomous reset.  MMIO 0xfff0023000 holds IRQ/ERR registers.
 // =====================================================================
 
-module t1_soc_top (
+module t1_soc_top #(
+   // 0 = ECC_STORED_SIDEBAND, 1 = ECC_CONTROLLER, 2 = ECC_NONE
+   parameter integer ECC_POLICY = 0
+) (
    input              gclk,
    input              reset_l,
 
@@ -229,13 +240,18 @@ module t1_soc_top (
       .status_word            (status_word),
       .status_tid             (status_tid),
       .dram_read_err          (dram_read_err),
+      .axi_wr_fatal           (m0_wr_fatal | m1_wr_fatal),
+      .axi_wr_retry_event     (m0_wr_retry_event | m1_wr_retry_event),
+      .axi_addr_err           (m0_addr_err | m1_addr_err),
+      .axi_proto_err          (m0_proto_err | m1_proto_err),
+      .axi_wr_err             (m0_wr_err | m1_wr_err),
       .fatal                  (soc_fatal)
    );
 
    // ----------------------------------------------------------------
    // exported AXI4 boundary (channel 1 sctag inputs tied off)
    // ----------------------------------------------------------------
-   t1_axi_mem u_axi_mem (
+   t1_axi_mem #(.ECC_POLICY(ECC_POLICY)) u_axi_mem (
       .clk                       (gclk),
       .rst_l                     (cmp_grst_l),
 

@@ -25,6 +25,11 @@
 //     write waits for any matching in-flight read burst before issue
 //     (WAR).  Line identity is PA[39:6] - PA[5] is inside the line.
 //   - RRESP non-OKAY forces mecc on the affected beats (never clean).
+//   - ECC_POLICY (round 37): ECC_STORED_SIDEBAND keeps the full local
+//     decode / stored-ruser contract; ECC_CONTROLLER and ECC_NONE
+//     disable local DRAM ECC decode (RUSER is ignored; RRESP errors
+//     still force mecc) and emit a locally computed ECC of the returned
+//     data on ecc_r2 so downstream L2 consumers remain parity-coherent.
 //     Write errors are disposed of in the line master as bounded retry
 //     then fatal escalation; the master reports a permanent failure
 //     with its sticky wr_fatal.  This adapter's wr_err output is a
@@ -38,7 +43,15 @@
 //     image is inconsistent and continuing is worse.
 // ---------------------------------------------------------------------
 
-module t1_l2mem_axi_ch (
+`ifndef ECC_STORED_SIDEBAND
+ `define ECC_STORED_SIDEBAND 0
+ `define ECC_CONTROLLER      1
+ `define ECC_NONE            2
+`endif
+
+module t1_l2mem_axi_ch #(
+   parameter integer ECC_POLICY = `ECC_STORED_SIDEBAND
+) (
    input          clk,
    input          rst_l,
 
@@ -211,7 +224,14 @@ module t1_l2mem_axi_ch (
    assign chunk_id_r0  = em_chunk;
    assign rd_req_id_r0 = em_id;
    assign data_r2      = dp3;
-   assign ecc_r2       = ep3;
+   // Round 37 ECC backend policy:
+   //  STORED_SIDEBAND: ecc_r2 is the stored RUSER sideband byte-for-byte.
+   //  CONTROLLER / NONE: no stored sideband contract; emit locally
+   //  computed ECC of the returned data so downstream L2 consumers see
+   //  self-consistent parity (DRAM RAS protection is controller-native
+   //  or explicitly disabled).
+   wire stored_ecc = (ECC_POLICY == `ECC_STORED_SIDEBAND);
+   assign ecc_r2       = stored_ecc ? ep3 : ecc28(dp3);
    assign mecc_err_r2  = mecc_p3 | fm_p3;
    assign secc_err_r2  = secc_p3 & ~mecc_p3 & ~fm_p3;
 
@@ -481,8 +501,8 @@ module t1_l2mem_axi_ch (
          dp3   <= dp2;
          ep3   <= ep2;
          fm_p3 <= fm_p2;
-         mecc_p3 <= ec_mecc;
-         secc_p3 <= ec_secc;
+         mecc_p3 <= stored_ecc ? ec_mecc : 1'b0;
+         secc_p3 <= stored_ecc ? ec_secc : 1'b0;
       end
    end
 

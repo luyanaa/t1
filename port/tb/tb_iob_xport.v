@@ -76,6 +76,11 @@ module tb_iob_xport;
       .status_word            (status_word),
       .status_tid             (status_tid),
       .dram_read_err          (dram_read_err),
+      .axi_wr_fatal           (m0_wr_fatal),
+      .axi_wr_retry_event     (m0_wr_retry_event),
+      .axi_addr_err           (m0_addr_err),
+      .axi_proto_err          (m0_proto_err),
+      .axi_wr_err             (m0_wr_err),
       .fatal                  (xport_fatal)
    );
 

@@ -19,6 +19,14 @@
 // high.  BIT_CLKS is a parameter (default 8 gclk cycles) so the
 // loopback boot test stays short in simulation while remaining ordinary
 // counter-divided logic that maps to real hardware.
+//
+// Round 37 UART CDC: rxd is an asynchronous single-bit input and is
+// brought into clk through a 2-flop synchronizer (reset idle-high).
+// The receiver FSM consumes only rxd_sync; RX_START_WAIT compensates
+// the 2-cycle synchronizer latency so mid-bit sampling stays centered.
+// The start bit is re-checked at its center before a frame is accepted.
+// `irq` is the level RX-data-available source (rx_valid), cleared by an
+// RXDATA read in t1_iob.
 // =====================================================================
 
 module t1_uart (
@@ -36,10 +44,28 @@ module t1_uart (
    output [63:0]  rxstat,
 
    input          rxd,
-   output         txd
+   output         txd,
+   output         irq            // level: RX byte available
 );
 
    parameter integer BIT_CLKS = 8;
+   localparam integer SYNC_STAGES = 2;
+   localparam integer RX_START_WAIT =
+      (BIT_CLKS/2 > SYNC_STAGES + 1) ? (BIT_CLKS/2 - 1 - SYNC_STAGES) : 0;
+
+   // ----------------------------------------------------------------
+   // rxd 2-flop asynchronous input synchronizer (idle high)
+   // ----------------------------------------------------------------
+   reg rxd_meta, rxd_sync;
+   always @(posedge clk or negedge rst_l) begin
+      if (!rst_l) begin
+         rxd_meta <= 1'b1;
+         rxd_sync <= 1'b1;
+      end else begin
+         rxd_meta <= rxd;
+         rxd_sync <= rxd_meta;
+      end
+   end
 
    // ----------------------------------------------------------------
    // transmitter
@@ -151,23 +177,27 @@ module t1_uart (
 
          case (rx_state)
             RX_IDLE: begin
-               if (rxd == 1'b0) begin
+               if (rxd_sync == 1'b0) begin
                   rx_state <= RX_START;
-                  rx_cnt   <= (BIT_CLKS / 2) - 1;
+                  rx_cnt   <= RX_START_WAIT;
                end
             end
             RX_START: begin
                if (rx_cnt == 8'd0) begin
-                  rx_state  <= RX_DATA;
-                  rx_bitcnt <= 3'd0;
-                  rx_cnt    <= BIT_CLKS - 1;
+                  if (rxd_sync == 1'b0) begin
+                     rx_state  <= RX_DATA;
+                     rx_bitcnt <= 3'd0;
+                     rx_cnt    <= BIT_CLKS - 1;
+                  end else begin
+                     rx_state <= RX_IDLE;   // glitch, not a start bit
+                  end
                end else begin
                   rx_cnt <= rx_cnt - 8'd1;
                end
             end
             RX_DATA: begin
                if (rx_cnt == 8'd0) begin
-                  rx_shift[rx_bitcnt] <= rxd;
+                  rx_shift[rx_bitcnt] <= rxd_sync;
                   if (rx_bitcnt == 3'd7) begin
                      rx_state <= RX_STOP;
                      rx_cnt   <= BIT_CLKS - 1;
@@ -182,7 +212,7 @@ module t1_uart (
             default: begin // RX_STOP
                if (rx_cnt == 8'd0) begin
                   rx_state <= RX_IDLE;
-                  if (rxd == 1'b1) begin
+                  if (rxd_sync == 1'b1) begin
                      rx_byte_r <= rx_shift;
                      rx_valid  <= 1'b1;
                   end
@@ -197,5 +227,6 @@ module t1_uart (
    assign txstat = {63'b0, tx_busy};
    assign rxdata = {55'b0, rx_valid, rx_byte_r};
    assign rxstat = {63'b0, rx_valid};
+   assign irq    = rx_valid;
 
 endmodule

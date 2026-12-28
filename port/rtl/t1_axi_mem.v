@@ -40,7 +40,22 @@
 //
 // ECC backend policy contract (wuser/ruser sideband)
 // --------------------------------------------------
-//   * WUSER/RUSER[27:0] on every 16B beat carry the stored-ECC sideband
+//   Round 37: ECC policy is a module parameter:
+//     ECC_POLICY = `ECC_STORED_SIDEBAND (0, default):
+//       existing full-RAS stored-sideband contract below; backend must
+//       store and return WUSER/RUSER[27:0] verbatim.
+//     ECC_POLICY = `ECC_CONTROLLER (1):
+//       DDR controller owns native ECC.  WUSER is driven 0, RUSER is
+//       ignored by the local decoder, RRESP errors still force mecc,
+//       and ecc_r2 carries locally computed parity of returned data for
+//       downstream L2 coherence.
+//     ECC_POLICY = `ECC_NONE (2):
+//       low-cost FPGA bring-up; stored-sideband ECC and local DRAM ECC
+//       check are explicitly disabled (WUSER=0, RUSER ignored, RRESP
+//       errors force mecc, ecc_r2 computed from data); DRAM RAS
+//       capability is intentionally sacrificed.
+//   * In ECC_STORED_SIDEBAND mode, WUSER/RUSER[27:0] on every 16B beat
+//     carry the stored-ECC sideband
 //     for the enclosing 64B line: 4 x 28-bit stored ECC words, one per
 //     beat/16B chunk, packed consistently across the 4 beats of a line
 //     (a beat's own 28 bits correspond to its 16B chunk; the backend
@@ -68,7 +83,15 @@
 // AXI slave is attached outside the boundary at the m0_/m1_ ports.
 // =====================================================================
 
-module t1_axi_mem (
+`ifndef ECC_STORED_SIDEBAND
+ `define ECC_STORED_SIDEBAND 0
+ `define ECC_CONTROLLER      1
+ `define ECC_NONE            2
+`endif
+
+module t1_axi_mem #(
+   parameter integer ECC_POLICY = `ECC_STORED_SIDEBAND
+) (
    input              clk,
    input              rst_l,
 
@@ -210,7 +233,7 @@ module t1_axi_mem (
    wire        c0_lm_wr_done;
    wire        c0_lm_wr_done_err;
 
-   t1_l2mem_axi_ch l2mem_ad0 (
+   t1_l2mem_axi_ch #(.ECC_POLICY(ECC_POLICY)) l2mem_ad0 (
       .clk              (clk),
       .rst_l            (rst_l),
       .pa               (sctag0_dram_addr[39:5]),
@@ -252,7 +275,7 @@ module t1_axi_mem (
       .lm_wr_fatal      (m0_wr_fatal)
    );
 
-   t1_axi_line_master l2mem_lm0 (
+   t1_axi_line_master #(.ECC_POLICY(ECC_POLICY)) l2mem_lm0 (
       .clk             (clk),
       .rst_l           (rst_l),
       .rd_req          (c0_lm_rd_req),
@@ -328,7 +351,7 @@ module t1_axi_mem (
    wire        c1_lm_wr_done;
    wire        c1_lm_wr_done_err;
 
-   t1_l2mem_axi_ch l2mem_ad1 (
+   t1_l2mem_axi_ch #(.ECC_POLICY(ECC_POLICY)) l2mem_ad1 (
       .clk              (clk),
       .rst_l            (rst_l),
       .pa               (sctag1_dram_addr[39:5]),
@@ -370,7 +393,7 @@ module t1_axi_mem (
       .lm_wr_fatal      (m1_wr_fatal)
    );
 
-   t1_axi_line_master l2mem_lm1 (
+   t1_axi_line_master #(.ECC_POLICY(ECC_POLICY)) l2mem_lm1 (
       .clk             (clk),
       .rst_l           (rst_l),
       .rd_req          (c1_lm_rd_req),

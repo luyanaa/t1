@@ -33,7 +33,8 @@ module t1_timer (
 
    output [63:0]  counter,
    output [63:0]  compare,
-   output [63:0]  status
+   output [63:0]  status,
+   output         irq            // level: match pending (cleared by STATUS)
 );
 
    reg [63:0] counter_r;
@@ -80,5 +81,6 @@ module t1_timer (
    assign counter = counter_r;
    assign compare = compare_r;
    assign status  = {63'b0, pending_r};
+   assign irq     = pending_r;
 
 endmodule

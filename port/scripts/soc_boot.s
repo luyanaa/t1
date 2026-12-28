@@ -20,6 +20,10 @@
 !      sctag-facing bridge into t1_axi_mem / AXI: aligned stx/ldx
 !      round-trip, then stb partial store (RMW full-line write path),
 !      verifying the merged word.
+!   4. Round-37 IRQ/error block at 0xfff0023000: ERR_MASK RW check,
+!      timer and UART hardware interrupts delivered through CPX INT_RET
+!      type 00 (tt 0x60 handler clears the peripheral source, INRR and
+!      remembers the received UART byte), and final IRQ_STATUS clear.
 ! PASS writes status 0x1 (upper32==0), FAIL any diagnostic/trap writes
 ! 0xf00000001; both then halt through ASR26 bit0.
 ! =====================================================================
@@ -53,8 +57,16 @@
 Power_On_Reset:
 	SLOT boot_main
 
-	! tt 0x03 .. 0x0ff : unhandled -> fail
-	.rept 0xfd
+	! tt 0x03 .. 0x5f : unhandled -> fail
+	.rept 0x5d
+	SLOT proc_bad_trap
+	.endr
+
+	! tt 0x60 : hardware interrupt (timer/UART/error CPX INT_RET)
+	SLOT proc_hwint_trap
+
+	! tt 0x61 .. 0x0ff : unhandled -> fail
+	.rept 0x9f
 	SLOT proc_bad_trap
 	.endr
 
@@ -135,6 +147,43 @@ proc_bad_trap_loop:
 	wr	%g1, 1, %asr26
 	 nop
 	ba	proc_bad_trap_loop
+	 nop
+
+	.align 32
+	.global proc_hwint_trap
+proc_hwint_trap:
+	! Read IOB IRQ_STATUS (PA 0xfff0023000): [2] error, [1] uart, [0] timer.
+	setx	0xfff0023000, %g1, %g2
+	ldx	[%g2], %g3
+	! error source (not enabled by this boot, still clear cleanly)
+	btst	4, %g3
+	bz	1f
+	 nop
+	setx	0xfff0023018, %g1, %g2	! ERR_STATUS
+	ldx	[%g2], %g4
+	setx	0xfff0023028, %g1, %g2	! ERR_CLEAR W1C
+	stx	%g4, [%g2]
+1:
+	btst	2, %g3
+	bz	2f
+	 nop
+	setx	0xfff0021010, %g1, %g2	! UART RXDATA (read clears rx_valid)
+	ldx	[%g2], %g4
+	or	%g4, %g0, %l5		! save received byte for main
+	add	%l6, 1, %l6		! uart irq count
+2:
+	btst	1, %g3
+	bz	3f
+	 nop
+	setx	0xfff0022010, %g1, %g2	! TIMER STATUS (W bit0=1 clears)
+	or	%g0, 1, %g1
+	stx	%g1, [%g2]
+	add	%l7, 1, %l7		! timer irq count
+3:
+	! clear TLU INRR (ASI 0x72: write zeros clears pending bits)
+	stxa	%g0, [%g0] 0x72
+	membar	#Sync
+	retry
 	 nop
 
 ! =====================================================================
@@ -222,6 +271,72 @@ timer_wait:
 	srlx	%g5, 32, %g7
 	or	%g5, %g7, %g5
 	tst	%g5
+	bnz	boot_fail
+	 nop
+
+	! ---------------- 4. IRQ / error register block ------------
+	! Reset counters used by proc_hwint_trap (l5=uart byte, l6=uart
+	! count, l7=timer count).  IRQ_STATUS must initially be clear.
+	or	%g0, 0, %l5
+	or	%g0, 0, %l6
+	or	%g0, 0, %l7
+	setx	0xfff0023000, %g1, %g2	! IRQ_STATUS
+	ldx	[%g2], %g1
+	andcc	%g1, 7, %g0
+	bnz	boot_fail
+	 nop
+	! ERR_MASK read/write/clear software path
+	setx	0xfff0023020, %g1, %g2	! ERR_MASK
+	or	%g0, 0x55, %g1
+	stx	%g1, [%g2]
+	ldx	[%g2], %g3
+	cmp	%g3, 0x55
+	bne	boot_fail
+	 nop
+	stx	%g0, [%g2]
+	! Timer hardware interrupt (vector 16) through CPX INT_RET
+	setx	0xfff0023008, %g1, %g2	! IRQ_ENABLE
+	or	%g0, 1, %g1
+	stx	%g1, [%g2]
+	ldx	[%l3], %g1		! COUNTER
+	add	%g1, 0x400, %g2
+	stx	%g2, [%l4]		! arm COMPARE
+timer_irq_wait:
+	andcc	%l7, %l7, %g0
+	be	timer_irq_wait
+	 nop
+	cmp	%l7, 1
+	bne	boot_fail
+	 nop
+	setx	0xfff0023008, %g1, %g2
+	stx	%g0, [%g2]		! disable IRQ
+	setx	0xfff0023000, %g1, %g2
+	ldx	[%g2], %g1		! status must be clear
+	andcc	%g1, 5, %g0
+	bnz	boot_fail
+	 nop
+	! UART RX hardware interrupt (vector 17) through CPX INT_RET
+	setx	0xfff0023008, %g1, %g2
+	or	%g0, 2, %g1
+	stx	%g1, [%g2]
+	or	%g0, 0x3C, %g1
+	stx	%g1, [%l0]		! UART TXDATA starts frame/delivery
+uart_irq_wait:
+	andcc	%l6, %l6, %g0
+	be	uart_irq_wait
+	 nop
+	cmp	%l6, 1
+	bne	boot_fail
+	 nop
+	and	%l5, 0xff, %g1		! byte captured by IRQ handler
+	cmp	%g1, 0x3C
+	bne	boot_fail
+	 nop
+	setx	0xfff0023008, %g1, %g2
+	stx	%g0, [%g2]		! disable IRQ
+	setx	0xfff0023000, %g1, %g2
+	ldx	[%g2], %g1
+	andcc	%g1, 7, %g0
 	bnz	boot_fail
 	 nop
 

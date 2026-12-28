@@ -722,6 +722,42 @@ E. Round sequence of record (supersedes ad-hoc ordering):
                                                 IRF active-window read/pair
                                                 packing]
    37  IRQ, UART CDC, DDR ECC policy         -> interrupt/serial/mem stress
+                                                [CLOSED r37: CPX INT_RET
+                                                hardware interrupts (type 00,
+                                                thread0) with vectors timer
+                                                16 / UART 17 / error 18 into
+                                                real-core tt 0x60 handler
+                                                (INRR clear via ASI 0x72,
+                                                retry); 0xfff0023000 IRQ/ERR
+                                                MMIO block (IRQ_STATUS/ENABLE/
+                                                SENT, ERR_STATUS/MASK/CLEAR
+                                                with DRAM CE/UE, AXI retry/
+                                                fatal/addr/proto, IOB fatal,
+                                                unmapped RED; W1C); explicit
+                                                halt/reset policy in
+                                                port/SOC_IRQ_ERR_POLICY.md
+                                                (soc_fatal=IOB R_FATAL|AXI
+                                                wr fatal/err, no auto-reset);
+                                                UART rxd 2FF synchronizer +
+                                                center start recheck +
+                                                RX_START latency compensation
+                                                + irq; ECC_POLICY parameter
+                                                ECC_STORED_SIDEBAND(0)/
+                                                ECC_CONTROLLER(1)/ECC_NONE(2)
+                                                through t1_axi_mem and
+                                                t1_soc_top (WUSER/RUSER policy,
+                                                local decode gating, RRESP
+                                                forced mecc, computed ecc_r2
+                                                in non-stored modes); boot
+                                                timer+UART IRQ test PASS
+                                                status cyc=8715/PASS 8736;
+                                                tb_iob_err ERR_STATUS=83 +
+                                                vector18 IRQ; new uart-cdc-unit
+                                                + axi-ecc-policy-unit in
+                                                regress-unit; soc-sim,
+                                                regress-unit, soc-synth,
+                                                soc-diags, policy1/2 boot,
+                                                soc-sim-memimpl PASS]
    38  FPGA full synthesis + P&R             -> bitstream + timing closure
    39  SPARC firmware and Linux boot env     -> sun4v boot interface, console
    Independent: hardware TLB walker          -> reference MMU diff + formal
@@ -735,6 +771,11 @@ F. Post-R32 review corrections (user review 2026-12-28; govern rounds 33-39):
    - Fatal semantics: current wr_fatal is a memory-subsystem fail-stop,
      NOT a software-handleable machine check.  Future R37 must define an
      interrupt / error-register / halt-or-reset policy for system errors.
+     [R37 CLOSED: policy in port/SOC_IRQ_ERR_POLICY.md - recoverable
+     errors latch ERR_STATUS and can raise error IRQ vector 18 via
+     ERR_MASK; architectural DRAM errors continue through CPX error bits;
+     unsuppressible IOB R_FATAL/AXI wr fatal assert soc_fatal and halt/
+     wedge with no autonomous reset (explicit reset_l/board reset).]
    - AXI ECC backend policy must be parameterized (never simply tie RUSER
      to zero and boot):
        ECC_STORED_SIDEBAND : existing full-RAS contract (backend stores
@@ -744,6 +785,13 @@ F. Post-R32 review corrections (user review 2026-12-28; govern rounds 33-39):
        ECC_CONTROLLER      : use DDR controller native ECC;
        ECC_NONE            : low-cost FPGA bring-up, explicitly disables
                              the corresponding DRAM RAS capability.
+     [R37 CLOSED: t1_axi_mem/t1_soc_top ECC_POLICY parameter with 0/1/2
+     named policies (macros ECC_STORED_SIDEBAND/ECC_CONTROLLER/ECC_NONE);
+     STORED keeps WUSER/RUSER sideband + local decode; CONTROLLER/NONE
+     drive WUSER=0, ignore RUSER, disable local CE/UE, emit computed
+     ecc28(data) on ecc_r2, keep RRESP error forced mecc; RUSER port is
+     never tied off at the boundary.  Validated by tb_axi_ecc_policy
+     for all three policies and policy1/2 full boot.]
    - P0-1 (R33): replace the tb_diag-style responder with a real
      credit-controlled PCX/CPX hardware transport; every granted
      supported request must produce a correct unique completion; no
@@ -757,7 +805,11 @@ F. Post-R32 review corrections (user review 2026-12-28; govern rounds 33-39):
      writeback (atomic error response, plain R_FATAL + soc_fatal);
      unmapped RED/unsupported RQ explicit fail-stop.  Correctable data is
      flagged but not rewritten (DATA stays raw in IOB); system interrupt/
-     error-register policy and DDR controller ECC policy remain R37.]
+     error-register policy and DDR controller ECC policy remain R37.
+     R37 CLOSED: ERR_STATUS/ERR_MASK/ERR_CLEAR + error IRQ vector 18,
+     AXI error signals latched, fatal policy documented; DDR ECC policy
+     parameterized (see SOC_IRQ_ERR_POLICY.md).  IOB still returns raw
+     data with error flags for correctable reads (no IOB SEC rewrite).]
    - P0-3 (R34): small SoC currently lacks full 16B STQ, CAS/CASX,
      SWAP/LDSTUB, shared FPU backend, multithread reset/wake, timer/UART
      interrupts, and unmapped-address fault semantics.  Do not transfer
@@ -766,7 +818,12 @@ F. Post-R32 review corrections (user review 2026-12-28; govern rounds 33-39):
      [R34 CLOSED CAS/CASX + SWAP/LDSTUB + 16B STQ pair + unmapped-address
      error/fail-stop, validated through real-core ported diags.  Still
      open here and owned by later rounds: shared FPU backend/FPU requests,
-     timer/UART interrupts and multithread reset/wake (R37/R39).]
+     timer/UART interrupts and multithread reset/wake (R37/R39).
+     R37 CLOSED timer/UART hardware interrupts through CPX INT_RET/tt0x60
+     and UART RX CDC.  Still open here: shared FPU backend/FPU requests,
+     multithread reset/wake and interrupt target selection beyond thread0
+     (R39).]
+
    - P1 test hardening (R33): tb_soc_top outstanding drain + late-error
      detection + explicit AXI transaction-count assertions.
    - PPA priority order (R36 first round):
