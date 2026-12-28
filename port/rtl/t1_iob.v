@@ -6,9 +6,16 @@
 // and a cacheable-DRAM path into channel 0 of t1_axi_mem (the exported
 // AXI4 boundary).  It follows the tb_diag PCX/CPX responder contract:
 //
-//   * request acceptance: PCX packet captured on the cycle it is granted
-//     (grant/atom register pair matches tb_diag exactly), 16-entry
-//     request queue, newest packet waiting behind one active response.
+//   * request acceptance: round-33 credit-controlled transport.  Each
+//     of the 5 PCX destinations has a two-credit window mirroring the
+//     core's lsu_pcx_qmon; a request is accepted only with credit and
+//     is captured exactly once on its PA cycle via the registered
+//     capture enable (no payload comparison).  Captured requests wait
+//     in a 16-entry hold buffer; an entry is moved into the 16-entry
+//     dispatch request FIFO and its grant pulse emitted only when a
+//     dispatch slot is free, so no granted request can be dropped.
+//     Atomic requests reserve two credits and capture/queue/grant a
+//     back-to-back packet pair.
 //   * reset injection: one CPX INT_RET reset packet for thread 0 after
 //     the functional reset releases (not presented while the FSM is
 //     busy; hardware reset packet is retired when driven).
@@ -138,15 +145,54 @@ module t1_iob (
    wire [39:0] pcx_addr = spc_pcx_data_pa[103:64];
    wire [63:0] pcx_data = spc_pcx_data_pa[63:0];
 
+   // ----------------------------------------------------------------
+   // Round-33 PCX transport:
+   //   request (PQ) -> per-destination credit check -> capture-enable
+   //   (PA cycle, exactly once; atom pair = two captures) -> hold buffer
+   //   -> grant + move into the dispatch request FIFO.
+   //
+   // The core's PCX qmon has two credits per destination and may send a
+   // speculative third request.  A request is accepted only when the
+   // matching per-destination credit is available; otherwise it is
+   // ignored and the core's squash/retry path re-presents it.  Every
+   // accepted request is captured exactly once on its PA cycle using the
+   // registered capture enable -- there is no payload comparison.  The
+   // hold buffer absorbs the core's in-flight requests while the
+   // dispatch FIFO is full; grants are emitted only when an entry moves
+   // into the dispatch FIFO, so the FIFO can never overflow.
+   // ----------------------------------------------------------------
+   localparam integer MAXH = 16;
+   localparam integer LANES = 5;
+
    reg [4:0] grant_px;
-   reg [4:0] atom_lane;
-   reg       atom_pend;
-   reg [123:0] pcx_sig_d;
+   reg [1:0] outstd [0:LANES-1];  // accepted, not yet granted, per lane
+   reg [4:0] credit_ok;
+   reg [1:0] outstd_next [0:LANES-1];
+   integer cred_i;
+   integer next_i;
+   integer seq_i;
+
+   // capture pipeline
+   reg        cap_en_q;
+   reg        cap_more_q;
+   reg        cap_atom_q;
+   reg        cap_atom_first_q;
+   reg [4:0]  cap_lane_q;
+
+   // hold buffer: captured payloads waiting for grant + dispatch FIFO
+   reg [4:0]  h_lane       [0:MAXH-1];
+   reg        h_atom       [0:MAXH-1];
+   reg        h_atom_first [0:MAXH-1];
+   reg [4:0]  h_rq   [0:MAXH-1];
+   reg [1:0]  h_tid  [0:MAXH-1];
+   reg [1:0]  h_pid  [0:MAXH-1];
+   reg [2:0]  h_sz   [0:MAXH-1];
+   reg [39:0] h_addr [0:MAXH-1];
+   reg [63:0] h_data [0:MAXH-1];
+   reg [3:0]  h_head;
+   reg [4:0]  h_count;
 
    assign pcx_spc_grant_px = grant_px;
-
-   wire pcx_new_sig = (spc_pcx_data_pa[123:0] != pcx_sig_d);
-   wire pcx_fire    = rst_l & spc_pcx_data_pa[123] & pcx_new_sig & (|grant_px);
 
    // ----------------------------------------------------------------
    // Queue storage
@@ -161,7 +207,8 @@ module t1_iob (
    reg [4:0]  q_count;
 
    reg [7:0]  other_count;   // unsupported request count (diagnostic only)
-   reg [7:0]  drop_count;    // queue-full drops (diagnostic only)
+   reg [7:0]  drop_count;    // transport overflow drops (must stay 0)
+   reg [7:0]  spec_count;    // speculative requests deferred to the core
 
    // ----------------------------------------------------------------
    // DRAM line assembly and transaction state
@@ -368,9 +415,59 @@ module t1_iob (
    wire dq_supp  = dq_store || dq_load || dq_imiss;
    wire dq_addr_dram = (dq_addr[39] == 1'b0);
 
-   wire q_push = pcx_fire && (q_count != MAXQ);
+   // ----------------------------------------------------------------
+   // Transport combinational control
+   // ----------------------------------------------------------------
+   wire req_atom = spc_pcx_atom_pq;
+
+   always @* begin
+      for (cred_i = 0; cred_i < LANES; cred_i = cred_i + 1) begin
+         if (req_atom)
+            credit_ok[cred_i] = (outstd[cred_i] == 2'd0);
+         else
+            credit_ok[cred_i] = (outstd[cred_i] < 2'd2);
+      end
+   end
+
+   // A request is accepted only while the receiver's per-destination
+   // credit window has room.  cap_more_q marks the second cycle of an
+   // atomic pair, in which no new PCX request may be accepted.
+   wire [4:0] accept_lane = (rst_l && !cap_more_q) ?
+                            (spc_pcx_req_pq & credit_ok) : 5'b0;
+   wire       accept_req  = |accept_lane;
+
+   wire [3:0] h_tail = h_head + h_count[3:0];
+   wire [3:0] h_next = h_head + 4'd1;
+   wire       head_atom_first = h_atom[h_head] && h_atom_first[h_head];
+   wire       atom_pair_ready = (h_count >= 5'd2) && h_atom[h_next] &&
+                                !h_atom_first[h_next];
+   // Move an entry from the hold buffer into the dispatch FIFO and emit
+   // its grant.  An atomic first packet waits for its second packet and
+   // two free dispatch slots so the two grants are back-to-back.
+   wire move = rst_l && (h_count != 5'd0) && (q_count < MAXQ) &&
+               (!head_atom_first ||
+                (atom_pair_ready && (q_count <= (MAXQ - 2))));
+
+   always @* begin
+      for (next_i = 0; next_i < LANES; next_i = next_i + 1) begin
+         outstd_next[next_i] = outstd[next_i];
+         if (accept_req && accept_lane[next_i]) begin
+            if (req_atom)
+               outstd_next[next_i] = outstd_next[next_i] + 2'd2;
+            else
+               outstd_next[next_i] = outstd_next[next_i] + 2'd1;
+         end
+         if (move && h_lane[h_head][next_i])
+            outstd_next[next_i] = outstd_next[next_i] - 2'd1;
+      end
+   end
+
+   wire q_push = move;
    wire q_pop  = deq;
    wire [3:0] q_tail = q_head + q_count[3:0];
+   wire h_pop  = move;
+   wire h_push = rst_l && cap_en_q && ((h_count < MAXH) || h_pop);
+   wire h_drop = rst_l && cap_en_q && (h_count == MAXH) && !h_pop;
 
    // Clear the read-capture counter on the edge a DRAM read is launched.
    wire start_dram_read = deq && dq_supp && dq_addr_dram;
@@ -567,9 +664,10 @@ module t1_iob (
    assign cpx_spc_data_cx2     = cpx_data;
 
    // ----------------------------------------------------------------
-   // Status-sink monitor (independent of responder FSM)
+   // Status-sink monitor (independent of responder FSM, keyed off the
+   // exact-once transport capture strobe)
    // ----------------------------------------------------------------
-   wire status_hit = pcx_fire &&
+   wire status_hit = rst_l && cap_en_q &&
                      ((pcx_rq == RQ_STORE) || (pcx_rq == RQ_STQ)) &&
                      ((pcx_addr[39:3]) == (STATUS_PA[39:3]));
 
@@ -619,14 +717,21 @@ module t1_iob (
    // ----------------------------------------------------------------
    always @(posedge clk or negedge rst_l) begin
       if (!rst_l) begin
-         grant_px    <= 5'b0;
-         atom_pend   <= 1'b0;
-         atom_lane   <= 5'b0;
-         pcx_sig_d   <= 123'b0;
-         q_head      <= 4'd0;
-         q_count     <= 5'd0;
-         other_count <= 8'd0;
-         drop_count  <= 8'd0;
+         grant_px        <= 5'b0;
+         cap_en_q        <= 1'b0;
+         cap_more_q      <= 1'b0;
+         cap_atom_q      <= 1'b0;
+         cap_atom_first_q<= 1'b0;
+         cap_lane_q      <= 5'b0;
+         h_head          <= 4'd0;
+         h_count         <= 5'd0;
+         q_head          <= 4'd0;
+         q_count         <= 5'd0;
+         other_count     <= 8'd0;
+         drop_count      <= 8'd0;
+         spec_count      <= 8'd0;
+         for (seq_i = 0; seq_i < LANES; seq_i = seq_i + 1)
+            outstd[seq_i] <= 2'd0;
          rsp_state   <= R_IDLE;
          rsp_delay   <= 8'd0;
          rsp_addr    <= 40'd0;
@@ -647,19 +752,77 @@ module t1_iob (
          status_word <= 64'd0;
          status_tid  <= 2'd0;
       end else begin
-         pcx_sig_d <= spc_pcx_data_pa[123:0];
+         // ----------------------------------------------------------
+         // Transport: credits, capture pipeline, hold buffer, dispatch
+         // FIFO, and grant emission.
+         // ----------------------------------------------------------
+         for (seq_i = 0; seq_i < LANES; seq_i = seq_i + 1)
+            outstd[seq_i] <= outstd_next[seq_i];
 
-         // grant/atom register pair (exact tb_diag ordering)
-         if (atom_pend) begin
-            grant_px  <= spc_pcx_req_pq | atom_lane;
-            atom_pend <= 1'b0;
+         if (cap_more_q) begin
+            // second PA cycle of an atomic pair
+            cap_en_q         <= 1'b1;
+            cap_more_q       <= 1'b0;
+            cap_atom_q       <= 1'b1;
+            cap_atom_first_q <= 1'b0;
          end else begin
-            grant_px <= spc_pcx_req_pq;
+            cap_en_q         <= accept_req;
+            cap_more_q       <= accept_req && req_atom;
+            if (accept_req) begin
+               cap_lane_q       <= accept_lane;
+               cap_atom_q       <= req_atom;
+               cap_atom_first_q <= req_atom;
+            end else begin
+               cap_atom_q       <= 1'b0;
+               cap_atom_first_q <= 1'b0;
+            end
          end
-         if ((|spc_pcx_req_pq) && spc_pcx_atom_pq) begin
-            atom_pend <= 1'b1;
-            atom_lane <= spc_pcx_req_pq;
+
+         // speculative requests (no per-destination credit) are deferred
+         // back to the core's squash/retry path; count them for diagnostics
+         if ((|spc_pcx_req_pq) && !accept_req && !cap_more_q)
+            spec_count <= spec_count + 8'd1;
+
+         // capture exactly once at the PA cycle
+         if (h_push) begin
+            h_lane      [h_tail] <= cap_lane_q;
+            h_atom      [h_tail] <= cap_atom_q;
+            h_atom_first[h_tail] <= cap_atom_first_q;
+            h_rq        [h_tail] <= pcx_rq;
+            h_tid       [h_tail] <= pcx_tid;
+            h_pid       [h_tail] <= pcx_pid;
+            h_sz        [h_tail] <= pcx_sz;
+            h_addr      [h_tail] <= pcx_addr;
+            h_data      [h_tail] <= pcx_data;
          end
+         if (h_drop)
+            drop_count <= drop_count + 8'd1;
+
+         case ({h_push, h_pop})
+            2'b10:   h_count <= h_count + 5'd1;
+            2'b01:   h_count <= h_count - 5'd1;
+            default: h_count <= h_count;
+         endcase
+
+         // move granted entry into the dispatch request FIFO
+         if (move) begin
+            q_rq  [q_tail] <= h_rq  [h_head];
+            q_tid [q_tail] <= h_tid [h_head];
+            q_pid [q_tail] <= h_pid [h_head];
+            q_sz  [q_tail] <= h_sz  [h_head];
+            q_addr[q_tail] <= h_addr[h_head];
+            q_data[q_tail] <= h_data[h_head];
+            grant_px       <= h_lane[h_head];
+            h_head         <= h_head + 4'd1;
+         end else begin
+            grant_px <= 5'b0;
+         end
+
+         case ({q_push, q_pop})
+            2'b10:   q_count <= q_count + 5'd1;
+            2'b01:   q_count <= q_count - 5'd1;
+            default: q_count <= q_count;
+         endcase
 
          // boot reset packet: one thread-0 reset after reset release
          if (!boot_armed) begin
@@ -678,33 +841,12 @@ module t1_iob (
             boot_tid  <= 2'd0;
          end
 
-         // status monitor pulse + payload
+         // status monitor pulse + payload (captured in the PA cycle)
          status_we <= status_hit;
          if (status_hit) begin
             status_word <= pcx_data;
             status_tid  <= pcx_tid;
          end
-
-         // request capture into queue
-         if (pcx_fire) begin
-            if (q_count == MAXQ) begin
-               drop_count <= drop_count + 8'd1;
-            end else begin
-               q_rq  [q_tail] <= pcx_rq;
-               q_tid [q_tail] <= pcx_tid;
-               q_pid [q_tail] <= pcx_pid;
-               q_sz  [q_tail] <= pcx_sz;
-               q_addr[q_tail] <= pcx_addr;
-               q_data[q_tail] <= pcx_data;
-            end
-         end
-
-         // queue count net change (single assignment)
-         case ({q_push, q_pop})
-            2'b10:   q_count <= q_count + 5'd1;
-            2'b01:   q_count <= q_count - 5'd1;
-            default: q_count <= q_count;
-         endcase
 
          // responder FSM
          case (rsp_state)

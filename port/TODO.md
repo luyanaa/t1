@@ -447,6 +447,13 @@ BRESP, RRESP/BRESP errors must not masquerade as success, no fixed
 FBID, no deadlock under AXI stall for CAS/MMU/coherence paths.
 
 ### [-] 7.2 reset & SRAM/CAM generators (SRAM/CAM conversion COMPLETE round 23: all 19 in-scope types converted to t1mem_*_core logical primitives, 367 c2 instances, every pass unit-golden-exact + seven-lane integration-identical vs frozen round-15 references - see DIAG_STATUS rounds 18-23 and tb/t1mem/COLLISION_TRUTH.md; t1_cache_init scrub COMPLETE rounds 24-26 incl. four-combination acceptance matrix; t1_reset_ctl + init_done barrier COMPLETE rounds 27+28 fused - synthesizable controller, no-initial boot, dead-clock hold proven. P1 remainder: scan/BIST guard matrix, class-(a) control-flop conversion, iop_fpga port tie-off)
+   [POST-R32 RESET-SCOPE CORRECTION (user review 2026-12-28): only the
+   cache-metadata scrub/init_done-barrier subproject is CLOSED.  Whole-
+   ASIC reset strategy is NOT complete: t1_soc_top still ties
+   ctl_init_done=1; class-(a) original control-register reset conversion
+   is incomplete; R32 soc-sim still defines RTL_FF_POR_INIT; scan/BIST
+   ownership and the full DFT reset matrix are pending.  Do not cite this
+   item as whole-chip ASIC reset signoff.]
 The initialization problems found across MMU/SMP/interrupt/RAS are
 currently bridged by bench init/force/tie-off/diag-software
 workarounds: I$ valid X, D$ valid X, CTU clock/reset forces, cluster
@@ -621,4 +628,105 @@ E. Round sequence of record (supersedes ad-hoc ordering):
                                                 NOT implemented - only the
                                                 m0_/m1_ AXI4 boundary
                                                 exported]
+   33  PCX/CPX transport fix                 -> no lost requests / unique
+                                                completion [CLOSED r33:
+                                                per-lane 2-credit window,
+                                                exact-once capture strobe
+                                                (no payload compare),
+                                                16-entry hold + 16-entry
+                                                dispatch FIFO credit-grant
+                                                path; directed stress 240
+                                                reqs max_q=16 max_h=10,
+                                                grants/completions exact,
+                                                identical-payload pair
+                                                passes, AXI-stall pass;
+                                                tb_soc_top drain + exact
+                                                AXI census assertions]
+   34  Small SoC atomics, STQ, error resp   -> ported atomic/memory diags
+   35  FPGA memory-model full-system sim     -> matches behavioral
+   36  IRF/TLB PPA optimization round 1     -> LUT/FF/BRAM comparison
+   37  IRQ, UART CDC, DDR ECC policy         -> interrupt/serial/mem stress
+   38  FPGA full synthesis + P&R             -> bitstream + timing closure
+   39  SPARC firmware and Linux boot env     -> sun4v boot interface, console
+   Independent: hardware TLB walker          -> reference MMU diff + formal
+                                                properties
    FPU anomaly tracked continuously in parallel.
+
+F. Post-R32 review corrections (user review 2026-12-28; govern rounds 33-39):
+
+   - Reset scope: see 7.2 correction; cache metadata scrub closed, NOT
+     whole-ASIC/DFT reset.
+   - Fatal semantics: current wr_fatal is a memory-subsystem fail-stop,
+     NOT a software-handleable machine check.  Future R37 must define an
+     interrupt / error-register / halt-or-reset policy for system errors.
+   - AXI ECC backend policy must be parameterized (never simply tie RUSER
+     to zero and boot):
+       ECC_STORED_SIDEBAND : existing full-RAS contract (backend stores
+                             and returns the 28-bit per-beat sideband
+                             verbatim; normal DDR controllers cannot
+                             satisfy this);
+       ECC_CONTROLLER      : use DDR controller native ECC;
+       ECC_NONE            : low-cost FPGA bring-up, explicitly disables
+                             the corresponding DRAM RAS capability.
+   - P0-1 (R33): replace the tb_diag-style responder with a real
+     credit-controlled PCX/CPX hardware transport; every granted
+     supported request must produce a correct unique completion; no
+     payload-compare de-duplication; no drops under long AXI stall.
+   - P0-2 (R34/R37): keep per-transaction DRAM error state; propagate
+     uncorrectable errors to the CPX error path; abort RMW on
+     uncorrectable error; explicit fail-stop for unsupported error paths
+     (sticky dram_err_r alone is insufficient).
+   - P0-3 (R34): small SoC currently lacks full 16B STQ, CAS/CASX,
+     SWAP/LDSTUB, shared FPU backend, multithread reset/wake, timer/UART
+     interrupts, and unmapped-address fault semantics.  Do not transfer
+     full-CMP atomic/SMP/FPU PASS results to this SoC.  CAS/CASX is the
+     priority before general Linux bring-up.
+   - P1 test hardening (R33): tb_soc_top outstanding drain + late-error
+     detection + explicit AXI transaction-count assertions.
+   - PPA priority order (R36 first round):
+       P0 IRF: active-window cache + backing RAM, real SMT-count sizing;
+              SPARC window semantics allow a non-FF-FR physical design if
+              pipeline stall/trap/window-state commit semantics are
+              exact.  Current single-IRF report (~118K LUT + 54K FF) is
+              far larger than necessary.
+       P0 TLB: banked CAM, candidate pre-filter, parameterized depth.
+       P1 I$ data: improve BRAM packing and reduce low-utilization blocks.
+       P1 L2 directory: distribute by set/way/core to shrink all-parallel
+              compare.
+       P2 L2 tag/data: parameterize capacity/ways and BRAM stitching.
+       P2 store-buffer CAM: bank per thread.
+     FRF synthesis report (3 LUT / 167 FF / 0 RAM for 9,984-bit storage)
+     must be re-audited: confirm whether the report omitted storage
+     primitives and whether the synthesized netlist retains readable
+     register contents.
+   - FPGA validation hierarchy closure (R35/R38):
+       * soc sim with both MEM_IMPL=behavioral and MEM_IMPL=fpga using the
+         same Boot ROM and system transaction scoreboard;
+       * full-SoC synthesis FPGA_TARGET=gowin; soc-pnr; soc-bitstream;
+       * current soc-synth is only hierarchy check + IOB/AXI proc/opt/
+         check, NOT full technology mapping;
+       * fix run_autodiff.sh skipping missing models instead of enforcing
+         committed golden comparison;
+       * add the new SRAM and AXI stress tests to regress-unit.
+   - FPU concurrency anomaly remains open on a separate track:
+     single-core 4-strand reproduction, per-transaction operand/result
+     reference scoreboard, first-divergence localization, validation on
+     both behavioral and FPGA FRF/IRF implementations.  Hold VIS 2.0,
+     shared FPU clustering and further FP execution-pipeline changes
+     until closed.
+   - Three parallel routes:
+       A FPGA SoC / Linux bring-up: PCX credit, CAS, full STQ, interrupts,
+         UART, DDR backend, real board synthesis.
+       B low-area FPGA microarchitecture: IRF window redesign, true
+         SMT1/2 parameterization, TLB CAM cost reduction, I$ BRAM packing.
+       C full CMP / T2: FPU concurrency attribution, MEMBAR assertions,
+         hardware TLB walker, L2 geometry generator.
+   - T2 enhancement eligibility: C hardware TLB walker may start; A I$
+     4->8 way may be parameterized with BRAM packing; B DTLB 64->128 may
+     start but after resolving the CAM bottleneck; D L2 12->16 way
+     generator design may start without replacing the golden baseline;
+     E L2 4->8 bank waits for full-CMP AXI fabric signoff; G VIS 2.0
+     waits for FPU concurrency closure.
+   - R32 (f75ad4c) milestone label: "T1 modernization infrastructure
+     v0.1" - proof-of-concept SoC infrastructure, NOT a full FPGA SoC
+     release.

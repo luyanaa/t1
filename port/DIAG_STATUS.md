@@ -6127,3 +6127,145 @@ HONEST LIMITS / FOLLOW-UPS CARRIED:
   - No DDR ECC RUSER/WUSER-compatible controller exists; the exported
     AXI boundary keeps the ECC sideband policy contract documented in
     t1_axi_mem.
+
+=== ROUND 33: PCX/CPX transport fix - credit-controlled exact-once capture, no payload de-dup, directed saturation validation (TODO 7.3 round 33 / post-R32 review P0-1, P1) ===
+
+CLOSED this commit, under the post-R32 review program (user review
+2026-12-28, now recorded in TODO 7.3-F).  Scope was the P0-1 transport
+defect in port/rtl/t1_iob.v plus the P1 tb_soc_top verdict hardening.
+P0-2 (DRAM read-error propagation/RMW abort), P0-3 (atomics/full STQ/
+interrupts/multithread/unmapped), ECC backend policy parameterization,
+reset-scope/DFT closure, PPA reprioritisation and FPU concurrency
+attribution are explicitly NOT closed by this round and are carried in
+TODO 7.3-F with their target rounds.
+
+BEFORE -> AFTER (HEAD f75ad4c round 32 closed -> this commit):
+  before:
+    - t1_iob.v grant_px registered the PCX request vector directly
+      (plus the tb_diag atom_pend second pulse); pcx_fire used
+      (spc_pcx_data_pa[123:0] != pcx_sig_d) to decide "new packet", and
+      a full 16-entry queue only incremented drop_count (request lost).
+      Under sustained traffic or AXI stall this both grants more than
+      the FIFO can absorb and can merge two consecutive identical legal
+      PCX transactions into one.
+    - tb_soc_top.v waited a fixed #200 after status PASS, checked the
+      DRAM backdoor word, and only printed AXI counters; it did not
+      re-check late errors after drain and had no transaction census
+      assertions.
+    - negative control (old RTL from HEAD, new directed transport test):
+      first run without DRAM hit -> "XPORT FAIL: timeout issued=240
+      grants=240 completed=43 exp=240 max_q=16 errors=37"; final run with
+      the AXI-backed test -> "XPORT FAIL: timeout issued=240 grants=240
+      completed=36 exp=240 max_q=16 max_h=0 errors=23" (/tmp/opencode/
+      xport_old2.log; hierarchical h_count/spec_count probes neutralized
+      for the old RTL only).  This is the measured pre-fix failure.
+    - design experiment (temporary, not committed): withholding grant
+      for a request already committed inside the core's 2-entry qmon
+      without capturing its data wedged the core (no retry of that
+      packet); hence the transport must capture every committed request
+      on its PA cycle and defer only the grant/move into the dispatch
+      FIFO.
+  after:
+    - port/rtl/t1_iob.v: replaced the tb_diag responder handshake with
+      a real credit-controlled transport:
+        * per-destination 5 x 2-credit window (outstd[0..4]) mirroring
+          the core lsu_pcx_qmon credits; an atomic request requires two
+          credits on its lane; requests without credit are ignored as
+          speculative and counted in spec_count for diagnostics;
+        * registered capture pipeline: request at PQ cycle -> cap_en_q
+          on the PA cycle -> payload captured exactly once from
+          spc_pcx_data_pa with no payload comparison; atom_pq extends
+          the capture enable for the second back-to-back packet;
+        * 16-entry hold buffer absorbs captured-but-not-yet-granted
+          requests; a 16-entry dispatch request FIFO is fed only when
+          q_count < MAXQ; grant_px is emitted when an entry moves from
+          hold to dispatch FIFO (atom pair waits for its second packet
+          and two free dispatch slots so both grants are back-to-back);
+          per-destination outstd decrements on the move, credits the
+          core's qmon;
+        * drop_count has no reachable overflow path in the design and is
+          checked zero by the directed test; other_count still counts
+          unsupported request types (R34/R37 work);
+        * status sink trigger now keys off the exact-once capture strobe
+          rather than the old payload-change wire.
+    - port/tb/tb_iob_xport.v (NEW): directed PCX/CPX transport stress
+      test driving t1_iob directly with a synthetic two-credit-per-lane
+      sender, plus real t1_axi_mem channel 0 + external axi_sram_model
+      behind t1_iob's DRAM seam.  240 requests mix ROM LOADs, dummy
+      RED STOREs and DRAM LOADs; index 20/21 force two consecutive
+      completely identical LOADs on lane 0.  Scoreboards every grant
+      (one-hot, exactly one per issued request per lane), every CPX
+      completion (RET_LOAD/RET_STACK type, tid, pktid, issue order), no
+      extra packet after a 100-cycle late guard, dispatch FIFO
+      saturation max_q == 16, drop_count/other_count/spec_count == 0.
+      Only read-only hierarchical probes of saturation counters are
+      used; no bench forces or writes.
+    - port/tb/tb_soc_top.v: verdict hardening per post-R32 review P1:
+      tracks AR/AW/W beats/WLAST/R beats/RLAST/B handshakes, waits for
+      full outstanding drain after PASS, re-checks fail_seen/any_error
+      after drain, and asserts the exact census ar=3 aw=2 wbeat=8
+      wlast=2 rbeat=12 rlast=3 b=2 before declaring SOC PASS.
+    - port/Makefile: NEW target soc-xport (builds/runs tb_iob_xport and
+      requires XPORT PASS); soc-sim now also depends on soc-xport.
+
+FINAL VALIDATION EVIDENCE (exact commands / exit status / logs):
+  - make -C port soc-sim -> exit 0 (/tmp/opencode/r33_soc_sim.log):
+      XPORT PASS: issued=240 grants=240 completed=240 max_q=16 max_h=10
+      drop=0 other=0 spec=0
+      TB: status cyc=4388 tid=0 word=0000000000000001
+      TB: PASS status cyc=4409 ar=3 aw=2 wbeat=8 wlast=2 rbeat=12
+      rlast=3 b=2 dram_word=112233aa55667788
+      SOC PASS: boot + UART + timer + DRAM/AXI verified
+  - AXI-stall xport: vvp tb_iob_xport.vvp +axi_ar_stall=30
+    +axi_r_stall=30 +axi_aw_stall=30 +axi_w_stall=30 +axi_b_stall=30 ->
+    exit 0 (/tmp/opencode/r33_xport_stall.log):
+      XPORT PASS: issued=240 grants=240 completed=240 max_q=16 max_h=10
+      drop=0 other=0 spec=0 (finish 31315000 vs 30265000 no-stall)
+  - AXI-stall boot: vvp tb_soc_top.vvp +axi_ar_stall=30 ... ->
+    exit 0 (/tmp/opencode/r33_soc_stall.log):
+      status cyc=4394, PASS cyc=4415, same exact AXI census, dram_word
+      112233aa55667788, SOC PASS
+  - make -C port soc-rom -> exit 0; diff clean; generated 615 ROM words,
+    1 outside word ignored (boot image unchanged)
+  - make -C port soc-synth -> exit 0 (/tmp/opencode/r33_soc_synth.log):
+      SOC SYNTH PASS (hierarchy t1_soc_top; proc/opt/check t1_iob,
+      t1_axi_mem); new hold/outstd arrays only produce the expected
+      memory->register replacement warnings in soc_lint_iob.log.
+  - old-RTL negative control: see BEFORE section (xport_old2.log).
+
+POST-R32 REVIEW CORRECTIONS RECORDED (not all implemented this round):
+  - Reset scope: cache-metadata scrub/init_done barrier subproject stays
+    closed, but whole-ASIC reset strategy is NOT complete - ctl_init_done
+    still tied 1 in t1_soc_top, class-(a) register reset conversion
+    incomplete, R32 soc-sim uses RTL_FF_POR_INIT, scan/BIST ownership and
+    full DFT reset matrix pending (TODO 7.2 note).
+  - wr_fatal is memory-subsystem fail-stop, not a software machine check;
+    system error interrupt/register/halt-reset policy is R37 work.
+  - t1_axi_mem ECC backend policy must be parameterized as
+    ECC_STORED_SIDEBAND / ECC_CONTROLLER / ECC_NONE; tying RUSER to zero
+    is forbidden (R37 work).
+  - P0-2 DRAM read error propagation and RMW abort on uncorrectable
+    error; P0-3 atomics/full STQ/interrupts/multithread/unmapped
+    addresses are R34/R37 work; small-SoC results must not be cited as
+    full-CMP atomic/SMP/FPU support.
+  - PPA priority list and FRF synthesis-report re-audit; FPGA validation
+    hierarchy closure (behavioral/fpga sims, full-SoC synth/P&R/bitstream,
+    autodiff/regress-unit gaps); FPU concurrency anomaly separate track;
+    T2 eligibility and R32 milestone label are recorded in TODO 7.3-F.
+
+HONEST LIMITS / FOLLOW-UPS CARRIED:
+  - Transport acceptance was proven for LOAD/STORE (ROM/peripheral) and
+    DRAM LOAD with saturation and AXI stall, plus boot IMISS/LOAD/STORE
+    traffic.  STQ is still 8B-first-word only; atomic transport reserves
+    two credits/captures two packets and emits paired grants, but CAS/
+    CASX/SWAP/LDSTUB data paths remain unimplemented (R34).
+  - Unsupported PCX request types are still granted/captured by the
+    transport and then dropped in the responder FSM with other_count++
+    (no completion); R34/R37 must replace that with explicit error/impl
+    paths.  The strict xport driver never exercises speculative requests
+    (spec_count=0); real-core speculative traffic relies on the core's
+    existing squash/retry path and remains a system-loopback acceptance
+    item for R35.
+  - P0-2 error propagation/RMW abort, ECC policy parameterization,
+    interrupts, UART CDC, multithread wake/reset, unmapped faults and
+    full FPGA mapping remain open as listed above.

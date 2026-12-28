@@ -87,7 +87,7 @@ ASIC_DIR := $(ROOT)/port/asic
 	regress-store regress-store-negative regress-ccx regress-memif-legacy \
 	regress-modern regress-legacy regress-system \
 	fpga-flist fpga-sim fpga-synth fpga-pnr fpga-bitstream fpga fpga-smoke \
-	soc-boot soc-rom soc-sim soc-synth \
+	soc-boot soc-rom soc-sim soc-xport soc-synth \
 	asic-smoke asic-config asic-synth \
 	playback playback-nop playback-simple_br playback-smoke \
 	diag-build cmp-build cmp-run FORCE \
@@ -1337,7 +1337,23 @@ $(BUILD)/tb_soc_top.vvp: $(BUILD)/core1_rtl.f $(addprefix $(ROOT)/,$(SOC_SRCS)) 
 		$(SOC_SRCS) port/env/axi_sram_model.v \
 		port/tb/tb_soc_top.v -o $@
 
-soc-sim: $(BUILD)/tb_soc_top.vvp $(SOC_BUILD)/soc_boot.mem soc-rom
+$(BUILD)/tb_iob_xport.vvp: $(addprefix $(ROOT)/,$(SOC_SRCS)) \
+		$(ROOT)/lib/m1/m1.behV $(ROOT)/port/env/axi_sram_model.v \
+		$(ROOT)/port/tb/tb_iob_xport.v
+	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s tb_iob_xport $(SIM_DEFS) \
+		$(SOC_SRCS) lib/m1/m1.behV port/env/axi_sram_model.v \
+		port/tb/tb_iob_xport.v -o $@
+
+# Round 33: directed PCX/CPX transport saturation + identical-payload test.
+soc-xport: $(BUILD)/tb_iob_xport.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_iob_xport.vvp \
+		> $(BUILD)/soc_xport.log 2>&1 || \
+		{ cat $(BUILD)/soc_xport.log; exit 1; }
+	@cat $(BUILD)/soc_xport.log
+	@grep -q "XPORT PASS" $(BUILD)/soc_xport.log || \
+		{ echo "SOC XPORT FAIL - see $(BUILD)/soc_xport.log"; exit 1; }
+
+soc-sim: $(BUILD)/tb_soc_top.vvp $(SOC_BUILD)/soc_boot.mem soc-rom soc-xport
 	cd $(ROOT) && $(VVP) $(BUILD)/tb_soc_top.vvp \
 		> $(BUILD)/soc_sim.log 2>&1 || \
 		{ cat $(BUILD)/soc_sim.log; exit 1; }

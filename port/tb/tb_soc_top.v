@@ -176,14 +176,23 @@ module tb_soc_top;
 
    // ---------------- bench state ----------------
    integer cycles;
-   integer ar_cnt, aw_cnt, w_cnt;
+   integer ar_cnt, aw_cnt, w_beat_cnt, w_last_cnt;
+   integer r_beat_cnt, r_last_cnt, b_cnt;
    reg pass_seen;
    reg fail_seen;
    reg [63:0] drain_val;
+   integer drain_cycles;
+   reg error_now;
+   reg counts_ok;
+
+   wire any_error = m0_wr_fatal || m0_addr_err || m0_proto_err || m0_wr_err ||
+                    m1_wr_fatal || m1_addr_err || m1_proto_err || m1_wr_err ||
+                    dram_read_err;
 
    initial begin
       cycles = 0;
-      ar_cnt = 0; aw_cnt = 0; w_cnt = 0;
+      ar_cnt = 0; aw_cnt = 0; w_beat_cnt = 0; w_last_cnt = 0;
+      r_beat_cnt = 0; r_last_cnt = 0; b_cnt = 0;
       pass_seen = 1'b0; fail_seen = 1'b0;
       $display("TB: start");
       repeat (20) @(posedge gclk);
@@ -195,7 +204,15 @@ module tb_soc_top;
       cycles <= cycles + 1;
       if (m0_arvalid && m0_arready) ar_cnt <= ar_cnt + 1;
       if (m0_awvalid && m0_awready) aw_cnt <= aw_cnt + 1;
-      if (m0_wvalid  && m0_wready ) w_cnt  <= w_cnt + 1;
+      if (m0_wvalid  && m0_wready ) begin
+         w_beat_cnt <= w_beat_cnt + 1;
+         if (m0_wlast) w_last_cnt <= w_last_cnt + 1;
+      end
+      if (m0_rvalid  && m0_rready ) begin
+         r_beat_cnt <= r_beat_cnt + 1;
+         if (m0_rlast) r_last_cnt <= r_last_cnt + 1;
+      end
+      if (m0_bvalid  && m0_bready ) b_cnt <= b_cnt + 1;
 
       if (status_we) begin
          $display("TB: status cyc=%0d tid=%0d word=%h", cycles,
@@ -210,9 +227,7 @@ module tb_soc_top;
          end
       end
 
-      if (m0_wr_fatal || m0_addr_err || m0_proto_err || m0_wr_err ||
-          m1_wr_fatal || m1_addr_err || m1_proto_err || m1_wr_err ||
-          dram_read_err) begin
+      if (any_error) begin
          $display("TB: ERROR fatal=%b addr=%b proto=%b wr=%.0d dram=%b",
                   m0_wr_fatal, m0_addr_err, m0_proto_err, m0_wr_err,
                   dram_read_err);
@@ -226,11 +241,36 @@ module tb_soc_top;
          $display("SOC FAIL: status monitor reported failure");
          $finish;
       end
-      // PASS status observed; verify the committed DRAM line.
-      #200;
+      // PASS status observed: wait for every accepted AXI request to
+      // drain (all read beats + RLAST, write beats + WLAST, all B), then
+      // re-check late errors and assert the exact expected transaction
+      // census before declaring PASS.
+      drain_cycles = 0;
+      while (!((r_last_cnt == ar_cnt) && (w_last_cnt == aw_cnt) &&
+               (b_cnt == aw_cnt) && (r_beat_cnt == 4*ar_cnt) &&
+               (w_beat_cnt == 4*w_last_cnt)) &&
+             drain_cycles < 10000) begin
+         @(posedge gclk);
+         drain_cycles = drain_cycles + 1;
+      end
+      repeat (20) @(posedge gclk);
+      #1;
+      error_now = fail_seen || any_error;
+      counts_ok = (ar_cnt == 3) && (aw_cnt == 2) &&
+                  (w_beat_cnt == 8) && (w_last_cnt == 2) &&
+                  (r_beat_cnt == 12) && (r_last_cnt == 3) && (b_cnt == 2);
       l2mem_ch0.mem_read64(40'h00_f000_0000, drain_val);
-      $display("TB: PASS status cyc=%0d ar=%0d aw=%0d w=%0d dram_word=%h",
-               cycles, ar_cnt, aw_cnt, w_cnt, drain_val);
+      $display("TB: PASS status cyc=%0d ar=%0d aw=%0d wbeat=%0d wlast=%0d rbeat=%0d rlast=%0d b=%0d dram_word=%h",
+               cycles, ar_cnt, aw_cnt, w_beat_cnt, w_last_cnt,
+               r_beat_cnt, r_last_cnt, b_cnt, drain_val);
+      if (error_now) begin
+         $display("SOC FAIL: late error after drain (fail_seen=%b)", fail_seen);
+         $finish;
+      end
+      if (!counts_ok) begin
+         $display("SOC FAIL: AXI census mismatch (want ar=3 aw=2 wb=8 wl=2 rb=12 rl=3 b=2)");
+         $finish;
+      end
       if (drain_val !== 64'h112233aa55667788) begin
          $display("SOC FAIL: DRAM line mismatch got %h", drain_val);
          $finish;
