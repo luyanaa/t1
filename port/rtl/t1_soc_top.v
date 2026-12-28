@@ -32,11 +32,12 @@ module t1_soc_top (
    input              uart_rxd,
    output             uart_txd,
 
-   // exported thread-status monitor
+   // exported thread-status monitor and memory/error status
    output             status_we,
    output [63:0]      status_word,
    output [1:0]       status_tid,
    output             dram_read_err,
+   output             soc_fatal,
 
    // ---------------- exported channel 0 AXI4 master ----------------
    output [3:0]       m0_awid,
@@ -227,7 +228,8 @@ module t1_soc_top (
       .status_we              (status_we),
       .status_word            (status_word),
       .status_tid             (status_tid),
-      .dram_read_err          (dram_read_err)
+      .dram_read_err          (dram_read_err),
+      .fatal                  (soc_fatal)
    );
 
    // ----------------------------------------------------------------

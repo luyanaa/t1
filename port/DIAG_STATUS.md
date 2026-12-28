@@ -6269,3 +6269,121 @@ HONEST LIMITS / FOLLOW-UPS CARRIED:
   - P0-2 error propagation/RMW abort, ECC policy parameterization,
     interrupts, UART CDC, multithread wake/reset, unmapped faults and
     full FPGA mapping remain open as listed above.
+
+=== ROUND 34: Small SoC atomics, 16B STQ, and error response - ported atomic/memory diags (TODO 7.3 round 34) ===
+
+CLOSED this commit under the post-R32 review program (P0-2 and P0-3
+small-SoC portion; P0-3 FPU/interrupt/multi-thread items and R37 DDR
+ECC policy remain explicitly open).
+
+BEFORE -> AFTER (HEAD 15a5636 round 33 closed -> this commit):
+  before:
+    - t1_iob supported only IMISS/LOAD/STORE/STQ as 8B stores; CAS1/CAS2
+      and SWAP/LDSTUB were ignored with other_count++ (no completion), so
+      even a single CAS/CASX/SWAPA/LDSTUBA hung the core.
+    - STQ_RQ was always one 8B store at the packet address (PCX P ignored),
+      so a 16B STQ pair only committed at most the first 8B half.
+    - PCX store merge used stdata lane (k-off) instead of the aligned-8B
+      byte lane (k%8); aligned boot stores hid this, while CAS2/word
+      stores at offset +4 (and unaligned multi-byte stores) were wrong.
+    - DRAM ECC errors only set a sticky dram_read_err; LOAD/IFILL CPX
+      packets carried no error bits and a RMW store with an uncorrectable
+      line could still write the corrupted line back.
+    - Unmapped RED loads returned zero; unmapped RED stores and
+      unsupported PCX types were silently ignored; no fail-stop output.
+  after:
+    - port/rtl/t1_iob.v:
+      * Store lane merge fixed to the real L2 dword byte-lane convention:
+        line byte k takes PCX store data lane k[2:0] (replicated for
+        STB/subword stores), and MMIO byte enables use the same lanes.
+      * CAS1/CAS2 (rq 00010/00011) and SWAP/LDSTUB (rq 00110) perform a
+        DRAM line read: CAS compares the old bytes at address/size against
+        CAS1 compare data (lane k%8), writes CAS2 swap data only on match;
+        SWAP/LDSTUB always merges the store data; both abort writeback on
+        an uncorrectable read and return two CPX packets:
+        LOAD_RET with CPX[129]=1 (old 16B chunk) and ST_ACK with
+        CPX[129]=1.  CAS2 is consumed from the dispatch FIFO next to its
+        CAS1 entry (no standalone CAS2 completion).  Atomic requests to
+        non-DRAM space are explicit fail-stop.
+      * STQ_RQ now implements the 16B STQ pair: PCX P=10 is the first 8B
+        half at the 16B-aligned base, P=01 the second 8B half at base+8
+        (P=00 retains the legacy 8B store); each half is an RMW into the
+        same line through the external AXI SRAM model and returns its own
+        ST_ACK echoing P.
+      * Per-transaction rd_mecc/rd_secc (latched with the four fill
+        chunks; sticky dram_read_err still exported) is carried in
+        CPX[138:137] on IFILL_RET / LOAD_RET / atomic LOAD_RET.  A plain
+        RMW store that reads an uncorrectable line aborts before any wr_req
+        and enters R_FATAL (no corrupted writeback, no ack); an atomic RMW
+        aborts the write and reports the error via the LOAD_RET error bit +
+        atomic ST_ACK so the core can take its architectural trap.
+      * Unmapped RED loads/IMISS return LOAD_RET/IFILL_RET with CPX
+        uncorrectable error (not silent zero); unmapped RED stores,
+        unsupported PCX request types and atomic RED requests enter an
+        explicit R_FATAL fail-stop.  New exported output fatal ->
+        t1_soc_top.soc_fatal; tb_soc_top treats it as an error.
+    - port/scripts/soc_diag.ld + soc_diag_build.py + soc_diags.sh:
+      reusable small-SoC diag harness using unmodified t1boot_min.s trap
+      vectors/handlers linked into the 64 KiB ROM at 0xfffff0008000, with
+      .drambuf/.dramtext emitted as preload.txt for the external
+      axi_sram_model (t1_soc_top remains sim-model free).  tb_soc_top now
+      supports +preload=<file> (calls the model's mem_write64 before reset)
+      and +diag_mode (waits for status PASS, checks late error/fatal, skips
+      boot-specific AXI census).
+    - port/diag/soc_atomic_l2.s (port of atomic_l2.s phases A-D + direct
+      xword3 CAS; L2 dirty-eviction alias loop omitted because the small
+      SoC has no L2 cache) and port/diag/soc_mem_sub.s (subword store
+      merge at offsets 2/4/7/8/9/10/12; eviction loop omitted).
+    - port/tb/tb_iob_err.v (NEW): directed error-path test for CE/UE LOAD
+      and IMISS CPX error propagation, unmapped RED load error, atomic and
+      plain RMW uncorrectable abort (no AXI AW, memory unchanged), and
+      explicit fail-stop for unsupported RQ/unmapped RED store.
+    - port/tb/tb_iob_xport.v: added forced 16B STQ pair (indices 40/41 on
+      lane 0, P=10/P=01, same base) and readback check of both merged 8B
+      halves plus pktid-echo ST_ACK scoreboarding.
+    - port/Makefile: new soc-err (tb_iob_err) and soc-diags targets;
+      soc-sim depends on soc-err too.
+
+FINAL VALIDATION EVIDENCE (exact commands / exit status / logs):
+  - make -C port soc-sim -> exit 0 (/tmp/opencode/r34_soc_sim.log):
+      XPORT PASS: issued=240 grants=240 completed=240 max_q=16 max_h=10
+      drop=0 other=0 spec=0 stq16b=1111222233334444_aaaabbbbccccdddd
+      ERR TEST PASS: CE/UE load+IMISS error path, atomic-RMW/RMW abort
+      fail-stop (no writeback), unmapped RED & unsupported RQ fail-stop
+      boot: status cyc=4388 word=1; PASS cyc=4409 ar=3 aw=2 wbeat=8
+      wlast=2 rbeat=12 rlast=3 b=2 dram_word=112233aa55667788; SOC PASS
+  - make -C port soc-diags SOC_DIAGS="mem_rw mem_2st mem_img mem_line
+    mem_dump soc_mem_sub soc_atomic_l2" -> exit 0
+    (/tmp/opencode/r34_diags.log):
+      mem_rw        SOC DIAG PASS status cyc=1674  word=1
+      mem_2st       SOC DIAG PASS status cyc=1672  word=1
+      mem_img       SOC DIAG PASS status cyc=1622  word=1
+      mem_line      SOC DIAG PASS status cyc=3281  word=1
+      mem_dump      SOC DIAG PASS status cyc=4075  word=1
+      soc_mem_sub   SOC DIAG PASS status cyc=2790  word=1
+      soc_atomic_l2 SOC DIAG PASS status cyc=11509 word=1
+  - make -C port soc-diags SOC_DIAGS="mem_pat" -> exit 0 (3m6s wall):
+      SOC DIAG PASS [mem_pat]: status cyc=34423 word=1
+  - make -C port soc-rom -> exit 0; 615 ROM words, diff clean.
+  - make -C port soc-err -> exit 0 (part of soc-sim; both repeated above).
+  - make -C port soc-synth -> exit 0:
+      SOC SYNTH PASS (hierarchy t1_soc_top; proc/opt/check t1_iob,
+      t1_axi_mem).
+
+HONEST LIMITS / FOLLOW-UPS CARRIED:
+  - Small SoC has no L2 cache; soc_atomic_l2 omits the L2 dirty-eviction
+    alias loop (direct IOB RMW into external AXI SRAM instead).  Ported
+    real-core atomic phases A-D plus direct xword3 CAS/load all PASS.
+  - STQ 16B is implemented and validated as the PCX P=10/P=01 two-half
+    pair; the current sparc core RTL has stquad support removed, so no
+    real-core STQ instruction can exercise it yet.  Legacy single STQ
+    (P=00) remains an 8B store.
+  - Correctable DRAM reads set CPX err[0] and relatch rd_secc, but the
+    IOB does not rewrite corrected data; t1_l2mem_axi_ch exposes raw data
+    plus the detected mecc/secc flags.  Only error propagation (not
+    on-the-fly SEC data correction) is provided here.
+  - Fail-stop paths (RMW uncorrectable plain store, unmapped RED store,
+    unsupported RQ, atomic RED) wedge the responder and raise soc_fatal;
+    there is no software machine-check/interrupt delivery yet (R37).
+  - FPU/shared-backend requests, timer/UART interrupts, multithread
+    reset/wake and DDR ECC policy parameterization remain open (R37/R39).

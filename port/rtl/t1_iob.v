@@ -19,9 +19,16 @@
 //   * reset injection: one CPX INT_RET reset packet for thread 0 after
 //     the functional reset releases (not presented while the FSM is
 //     busy; hardware reset packet is retired when driven).
-//   * PCX types: IMISS, LOAD, STORE/STQ.  IMISS returns two RET_IFILL
+//   * PCX types: IMISS, LOAD, STORE, STQ (two 8B halves keyed by PCX P),
+//     CAS1/CAS2 pair and SWAP/LDSTUB.  IMISS returns two RET_IFILL
 //     16B halves (low/gap/high/gap); LOAD returns one full 16B
-//     RET_LOAD line; STORE/STQ writes its target and returns RET_STACK.
+//     RET_LOAD line; STORE writes its target and returns RET_STACK.
+//     CAS1/CAS2 and SWAP/LDSTUB perform a real DRAM line read,
+//     compare/merge and conditional write, then return an atomic
+//     LOAD_RET (CPX[129], old line) and atomic ST_ACK (CPX[129]);
+//     CAS suppresses the write on compare mismatch.  STQ_RQ with
+//     P=10/P=01 writes the two 8B halves at the 16B-aligned base/+8
+//     (each half still gets its own ST_ACK echoing P).
 //   * ROM/peripheral region (PA[39]=1) keeps the tb_diag latencies
 //     (IMISS delay 8 -> ILOW/IGAP0/IHIGH/IGAP1; LOAD delay 6 ->
 //     LDRDY; STORE delay 6 -> SACK).  Words are read through the
@@ -40,13 +47,20 @@
 //       - IMISS returns chunk 2*PA[5] (low) and 2*PA[5]+1 (high).
 //       - LOAD returns chunk PA[5:4] (the 16B line containing PA).
 //       - STORE/STQ performs RMW: read line, merge the big-endian PCX
-//         store bytes into the 64B line, wr_req pulse, wait wr_ack, send
+//         store bytes (lane indexed by byte offset within the aligned 8B
+//         dword) into the 64B line, wr_req pulse, wait wr_ack, send
 //         8x64b beats (beat0 = line[511:448] ... beat7 = line[63:0]),
 //         then delay 6 -> RET_STACK.  Same-line RAW ordering is owned
 //         by t1_l2mem_axi_ch, so no write-completion wait is needed
 //         here; back-to-back write requests serialize through wr_ack.
-//     Stores larger than 8B (16B STQ) only contribute their first 64b
-//     PCX word; the standalone boot program uses stx/stb only.
+//       - ECC error policy: per-transaction mecc/secc is captured with
+//         the line; LOAD/IFILL/atomic LOAD_RET carry the 2-bit error
+//         field, RMW reads with an uncorrectable error abort before
+//         writeback (non-atomic store enters explicit R_FATAL fail-stop;
+//         atomic reports LOAD_RET error + atomic ST_ACK so the core can
+//         take its architectural trap).  Unmapped RED loads/IMISS return
+//         CPX error; unmapped RED stores and unsupported PCX types enter
+//         explicit R_FATAL fail-stop.
 //   * UART registers (word offsets 0x00 TXDATA W, 0x08 TXSTAT R,
 //     0x10 RXDATA R clears rx_valid, 0x18 RXSTAT R); timer registers
 //     (0x00 COUNTER R, 0x08 COMPARE RW, 0x10 STATUS R / clear W).
@@ -94,13 +108,18 @@ module t1_iob (
    output reg [1:0] status_tid,
 
    // sticky DRAM read-side error flag from the adapter
-   output         dram_read_err
+   output         dram_read_err,
+   // explicit fail-stop: RMW read uncorrectable, unmapped/unsupported request
+   output         fatal
 );
 
    localparam integer MAXQ = 16;
 
    localparam [4:0] RQ_LOAD  = 5'b00000;
    localparam [4:0] RQ_STORE = 5'b00001;
+   localparam [4:0] RQ_CAS1  = 5'b00010;
+   localparam [4:0] RQ_CAS2  = 5'b00011;
+   localparam [4:0] RQ_SWAP  = 5'b00110;
    localparam [4:0] RQ_STQ   = 5'b00111;
    localparam [4:0] RQ_IMISS = 5'b10000;
 
@@ -112,26 +131,33 @@ module t1_iob (
    localparam [39:0] STATUS_PA = 40'hff_f002_0000;
 
    // responder states
-   localparam [3:0] R_IDLE    = 4'd0,
-                    R_IDLY    = 4'd1,
-                    R_ILOW    = 4'd2,
-                    R_IGAP0   = 4'd3,
-                    R_IHIGH   = 4'd4,
-                    R_IGAP1   = 4'd5,
-                    R_LDLY    = 4'd6,
-                    R_LDRDY   = 4'd7,
-                    R_SDLY    = 4'd8,
-                    R_SACK    = 4'd9,
-                    R_DRD_REQ = 4'd10,
-                    R_DRD_ACK = 4'd11,
-                    R_DRD_WAIT= 4'd12,
-                    R_DWR_REQ = 4'd13,
-                    R_DWR_ACK = 4'd14,
-                    R_DWR_DATA= 4'd15;
+   localparam [4:0] R_IDLE    = 5'd0,
+                    R_IDLY    = 5'd1,
+                    R_ILOW    = 5'd2,
+                    R_IGAP0   = 5'd3,
+                    R_IHIGH   = 5'd4,
+                    R_IGAP1   = 5'd5,
+                    R_LDLY    = 5'd6,
+                    R_LDRDY   = 5'd7,
+                    R_SDLY    = 5'd8,
+                    R_SACK    = 5'd9,
+                    R_DRD_REQ = 5'd10,
+                    R_DRD_ACK = 5'd11,
+                    R_DRD_WAIT= 5'd12,
+                    R_DWR_REQ = 5'd13,
+                    R_DWR_ACK = 5'd14,
+                    R_DWR_DATA= 5'd15,
+                    R_ATOM_WAIT_CAS2 = 5'd16,
+                    R_ATOM_CMP       = 5'd17,
+                    R_ATOM_LD        = 5'd18,
+                    R_ATOM_GAP       = 5'd19,
+                    R_ATOM_ACK       = 5'd20,
+                    R_FATAL          = 5'd21;
 
    localparam [1:0] DO_IMISS = 2'd0,
                     DO_LOAD  = 2'd1,
-                    DO_STORE = 2'd2;
+                    DO_STORE = 2'd2,
+                    DO_ATOM  = 2'd3;
 
    localparam [7:0] BOOT_DELAY = 8'd16;
 
@@ -218,6 +244,7 @@ module t1_iob (
    reg [2:0]   wr_beat;
    reg [2:0]   cap_cnt;
    reg         dram_err_r;
+   reg         rd_mecc, rd_secc; // per-transaction read ECC state
    reg [3:0]   dv1, dv2, dv3;   // valid delay pipe
    reg [1:0]   ck1, ck2, ck3;   // chunk-id delay pipe
 
@@ -226,7 +253,7 @@ module t1_iob (
    // ----------------------------------------------------------------
    // Response/FSM registers
    // ----------------------------------------------------------------
-   reg [3:0]  rsp_state;
+   reg [4:0]  rsp_state;
    reg [7:0]  rsp_delay;
    reg [39:0] rsp_addr;
    reg [1:0]  rsp_tid;
@@ -235,6 +262,13 @@ module t1_iob (
    reg [2:0]  rsp_sz;
    reg [63:0] rsp_data;
    reg [1:0]  dram_op;
+   reg [1:0]  rsp_err;
+   reg        atom_is_cas;
+   reg [63:0] atom_swap;
+   reg [2:0]  atom_sz;
+   reg        wr_then_atom;
+   reg        fatal_r;
+   assign fatal = fatal_r;
 
    // boot reset-packet offer state
    reg [7:0]  boot_dly;
@@ -277,7 +311,10 @@ module t1_iob (
          be = 8'b0;
          for (j = 0; j < 8; j = j + 1) begin
             if ((j >= aoff) && ((j - aoff) < nb)) begin
-               b     = (stdata >> (8 * (7 - (j - aoff)))) & 64'hff;
+               // PCX store data lane = byte offset within the aligned 8B
+               // word; the STB/atomic data path places the addressed bytes
+               // in those lanes (replicated for STB/subword stores).
+               b     = (stdata >> (8 * (7 - j))) & 64'hff;
                be[j] = 1'b1;
             end else begin
                b = 8'h00;
@@ -289,7 +326,8 @@ module t1_iob (
    endfunction
 
    // Merge PCX store bytes into a 512-bit 64B line.  Line byte k is at
-   // line[511-8k -: 8]; PCX store data byte i is stdata[63-8i -: 8].
+   // line[511-8k -: 8]; PCX store data lane is the byte offset within
+   // the aligned 8B word (k[2:0]), matching the real L2 dword_mask merge.
    function [511:0] merge_line;
       input [511:0] line;
       input [5:0]   off;
@@ -299,18 +337,52 @@ module t1_iob (
       reg [7:0]   b;
       reg [3:0]   nb;
       integer     k;
+      integer     lane;
       begin
          nb = nbytes_of(sz);
          l  = 512'b0;
          for (k = 0; k < 64; k = k + 1) begin
             if ((k >= off) && ((k - off) < nb)) begin
-               b = (stdata >> (8 * (7 - (k - off)))) & 64'hff;
+               lane = k & 7;
+               b = (stdata >> (8 * (7 - lane))) & 64'hff;
             end else begin
                b = (line >> (8 * (63 - k))) & 64'hff;
             end
             l = {l[503:0], b};
          end
          merge_line = l;
+      end
+   endfunction
+
+   // CAS compare: old line bytes at [off, off+nb) vs CAS1 compare data in
+   // the matching PCX byte lanes.
+   function atom_cmp_ok;
+      input [511:0] line;
+      input [5:0]   off;
+      input [2:0]   sz;
+      input [63:0]  cmpdata;
+      reg           ok;
+      reg [7:0]     lb, cb;
+      reg [3:0]     nb;
+      integer       k, pos, lane;
+      begin
+         ok = 1'b1;
+         nb = nbytes_of(sz);
+         for (k = 0; k < 8; k = k + 1) begin
+            if (k < nb) begin
+               pos = off + k;
+               if (pos < 64) begin
+                  lb = (line >> (8 * (63 - pos))) & 64'hff;
+               end else begin
+                  lb = 8'h00;
+               end
+               lane = pos & 7;
+               cb = (cmpdata >> (8 * (7 - lane))) & 64'hff;
+               if (lb != cb)
+                  ok = 1'b0;
+            end
+         end
+         atom_cmp_ok = ok;
       end
    endfunction
 
@@ -344,14 +416,17 @@ module t1_iob (
       end
    endfunction
 
-   // CPX packet builders
+   // CPX packet builders.  err = {uncorrectable(bit138), correctable(bit137)};
+   // atomic sets CPX[129] (the atomic LOAD_RET/ST_ACK marker) and CPX_NC.
    function [144:0] ifill_pkt;
       input [1:0]   tid;
       input [127:0] data;
+      input [1:0]   err;
       begin
          ifill_pkt          = 145'b0;
          ifill_pkt[144]     = 1'b1;
          ifill_pkt[143:140] = RET_IFILL;
+         ifill_pkt[138:137] = err;
          ifill_pkt[135:134] = tid;
          ifill_pkt[127:0]   = data;
       end
@@ -360,11 +435,16 @@ module t1_iob (
    function [144:0] load_pkt;
       input [1:0]   tid;
       input [127:0] data;
+      input [1:0]   err;
+      input         atomic;
       begin
          load_pkt           = 145'b0;
          load_pkt[144]      = 1'b1;
          load_pkt[143:140]  = RET_LOAD;
+         load_pkt[138:137]  = err;
+         load_pkt[136]      = atomic;
          load_pkt[135:134]  = tid;
+         load_pkt[129]      = atomic;
          load_pkt[127:0]    = data;
       end
    endfunction
@@ -372,12 +452,17 @@ module t1_iob (
    function [144:0] stack_pkt;
       input [1:0] tid;
       input [1:0] pktid;
+      input [1:0] err;
+      input       atomic;
       begin
          stack_pkt           = 145'b0;
          stack_pkt[144]      = 1'b1;
          stack_pkt[143:140]  = RET_STACK;
+         stack_pkt[138:137]  = err;
+         stack_pkt[136]      = atomic;
          stack_pkt[135:134]  = tid;
          stack_pkt[131:130]  = pktid;
+         stack_pkt[129]      = atomic;
          stack_pkt[125]      = 1'b0;   // not squashed
          stack_pkt[124]      = 1'b0;   // IINV
          stack_pkt[123]      = 1'b0;   // DINV
@@ -412,8 +497,21 @@ module t1_iob (
    wire dq_store = deq && ((dq_rq == RQ_STORE) || (dq_rq == RQ_STQ));
    wire dq_load  = deq && (dq_rq == RQ_LOAD);
    wire dq_imiss = deq && (dq_rq == RQ_IMISS);
-   wire dq_supp  = dq_store || dq_load || dq_imiss;
+   wire dq_atom  = deq && ((dq_rq == RQ_CAS1) || (dq_rq == RQ_SWAP));
+   wire dq_supp  = dq_store || dq_load || dq_imiss || dq_atom;
    wire dq_addr_dram = (dq_addr[39] == 1'b0);
+   wire dq_red_mapped = (dq_addr[39:16] == 24'hFFF000) ||
+                        (dq_addr[39:12] == 28'hFFF0020) ||
+                        (dq_addr[39:12] == 28'hFFF0021) ||
+                        (dq_addr[39:12] == 28'hFFF0022);
+   // STQ_RQ is a 16B store carried as two 8B PCX packets; PCX P=10 is
+   // the first half at the 16B-aligned base, P=01 the second half at +8.
+   // P=00 keeps the legacy single 8B store at the given address.
+   wire [39:0] dq_addr_stq_eff =
+      (dq_pid == 2'b10) ? {dq_addr[39:4], 4'b0} :
+      (dq_pid == 2'b01) ? ({dq_addr[39:4], 4'b0} + 40'd8) :
+                          dq_addr;
+   wire [39:0] dq_addr_eff = (dq_rq == RQ_STQ) ? dq_addr_stq_eff : dq_addr;
 
    // ----------------------------------------------------------------
    // Transport combinational control
@@ -463,7 +561,9 @@ module t1_iob (
    end
 
    wire q_push = move;
-   wire q_pop  = deq;
+   wire q_pop_atom = rst_l && (rsp_state == R_ATOM_WAIT_CAS2) &&
+                     (q_count != 5'd0) && (q_rq[q_head] == RQ_CAS2);
+   wire q_pop  = deq || q_pop_atom;
    wire [3:0] q_tail = q_head + q_count[3:0];
    wire h_pop  = move;
    wire h_push = rst_l && cap_en_q && ((h_count < MAXH) || h_pop);
@@ -619,6 +719,10 @@ module t1_iob (
 
    wire [511:0] merged_line = merge_line(line_buf, rsp_addr[5:0],
                                          rsp_sz, rsp_data);
+   wire [511:0] atom_merged_line = merge_line(line_buf, rsp_addr[5:0],
+                                         atom_sz, atom_swap);
+   wire atom_cmp_pass = atom_cmp_ok(line_buf, rsp_addr[5:0],
+                                    rsp_sz, rsp_data);
 
    // ----------------------------------------------------------------
    // CPX response output mux (combinational, mirrors tb_diag)
@@ -637,26 +741,38 @@ module t1_iob (
          cpx_rdy = 1'b1;
          if (rsp_is_dram)
             cpx_data = ifill_pkt(rsp_tid,
-                                 chunk128(line_buf, {rsp_addr[5], 1'b0}));
+                                 chunk128(line_buf, {rsp_addr[5], 1'b0}),
+                                 rsp_err);
          else
-            cpx_data = ifill_pkt(rsp_tid, {rd_data0, rd_data1});
+            cpx_data = ifill_pkt(rsp_tid, {rd_data0, rd_data1}, rsp_err);
       end else if (rsp_state == R_IHIGH) begin
          cpx_rdy = 1'b1;
          if (rsp_is_dram)
             cpx_data = ifill_pkt(rsp_tid,
-                                 chunk128(line_buf, {rsp_addr[5], 1'b1}));
+                                 chunk128(line_buf, {rsp_addr[5], 1'b1}),
+                                 rsp_err);
          else
-            cpx_data = ifill_pkt(rsp_tid, {rd_data0, rd_data1});
+            cpx_data = ifill_pkt(rsp_tid, {rd_data0, rd_data1}, rsp_err);
       end else if (rsp_state == R_LDRDY) begin
          cpx_rdy = 1'b1;
          if (rsp_is_dram)
             cpx_data = load_pkt(rsp_tid,
-                                chunk128(line_buf, rsp_addr[5:4]));
+                                chunk128(line_buf, rsp_addr[5:4]),
+                                rsp_err, 1'b0);
          else
-            cpx_data = load_pkt(rsp_tid, {rd_data0, rd_data1});
+            cpx_data = load_pkt(rsp_tid, {rd_data0, rd_data1},
+                                rsp_err, 1'b0);
+      end else if (rsp_state == R_ATOM_LD) begin
+         cpx_rdy  = 1'b1;
+         cpx_data = load_pkt(rsp_tid,
+                             chunk128(line_buf, rsp_addr[5:4]),
+                             rsp_err, 1'b1);
+      end else if (rsp_state == R_ATOM_ACK) begin
+         cpx_rdy  = 1'b1;
+         cpx_data = stack_pkt(rsp_tid, rsp_pktid, 2'b00, 1'b1);
       end else if (rsp_state == R_SACK) begin
          cpx_rdy  = 1'b1;
-         cpx_data = stack_pkt(rsp_tid, rsp_pktid);
+         cpx_data = stack_pkt(rsp_tid, rsp_pktid, 2'b00, 1'b0);
       end
    end
 
@@ -686,6 +802,8 @@ module t1_iob (
          cap_cnt  <= 3'd0;
          line_buf <= 512'b0;
          dram_err_r <= 1'b0;
+         rd_mecc  <= 1'b0;
+         rd_secc  <= 1'b0;
       end else begin
          dv1 <= dram_data_vld_r0;
          dv2 <= dv1;
@@ -694,8 +812,11 @@ module t1_iob (
          ck2 <= ck1;
          ck3 <= ck2;
 
-         if (start_dram_read)
+         if (start_dram_read) begin
             cap_cnt <= 3'd0;
+            rd_mecc <= 1'b0;
+            rd_secc <= 1'b0;
+         end
 
          if (dv3) begin
             case (ck3)
@@ -706,8 +827,14 @@ module t1_iob (
             endcase
             if (cap_cnt != 3'd4)
                cap_cnt <= cap_cnt + 3'd1;
-            if (dram_mecc_err_r2 || dram_secc_err_r2)
+            if (dram_mecc_err_r2) begin
                dram_err_r <= 1'b1;
+               rd_mecc <= 1'b1;
+            end
+            if (dram_secc_err_r2) begin
+               dram_err_r <= 1'b1;
+               rd_secc <= 1'b1;
+            end
          end
       end
    end
@@ -741,6 +868,12 @@ module t1_iob (
          rsp_sz      <= 3'd0;
          rsp_data    <= 64'd0;
          dram_op     <= DO_IMISS;
+         rsp_err     <= 2'b00;
+         atom_is_cas <= 1'b0;
+         atom_swap   <= 64'd0;
+         atom_sz     <= 3'd0;
+         wr_then_atom<= 1'b0;
+         fatal_r     <= 1'b0;
          wr_line     <= 512'b0;
          wr_beat     <= 3'd0;
          boot_dly    <= 8'd0;
@@ -860,10 +993,12 @@ module t1_iob (
                      rsp_data <= dq_data;
                      if (dq_addr_dram) begin
                         rsp_is_dram <= 1'b1;
+                        rsp_err     <= 2'b00;
                         dram_op     <= DO_IMISS;
                         rsp_state   <= R_DRD_REQ;
                      end else begin
                         rsp_is_dram <= 1'b0;
+                        rsp_err     <= dq_red_mapped ? 2'b00 : 2'b10;
                         rsp_delay   <= 8'd8;
                         rsp_state   <= R_IDLY;
                      end
@@ -874,32 +1009,61 @@ module t1_iob (
                      rsp_data <= dq_data;
                      if (dq_addr_dram) begin
                         rsp_is_dram <= 1'b1;
+                        rsp_err     <= 2'b00;
                         dram_op     <= DO_LOAD;
                         rsp_state   <= R_DRD_REQ;
                      end else begin
                         rsp_is_dram <= 1'b0;
+                        rsp_err     <= dq_red_mapped ? 2'b00 : 2'b10;
                         rsp_delay   <= 8'd6;
                         rsp_state   <= R_LDLY;
                      end
                   end else if ((dq_rq == RQ_STORE) ||
                                (dq_rq == RQ_STQ)) begin
-                     rsp_addr  <= dq_addr;
+                     rsp_addr  <= dq_addr_eff;
                      rsp_tid   <= dq_tid;
                      rsp_pktid <= dq_pid;
-                     rsp_sz    <= dq_sz;
+                     rsp_sz    <= (dq_rq == RQ_STQ) ? 3'b011 : dq_sz;
                      rsp_data  <= dq_data;
                      if (dq_addr_dram) begin
                         rsp_is_dram <= 1'b1;
+                        rsp_err     <= 2'b00;
                         dram_op     <= DO_STORE;
                         rsp_state   <= R_DRD_REQ;
-                     end else begin
+                     end else if (dq_red_mapped) begin
                         rsp_is_dram <= 1'b0;
+                        rsp_err     <= 2'b00;
                         rsp_delay   <= 8'd6;
                         rsp_state   <= R_SDLY;
+                     end else begin
+                        // unmapped RED store: explicit fail-stop, no silent
+                        // discard/ack of a write that went nowhere
+                        fatal_r   <= 1'b1;
+                        rsp_state <= R_FATAL;
+                     end
+                  end else if ((dq_rq == RQ_CAS1) || (dq_rq == RQ_SWAP)) begin
+                     rsp_addr    <= dq_addr;
+                     rsp_tid     <= dq_tid;
+                     rsp_pktid   <= dq_pid;
+                     rsp_sz      <= dq_sz;
+                     rsp_data    <= dq_data;
+                     atom_is_cas <= (dq_rq == RQ_CAS1);
+                     atom_swap   <= dq_data;
+                     atom_sz     <= dq_sz;
+                     rsp_err     <= 2'b00;
+                     if (dq_addr_dram) begin
+                        rsp_is_dram <= 1'b1;
+                        dram_op     <= DO_ATOM;
+                        rsp_state   <= R_DRD_REQ;
+                     end else begin
+                        // atomics are cacheable-DRAM only in the small SoC
+                        fatal_r   <= 1'b1;
+                        rsp_state <= R_FATAL;
                      end
                   end else begin
                      other_count <= other_count + 8'd1;
-                     rsp_state   <= R_IDLE;
+                     fatal_r     <= 1'b1;
+                     rsp_state   <= R_FATAL;
                   end
                end
             end
@@ -935,19 +1099,76 @@ module t1_iob (
             end
             R_DRD_WAIT: begin
                if (cap_cnt == 3'd4) begin
+                  rsp_err <= {rd_mecc, rd_secc};
                   if (dram_op == DO_IMISS) begin
                      rsp_state <= R_ILOW;
                   end else if (dram_op == DO_LOAD) begin
                      rsp_state <= R_LDRDY;
-                  end else begin
-                     wr_line   <= merged_line;
-                     wr_beat   <= 3'd0;
-                     rsp_state <= R_DWR_REQ;
+                  end else if (dram_op == DO_STORE) begin
+                     if (rd_mecc) begin
+                        // RMW read was uncorrectable: abort before writeback
+                        // and fail-stop (no silent corrupted write / no ack)
+                        fatal_r   <= 1'b1;
+                        rsp_state <= R_FATAL;
+                     end else begin
+                        wr_line      <= merged_line;
+                        wr_then_atom <= 1'b0;
+                        wr_beat      <= 3'd0;
+                        rsp_state    <= R_DWR_REQ;
+                     end
+                  end else begin // DO_ATOM
+                     if (atom_is_cas)
+                        rsp_state <= R_ATOM_WAIT_CAS2;
+                     else
+                        rsp_state <= R_ATOM_CMP;
                   end
                end
             end
 
-            // ---------------- DRAM write (RMW store) ----------------
+            // ---------------- atomic request handling ----------------
+            R_ATOM_WAIT_CAS2: begin
+               if (q_count != 5'd0) begin
+                  if (q_rq[q_head] == RQ_CAS2) begin
+                     // q_pop_atom advances q_head/q_count this edge
+                     atom_swap <= q_data[q_head];
+                     atom_sz   <= q_sz[q_head];
+                     rsp_pktid <= q_pid[q_head];
+                     rsp_state <= R_ATOM_CMP;
+                  end else begin
+                     fatal_r   <= 1'b1;
+                     rsp_state <= R_FATAL;
+                  end
+               end
+            end
+
+            R_ATOM_CMP: begin
+               if (rd_mecc) begin
+                  // abort atomic write on uncorrectable read; respond with
+                  // LOAD_RET error + atomic ST_ACK so the core takes the
+                  // architectural trap instead of consuming bad data
+                  wr_then_atom <= 1'b0;
+                  rsp_state    <= R_ATOM_LD;
+               end else if (!atom_is_cas || atom_cmp_pass) begin
+                  wr_line      <= atom_merged_line;
+                  wr_then_atom <= 1'b1;
+                  wr_beat      <= 3'd0;
+                  rsp_state    <= R_DWR_REQ;
+               end else begin
+                  wr_then_atom <= 1'b0;
+                  rsp_state    <= R_ATOM_LD;
+               end
+            end
+
+            R_ATOM_LD:   rsp_state <= R_ATOM_GAP;
+            R_ATOM_GAP:  rsp_state <= R_ATOM_ACK;
+            R_ATOM_ACK:  rsp_state <= R_IDLE;
+
+            R_FATAL: begin
+               fatal_r   <= 1'b1;
+               rsp_state <= R_FATAL;
+            end
+
+            // ---------------- DRAM write (RMW store / atomic) ----------------
             R_DWR_REQ: begin
                rsp_state <= R_DWR_ACK;
             end
@@ -959,8 +1180,13 @@ module t1_iob (
             end
             R_DWR_DATA: begin
                if (wr_beat == 3'd7) begin
-                  rsp_delay <= 8'd6;
-                  rsp_state <= R_SDLY;
+                  if (wr_then_atom) begin
+                     wr_then_atom <= 1'b0;
+                     rsp_state    <= R_ATOM_LD;
+                  end else begin
+                     rsp_delay <= 8'd6;
+                     rsp_state <= R_SDLY;
+                  end
                end else begin
                   wr_beat <= wr_beat + 3'd1;
                end

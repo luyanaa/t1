@@ -643,6 +643,30 @@ E. Round sequence of record (supersedes ad-hoc ordering):
                                                 tb_soc_top drain + exact
                                                 AXI census assertions]
    34  Small SoC atomics, STQ, error resp   -> ported atomic/memory diags
+                                                [CLOSED r34: CAS/CASX,
+                                                SWAP/LDSTUB with L2-equivalent
+                                                compare/merge + atomic
+                                                LOAD_RET(CPX[129]) + atomic
+                                                ST_ACK(CPX[129]); PCX 16B STQ
+                                                pair P=10/01 merged at
+                                                aligned base/+8; store lane
+                                                merge fixed to dword byte
+                                                offset (k%8); per-txn
+                                                mecc/secc propagated to
+                                                LOAD/IFILL/atomic CPX error
+                                                field, atomic/plain RMW
+                                                uncorrectable aborts write
+                                                (atomic error response;
+                                                plain explicit R_FATAL),
+                                                unmapped RED load error /
+                                                store fatal, unsupported RQ
+                                                fatal, exported soc_fatal;
+                                                ported diag harness +
+                                                soc_atomic_l2/soc_mem_sub;
+                                                7 ported diags + mem_pat PASS,
+                                                tb_iob_err PASS, tb_iob_xport
+                                                STQ16B PASS, boot/xport/err
+                                                in soc-sim, synth PASS]
    35  FPGA memory-model full-system sim     -> matches behavioral
    36  IRF/TLB PPA optimization round 1     -> LUT/FF/BRAM comparison
    37  IRQ, UART CDC, DDR ECC policy         -> interrupt/serial/mem stress
@@ -676,11 +700,21 @@ F. Post-R32 review corrections (user review 2026-12-28; govern rounds 33-39):
      uncorrectable errors to the CPX error path; abort RMW on
      uncorrectable error; explicit fail-stop for unsupported error paths
      (sticky dram_err_r alone is insufficient).
+     [R34 CLOSED the small-SoC error-response path: per-txn rd_mecc/secc
+     into CPX[138:137] for LOAD/IFILL/atomic LOAD_RET; RMW UE aborts
+     writeback (atomic error response, plain R_FATAL + soc_fatal);
+     unmapped RED/unsupported RQ explicit fail-stop.  Correctable data is
+     flagged but not rewritten (DATA stays raw in IOB); system interrupt/
+     error-register policy and DDR controller ECC policy remain R37.]
    - P0-3 (R34): small SoC currently lacks full 16B STQ, CAS/CASX,
      SWAP/LDSTUB, shared FPU backend, multithread reset/wake, timer/UART
      interrupts, and unmapped-address fault semantics.  Do not transfer
      full-CMP atomic/SMP/FPU PASS results to this SoC.  CAS/CASX is the
      priority before general Linux bring-up.
+     [R34 CLOSED CAS/CASX + SWAP/LDSTUB + 16B STQ pair + unmapped-address
+     error/fail-stop, validated through real-core ported diags.  Still
+     open here and owned by later rounds: shared FPU backend/FPU requests,
+     timer/UART interrupts and multithread reset/wake (R37/R39).]
    - P1 test hardening (R33): tb_soc_top outstanding drain + late-error
      detection + explicit AXI transaction-count assertions.
    - PPA priority order (R36 first round):

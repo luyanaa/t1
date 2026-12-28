@@ -25,6 +25,7 @@ module tb_soc_top;
    wire [63:0]  status_word;
    wire [1:0]   status_tid;
    wire         dram_read_err;
+   wire         soc_fatal;
 
    // m0 AXI4 master -> external SRAM model
    wire [3:0]   m0_awid;
@@ -80,6 +81,7 @@ module tb_soc_top;
       .status_word         (status_word),
       .status_tid          (status_tid),
       .dram_read_err       (dram_read_err),
+      .soc_fatal           (soc_fatal),
 
       .m0_awid             (m0_awid),
       .m0_awaddr           (m0_awaddr),
@@ -184,16 +186,40 @@ module tb_soc_top;
    integer drain_cycles;
    reg error_now;
    reg counts_ok;
+   reg diag_mode;
+   reg [39:0] preload_addr;
+   reg [63:0] preload_data;
+   reg [1023:0] preload_file;
+   integer preload_fd, preload_rc, preload_n;
 
    wire any_error = m0_wr_fatal || m0_addr_err || m0_proto_err || m0_wr_err ||
                     m1_wr_fatal || m1_addr_err || m1_proto_err || m1_wr_err ||
-                    dram_read_err;
+                    dram_read_err || soc_fatal;
 
    initial begin
       cycles = 0;
       ar_cnt = 0; aw_cnt = 0; w_beat_cnt = 0; w_last_cnt = 0;
       r_beat_cnt = 0; r_last_cnt = 0; b_cnt = 0;
       pass_seen = 1'b0; fail_seen = 1'b0;
+      diag_mode = $test$plusargs("diag_mode");
+      preload_n = 0;
+      if ($value$plusargs("preload=%s", preload_file)) begin
+         preload_fd = $fopen(preload_file, "r");
+         if (preload_fd != 0) begin
+            while (!$feof(preload_fd)) begin
+               preload_rc = $fscanf(preload_fd, "%h %h\n",
+                                    preload_addr, preload_data);
+               if (preload_rc == 2) begin
+                  l2mem_ch0.mem_write64(preload_addr, preload_data);
+                  preload_n = preload_n + 1;
+               end
+            end
+            $fclose(preload_fd);
+         end
+      end
+      if (preload_n != 0)
+         $display("TB: preloaded %0d DRAM words from %0s", preload_n,
+                  preload_file);
       $display("TB: start");
       repeat (20) @(posedge gclk);
       reset_l = 1'b1;
@@ -239,6 +265,17 @@ module tb_soc_top;
       wait (pass_seen || fail_seen);
       if (fail_seen) begin
          $display("SOC FAIL: status monitor reported failure");
+         $finish;
+      end
+      if (diag_mode) begin
+         repeat (100) @(posedge gclk);
+         #1;
+         if (fail_seen || any_error) begin
+            $display("SOC DIAG FAIL: status PASS then late error");
+            $finish;
+         end
+         $display("SOC DIAG PASS status cyc=%0d word=%h", cycles,
+                  status_word);
          $finish;
       end
       // PASS status observed: wait for every accepted AXI request to

@@ -43,6 +43,7 @@ module tb_iob_xport;
    wire [63:0]  status_word;
    wire [1:0]   status_tid;
    wire         dram_read_err;
+   wire         xport_fatal;
 
    t1_iob dut (
       .clk                    (clk),
@@ -74,7 +75,8 @@ module tb_iob_xport;
       .status_we              (status_we),
       .status_word            (status_word),
       .status_tid             (status_tid),
-      .dram_read_err          (dram_read_err)
+      .dram_read_err          (dram_read_err),
+      .fatal                  (xport_fatal)
    );
 
    // ------------------------------------------------------------------
@@ -286,6 +288,7 @@ module tb_iob_xport;
 
    localparam [4:0] RQ_LOAD  = 5'b00000;
    localparam [4:0] RQ_STORE = 5'b00001;
+   localparam [4:0] RQ_STQ   = 5'b00111;
    localparam [3:0] RET_LOAD  = 4'b0000;
    localparam [3:0] RET_STACK = 4'b0100;
    localparam [3:0] RET_INT   = 4'b0111;
@@ -304,6 +307,7 @@ module tb_iob_xport;
    integer    rr_lane;
    integer    cycles;
    integer    errors;
+   reg [63:0] stq_word0, stq_word1;
    integer    max_q_seen, max_h_seen;
 
    // current request payload waiting to be driven on the PA cycle
@@ -447,8 +451,22 @@ module tb_iob_xport;
          pick_data = 64'b0;
 
          if (seq_idx < NREQ) begin
-            // forced back-to-back identical LOADs on lane 0 (indices 20,21)
-            if (seq_idx == 20 || seq_idx == 21) begin
+            // forced 16B STQ pair on lane 0 (indices 40,41): same 16B-aligned
+            // base address, P=10 first 8B, P=01 second 8B.
+            if (seq_idx == 40 || seq_idx == 41) begin
+               if ((seq_idx == 40 && drv_out[0] == 0) ||
+                   (seq_idx == 41 && drv_out[0] == 1)) begin
+                  pick_ok    = 1'b1;
+                  pick_lane  = 5'b00001;
+                  pick_rq    = RQ_STQ;
+                  pick_tid   = 2'd1;
+                  pick_pid   = (seq_idx == 40) ? 2'b10 : 2'b01;
+                  pick_sz    = 3'b111;
+                  pick_addr  = 40'h00_f000_2000;
+                  pick_data  = (seq_idx == 40) ? 64'h1111222233334444
+                                               : 64'haaaabbbbccccdddd;
+               end
+            end else if (seq_idx == 20 || seq_idx == 21) begin
                if ((seq_idx == 20 && drv_out[0] == 0) ||
                    (seq_idx == 21 && drv_out[0] == 1)) begin
                   pick_ok    = 1'b1;
@@ -475,7 +493,7 @@ module tb_iob_xport;
                      pick_rq   = RQ_STORE;
                      pick_pid  = seq_idx[3:2];
                      pick_sz   = 3'b011;
-                     pick_addr = 40'hff_f002_3000 + ((seq_idx & 7) * 8);
+                     pick_addr = 40'hff_f000_9000 + ((seq_idx & 7) * 8);
                      pick_data = 64'hA5A5_0000_0000_0000 | seq_idx;
                   end else if ((seq_idx % 4) == 0) begin
                      // DRAM LOAD: exercises the exported AXI4 boundary and
@@ -508,7 +526,7 @@ module tb_iob_xport;
             cur_payload     <= issue_payload;
             cur_valid       <= 1'b1;
 
-            if (pick_rq == RQ_STORE) begin
+            if (pick_rq == RQ_STORE || pick_rq == RQ_STQ) begin
                exp_rq[exp_wr]  = RET_STACK;
                exp_tid[exp_wr] = pick_tid;
                exp_pid[exp_wr] = pick_pid;
@@ -569,10 +587,19 @@ module tb_iob_xport;
                   max_q_seen, MAXQ);
          errors = errors + 1;
       end
-      if (dut.drop_count != 0 || dut.other_count != 0 ||
+      if (xport_fatal || dut.drop_count != 0 || dut.other_count != 0 ||
           dut.spec_count != 0) begin
          $display("XPORT FAIL: drop=%0d other=%0d spec=%0d",
                   dut.drop_count, dut.other_count, dut.spec_count);
+         errors = errors + 1;
+      end
+      // 16B STQ pair must have merged both 8B halves at the 16B-aligned base
+      l2mem_ch0.mem_read64(40'h00_f000_2000, stq_word0);
+      l2mem_ch0.mem_read64(40'h00_f000_2008, stq_word1);
+      if (stq_word0 !== 64'h1111222233334444 ||
+          stq_word1 !== 64'haaaabbbbccccdddd) begin
+         $display("XPORT FAIL: STQ 16B merge word0=%h word1=%h",
+                  stq_word0, stq_word1);
          errors = errors + 1;
       end
       if (errors != 0) begin
@@ -580,8 +607,9 @@ module tb_iob_xport;
                   errors, issued, grants, completed);
          $finish;
       end
-      $display("XPORT PASS: issued=%0d grants=%0d completed=%0d max_q=%0d max_h=%0d drop=0 other=0 spec=0",
-               issued, grants, completed, max_q_seen, max_h_seen);
+      $display("XPORT PASS: issued=%0d grants=%0d completed=%0d max_q=%0d max_h=%0d drop=0 other=0 spec=0 stq16b=%h_%h",
+               issued, grants, completed, max_q_seen, max_h_seen,
+               stq_word0, stq_word1);
       $finish;
    end
 

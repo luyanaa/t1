@@ -87,7 +87,7 @@ ASIC_DIR := $(ROOT)/port/asic
 	regress-store regress-store-negative regress-ccx regress-memif-legacy \
 	regress-modern regress-legacy regress-system \
 	fpga-flist fpga-sim fpga-synth fpga-pnr fpga-bitstream fpga fpga-smoke \
-	soc-boot soc-rom soc-sim soc-xport soc-synth \
+	soc-boot soc-rom soc-sim soc-xport soc-err soc-diags soc-synth \
 	asic-smoke asic-config asic-synth \
 	playback playback-nop playback-simple_br playback-smoke \
 	diag-build cmp-build cmp-run FORCE \
@@ -1353,7 +1353,29 @@ soc-xport: $(BUILD)/tb_iob_xport.vvp
 	@grep -q "XPORT PASS" $(BUILD)/soc_xport.log || \
 		{ echo "SOC XPORT FAIL - see $(BUILD)/soc_xport.log"; exit 1; }
 
-soc-sim: $(BUILD)/tb_soc_top.vvp $(SOC_BUILD)/soc_boot.mem soc-rom soc-xport
+$(BUILD)/tb_iob_err.vvp: $(addprefix $(ROOT)/,$(SOC_SRCS)) \
+		$(ROOT)/lib/m1/m1.behV $(ROOT)/port/env/axi_sram_model.v \
+		$(ROOT)/port/tb/tb_iob_err.v
+	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s tb_iob_err $(SIM_DEFS) \
+		$(SOC_SRCS) lib/m1/m1.behV port/env/axi_sram_model.v \
+		port/tb/tb_iob_err.v -o $@
+
+# Round 34: directed DRAM ECC error propagation + RMW abort fail-stop test.
+soc-err: $(BUILD)/tb_iob_err.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_iob_err.vvp \
+		> $(BUILD)/soc_err.log 2>&1 || \
+		{ cat $(BUILD)/soc_err.log; exit 1; }
+	@cat $(BUILD)/soc_err.log
+	@grep -q "ERR TEST PASS" $(BUILD)/soc_err.log || \
+		{ echo "SOC ERR FAIL - see $(BUILD)/soc_err.log"; exit 1; }
+
+# Round 34: ported legacy atomic/memory diags on the small SoC.
+# Usage: make -C port soc-diags SOC_DIAGS="mem_pat soc_atomic_l2"
+SOC_DIAGS ?=
+soc-diags: $(BUILD)/core1_rtl.f
+	cd $(ROOT) && bash port/scripts/soc_diags.sh $(BUILD) $(SOC_DIAGS)
+
+soc-sim: $(BUILD)/tb_soc_top.vvp $(SOC_BUILD)/soc_boot.mem soc-rom soc-xport soc-err
 	cd $(ROOT) && $(VVP) $(BUILD)/tb_soc_top.vvp \
 		> $(BUILD)/soc_sim.log 2>&1 || \
 		{ cat $(BUILD)/soc_sim.log; exit 1; }
