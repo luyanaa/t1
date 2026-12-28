@@ -6387,3 +6387,98 @@ HONEST LIMITS / FOLLOW-UPS CARRIED:
     there is no software machine-check/interrupt delivery yet (R37).
   - FPU/shared-backend requests, timer/UART interrupts, multithread
     reset/wake and DDR ECC policy parameterization remain open (R37/R39).
+
+=== ROUND 35: FPGA memory-model full-system sim - matches behavioral (TODO 7.3 round 35) ===
+
+CLOSED this commit: post-R32 review FPGA validation item 1 plus the
+run_autodiff/regress-unit gaps.  Full-SoC Gowin synthesis, P&R and
+bitstream remain R38 (soc-synth stays the hierarchy/lint check).
+
+BEFORE -> AFTER (HEAD 58a7936 round 34 closed -> this commit):
+  before:
+    - core1_rtl.f always selected the behavioral design/sys/iop/srams/rtl
+      t1mem_*_core.v models; there was no way to simulate the SoC with the
+      port/fpga/mem inference models that synthesis actually uses.
+    - only the tiny iop_fpga hard-coded boot responder was simulated with
+      the inference models (fpga-sim), never the real Boot ROM + t1_iob +
+      t1_axi_mem + tb_soc_top transaction scoreboard.
+    - port/fpga/mem/run_autodiff.sh skipped any type whose FPGA model (or
+      TB/core) was missing and never compared the behavioral ref run
+      against the committed port/tb/t1mem/golden logs.
+    - regress-unit contained fpu+l2mem+proto+dimm only: the round-29 SRAM
+      auto-diff and round-30 AXI stress lanes were absent; axi-stress-configs
+      did not validate each config's PASS line (only fatal config grep).
+  after:
+    - port/scripts/gen_filelist.py --mem-impl behavioral|fpga (default
+      behavioral): fpga mode drops the behavioral t1mem_*_core.v library
+      entries, resolves the expected set from the flist, fails loudly if
+      any expected port/fpga/mem/t1mem_*_core_fpga.v is missing, and adds
+      the 18 inference models.  The generated .f/.ys/config.v are direct
+      drop-in substitutions with identical module names.
+    - port/Makefile: MEM_IMPL knob validated (behavioral|fpga), BUILD_ID
+      gains -memfpga for the FPGA-memory build tree so behavioral baselines
+      are never clobbered; new soc-sim-memimpl target recursively runs
+      `soc-sim MEM_IMPL=behavioral` and `soc-sim MEM_IMPL=fpga` into
+      separate build dirs and `diff -u`s the complete soc_sim.log, requiring
+      byte-identical Boot ROM/system transaction scoreboard output.
+    - port/fpga/mem/run_autodiff.sh: canonical 18-type list; missing
+      FPGA model / behavioral core / TB / committed golden is FAIL (no
+      SKIP); compile/run failures are FAIL; the behavioral ref log must
+      byte-match port/tb/t1mem/golden/<name>.golden before the keyed
+      autodiff comparator runs; final count must equal the requested count.
+    - port/Makefile: new sram-autodiff target invoking the harness;
+      regress-unit now depends on axi-l2mem-unit, axi-stress-unit,
+      axi-stress-configs and sram-autodiff.  axi-stress-configs writes
+      each config to $(BUILD)/axi_stress_*.log, fails on nonzero vvp exit
+      or missing TB_AXI_STRESS PASS/PASS-FATAL, and tails the log.
+
+FINAL VALIDATION EVIDENCE (exact commands / exit status / logs):
+  - make -C port soc-sim-memimpl -> exit 0
+    (/tmp/opencode/r35_soc_memimpl.log):
+      behavioral and fpga logs byte-identical (diff -u empty):
+        TB: status cyc=4388 tid=0 word=0000000000000001
+        TB: PASS status cyc=4409 ar=3 aw=2 wbeat=8 wlast=2 rbeat=12
+           rlast=3 b=2 dram_word=112233aa55667788
+        SOC PASS: boot + UART + timer + DRAM/AXI verified
+      SOC MEM_IMPL PASS (behavioral and fpga memory models produce
+      identical Boot ROM transaction scoreboard)
+      Also XPORT PASS (240/240/240, max_q=16 max_h=10, stq16b merged)
+      and ERR TEST PASS in both builds.
+  - make -C port soc-diags MEM_IMPL=fpga
+    SOC_DIAGS="soc_mem_sub soc_atomic_l2" -> exit 0
+    (/tmp/opencode/r35_soc_diags_fpga.log):
+      soc_mem_sub   SOC DIAG PASS status cyc=2790  word=1
+      soc_atomic_l2 SOC DIAG PASS status cyc=11509 word=1
+      (identical cycles to the behavioral r34 runs).
+  - make -C port fpga-sim MEM_IMPL=fpga -> exit 0
+    (/tmp/opencode/r35_fpga_sim.log): FPGA WRAPPER PASS.
+  - make -C port sram-autodiff -> exit 0 (/tmp/opencode/r35_autodiff.log):
+      18/18 types compared, autodiff overall PASS, 127 documented expected
+      diffs / 0 unexpected; each ref log byte-matches committed golden.
+      Negative controls: bogus type -> exit 1; temporarily removed
+      t1mem_frf_core_fpga.v -> frf FAIL missing model / 0 of 1 compared,
+      exit 1; temporarily removed spec_frf.txt -> frf FAIL with 3
+      unexpected diffs, exit 1 (all restored).
+  - make -C port regress-unit -> exit 0 in ~14s
+    (/tmp/opencode/r35_regress_unit.log):
+      fpu-unit + l2mem-unit + proto-unit + dimm-unit + axi-l2mem-unit +
+      axi-stress-unit + axi-stress-configs + sram-autodiff all PASS
+      (interleave/heavy-backpressure/mixed/fatal configs each PASS or
+      PASS-FATAL; autodiff 18/18).
+  - make -C port soc-synth -> exit 0 (/tmp/opencode/r35_soc_synth.log):
+      unchanged hierarchy check + proc/opt/check PASS.
+
+HONEST LIMITS / FOLLOW-UPS CARRIED:
+  - Simulation with MEM_IMPL=fpga is a cycle-visible model comparison, not
+    proof of hardware equivalence on all corner cases: the auto-diff
+    harness still carries the 127 documented exception lines, and the
+    full-system boot/diags do not cover every SRAM collision state.
+    Production FPGA synthesis/P&R/bitstream/timing is R38.
+  - MEM_IMPL=fpga sim still compiles with RTL_FF_POR_INIT; FPGA inference
+    models intentionally do not initialize array contents (integration
+    scrub owns that).  Whole-ASIC reset remains open per the R32 review
+    correction.
+  - soc-synth remains a hierarchy/lint gate, NOT full Gowin technology
+    mapping; no soc-pnr/soc-bitstream target exists yet (R38).
+  - The FPGA SoC still lacks L2/ECC policy, interrupts/FPU/multithread
+    closure owned by R37/R39.

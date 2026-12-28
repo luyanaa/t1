@@ -7,6 +7,15 @@ FPU ?= 1
 # SEPARATE build tree (BUILD_ID gains -c2) so the coherence lane can never
 # perturb the single-core baselines.
 CORES ?= 1
+# Round 35: memory-core implementation for simulation/synthesis filelists.
+# behavioral = design/sys/iop/srams/rtl/t1mem_*_core.v (simulation
+#              models, default);
+# fpga       = port/fpga/mem/t1mem_*_core_fpga.v inference models
+#              (same module interfaces, FPGA memory primitives).
+MEM_IMPL ?= behavioral
+ifneq ($(filter-out behavioral fpga,$(MEM_IMPL)),)
+$(error MEM_IMPL must be behavioral or fpga)
+endif
 
 # R2-P0-1: build-cache configuration isolation.  BUILD used to be one
 # flat port/build, so back-to-back `make SMT=4 FPU=1` then
@@ -18,7 +27,7 @@ CORES ?= 1
 # (DIMM/IOBDG/L2MEM/EXTRA_*/ENV_SRC/tool version) is covered by the
 # .cmp_env.args fingerprint stamp on the vvp rule: coexistence from the
 # directory, correctness from the stamp.
-BUILD_ID ?= $(TOP)-smt$(SMT)-fpu$(FPU)$(if $(filter 2,$(CORES)),-c2,)
+BUILD_ID ?= $(TOP)-smt$(SMT)-fpu$(FPU)$(if $(filter 2,$(CORES)),-c2,)$(if $(filter fpga,$(MEM_IMPL)),-memfpga,)
 BUILD := $(ROOT)/port/build/$(BUILD_ID)
 
 ifneq ($(filter-out 1 2 4,$(SMT)),)
@@ -87,7 +96,8 @@ ASIC_DIR := $(ROOT)/port/asic
 	regress-store regress-store-negative regress-ccx regress-memif-legacy \
 	regress-modern regress-legacy regress-system \
 	fpga-flist fpga-sim fpga-synth fpga-pnr fpga-bitstream fpga fpga-smoke \
-	soc-boot soc-rom soc-sim soc-xport soc-err soc-diags soc-synth \
+	soc-boot soc-rom soc-sim soc-sim-memimpl soc-xport soc-err soc-diags soc-synth \
+	sram-autodiff \
 	asic-smoke asic-config asic-synth \
 	playback playback-nop playback-simple_br playback-smoke \
 	diag-build cmp-build cmp-run FORCE \
@@ -144,6 +154,7 @@ $(BUILD)/core1_rtl.f: $(ROOT)/port/scripts/gen_filelist.py \
 	$(PYTHON) $(ROOT)/port/scripts/gen_filelist.py \
 		--mode rtl \
 		--top $(TOP) \
+		--mem-impl $(MEM_IMPL) \
 		$(foreach d,$(CONFIG_NAMES),--define $(d)) \
 		-o $(BUILD)/core1_rtl.f \
 		--config-v $(BUILD)/config.v \
@@ -330,19 +341,33 @@ axi-stress-unit: $(BUILD)/tb_axi_stress.vvp
 
 axi-stress-configs: $(BUILD)/tb_axi_stress.vvp
 	@echo "== axi-stress: interleave =="
-	cd $(ROOT) && $(VVP) $(BUILD)/tb_axi_stress.vvp +seed=11 +axi_seed=99 +axi_interleave 2>&1 | tail -3
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_axi_stress.vvp +seed=11 +axi_seed=99 +axi_interleave > $(BUILD)/axi_stress_interleave.log 2>&1 || \
+		{ cat $(BUILD)/axi_stress_interleave.log; exit 1; }
+	@grep -q "TB_AXI_STRESS PASS" $(BUILD)/axi_stress_interleave.log || \
+		{ cat $(BUILD)/axi_stress_interleave.log; exit 1; }
+	@tail -3 $(BUILD)/axi_stress_interleave.log
 	@echo "== axi-stress: heavy backpressure (all stalls 40) =="
 	cd $(ROOT) && $(VVP) $(BUILD)/tb_axi_stress.vvp +seed=7 +axi_seed=7 \
-		+axi_ar_stall=40 +axi_r_stall=40 +axi_aw_stall=40 +axi_w_stall=40 +axi_b_stall=40 2>&1 | tail -3
+		+axi_ar_stall=40 +axi_r_stall=40 +axi_aw_stall=40 +axi_w_stall=40 +axi_b_stall=40 > $(BUILD)/axi_stress_stall40.log 2>&1 || \
+		{ cat $(BUILD)/axi_stress_stall40.log; exit 1; }
+	@grep -q "TB_AXI_STRESS PASS" $(BUILD)/axi_stress_stall40.log || \
+		{ cat $(BUILD)/axi_stress_stall40.log; exit 1; }
+	@tail -3 $(BUILD)/axi_stress_stall40.log
 	@echo "== axi-stress: mixed (stalls 25, rerr/werr 10, interleave) =="
 	cd $(ROOT) && $(VVP) $(BUILD)/tb_axi_stress.vvp +seed=42 +axi_seed=42 \
 		+axi_ar_stall=25 +axi_r_stall=25 +axi_aw_stall=25 +axi_w_stall=25 +axi_b_stall=25 \
-		+axi_rerr_pct=10 +axi_werr_pct=10 +axi_interleave +allow_fatal 2>&1 | tail -3
+		+axi_rerr_pct=10 +axi_werr_pct=10 +axi_interleave +allow_fatal > $(BUILD)/axi_stress_mixed.log 2>&1 || \
+		{ cat $(BUILD)/axi_stress_mixed.log; exit 1; }
+	@grep -q "TB_AXI_STRESS PASS" $(BUILD)/axi_stress_mixed.log || \
+		{ cat $(BUILD)/axi_stress_mixed.log; exit 1; }
+	@tail -3 $(BUILD)/axi_stress_mixed.log
 	@echo "== axi-stress: permanent write error (werr 100, fatal wedge expected) =="
 	cd $(ROOT) && $(VVP) $(BUILD)/tb_axi_stress.vvp +seed=5 +axi_seed=5 \
-		+axi_werr_pct=100 +expect_fatal 2>&1 | tail -3 | tee $(BUILD)/axi_stress_fatal.log
+		+axi_werr_pct=100 +expect_fatal > $(BUILD)/axi_stress_fatal.log 2>&1 || \
+		{ cat $(BUILD)/axi_stress_fatal.log; exit 1; }
 	@grep -q "TB_AXI_STRESS PASS-FATAL" $(BUILD)/axi_stress_fatal.log || \
-		{ echo "axi-stress-configs FAIL: fatal config did not PASS-FATAL"; exit 1; }
+		{ cat $(BUILD)/axi_stress_fatal.log; echo "axi-stress-configs FAIL: fatal config did not PASS-FATAL"; exit 1; }
+	@tail -3 $(BUILD)/axi_stress_fatal.log
 	@echo "AXI-STRESS-CONFIGS PASS"
 
 # -----------------------------------------------------------------------
@@ -683,8 +708,11 @@ regress-legacy: regress-memif-legacy
 .PHONY: regress-unit regress-mmu regress-mmu-legacy \
 	regress-system regress-system-legacy regress-legacy-profile \
 	regress-generator
-regress-unit: fpu-unit l2mem-unit proto-unit dimm-unit
-	@echo "REGRESSION PASS (unit: fpu+l2mem+proto+dimm)"
+# Round 35: include the round-29 SRAM auto-diff + committed-golden lane
+# and the round-30 AXI memory stress lanes in the unit profile.
+regress-unit: fpu-unit l2mem-unit proto-unit dimm-unit \
+		axi-l2mem-unit axi-stress-unit axi-stress-configs sram-autodiff
+	@echo "REGRESSION PASS (unit: fpu+l2mem+proto+dimm+axi-stress+sram-autodiff)"
 
 regress-mmu: regress-shoot
 	@echo "REGRESSION PASS (mmu directed: shoot proto)"
@@ -1300,6 +1328,14 @@ playback-smoke:
 	@echo "PLAYBACK SMOKE PASS (nop, simple_br)"
 
 # ---------------------------------------------------------------
+# Round 29/35: SRAM/CAM FPGA inference-model golden auto-diff.
+# Enforces committed golden equality for the behavioral reference and
+# fails on any missing model (no silent SKIP).
+# ---------------------------------------------------------------
+sram-autodiff:
+	cd $(ROOT) && bash port/fpga/mem/run_autodiff.sh
+
+# ---------------------------------------------------------------
 # Round 32: minimal pre-FPGA SoC (boot ROM + UART + timer + DDR seam)
 # ---------------------------------------------------------------
 SOC_BUILD := $(BUILD)/soc
@@ -1382,6 +1418,18 @@ soc-sim: $(BUILD)/tb_soc_top.vvp $(SOC_BUILD)/soc_boot.mem soc-rom soc-xport soc
 	@cat $(BUILD)/soc_sim.log
 	@grep -q "SOC PASS" $(BUILD)/soc_sim.log || \
 		{ echo "SOC FAIL - see $(BUILD)/soc_sim.log"; exit 1; }
+
+# Round 35: run the same Boot ROM + system transaction scoreboard with
+# both MEM_IMPL=behavioral and MEM_IMPL=fpga memory models and require
+# the complete bench logs to be byte-identical.
+SOC_MEM_BEHAV_ID    := $(patsubst %-memfpga,%,$(BUILD_ID))
+SOC_MEM_BEHAV_BUILD := $(ROOT)/port/build/$(SOC_MEM_BEHAV_ID)
+SOC_MEM_FPGA_BUILD  := $(SOC_MEM_BEHAV_BUILD)-memfpga
+soc-sim-memimpl:
+	@$(MAKE) -C $(ROOT)/port soc-sim MEM_IMPL=behavioral BUILD=$(SOC_MEM_BEHAV_BUILD)
+	@$(MAKE) -C $(ROOT)/port soc-sim MEM_IMPL=fpga BUILD=$(SOC_MEM_FPGA_BUILD)
+	@diff -u $(SOC_MEM_BEHAV_BUILD)/soc_sim.log $(SOC_MEM_FPGA_BUILD)/soc_sim.log
+	@echo "SOC MEM_IMPL PASS (behavioral and fpga memory models produce identical Boot ROM transaction scoreboard)"
 
 SOC_YS = $(BUILD)/soc_synth.ys
 

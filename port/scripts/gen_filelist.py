@@ -43,6 +43,10 @@ def main():
                     help="top module for the Yosys hierarchy check")
     ap.add_argument("--define", action="append", default=[],
                     help="extra Verilog define (repeatable)")
+    ap.add_argument("--mem-impl", choices=("behavioral", "fpga"),
+                    default="behavioral",
+                    help="memory-core implementation: behavioral "
+                         "t1mem_*_core.v or port/fpga/mem inference models")
     args = ap.parse_args()
 
     if args.dv_root:
@@ -104,6 +108,16 @@ def main():
         if os.path.isdir(incdir):
             add("incdir", incdir)
 
+    expected_mem = set()
+
+    def is_behav_mem_core(path):
+        p = os.path.abspath(path).replace(os.sep, "/")
+        base = os.path.basename(p)
+        return (base.startswith("t1mem_") and base.endswith("_core.v")
+                and p.startswith(os.path.join(dv_root, "design", "sys",
+                                              "iop", "srams", "rtl")
+                                 .replace(os.sep, "/") + "/"))
+
     for kind, value in entries:
         if kind == "define":
             if value not in defines:
@@ -116,7 +130,28 @@ def main():
             continue
         if not os.path.exists(value):
             continue
+        if args.mem_impl == "fpga" and kind in ("lib", "file") \
+                and is_behav_mem_core(value):
+            base = os.path.basename(value)
+            expected_mem.add(base[len("t1mem_"):-len("_core.v")])
+            continue
         add(kind, value)
+
+    if args.mem_impl == "fpga":
+        memdir = os.path.join(dv_root, "port", "fpga", "mem")
+        models = {}
+        if os.path.isdir(memdir):
+            for f in sorted(os.listdir(memdir)):
+                if f.startswith("t1mem_") and f.endswith("_core_fpga.v"):
+                    models[f[len("t1mem_"):-len("_core_fpga.v")]] = \
+                        os.path.join(memdir, f)
+        missing = sorted(expected_mem - set(models))
+        if missing:
+            raise SystemExit(
+                "MEM_IMPL=fpga: missing inference model(s): %s" %
+                " ".join("t1mem_%s_core_fpga.v" % n for n in missing))
+        for name in sorted(expected_mem):
+            add("file", models[name])
 
     out_dir = os.path.dirname(os.path.abspath(args.output))
     if out_dir:

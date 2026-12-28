@@ -668,6 +668,27 @@ E. Round sequence of record (supersedes ad-hoc ordering):
                                                 STQ16B PASS, boot/xport/err
                                                 in soc-sim, synth PASS]
    35  FPGA memory-model full-system sim     -> matches behavioral
+                                                [CLOSED r35: gen_filelist
+                                                --mem-impl fpga substitutes
+                                                all 18 port/fpga/mem inference
+                                                models (missing model fails);
+                                                same Boot ROM + tb_soc_top
+                                                scoreboard byte-identical for
+                                                MEM_IMPL=behavioral/fpga in
+                                                soc-sim-memimpl (status cyc
+                                                4388, PASS cyc 4409, exact AXI
+                                                census, dram_word
+                                                112233aa55667788); ported
+                                                soc_mem_sub/soc_atomic_l2
+                                                cycle-identical on FPGA models;
+                                                run_autodiff no silent SKIP +
+                                                committed-golden byte compare
+                                                (18/18, 127 doc'd exceptions,
+                                                0 unexpected); regress-unit now
+                                                includes sram-autodiff +
+                                                axi-l2mem/axi-stress lanes.
+                                                Full-SoC techmap/P&R/bitstream
+                                                remains R38]
    36  IRF/TLB PPA optimization round 1     -> LUT/FF/BRAM comparison
    37  IRQ, UART CDC, DDR ECC policy         -> interrupt/serial/mem stress
    38  FPGA full synthesis + P&R             -> bitstream + timing closure
@@ -736,12 +757,27 @@ F. Post-R32 review corrections (user review 2026-12-28; govern rounds 33-39):
    - FPGA validation hierarchy closure (R35/R38):
        * soc sim with both MEM_IMPL=behavioral and MEM_IMPL=fpga using the
          same Boot ROM and system transaction scoreboard;
+         [R35 CLOSED: `make -C port soc-sim-memimpl` runs both builds and
+         diffs the complete tb_soc_top logs byte-for-byte; both PASS with
+         identical cycles/census/DRAM word.  Real-core soc_mem_sub and
+         soc_atomic_l2 ported diags also pass cycle-identically on the
+         FPGA memory models.]
        * full-SoC synthesis FPGA_TARGET=gowin; soc-pnr; soc-bitstream;
+         [R38 work; not done in R35]
        * current soc-synth is only hierarchy check + IOB/AXI proc/opt/
          check, NOT full technology mapping;
+         [R38 work; unchanged in R35]
        * fix run_autodiff.sh skipping missing models instead of enforcing
          committed golden comparison;
+         [R35 CLOSED: canonical 18-type list, missing model/tb/golden fails,
+         ref log must byte-match committed port/tb/t1mem/golden/<name>.golden
+         before the ref-vs-fpga keyed compare; negative controls missing
+         model and missing spec exit 1.]
        * add the new SRAM and AXI stress tests to regress-unit.
+         [R35 CLOSED: regress-unit = fpu-unit + l2mem-unit + proto-unit +
+         dimm-unit + axi-l2mem-unit + axi-stress-unit + axi-stress-configs
+         + sram-autodiff; axi-stress-configs now logs and greps every
+         config's PASS line.]
    - FPU concurrency anomaly remains open on a separate track:
      single-core 4-strand reproduction, per-transaction operand/result
      reference scoreboard, first-divergence localization, validation on
