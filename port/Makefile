@@ -112,6 +112,7 @@ ASIC_DIR := $(ROOT)/port/asic
 	soc-boot soc-rom soc-sim soc-sim-memimpl soc-xport soc-err soc-diags soc-lint soc-synth \
 	soc-pnr soc-bitstream soc-fpga soc-fpga-sim soc-flist \
 	soc-fw-sim soc-mt-sim \
+	tsb-walker-unit tsb-walker-formal \
 	uart-cdc-unit axi-ecc-policy-unit \
 	sram-autodiff \
 	asic-smoke asic-config asic-synth \
@@ -1383,6 +1384,31 @@ axi-ecc-policy-unit: $(BUILD)/tb_axi_ecc_policy.vvp
 	@grep -q "AXI ECC POLICY PASS" $(BUILD)/axi_ecc_policy_unit.log || \
 		{ cat $(BUILD)/axi_ecc_policy_unit.log; exit 1; }
 	@tail -4 $(BUILD)/axi_ecc_policy_unit.log
+
+# ---------------------------------------------------------------
+# Independent T2 track: standalone hardware TSB walker
+# ---------------------------------------------------------------
+$(BUILD)/tb_tsb_walker.vvp: $(ROOT)/port/rtl/t1_tsb_walker.v \
+		$(ROOT)/port/tb/tb_tsb_walker.v
+	@mkdir -p $(BUILD)
+	cd $(ROOT) && $(IVERILOG) -g2005 -s tb_tsb_walker \
+		port/rtl/t1_tsb_walker.v port/tb/tb_tsb_walker.v -o $@
+
+tsb-walker-unit: $(BUILD)/tb_tsb_walker.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_tsb_walker.vvp \
+		> $(BUILD)/tsb_walker_unit.log 2>&1 || \
+		{ cat $(BUILD)/tsb_walker_unit.log; exit 1; }
+	@grep -q "TSB WALKER PASS" $(BUILD)/tsb_walker_unit.log || \
+		{ cat $(BUILD)/tsb_walker_unit.log; exit 1; }
+	@tail -2 $(BUILD)/tsb_walker_unit.log
+
+tsb-walker-formal:
+	cd $(ROOT)/port/formal && \
+		$(OSS_CAD_SUITE)/sby -f t1_tsb_walker.sby > $(BUILD)/tsb_walker_formal.log 2>&1 || \
+		{ cat $(BUILD)/tsb_walker_formal.log; exit 1; }
+	@grep -q "DONE (PASS" $(BUILD)/tsb_walker_formal.log || \
+		{ cat $(BUILD)/tsb_walker_formal.log; exit 1; }
+	@tail -3 $(BUILD)/tsb_walker_formal.log
 
 # ---------------------------------------------------------------
 # Round 32: minimal pre-FPGA SoC (boot ROM + UART + timer + DDR seam)

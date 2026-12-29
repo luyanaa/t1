@@ -7071,3 +7071,46 @@ HONEST LIMITS / FOLLOW-UPS CARRIED:
     P0-3 follow-up.
   - Multithread reset/wake/nuke and IRQ target are implemented in
     t1_iob and tested on SMT4; SMT1 board image has only thread 0.
+
+=== INDEPENDENT T2 TRACK: standalone hardware TSB TLB walker - reference MMU diff + formal properties (TODO 7.3 independent item) ===
+
+CLOSED this commit (independent block, not wired into the core TLU):
+port/rtl/t1_tsb_walker.v implements a synthesizable single-probe TSB
+TLB walker with a valid/ready request interface (VA/context/PID/real/
+TSB base+mask), a granted 16-byte TTE memory read interface, and a
+valid/ready refill result returning the exact T1 STLB_TAG[58:0] /
+STLB_DATA[42:0] pair and hit flag.  The T1 per-field tag match rule
+(PID, R/real, VA[47:28], optional VA[27:22]/[21:16]/[15:13] V bits,
+context unless real, STLB_TAG_V) mirrors the TLB/BW core contract; the
+block is intentionally standalone (the TLU/TLB trap path is unchanged).
+
+Verification:
+  - port/tb/tb_tsb_walker.v: independent field-by-field reference MMU
+    lookup in the bench runs 1000 random
+    TTE probes (hit and deliberately mismatched invalid/PID/real/
+    context/each VA field) over a 64-entry TSB with random memory
+    latency and response backpressure.  It checks memory address range,
+    tag/data echo, hit result, response stability under rsp_ready=0,
+    and protocol handshakes.
+    Evidence: make -C port tsb-walker-unit -> exit 0
+      (/tmp/opencode/r40_tsb_walker_unit.log):
+      TSB WALKER PASS: 1000 random TTE probes match reference MMU;
+      protocol/backpressure OK.
+  - port/formal/t1_tsb_walker_formal.v + t1_tsb_walker.sby: SymbiYosys
+    BMC (depth 8, smtbmc z3) from external ports proves request capture
+    -> exact expected memory address (hash/index mask + base), stable
+    request address until grant, grant -> wait -> response transition,
+    response capture of tag/data and independent reference hit rule,
+    backpressure hold, and clean release to idle.
+    Evidence: make -C port tsb-walker-formal -> exit 0
+      (/tmp/opencode/r40_tsb_walker_formal.log): DONE (PASS, rc=0).
+  - port/TSB_WALKER.md records the interface, local TSB hash/index ABI,
+    verification, and limits.
+
+HONEST LIMITS / FOLLOW-UPS:
+  - One direct-mapped probe; no multi-level page walk, multi-TSB/split
+    select, TSB cache, or TTE replacement/fill integration.
+  - Not wired into tlu/lsu miss handling; integration requires a real
+    AXI/PCX memory requester and trap/permission arbitration.
+  - The hash formula is a documented local ABI, not a claim about
+    Sun's hardware TSB hash.

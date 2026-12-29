@@ -809,6 +809,16 @@ E. Round sequence of record (supersedes ad-hoc ordering):
                                                 remains open]
    Independent: hardware TLB walker          -> reference MMU diff + formal
                                                 properties
+                                                [CLOSED independent: standalone
+                                                synthesizable t1_tsb_walker.v
+                                                (single 16B TSB probe returning
+                                                T1 STLB tag/data); 1000 random
+                                                reference-MMU diff probes PASS
+                                                (tsb-walker-unit); SymbiYosys
+                                                BMC depth 8 PASS (tsb-walker-
+                                                formal); not wired into core
+                                                TLU; hash/index ABI documented
+                                                in port/TSB_WALKER.md]
    FPU anomaly tracked continuously in parallel.
 
 F. Post-R32 review corrections (user review 2026-12-28; govern rounds 33-39):

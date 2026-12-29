@@ -1,0 +1,16 @@
+[options]
+mode bmc
+depth 8
+multiclock off
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal t1_tsb_walker_formal.v
+read -formal t1_tsb_walker.v
+prep -top t1_tsb_walker_formal
+
+[files]
+../rtl/t1_tsb_walker.v
+t1_tsb_walker_formal.v

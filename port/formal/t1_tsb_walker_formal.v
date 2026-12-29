@@ -1,0 +1,212 @@
+// Formal safety/protocol/correctness harness for port/rtl/t1_tsb_walker.v.
+// Uses only external ports; shadow FSM and registered pre-transition
+// inputs check every protocol transition and the independent match rule.
+`default_nettype none
+
+module t1_tsb_walker_formal (
+   input  wire        clk,
+   input  wire        rst_l,
+   input  wire        req_valid,
+   input  wire [47:0] req_va,
+   input  wire [12:0] req_ctxt,
+   input  wire [2:0]  req_pid,
+   input  wire        req_real,
+   input  wire [35:0] req_tsb_base16,
+   input  wire [8:0]  req_tsb_mask,
+   input  wire        mem_gnt,
+   input  wire        mem_rvalid,
+   input  wire [63:0] mem_tag,
+   input  wire [63:0] mem_data,
+   input  wire        rsp_ready
+);
+
+   wire        req_ready;
+   wire        mem_req;
+   wire [35:0] mem_addr16;
+   wire        rsp_valid;
+   wire        rsp_hit;
+   wire [58:0] rsp_tte_tag;
+   wire [42:0] rsp_tte_data;
+
+   t1_tsb_walker #(.TSB_IDX_W(9)) dut (
+      .clk(clk), .rst_l(rst_l),
+      .req_valid(req_valid), .req_ready(req_ready),
+      .req_va(req_va), .req_ctxt(req_ctxt), .req_pid(req_pid),
+      .req_real(req_real), .req_tsb_base16(req_tsb_base16),
+      .req_tsb_mask(req_tsb_mask),
+      .mem_req(mem_req), .mem_gnt(mem_gnt), .mem_addr16(mem_addr16),
+      .mem_rvalid(mem_rvalid), .mem_tag(mem_tag), .mem_data(mem_data),
+      .rsp_valid(rsp_valid), .rsp_ready(rsp_ready), .rsp_hit(rsp_hit),
+      .rsp_tte_tag(rsp_tte_tag), .rsp_tte_data(rsp_tte_data)
+   );
+
+   localparam [1:0] S_IDLE = 2'd0, S_MREQ = 2'd1,
+                    S_MWAIT = 2'd2, S_RSP = 2'd3;
+
+   reg [1:0]  fstate;
+   reg [3:0]  f_past_valid = 4'd0;
+
+   // Previous-cycle (pre-transition) samples for one-step checks.
+   reg [1:0]  p_state;
+   reg        p_valid;
+   reg        p_req_valid, p_req_ready, p_mem_gnt, p_mem_rvalid, p_rsp_ready;
+   reg [35:0] p_mem_addr16;
+   reg [58:0] p_rsp_tag;
+   reg [42:0] p_rsp_data;
+   reg        p_rsp_hit;
+   reg [63:0] p_mem_tag;
+   reg [63:0] p_mem_data;
+
+   // Captured request fields for independent match check.
+   reg [47:0] f_va;
+   reg [12:0] f_ctxt;
+   reg [2:0]  f_pid;
+   reg        f_real;
+
+   always @(posedge clk) begin
+      if (f_past_valid != 4'hf)
+         f_past_valid <= f_past_valid + 4'd1;
+
+      // Shadow protocol FSM (updated from the same handshakes).
+      if (!rst_l) begin
+         fstate <= S_IDLE;
+      end else begin
+         case (fstate)
+            S_IDLE:  if (req_valid && req_ready) fstate <= S_MREQ;
+            S_MREQ:  if (mem_gnt)               fstate <= S_MWAIT;
+            S_MWAIT: if (mem_rvalid)            fstate <= S_RSP;
+            default: if (rsp_ready)             fstate <= S_IDLE;
+         endcase
+      end
+
+      if (!rst_l) begin
+         f_va <= 48'd0; f_ctxt <= 13'd0; f_pid <= 3'd0; f_real <= 1'b0;
+      end else if (fstate == S_IDLE && req_valid && req_ready) begin
+         f_va   <= req_va;
+         f_ctxt <= req_ctxt;
+         f_pid  <= req_pid;
+         f_real <= req_real;
+      end
+
+      // Register pre-transition state/inputs for next-cycle assertions.
+      p_state       <= fstate;
+      p_valid       <= rst_l;
+      p_req_valid   <= req_valid;
+      p_req_ready   <= req_ready;
+      p_mem_gnt     <= mem_gnt;
+      p_mem_rvalid  <= mem_rvalid;
+      p_rsp_ready   <= rsp_ready;
+      p_mem_addr16  <= mem_addr16;
+      p_rsp_tag     <= rsp_tte_tag;
+      p_rsp_data    <= rsp_tte_data;
+      p_rsp_hit     <= rsp_hit;
+      p_mem_tag     <= mem_tag;
+      p_mem_data    <= mem_data;
+   end
+
+   function ref_hit;
+      input [63:0] tag64;
+      input [47:0] va;
+      input [12:0] ctxt;
+      input [2:0]  pid;
+      input        real_bit;
+      reg [58:0] tag;
+      begin
+         tag = tag64[58:0];
+         ref_hit = tag[26] &&
+                   (tag[58:56] == pid) &&
+                   (tag[55] == real_bit) &&
+                   (tag[53:34] == va[47:28]) &&
+                   (!tag[27] || (tag[33:28] == va[27:22])) &&
+                   (!tag[17] || (tag[23:18] == va[21:16])) &&
+                   (!tag[13] || (tag[16:14] == va[15:13])) &&
+                   (real_bit || (tag[12:0] == ctxt));
+      end
+   endfunction
+
+   // Environment assumptions: reset on step 0 only; request payload is
+   // held stable while valid && !ready.
+   always @(posedge clk) begin
+      if (f_past_valid == 4'd0)
+         assume (!rst_l);
+      else
+         assume (rst_l);
+      if (f_past_valid >= 4'd2 && req_valid && !req_ready)
+         assume ($stable(req_va) && $stable(req_ctxt) &&
+                 $stable(req_pid) && $stable(req_real) &&
+                 $stable(req_tsb_base16) && $stable(req_tsb_mask));
+   end
+
+   always @(posedge clk) begin
+      if (f_past_valid >= 4'd2 && rst_l && p_valid) begin
+         // Current-cycle output encoding follows the shadow FSM.
+         assert (req_ready == (fstate == S_IDLE));
+         assert (mem_req == (fstate == S_MREQ));
+         assert (rsp_valid == (fstate == S_RSP));
+         assert (!(mem_req && rsp_valid));
+
+         // Request acceptance -> memory request.
+         if (p_state == S_IDLE && p_req_valid && p_req_ready) begin
+            assert (fstate == S_MREQ);
+            assert (mem_req);
+         end
+      end
+   end
+
+   // The address expectation needs the request inputs sampled at the
+   // acceptance edge; keep a small registered copy for that check.
+   reg [35:0] f_exp_addr;
+   always @(posedge clk) begin
+      if (!rst_l)
+         f_exp_addr <= 36'd0;
+      else if (fstate == S_IDLE && req_valid && req_ready)
+         f_exp_addr <= req_tsb_base16 +
+                       (({27'd0, (req_va[21:13] ^ req_ctxt[8:0])} &
+                         {27'd0, req_tsb_mask}));
+   end
+
+   always @(posedge clk) begin
+      if (f_past_valid >= 4'd2 && rst_l && p_valid) begin
+         if (p_state == S_IDLE && p_req_valid && p_req_ready) begin
+            assert (mem_addr16 == f_exp_addr);
+         end
+         // Held address/grant transition.
+         if (p_state == S_MREQ && !p_mem_gnt) begin
+            assert (fstate == S_MREQ);
+            assert (mem_req);
+            assert (mem_addr16 == p_mem_addr16);
+         end
+         if (p_state == S_MREQ && p_mem_gnt) begin
+            assert (fstate == S_MWAIT);
+            assert (!mem_req);
+         end
+         // Memory response captured into a stable result.
+         if (p_state == S_MWAIT && p_mem_rvalid) begin
+            assert (fstate == S_RSP);
+            assert (rsp_valid);
+            assert (rsp_tte_tag == p_mem_tag[58:0]);
+            assert (rsp_tte_data == p_mem_data[42:0]);
+            assert (rsp_hit == ref_hit(p_mem_tag, f_va, f_ctxt,
+                                       f_pid, f_real));
+         end
+         if (p_state == S_MWAIT && !p_mem_rvalid) begin
+            assert (fstate == S_MWAIT);
+            assert (!rsp_valid);
+         end
+         // Result holds under backpressure and releases on ready.
+         if (p_state == S_RSP && !p_rsp_ready) begin
+            assert (fstate == S_RSP);
+            assert (rsp_valid);
+            assert (rsp_hit == p_rsp_hit);
+            assert (rsp_tte_tag == p_rsp_tag);
+            assert (rsp_tte_data == p_rsp_data);
+         end
+         if (p_state == S_RSP && p_rsp_ready) begin
+            assert (fstate == S_IDLE);
+            assert (!rsp_valid);
+            assert (req_ready);
+         end
+      end
+   end
+endmodule
+`default_nettype wire
