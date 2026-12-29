@@ -110,9 +110,9 @@ ASIC_DIR := $(ROOT)/port/asic
 	regress-modern regress-legacy regress-system \
 	fpga-flist fpga-sim fpga-synth fpga-pnr fpga-bitstream fpga fpga-smoke \
 	soc-boot soc-rom soc-sim soc-sim-memimpl soc-xport soc-err soc-ecc-atomic soc-diags soc-lint soc-synth \
-	soc-pnr soc-bitstream soc-fpga soc-fpga-sim soc-fpga-gl-reset-sim soc-flist \
+	soc-pnr soc-bitstream soc-fpga soc-fpga-sim soc-fpga-board-io soc-fpga-gl-reset-sim soc-flist \
 	soc-fw-sim soc-mt-sim \
-	tsb-walker-unit tsb-walker-formal \
+	tsb-walker-unit tsb-walker-formal tsb-tlu-bridge-unit \
 	uart-cdc-unit axi-ecc-policy-unit frf-audit \
 	frf-full-unit frf-post-synth-unit \
 	sram-autodiff \
@@ -730,8 +730,9 @@ regress-legacy: regress-memif-legacy
 # and the round-30 AXI memory stress lanes in the unit profile.
 regress-unit: fpu-unit l2mem-unit proto-unit dimm-unit \
 		axi-l2mem-unit axi-stress-unit axi-stress-configs sram-autodiff \
-		uart-cdc-unit axi-ecc-policy-unit frf-full-unit frf-post-synth-unit
-	@echo "REGRESSION PASS (unit: fpu+l2mem+proto+dimm+axi-stress+sram-autodiff+uart-cdc+axi-ecc-policy+frf-full+frf-post-synth)"
+		uart-cdc-unit axi-ecc-policy-unit frf-full-unit frf-post-synth-unit \
+		tsb-walker-unit tsb-tlu-bridge-unit
+	@echo "REGRESSION PASS (unit: fpu+l2mem+proto+dimm+axi-stress+sram-autodiff+uart-cdc+axi-ecc-policy+frf-full+frf-post-synth+tsb)"
 
 regress-mmu: regress-shoot
 	@echo "REGRESSION PASS (mmu directed: shoot proto)"
@@ -1403,6 +1404,20 @@ tsb-walker-unit: $(BUILD)/tb_tsb_walker.vvp
 		{ cat $(BUILD)/tsb_walker_unit.log; exit 1; }
 	@tail -2 $(BUILD)/tsb_walker_unit.log
 
+# First single-outstanding TLU descriptor -> walker bridge unit test.
+$(BUILD)/tb_tsb_tlu_bridge.vvp: $(ROOT)/port/rtl/t1_tsb_walker.v \
+		$(ROOT)/port/rtl/t1_tsb_tlu_bridge.v $(ROOT)/port/tb/tb_tsb_tlu_bridge.v
+	cd $(ROOT) && $(IVERILOG) -g2005 -s tb_tsb_tlu_bridge -o $@ \
+		port/rtl/t1_tsb_walker.v port/rtl/t1_tsb_tlu_bridge.v \
+		port/tb/tb_tsb_tlu_bridge.v
+tsb-tlu-bridge-unit: $(BUILD)/tb_tsb_tlu_bridge.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_tsb_tlu_bridge.vvp \
+		> $(BUILD)/tsb_tlu_bridge_unit.log 2>&1 || \
+		{ cat $(BUILD)/tsb_tlu_bridge_unit.log; exit 1; }
+	@grep -q "TSB TLU BRIDGE PASS" $(BUILD)/tsb_tlu_bridge_unit.log || \
+		{ cat $(BUILD)/tsb_tlu_bridge_unit.log; exit 1; }
+	@cat $(BUILD)/tsb_tlu_bridge_unit.log
+
 tsb-walker-formal:
 	cd $(ROOT)/port/formal && \
 		$(OSS_CAD_SUITE)/sby -f t1_tsb_walker.sby > $(BUILD)/tsb_walker_formal.log 2>&1 || \
@@ -1683,6 +1698,25 @@ soc-fpga-sim: $(BUILD)/tb_soc_fpga_top.vvp
 	@grep -q "SOC FPGA TOP PASS" $(BUILD)/soc_fpga_sim.log || \
 		{ cat $(BUILD)/soc_fpga_sim.log; exit 1; }
 	@cat $(BUILD)/soc_fpga_sim.log
+
+# Board wrapper external UART console + GPIO mirror test (one cold boot;
+# BIT_CLKS overridden to 8 for RTL simulation speed; synthesized board
+# default remains 217).
+$(BUILD)/tb_soc_fpga_board_io.vvp: $(SOC_FPGA_BUILD)/soc_sim_rtl.f \
+		$(addprefix $(ROOT)/,$(SOC_SRCS)) \
+		$(ROOT)/port/fpga/t1_soc_fpga_top.v \
+		$(ROOT)/port/tb/tb_soc_fpga_board_io.v
+	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s tb_soc_fpga_board_io $(SIM_DEFS) \
+		-f $(SOC_FPGA_BUILD)/soc_sim_rtl.f \
+		$(SOC_SRCS) port/fpga/t1_soc_fpga_top.v port/tb/tb_soc_fpga_board_io.v \
+		-o $@
+soc-fpga-board-io: $(BUILD)/tb_soc_fpga_board_io.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_soc_fpga_board_io.vvp \
+		> $(BUILD)/soc_fpga_board_io.log 2>&1 || \
+		{ cat $(BUILD)/soc_fpga_board_io.log; exit 1; }
+	@grep -q "SOC FPGA BOARD IO PASS" $(BUILD)/soc_fpga_board_io.log || \
+		{ cat $(BUILD)/soc_fpga_board_io.log; exit 1; }
+	@cat $(BUILD)/soc_fpga_board_io.log
 
 # Post-synthesis netlist reset smoke test: generate the touched-out Gowin
 # Verilog from the mapped soc_fpga.json and verify the free-running divider

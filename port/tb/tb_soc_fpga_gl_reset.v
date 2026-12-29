@@ -11,13 +11,20 @@ module tb_soc_fpga_gl_reset;
    reg clk = 1'b0;
    reg reset_l = 1'b0;
    wire [5:0] led;
+   wire       uart_txd;
+   wire [2:0] gpio_out;
    integer core_edges = 0;
    integer base_edges;
    integer ri;
    integer tmo;
 
    always #5 clk = ~clk;
-   t1_soc_fpga_top dut (.clk(clk), .reset_l(reset_l), .led(led));
+   t1_soc_fpga_top dut (
+      .clk(clk), .reset_l(reset_l),
+      .uart_rxd(1'b1), .uart_txd(uart_txd),
+      .gpio_in(3'b101), .gpio_out(gpio_out),
+      .led(led)
+   );
    always @(posedge dut.core_clk) core_edges = core_edges + 1;
 
    task fail;
@@ -82,6 +89,10 @@ module tb_soc_fpga_gl_reset;
          fail("mapped arst_sync[1] not asserted cold");
       if (dut.\soc.init_done_all  !== 1'b0)
          fail("mapped init_done_all not cleared cold");
+      if (gpio_out !== 3'b101)
+         fail("mapped gpio_out mirror mismatch cold");
+      if (uart_txd !== 1'b1)
+         fail("mapped external UART TX not idle-high cold");
 
       reset_l = 1'b1;
       wait_init_done("cold release");

@@ -1072,3 +1072,56 @@ H. Post-R41 review acceptance improvements (user review follow-up):
         DDR/real address space/payload loader.
       P1 system correctness: full CMP regressions; core-level ECC
         injection (above diag as RAS gate).
+
+I. Post-R42 next-round progress (user review direction; started):
+
+   - External UART/GPIO board support (RTL/CST + simulation + checklist):
+     - [x] `t1_soc_fpga_top` now exposes external UART pins
+       `uart_rxd` (P15) / `uart_txd` (N16), onboard buttons
+       `gpio_in[2:0]` (G15/F15/G16, active-low) and PMOD0
+       `gpio_out[2:0]` (T24/R17/L24, mirrors `gpio_in`); CST updated
+       with the Amaranth Tang Mega 138K Pro Dock pin definitions.
+     - [x] UART RX uses internal TX->RX loopback through boot self-test
+       and switches to external `uart_rxd` after firmware PASS
+       (`pass_seen`); TX always drives external pin.  UART bit clock is
+       parameterized through `t1_uart`/`t1_iob`/`t1_soc_top`; board
+       wrapper uses `UART_BIT_CLKS=217` (115207 baud at 25 MHz, 0.006%
+       from 115200).  Existing SoC tests keep default 8.
+     - [x] Wrapper simulation covers GPIO input->output mirror, external
+       UART banner/prompt after PASS, and an external-RX `status`
+       command with `selftest=PASS` response (`make -C port
+       soc-fpga-board-io` -> PASS: boot PASS tx_n=12 banner/prompt,
+       tx_n=37 `selftest=PASS` + prompt; reset wrapper test re-passed
+       with new top ports).  RTL simulation overrides UART bit clocks
+       to 8 for speed; board synthesis uses 217 (115207 baud at 25 MHz).
+     - [ ] Physical board acceptance (power-up, external UART at 115207
+       baud, GPIO button/PMOD probe, reset phase/button/console re-banner)
+       is listed in `FPGA_SOC_BUILD.md` and requires hardware.  DDR/PHY,
+       real address-space/payload loader remain P0 platform work.
+
+   - TSB descriptor wiring toward TLU (first single-outstanding step):
+     - [x] Added `port/rtl/t1_tsb_tlu_bridge.v` consuming existing TLU
+       software-configured signals `tlu_ctxt_cfg_w2`,
+       `tlu_tsb_rd_ps0_sel`, `tlu_tsb_base_w2_d1`,
+       `tlu_dtsb_size_w2`/`tlu_itsb_size_w2` and driving
+       `t1_tsb_walker` descriptor writes automatically when idle;
+       request is held off until descriptor reloaded; T1 TSB size
+       `2^(9+N)` mask derived only when supported by `TSB_IDX_W`
+       (default 9 => 512 entries); unsupported descriptors flag
+       `fallback` for software trap fallback; one outstanding request.
+     - [x] Unit test `make -C port tsb-tlu-bridge-unit` covers context
+       config page-size/base switching, exact address, single-outstanding
+       handshake and unsupported-size fallback; added to `regress-unit`.
+     - [ ] Actual TLU integration remains: wire miss request/response into
+       `sparc/tlu`/`lsu` path, connect PCX/L2 TTE requester, permissions/
+       demap/trap fallback, and per-thread state; bridge is not yet
+       instantiated inside `sparc.v`/`tlu.v`.
+
+   - CMP regression:
+     - [x] `make -C port regress-cmp` -> exit 0: full-chip DDR/SJM/POR
+       smoke PASS (`CMP-ENV PASS (full chip + DDR + SJM 4/5 + POR)`,
+       `REGRESSION PASS (cmp: ...)`).
+     - [x] `make -C port regress-core` -> exit 0: smoke Icarus+Verilator,
+       multi-thread diag smoke, FPU unit, L2 model unit PASS.
+     - [ ] Exhaustive multi-hour directed sweep (`regress-all` / system
+       lanes) remains a separate long-running gate.

@@ -7491,3 +7491,121 @@ HONEST LIMITS / UNCHANGED NEXT-ROUND ROUTES:
   - The SDPX9B model in `port/tb/sdpx9b_sim_model.v` is a behavioral
     simulation abstraction for mapped-netlist control/functional tests,
     not a Gowin vendor timing or silicon-signoff model.
+
+=== POST-R42 NEXT-ROUND PROGRESS: board UART/GPIO, TLU descriptor bridge, CMP regression ===
+
+1. External UART/GPIO board support (RTL + CST + simulation)
+   - `port/fpga/t1_soc_fpga_top.v` now exposes `uart_rxd` (P15) /
+     `uart_txd` (N16), `gpio_in[2:0]` (buttons G15/F15/G16, active-low)
+     and `gpio_out[2:0]` (PMOD0 T24/R17/L24, mirrors `gpio_in`).
+     `port/fpga/tang_mega_138k.cst` adds those pins with LVCMOS33 and
+     pull-ups on button/UART RX pins, based on the Amaranth Tang Mega
+     138K Pro Dock board definition.
+   - UART RX stays in internal TX->RX loopback during the boot self-test
+     and switches to external `uart_rxd` after `pass_seen` (firmware
+     PASS); TX always drives the external pin.  `UART_BIT_CLKS` is
+     threaded through `t1_uart`/`t1_iob`/`t1_soc_top`; existing SoC tests
+     keep default 8, while the board wrapper uses 217 (115207 baud at
+     the 25 MHz core clock, 0.006% from 115200).
+   - `make -C port soc-fpga-board-io` -> exit 0
+     (`/tmp/opencode/r42_soc_fpga_board_io.log`), one cold boot with
+     `UART_BIT_CLKS` overridden to 8 for RTL simulation speed:
+       `SOC FPGA BOARD IO: boot PASS led=110111 at 173885000`
+       `external UART banner/prompt observed tx_n=12`
+       `external UART status response observed tx_n=37`
+       `SOC FPGA BOARD IO PASS: GPIO mirror + external UART banner/prompt/status console`
+     The test checks `gpio_out` mirrors `gpio_in` (including a toggle),
+     external TX idle-high in reset, and external RX `status` command
+     echo + `selftest=PASS` response + prompt.
+   - Reset wrapper re-run with the new top ports:
+     `make -C port soc-fpga-sim` -> exit 0
+     (`/tmp/opencode/r42_soc_fpga_sim.log`): cold + three during-boot +
+     two post-boot resets PASS, final
+     `SOC FPGA TOP PASS: cold/hot/post-boot/repeated reset checks +
+      GPIO/UART pin checks passed; final boot LED lit led=110111`.
+   - Synthesized mapped-netlist reset smoke (new top, default 217):
+     `make -C port soc-fpga-gl-reset-sim` -> exit 0
+     (`/tmp/opencode/r42_gl_reset.log`):
+       `GL RESET PASS: mapped netlist cold/hot/repeated reset
+        arst_sync0/1+init_done edges=206`.
+   - Fresh full Gowin synthesis (`make -C port soc-synth`, log
+     `/tmp/opencode/r42_soc_synth.log`): LUT1-4 73,576 (121 LUT1 + 8,425
+     LUT2 + 32,364 LUT3 + 32,666 LUT4), ALU 5,809, DFF family 33,206
+     (unchanged), RAM16SDP4 223, SDPX9B 123, SPX9 0, top cells 116,416.
+     The UART/GPIO/pin addition costs +69 LUT / +9 ALU and 8 extra IOBs
+     vs the prior top; DFF/BSRAM unchanged.
+   - Final post-R42 P&R (`/tmp/opencode/r42_pnr/pnr.out`, exit 0):
+     HeAP 549.47 s (strict legalisation 322.50 s), refine 251.43 s,
+     Router2 666.49 s / 31 iterations, overused=0 overuse=0 archfail=0,
+     0 warnings/errors, 1 BUFG.  Packed utilisation: LUT4 90,309 /
+     138,240 (65.3%), ALU 6,194 / 103,680, DFF 33,206 / 138,240,
+     IOB 16 / 324, RAM16SDP4 223 / 17,280, BSRAM 123 / 340, MUX =
+     0, BUFG 1/1.  Post-route setup: `core_clk` 35.65 MHz (PASS at
+     25.00 MHz), input `clk_IBUF_I_O` 1018.33 MHz (PASS at 50.00 MHz);
+     0 hold/min violations.
+   - `make -C port soc-bitstream` -> exit 0
+     (`/tmp/opencode/r42_bitstream.log`): `t1_soc.fs` = 40,675,585
+     bytes (gowin_pack GW5AST-138C), now including the constrained
+     external UART/GPIO pins.
+   - Physical board acceptance checklist (power-up, external UART
+     115207 baud banner/commands, GPIO buttons/PMOD probe, reset phases/
+     button, UART re-banner after reset) is documented in
+     `port/FPGA_SOC_BUILD.md`; not executed without hardware.
+
+2. First single-outstanding TSB descriptor wiring toward TLU
+   - Added `port/rtl/t1_tsb_tlu_bridge.v` consuming existing TLU
+     software-configured signals:
+     `tlu_ctxt_cfg_w2` page-size pair selected by
+     `tlu_tsb_rd_ps0_sel`, `tlu_tsb_base_w2_d1[39:13]` -> 16-byte base,
+     `tlu_dtsb_size_w2`/`tlu_itsb_size_w2` -> T1 TSB size (2^(9+N)
+     16-byte entries) converted to walker mask when supported by
+     `TSB_IDX_W` (default 9 -> 512 entries).  Descriptor writes are
+     issued automatically only while walker idle; miss requests wait
+     until the current TLU descriptor is loaded; unsupported sizes
+     deassert `desc_supported`/`req_ready` and assert `fallback`.
+   - `make -C port tsb-tlu-bridge-unit` -> exit 0
+     (`/tmp/opencode/r42_tsb_bridge_unit.log`):
+       `TSB TLU BRIDGE PASS: TLU context-config/TSB base-size descriptor
+        wiring + single outstanding walk + fallback gating`.
+     Unit covers 64K ps0 / 8K ps1 page-size selection, base switch,
+     exact memory address, tag/data response, unsupported size=1
+     fallback gating, and descriptor change + second request held off
+     while an outstanding walk completes at the old descriptor.
+   - `make -C port tsb-walker-formal` -> exit 0
+     (`/tmp/opencode/r42_tsb_formal.log`): `DONE (PASS, rc=0)`.
+   - Not yet instantiated inside `sparc.v`/`tlu.v`: next integration
+     still needs TLU miss request/response wiring, PCX/L2 TTE requester,
+     permissions/demap/trap fallback and per-thread outstanding state.
+     `TSB_WALKER.md` documents the bridge mapping and limits.
+
+3. CMP regression
+   - `make -C port regress-cmp` -> exit 0
+     (`/tmp/opencode/r42_regress_cmp.log`):
+       `[cmp_top_env] CMP-ENV SMOKE END at 20000000 - elaborate+reset+SJM OK`
+       `CMP-ENV PASS (full chip + DDR + SJM 4/5 + POR)`
+       `REGRESSION PASS (cmp: full chip + DDR + SJM 4/5 + POR)`.
+   - `make -C port regress-core` -> exit 0
+     (`/tmp/opencode/r42_regress_core.log`): smoke (Icarus + Verilator),
+     multi-thread diag smoke, FPU unit and L2 model unit all PASS;
+     `REGRESSION PASS (core: smoke x2 simulators + multi-thread diag +
+      FPU unit + L2 model unit)`.
+   - Note: these cover the full-chip CMP+DDR+SJM+POR and core smoke
+     regression targets; the much larger multi-hour directed
+     `regress-all` sweep was not started in this pass.
+
+4. Existing verification re-run after the parameter/top changes
+   - `make -C port soc-ecc-atomic` -> exit 0
+     (`/tmp/opencode/r42_soc_ecc_atomic.log`): CE CAS diag PASS, AW=1,
+     AR=2, ce_count=1, cas_rd=1122334555667788, final=0123456789abcdef.
+   - `make -C port soc-ecc-atomic MEM_IMPL=fpga` -> exit 0
+     (`/tmp/opencode/r42_soc_ecc_atomic_fpga.log`): same PASS.
+   - `make -C port frf-post-synth-unit` -> exit 0
+     (`/tmp/opencode/r42_frf_post_synth.log`): mapped Gowin FRF full
+     bench PASS.
+   - `make -C port soc-sim` -> exit 0
+     (`/tmp/opencode/r42_soc_sim.log`): status cyc=8715 word=1, PASS
+     cyc=8736 ar=3 aw=2 wbeat=8 wlast=2 rbeat=12 rlast=3 b=2
+     dram_word=112233aa55667788.
+   - `make -C port soc-sim-memimpl` -> exit 0
+     (`/tmp/opencode/r42_soc_sim_memimpl.log`): behavioral and FPGA
+     memory-model logs identical; `SOC MEM_IMPL PASS`.

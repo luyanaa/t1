@@ -13,16 +13,27 @@ module tb_soc_fpga_top;
    reg reset_l = 1'b0;
    always #5 clk = ~clk;
 
+   reg        uart_rxd = 1'b1;
+   wire       uart_txd;
+   reg  [2:0] gpio_in = 3'b101;
+   wire [2:0] gpio_out;
    wire [5:0] led;
    integer core_edges = 0;
    integer base_edges;
    integer ri;
    integer tmo;
 
-   t1_soc_fpga_top dut (
-      .clk     (clk),
-      .reset_l (reset_l),
-      .led     (led)
+   // Reset-focused bench: override UART bit clocks to 8 for simulation
+   // speed (external UART console is covered by soc-fpga-board-io and
+   // the board synthesis default is UART_BIT_CLKS=217).
+   t1_soc_fpga_top #(.UART_BIT_CLKS(8)) dut (
+      .clk      (clk),
+      .reset_l  (reset_l),
+      .uart_rxd (uart_rxd),
+      .uart_txd (uart_txd),
+      .gpio_in  (gpio_in),
+      .gpio_out (gpio_out),
+      .led      (led)
    );
 
    // Count generated core-clock edges to verify the divider keeps
@@ -131,6 +142,16 @@ module tb_soc_fpga_top;
          fail("init_done_all not cleared during cold reset");
       if (led[3] === 1'b0 || led[4] === 1'b0)
          fail("status LEDs lit during cold reset");
+      if (uart_txd !== 1'b1)
+         fail("external UART TX not idle-high during reset");
+      if (gpio_out !== gpio_in)
+         fail("gpio_out does not mirror gpio_in");
+      gpio_in = 3'b010;
+      #1;
+      if (gpio_out !== 3'b010)
+         fail("gpio_out mirror failed on toggle");
+      gpio_in = 3'b101;
+      #1;
 
       // Release reset and exercise three during-boot reset pulses with
       // different hold lengths/phases, requiring core_clk continuity and
@@ -157,7 +178,7 @@ module tb_soc_fpga_top;
       hot_reset(19, 5, "post-boot reset B");
       wait_boot_pass("post-reset boot B");
 
-      $display("SOC FPGA TOP PASS: cold/hot/post-boot/repeated reset checks passed; final boot LED lit led=%b", led);
+      $display("SOC FPGA TOP PASS: cold/hot/post-boot/repeated reset checks + GPIO/UART pin checks passed; final boot LED lit led=%b", led);
       $finish;
    end
 

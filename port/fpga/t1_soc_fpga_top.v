@@ -7,8 +7,14 @@
 // with ECC_POLICY=ECC_NONE (low-cost FPGA bring-up; the on-chip memory
 // stub has no stored-sideband ECC backend) and attaches a tiny
 // synthesizable AXI4 line-RAM stub to the exported channel-0 AXI master
-// boundary.  UART TX/RX are looped back internally because the board
-// constraint file exposes only clk/reset/LEDs.  Channel 1 is unused.
+// boundary.  The boot self-test UART uses the internal TX->RX loopback
+// until the firmware reports PASS; from then on the SoC RXD input is
+// switched to the external board UART RX pin (P15) while TX always drives
+// the external TX pin (N16), enabling the polling console/boot monitor.
+// Three board buttons (G15/F15/G16, active-low) are exposed as gpio_in
+// and mirrored to PMOD0 outputs for board GPIO bring-up.  The board UART
+// uses 217 clocks/bit (115207 baud at the 25 MHz core clock, 0.006% from
+// 115200).  Channel 1 is unused.
 //
 // LED map (Tang Mega 138K Pro Dock, active-low):
 //   led[0] ~heartbeat[25]   ~1.3 s activity heartbeat at 25 MHz core_clk
@@ -23,9 +29,15 @@
 // line test executable on hardware and is NOT a full DDR controller.
 // =====================================================================
 
-module t1_soc_fpga_top (
+module t1_soc_fpga_top #(
+   parameter integer UART_BIT_CLKS = 217
+) (
    input  wire        clk,
    input  wire        reset_l,
+   input  wire        uart_rxd,
+   output wire        uart_txd,
+   input  wire [2:0]  gpio_in,
+   output wire [2:0]  gpio_out,
    output wire [5:0]  led
 );
 
@@ -54,7 +66,9 @@ module t1_soc_fpga_top (
       core_clk_r <= clk_div_r;
    end
 
-   wire        uart_loop;
+   wire        uart_txd_i;
+   wire        uart_rxd_soc;
+   reg         pass_seen, fail_seen;
    wire        status_we;
    wire [63:0] status_word;
    wire [1:0]  status_tid;
@@ -103,11 +117,18 @@ module t1_soc_fpga_top (
    wire         dram_sctag0_mecc_err_r2;
    wire         dram_sctag0_secc_err_r2;
 
-   t1_soc_top #(.ECC_POLICY(2)) soc (
+   // Boot self-test keeps the SoC UART in internal loopback; after firmware
+   // PASS, use the external RX pin for the console.  TX always drives the
+   // external board pin.  GPIO inputs are mirrored to PMOD0 outputs.
+   assign uart_rxd_soc = pass_seen ? uart_rxd : uart_txd_i;
+   assign uart_txd     = uart_txd_i;
+   assign gpio_out     = gpio_in;
+
+   t1_soc_top #(.ECC_POLICY(2), .UART_BIT_CLKS(UART_BIT_CLKS)) soc (
       .gclk                (core_clk),
       .reset_l             (reset_l),
-      .uart_rxd            (uart_loop),
-      .uart_txd            (uart_loop),
+      .uart_rxd            (uart_rxd_soc),
+      .uart_txd            (uart_txd_i),
       .status_we           (status_we),
       .status_word         (status_word),
       .status_tid          (status_tid),
@@ -226,7 +247,6 @@ module t1_soc_fpga_top (
    );
 
    // ---------------- status latches + LEDs ---------------------------
-   reg pass_seen, fail_seen;
    reg [25:0] heartbeat;
    always @(posedge core_clk or negedge reset_l) begin
       if (!reset_l) begin

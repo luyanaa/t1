@@ -42,6 +42,33 @@ properties.
   PID, R/real, VA[47:28], optional VA[27:22]/[21:16]/[15:13] via their
   V bits, and context when not real.
 
+## TLU descriptor bridge (first integration step)
+
+`port/rtl/t1_tsb_tlu_bridge.v` begins the single-outstanding TLU
+integration by wiring the existing TLU software-configured descriptor
+signals into the walker's `cfg_*` handshake:
+
+* base: `tlu_tsb_base_w2_d1[39:13]` -> `cfg_base16 = PA[39:4]` (low 9
+  bits zero-extended to the 16-byte TSB base);
+* context-config page size: `tlu_ctxt_cfg_w2[2:0]` when
+  `tlu_tsb_rd_ps0_sel` is set, else `tlu_ctxt_cfg_w2[5:3]` (same
+  selection as `tlu_mmu_ctl`'s `tsb_page_size_g`);
+* TSB size: `tlu_dtsb_size_w2` when `tlu_tsb_rd_ps0_sel`, else
+  `tlu_itsb_size_w2` (same selection as `tlu_mmu_ctl`'s `tsb_size`).
+  T1 size N corresponds to `2^(9+N)` 16-byte entries; the bridge derives
+  the index mask when `9+N <= TSB_IDX_W` (default `TSB_IDX_W=9`, i.e.
+  `tsb_size==0` / 512 entries).  Larger descriptors set
+  `desc_supported=0` and do not accept the request, exposing `fallback`
+  for the software trap path.
+
+Descriptor updates are stalled while the walker is busy and reloaded
+automatically once idle; a pending request is held off until the new
+descriptor has been latched.  The bridge keeps exactly one outstanding
+walk and exposes the walker memory/response interfaces for a future
+PCX/L2 requester connection.  It is **not yet instantiated inside
+`sparc.v`/`tlu.v`**: the remaining integration step is to connect the
+TLU miss request/response and a PCX/L2 TTE requester to this bridge.
+
 ## Verification
 
 * `tb_tsb_walker.v` (reference-MMU diff): 1000 random requests across
@@ -64,7 +91,15 @@ properties.
   transition only as specified, the result tag/data/hit are captured
   from the response and reference match function, and response/request
   outputs obey valid/ready backpressure.
-* Commands: `make -C port tsb-walker-unit` and
+* `tb_tsb_tlu_bridge.v` (`make -C port tsb-tlu-bridge-unit`) drives the
+  TLU descriptor signal names (context-config page sizes, TSB base,
+  D/I TSB sizes, ps0 select) and verifies descriptor auto-loading,
+  page-size/base switching, exact memory address generation, single
+  outstanding response behavior, descriptor-change deferral with a
+  second request held off while a walk is busy, and unsupported-size
+  fallback gating.
+* Commands: `make -C port tsb-walker-unit`,
+  `make -C port tsb-tlu-bridge-unit`, and
   `make -C port tsb-walker-formal` (the latter invokes `/opt/oss-cad-suite/bin/sby`).
 
 ## Honest limits / follow-ups
@@ -72,15 +107,15 @@ properties.
 * One direct-mapped 16-byte probe per request; no multi-level page walk,
   multi-TSB select, split-mode retry, or TSB cache.  Software still owns
   TTE replacement and TLB fill.
-* The block is not integrated into the `tlu`/`lsu` miss path; a future
-  integration still needs: I-TLB/D-TLB/thread miss arbitration; PCX/L2
-  memory request port for TTE coherency; permission/trap fallback;
+* The bridge consumes the existing software TSB/context-config register
+  signals, but is not yet instantiated in the `tlu`/`lsu` miss path; the
+  actual integration still needs: I-TLB/D-TLB/thread miss arbitration;
+  PCX/L2 memory request port for TTE coherency; permission/trap fallback;
   demap/context-change invalidation of in-flight refills; memory-error
   and trap fallback; per-thread outstanding state if SMT concurrency is
-  enabled; and TSB base/size/page-size wiring from the existing software
-  TSB/context-config CSRs (`tlu_ctxt_cfg_w2`, TSB base/size registers).
+  enabled; and wiring the TLU miss request/response to the bridge.
   The first integration target remains a single outstanding walk driven
-  by a software-configured TSB descriptor, with unsupported or missed
+  by the software-configured TSB descriptor, with unsupported or missed
   cases falling back to the existing software trap path.
 * The hash/index formula is a documented local ABI for this standalone
   test harness (now page-size aware), not a claim about Sun's hardware

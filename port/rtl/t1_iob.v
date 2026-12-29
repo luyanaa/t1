@@ -83,7 +83,9 @@
 //     plus last-delivered register let firmware observe completion.
 // =====================================================================
 
-module t1_iob (
+module t1_iob #(
+   parameter integer UART_BIT_CLKS = 8
+) (
    input          clk,
    input          rst_l,
 
@@ -669,7 +671,7 @@ module t1_iob (
    wire [63:0] uart_rxstat;
    wire        uart_irq;
 
-   t1_uart u_uart (
+   t1_uart #(.BIT_CLKS(UART_BIT_CLKS)) u_uart (
       .clk     (clk),
       .rst_l   (rst_l),
       .wr_en   (uart_wr_en),

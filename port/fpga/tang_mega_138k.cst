@@ -21,3 +21,25 @@ IO_PORT "led[4]" IO_TYPE=LVCMOS33 DRIVE=8;
 IO_LOC "led[5]" N23;
 IO_PORT "led[5]" IO_TYPE=LVCMOS33 DRIVE=8;
 CLOCK_LOC "core_clk" BUFG;
+
+// External UART (Sipeed Tang Mega 138K Pro Dock USB-UART bridge)
+IO_LOC "uart_rxd" P15;
+IO_PORT "uart_rxd" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC "uart_txd" N16;
+IO_PORT "uart_txd" IO_TYPE=LVCMOS33 DRIVE=8;
+
+// Onboard buttons G15/F15/G16 (active-low) -> gpio_in[2:0]
+IO_LOC "gpio_in[0]" G15;
+IO_PORT "gpio_in[0]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC "gpio_in[1]" F15;
+IO_PORT "gpio_in[1]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC "gpio_in[2]" G16;
+IO_PORT "gpio_in[2]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+// PMOD0 header outputs T24/R17/L24 -> gpio_out[2:0] (mirrors gpio_in)
+IO_LOC "gpio_out[0]" T24;
+IO_PORT "gpio_out[0]" IO_TYPE=LVCMOS33 DRIVE=8;
+IO_LOC "gpio_out[1]" R17;
+IO_PORT "gpio_out[1]" IO_TYPE=LVCMOS33 DRIVE=8;
+IO_LOC "gpio_out[2]" L24;
+IO_PORT "gpio_out[2]" IO_TYPE=LVCMOS33 DRIVE=8;

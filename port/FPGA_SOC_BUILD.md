@@ -19,7 +19,8 @@ pin constraint file (`port/fpga/tang_mega_138k.cst`):
 | `make -C port soc-pnr` | `nextpnr-himbaechel` timing-driven place-and-route + timing analysis (SDC 40 ns `core_clk`) |
 | `make -C port soc-bitstream` | `gowin_pack` `t1_soc.fs` bitstream |
 | `make -C port soc-fpga` | alias for `soc-bitstream` |
-| `make -C port soc-fpga-sim` | simulate the board wrapper + on-chip AXI stub through the boot image (LED PASS latch) |
+| `make -C port soc-fpga-sim` | simulate board wrapper + on-chip AXI stub through boot/reset/GPIO pin checks |
+| `make -C port soc-fpga-board-io` | one-boot external UART banner/prompt + `status` command and GPIO mirror simulation |
 | `make -C port soc-fpga-gl-reset-sim` | post-synthesis mapped-netlist smoke test: cold/hot/repeated reset with `core_clk` continuity check |
 | `make -C port frf-audit` | FRF Xilinx/Gowin synthesis + storage/control/read-reachability audit |
 
@@ -37,9 +38,13 @@ the same `SOC_FPGA_SMT` configuration.
 `ECC_POLICY=ECC_NONE` for the low-cost FPGA bring-up path) and attaches
 a small synthesizable AXI4 line-RAM stub (`t1_soc_axi_ram`, 32 x 64B
 direct-mapped lines, 4-beat INCR bursts, OKAY responses) to the exported
-channel-0 AXI4 master.  Channel 1 is tied off.  UART TX/RX are looped
-back internally because the board constraints expose only `clk`,
-`reset_l` and `led[5:0]`.
+channel-0 AXI4 master.  Channel 1 is tied off.  The wrapper exposes the
+board external UART pins (`uart_rxd` P15, `uart_txd` N16) and GPIO
+interfaces (`gpio_in[2:0]` from buttons G15/F15/G16, `gpio_out[2:0]` on
+PMOD0 T24/R17/L24); UART RX is internally looped to TX during the boot
+self-test and switches to the external RX pin after firmware PASS, while
+TX always drives the external pin.  The board UART uses
+`UART_BIT_CLKS=217` (115207 baud at 25 MHz, 0.006% from 115200).
 
 The board P16 input is 50 MHz.  A toggle flop `clk_div_r` divides it
 by two and a second flop `core_clk_r` resamples it to drive the kept
@@ -79,6 +84,31 @@ keep toggling, `arst_sync[0]` and the downstream reset stage
 `arst_sync[1]` to assert/release, and the mapped `init_done_all` reset
 initialization-complete signal to clear and reassert while the divider
 flops have no reset pin.
+
+### Board hardware acceptance checklist (requires the physical board)
+
+These checks are intentionally listed for the real-board bring-up and
+are not claimed as executed in this environment:
+
+1. Power-on cold boot from unprogrammed/configured flash: confirm `clk`
+   P16 is 50 MHz, `core_clk` 25 MHz, GSR/initial state gives a running
+   divider, and LED heartbeat toggles.
+2. External UART (P15 RXD / N16 TX, 115207 baud 8N1): after boot PASS
+   observe `T1FW` banner and `> ` prompt, send `version` → `fw v0.1`,
+   `status` → `selftest=PASS`, `help`, and unknown-command response;
+   verify reset re-prints the banner after every reset.
+3. Reset button K16 / external reset input: pulse at different phases
+   relative to the 50 MHz clock, hold short and long pulses (>=80 ns
+   synchronous assertion requirement), reset during boot and after
+   firmware PASS, and confirm LEDs/UART recover each time.
+4. GPIO: press each button G15/F15/G16 (active low) and observe the
+   corresponding `gpio_out[0..2]` on PMOD0 pins T24/R17/L24 mirror the
+   input; release and verify return high.
+5. Repeated reset + UART console after PASS: confirm PASS LED relights
+   and the console responds again without reprogramming the FPGA.
+6. Optional manual watchdog/scope check: verify no X/glitch on reset
+   release and that thermal/power behavior is nominal (not a substitute
+   for vendor timing/PVT signoff).
 
 * `led[0]` heartbeat ~1.3 s toggle (active-low, 25 MHz core_clk)
 * `led[1]` `soc_fatal` fail-stop indicator lit
@@ -223,13 +253,13 @@ idct/FRF memory conversions, `-nowidelut` and `--sync-reset`) reports:
 
 | item | count |
 |---|---|
-| LUT1 / LUT2 / LUT3 / LUT4 | 121 / 8,360 / 32,521 / 32,505 (73,507 total) |
-| ALU | 5,800 |
+| LUT1 / LUT2 / LUT3 / LUT4 | 121 / 8,425 / 32,364 / 32,666 (73,576 total) |
+| ALU | 5,809 |
 | MUX2_LUT5 / LUT6 / LUT7 / LUT8 | 0 / 0 / 0 / 0 |
 | DFF family | 33,206 (8,722 DFF + 2 DFFN + 684 DFFNE + 23,657 DFFRE + 141 DFFSE; 0 DFFCE / 0 DFFPE) |
 | RAM16SDP4 | 223 |
 | SDPX9B / SPX9 BSRAM | 123 / 0 (123 total of 340) |
-| JSON top cells | 116,330 |
+| JSON top cells | 116,416 |
 
 Compared with the pre-fix SMT1 synthesis (111,194 LUT1-4 cells +
 20,435 wide mux cells, 61,153 FF, 1,951 `RAM16SDP4`, 155 BSRAM), the
@@ -243,8 +273,11 @@ packing.  The final tree adds LUT logic for the R39 838-word Boot
 ROM/thread-control plus the FRF 2-bank synchronous-read remap (3 SPX9
 -> 4 SDPX9B + 1 BSRAM), the free-running divider reset fix, and the
 ECC CE correction plumbing; the board `ECC_NONE` build folds the
-corrected-data path to raw data, so DFF count stays 33,206.  An SMT4
-synthesis was previously measured over the 138K LUT budget; the board
+corrected-data path to raw data, so DFF count stays 33,206.  The
+external UART/GPIO pin support and RX mux add +69 LUTs / +9 ALU and 8
+extra IOBs (P15/N16 UART, G15/F15/G16 buttons, T24/R17/L24 PMOD) while
+DFF and BSRAM counts remain unchanged.  An SMT4 synthesis was previously
+measured over the 138K LUT budget; the board
 flow pins `SOC_FPGA_SMT=1` (the real round-36 SMT1 IRF sizing), while
 SMT1/SMT4 behavioural regressions remain separate.
 
@@ -254,22 +287,23 @@ The initial round-38 P&R used the pre-R39 two-flop wrapper netlist and
 reported setup closure at 25 MHz but 100 hold/min violations on the
 FRF `regfile` SPX9 `ADB` paths.  The round-38 follow-up replaced the
 FRF memory inference with the even/odd `SDPX9B` bank model.  The final
-post-review rebuild uses the current tree (including R39 Boot
-ROM/thread-control, the free-running divider reset fix and the ECC CE
-correction plumbing; the board `ECC_NONE` build folds the corrected
-path to raw data).  It uses the fresh `make -C port soc-synth` netlist
-copied to `/tmp/opencode/reviewfix_pnr/soc_fpga.json` and the exact
-Makefile `nextpnr-himbaechel` recipe:
+post-R42 board-tree rebuild uses the current tree (including R39 Boot
+ROM/thread-control, the free-running divider reset fix, the ECC CE
+correction plumbing and the external UART/GPIO board pins; the board
+`ECC_NONE` build folds the corrected path to raw data).  It uses the
+fresh `make -C port soc-synth` netlist copied to
+`/tmp/opencode/r42_pnr/soc_fpga.json` and the exact Makefile
+`nextpnr-himbaechel` recipe:
 
 ```
 nextpnr-himbaechel --device GW5AST-LV138FPG676AC1/I0 \
   --vopt family=GW5AST-138C --vopt disable_gp_clock_routing \
-  --json /tmp/opencode/reviewfix_pnr/soc_fpga.json \
+  --json /tmp/opencode/r42_pnr/soc_fpga.json \
   --vopt cst=/home/yanlu/t1/port/fpga/tang_mega_138k.cst \
   --sdc=/home/yanlu/t1/port/fpga/tang_mega_138k.sdc \
-  --write /tmp/opencode/reviewfix_pnr/soc_fpga.pnr.json \
-  --log /tmp/opencode/reviewfix_pnr/pnr.log --threads 16 \
-  --report /tmp/opencode/reviewfix_pnr/soc_fpga.report.json \
+  --write /tmp/opencode/r42_pnr/soc_fpga.pnr.json \
+  --log /tmp/opencode/r42_pnr/pnr.log --threads 16 \
+  --report /tmp/opencode/r42_pnr/soc_fpga.report.json \
   --placer heap --placer-heap-beta 0.5 --placer-heap-no-ctrl-set \
   --freq 50 --timing-allow-fail --router router2 \
   --placer-heap-cell-placement-timeout 130000 --parallel-refine
@@ -281,26 +315,35 @@ flags.  `port/fpga/tang_mega_138k.cst` appends
 constrains `core_clk` to 25 MHz (40 ns); `--freq 50` constrains the
 input clock (`clk_IBUF_I_O`) to 50 MHz.
 
-Final post-review P&R results (`/tmp/opencode/reviewfix_pnr/pnr.out`,
-exit 0):
-* HeAP placer 443.63 s (strict legalisation 211.39 s), parallel
-  refinement 245.64 s, Router2 650.15 s (86 iterations) with 0 overused
+Final post-R42 board-tree P&R results
+(`/tmp/opencode/r42_pnr/pnr.out`, exit 0):
+* HeAP placer 549.47 s (strict legalisation 322.50 s), parallel
+  refinement 251.43 s, Router2 666.49 s (31 iterations) with 0 overused
   arcs, overuse=0, archfail=0, 0 warnings and 0 errors; 1 BUFG used and
   generated clock routed on the global clock spine.
-* Packed utilisation (`soc_fpga.report.json`): LUT4 90,275 / 138,240
-  (65.3%), ALU 6,184 / 103,680, DFF 33,206 / 138,240, RAM16SDP4 223 /
-  17,280, BSRAM 123 / 340, MUX2_LUT5/6/7/8 = 0, BUFG 1/1.
+* Packed utilisation (`soc_fpga.report.json`): LUT4 90,309 / 138,240
+  (65.3%), ALU 6,194 / 103,680, DFF 33,206 / 138,240, IOB 16 / 324,
+  RAM16SDP4 223 / 17,280, BSRAM 123 / 340, MUX2_LUT5/6/7/8 = 0,
+  BUFG 1/1.
 * Timing analysis after routing:
-  * `core_clk` (25 MHz / 40 ns): 35.62 MHz (PASS at 25.00 MHz).
+  * `core_clk` (25 MHz / 40 ns): 35.65 MHz (PASS at 25.00 MHz).
   * `clk_IBUF_I_O` (50 MHz input): 1018.33 MHz (PASS at 50.00 MHz).
   * Hold/min analysis: 0 violations (no min-delay warnings; the previous
     100 FRF `ADB` warnings are eliminated by the `SDPX9B` bank remap).
 * Bitstream: `gowin_pack -d GW5AST-138C -o t1_soc.fs
   soc_fpga.pnr.json` (the `make -C port soc-bitstream` recipe), exit 0
-  (`/tmp/opencode/reviewfix_bitstream.log`): `t1_soc.fs` is 40,631,387 bytes.
+  (`/tmp/opencode/r42_bitstream.log`): `t1_soc.fs` is 40,675,585 bytes.
+* External UART/GPIO simulation (`make -C port soc-fpga-board-io`,
+  `/tmp/opencode/r42_soc_fpga_board_io.log`): one cold boot with
+  `UART_BIT_CLKS` overridden to 8 for RTL speed (the synthesized board
+  default is 217), GPIO mirror check, external UART banner/prompt
+  (`tx_n=12`), an external-RX `status` command echoed and answered with
+  `selftest=PASS` + prompt (`tx_n=37`); exit 0,
+  `SOC FPGA BOARD IO PASS`.
 * Wrapper reset/boot simulation (`make -C port soc-fpga-sim`, behavioral
-  core + FPGA module wrappers + on-chip AXI stub): exit 0
-  (`/tmp/opencode/r41_soc_fpga_sim.log`): cold start + three
+  core + FPGA module wrappers + on-chip AXI stub, UART bit clocks
+  overridden to 8 for RTL speed): exit 0
+  (`/tmp/opencode/r42_soc_fpga_sim.log`): cold start + three
   during-boot resets + two post-boot hot resets at different phases/hold
   lengths all passed with `init_done_all` reassertion and complete boot
   PASS after each hot reset; final
@@ -309,7 +352,7 @@ exit 0):
   board timing simulation).
 * Post-synthesis mapped-netlist reset smoke test
   (`make -C port soc-fpga-gl-reset-sim`, log
-  `/tmp/opencode/r41_gl_reset.log`): exit 0,
+  `/tmp/opencode/r42_gl_reset.log`): exit 0,
   `GL RESET PASS: mapped netlist cold/hot/repeated reset
   arst_sync0/1+init_done edges=206`.  The test checks mapped
   `arst_sync[0]`, downstream `arst_sync[1]`, `init_done_all`, and
@@ -318,19 +361,26 @@ exit 0):
 
 ## 4. Scope and honest limits
 
-* The board wrapper has only the Tang Mega 138K constraint pins
-  (`clk` 50 MHz on P16, reset K16, LEDs R26/J14/L20/M25/N21/N23); UART
-  is internally looped back for the self-test and AXI memory is the
-  on-chip 32-line stub, not an external DDR controller/PHY.  The
-  bitstream and timing are verified at the netlist/bitstream file level;
-  no physical board programming or on-board UART console capture was
-  performed in this environment.
+* The board wrapper exposes the Tang Mega 138K Pro Dock pins: `clk`
+  50 MHz on P16, reset K16, LEDs R26/J14/L20/M25/N21/N23, external
+  UART RX/TX on P15/N16, onboard user buttons G15/F15/G16 as
+  `gpio_in[2:0]`, and PMOD0 outputs T24/R17/L24 as `gpio_out[2:0]`
+  (mirrors `gpio_in`).  UART TX always drives the external pin; RX uses
+  the internal loopback during the boot self-test and switches to the
+  external P15 pin after firmware PASS (`pass_seen`).  The board UART
+  uses `UART_BIT_CLKS=217`, i.e. 115207 baud at the 25 MHz core clock
+  (0.006% from 115200).  AXI memory is still the on-chip 32-line stub,
+  not an external DDR controller/PHY.  The bitstream and timing are
+  verified at the netlist/bitstream file level; no physical board
+  programming or on-board UART console capture was performed here.
 * Timing closure is for the 25 MHz generated `core_clk` (50 MHz board
   input divided by 2), not for a 50 MHz SoC clock.  In the final
-  post-review rebuild nextpnr reports setup PASS on both clocks
-  (`core_clk` 35.62 MHz >= 25 MHz, input 1018.33 MHz >= 50 MHz) and
+  post-R42 board-tree rebuild nextpnr reports setup PASS on both clocks
+  (`core_clk` 35.65 MHz >= 25 MHz, input 1018.33 MHz >= 50 MHz) and
   0 hold/min violations; this is still a single-corner GW5AST-138C
   nextpnr timing model, not vendor timing signoff or PVT-corner closure.
+  The new UART/GPIO pins are constrained in the CST and included in the
+  rebuilt bitstream (IOB 16/324).
 * `--sync-reset` matches this board SoC's reset-synchronized contract
   and is not a change to the compiled behavioral reset semantics.
   Board `reset_l` must be held low for at least 2 `core_clk` edges

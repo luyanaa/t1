@@ -34,7 +34,10 @@
 
 module t1_soc_top #(
    // 0 = ECC_STORED_SIDEBAND, 1 = ECC_CONTROLLER, 2 = ECC_NONE
-   parameter integer ECC_POLICY = 0
+   parameter integer ECC_POLICY = 0,
+   // UART clocks per bit (default 8 for short simulation loops; board
+   // wrapper overrides for 115200 baud at 25 MHz)
+   parameter integer UART_BIT_CLKS = 8
 ) (
    input              gclk,
    input              reset_l,
@@ -210,7 +213,7 @@ module t1_soc_top #(
    wire         dram_sctag0_mecc_err_r2;
    wire         dram_sctag0_secc_err_r2;
 
-   t1_iob u_iob (
+   t1_iob #(.UART_BIT_CLKS(UART_BIT_CLKS)) u_iob (
       .clk                    (gclk),
       .rst_l                  (cmp_grst_l),
       .spc_pcx_req_pq         (spc_pcx_req_pq),
