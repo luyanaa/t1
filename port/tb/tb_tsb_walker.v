@@ -19,15 +19,24 @@ module tb_tsb_walker;
    reg rst_l = 1'b0;
    always #5 clk = ~clk;
 
+   reg              cfg_we = 1'b0;
+   wire             cfg_ready;
+   reg  [35:0]      cfg_base16 = TSB_BASE16;
+   reg  [IDX_W-1:0] cfg_mask = {IDX_W{1'b1}};
+   reg  [2:0]       cfg_pgsz = 3'b000;
+
    reg              req_valid = 1'b0;
    wire             req_ready;
    reg  [47:0]      req_va = 48'd0;
-   reg  [2:0]       req_pgsz = 3'b000;
    reg  [12:0]      req_ctxt = 13'd0;
    reg  [2:0]       req_pid = 3'd0;
    reg              req_real = 1'b0;
-   reg  [35:0]      req_tsb_base16 = TSB_BASE16;
-   reg  [IDX_W-1:0] req_tsb_mask = {IDX_W{1'b1}};
+
+   // Mirrors of the software-programmed descriptor (for the reference MMU).
+   reg  [35:0]      cur_base16 = TSB_BASE16;
+   reg  [IDX_W-1:0] cur_mask = {IDX_W{1'b1}};
+   reg  [2:0]       cur_pgsz = 3'b000;
+   reg  [35:0]      exp_mem_addr16 = 36'd0;
 
    wire             mem_req;
    reg              mem_gnt = 1'b0;
@@ -44,11 +53,11 @@ module tb_tsb_walker;
 
    t1_tsb_walker #(.TSB_IDX_W(IDX_W)) dut (
       .clk(clk), .rst_l(rst_l),
+      .cfg_we(cfg_we), .cfg_ready(cfg_ready),
+      .cfg_base16(cfg_base16), .cfg_mask(cfg_mask), .cfg_pgsz(cfg_pgsz),
       .req_valid(req_valid), .req_ready(req_ready),
-      .req_va(req_va), .req_pgsz(req_pgsz), .req_ctxt(req_ctxt),
-      .req_pid(req_pid),
-      .req_real(req_real), .req_tsb_base16(req_tsb_base16),
-      .req_tsb_mask(req_tsb_mask),
+      .req_va(req_va), .req_ctxt(req_ctxt), .req_pid(req_pid),
+      .req_real(req_real),
       .mem_req(mem_req), .mem_gnt(mem_gnt), .mem_addr16(mem_addr16),
       .mem_rvalid(mem_rvalid), .mem_tag(mem_tag), .mem_data(mem_data),
       .rsp_valid(rsp_valid), .rsp_ready(rsp_ready), .rsp_hit(rsp_hit),
@@ -187,6 +196,31 @@ module tb_tsb_walker;
       end
    endfunction
 
+   // Program the software-configured TSB descriptor through the
+   // cfg_we/cfg_ready handshake (only legal while idle).
+   task cfg_write;
+      input [35:0] base16;
+      input [IDX_W-1:0] mask;
+      input [2:0] pgsz;
+      integer t;
+      begin
+         @(negedge clk);
+         cfg_base16 = base16;
+         cfg_mask   = mask;
+         cfg_pgsz   = pgsz;
+         cfg_we     = 1'b1;
+         t = 0;
+         while (!cfg_ready && t < 100) begin @(posedge clk); t = t + 1; end
+         if (!cfg_ready) fail("cfg_ready timeout");
+         @(posedge clk); // descriptor accepted at this edge
+         @(negedge clk);
+         cfg_we = 1'b0;
+         cur_base16 = base16;
+         cur_mask   = mask;
+         cur_pgsz   = pgsz;
+      end
+   endtask
+
    // ------------------------------------------------
    // per-request driver/checker
    // ------------------------------------------------
@@ -208,18 +242,14 @@ module tb_tsb_walker;
       reg        held_hit;
       reg        hit_case;
       begin
-         // random request (page size sampled; VA low offset bits arbitrary)
+         // random request; page size comes from the configured descriptor
+         // (never from the miss VA), VA low offset bits arbitrary
          va       = {$random(seed), $random(seed)};
          ctxt     = $random(seed) & 13'h1FFF;
          pid      = $random(seed) & 3'h7;
          real_bit = $random(seed) & 1;
-         case ($random(seed) & 3)
-            0: pgsz = 3'b000; // 8 KiB
-            1: pgsz = 3'b001; // 64 KiB
-            2: pgsz = 3'b011; // 4 MiB
-            3: pgsz = 3'b101; // 256 MiB
-         endcase
-         idx      = ref_index(va, ctxt, req_tsb_mask, pgsz);
+         pgsz     = cur_pgsz;
+         idx      = ref_index(va, ctxt, cur_mask, pgsz);
          hit_case = $random(seed) & 1;
 
          if (hit_case) begin
@@ -249,14 +279,13 @@ module tb_tsb_walker;
 
          // drive request
          @(negedge clk);
-         req_va       = va;
-         req_pgsz     = pgsz;
-         req_ctxt     = ctxt;
-         req_pid      = pid;
-         req_real     = real_bit;
-         req_tsb_mask = {IDX_W{1'b1}};
-         req_valid    = 1'b1;
-         rsp_ready    = 1'b0;
+         req_va    = va;
+         req_ctxt  = ctxt;
+         req_pid   = pid;
+         req_real  = real_bit;
+         exp_mem_addr16 = cur_base16 + idx;
+         req_valid = 1'b1;
+         rsp_ready = 1'b0;
 
          t = 0;
          while (!req_ready && t < 100) begin @(posedge clk); t = t + 1; end
@@ -265,8 +294,8 @@ module tb_tsb_walker;
          @(negedge clk);
          req_valid = 1'b0;
 
-         // expected address = base + index
-         exp_addr16 = TSB_BASE16 + idx;
+         // expected address = configured base + index
+         exp_addr16 = cur_base16 + idx;
 
          // wait for response and hold under backpressure
          t = 0;
@@ -318,7 +347,9 @@ module tb_tsb_walker;
       reg [63:0] tag64, data64;
       integer t;
       begin
-         idx = ref_index(va, ctxt, {IDX_W{1'b1}}, pgsz);
+         if (cur_pgsz !== pgsz)
+            fail("fixed probe page size does not match descriptor");
+         idx = ref_index(va, ctxt, cur_mask, pgsz);
          tag_ref = make_tag(va, ctxt, pid, real_bit, 1'b1, pgsz);
          tag64  = {5'b0, tag_ref};
          data64 = {$random(seed), $random(seed)};
@@ -326,9 +357,8 @@ module tb_tsb_walker;
          tsb_data[idx] = data64;
          @(negedge clk);
          req_va = va; req_ctxt = ctxt; req_pid = pid;
-         req_real = real_bit; req_pgsz = pgsz;
-         req_tsb_base16 = TSB_BASE16;
-         req_tsb_mask = {IDX_W{1'b1}};
+         req_real = real_bit;
+         exp_mem_addr16 = cur_base16 + idx;
          req_valid = 1'b1; rsp_ready = 1'b0;
          t = 0;
          while (!req_ready && t < 100) begin @(posedge clk); t = t + 1; end
@@ -354,14 +384,82 @@ module tb_tsb_walker;
       end
    endtask
 
+   // Descriptor write while a walk is outstanding must be ignored: the
+   // in-flight request and subsequent requests keep the old descriptor.
+   task test_cfg_busy_ignored;
+      reg [47:0] va;
+      reg [12:0] ctxt;
+      reg [2:0]  pid;
+      reg        real_bit;
+      reg [IDX_W-1:0] idx;
+      reg [58:0] tag_ref;
+      reg [63:0] tag64, data64;
+      integer t;
+      begin
+         cfg_write(TSB_BASE16, {IDX_W{1'b1}}, 3'b000);
+         va = 48'h0000_4567_89AB;
+         ctxt = 13'h0015;
+         pid = 3'd1;
+         real_bit = 1'b0;
+         idx = ref_index(va, ctxt, cur_mask, cur_pgsz);
+         tag_ref = make_tag(va, ctxt, pid, real_bit, 1'b1, cur_pgsz);
+         tag64 = {5'b0, tag_ref};
+         data64 = {$random(seed), $random(seed)};
+         tsb_tag[idx]  = tag64;
+         tsb_data[idx] = data64;
+         @(negedge clk);
+         req_va = va; req_ctxt = ctxt; req_pid = pid; req_real = real_bit;
+         exp_mem_addr16 = cur_base16 + idx;
+         req_valid = 1'b1; rsp_ready = 1'b0;
+         t = 0;
+         while (!req_ready && t < 100) begin @(posedge clk); t = t + 1; end
+         if (!req_ready) fail("cfg-busy req_ready timeout");
+         @(posedge clk);
+         @(negedge clk);
+         req_valid = 1'b0;
+
+         // now busy in S_MREQ/S_MWAIT: pulse a would-be descriptor update
+         t = 0;
+         while (!mem_req && t < 50) begin @(posedge clk); t = t + 1; end
+         if (!mem_req) fail("cfg-busy mem_req not asserted");
+         @(negedge clk);
+         cfg_base16 = cur_base16 + 36'h100;
+         cfg_mask   = {IDX_W{1'b0}};
+         cfg_pgsz   = 3'b101;
+         cfg_we     = 1'b1;
+         @(posedge clk);
+         if (cfg_ready !== 1'b0)
+            fail("cfg_ready asserted while walk outstanding");
+         @(negedge clk);
+         cfg_we = 1'b0;
+         cfg_base16 = cur_base16;
+         cfg_mask   = cur_mask;
+         cfg_pgsz   = cur_pgsz;
+
+         t = 0;
+         while (!rsp_valid && t < 200) begin @(posedge clk); t = t + 1; end
+         if (!rsp_valid) fail("cfg-busy rsp_valid timeout");
+         if (rsp_hit !== 1'b1) fail("cfg-busy in-flight response missed");
+         if (rsp_tte_tag !== tag_ref) fail("cfg-busy in-flight tag mismatch");
+         @(negedge clk);
+         rsp_ready = 1'b1;
+         @(posedge clk);
+         @(negedge clk);
+         rsp_ready = 1'b0;
+         req_va = 48'd0;
+
+         // old descriptor must still be active on the next request
+         do_fixed_request(va, ctxt, pid, real_bit, 3'b000, 1'b1);
+      end
+   endtask
+
    // verify memory address on each granted request
    always @(posedge clk) begin
       if (rst_l && mem_req && mem_gnt) begin
-         if ((mem_addr16 < TSB_BASE16) ||
-             (mem_addr16 >= TSB_BASE16 + ENTRIES)) begin
+         if (mem_addr16 !== exp_mem_addr16) begin
             addr_err_seen = addr_err_seen + 1;
-            $display("TSB WALKER FAIL: mem_addr16=%h base=%h",
-                     mem_addr16, TSB_BASE16);
+            $display("TSB WALKER FAIL: mem_addr16=%h expected=%h",
+                     mem_addr16, exp_mem_addr16);
          end
       end
    end
@@ -377,31 +475,47 @@ module tb_tsb_walker;
       rst_l = 1'b1;
       repeat (3) @(posedge clk);
 
-      // Page-size-aware index: different offsets within one large page
-      // must select the same TSB slot and hit the same TTE.
-      // 64 KiB page: vary bits [15:13] (which the old 8 KiB-only hash
-      // used for indexing) while keeping page number constant.
+      // Descriptor-driven page-size probes: the page size is configured
+      // by software in the TSB descriptor, never inferred from the miss
+      // VA.  Different offsets within one large page must select the same
+      // TSB slot and hit the same TTE with one descriptor.
+      cfg_write(TSB_BASE16, {IDX_W{1'b1}}, 3'b001); // 64 KiB
       do_fixed_request(48'h0000_2345_0123, 13'h0011, 3'd2, 1'b0,
                        3'b001, 1'b1);
       do_fixed_request(48'h0000_2345_E456, 13'h0011, 3'd2, 1'b0,
                        3'b001, 1'b1);
-      // 4 MiB page: vary bits [21:13] within the same 4 MiB page.
+      cfg_write(TSB_BASE16, {IDX_W{1'b1}}, 3'b011); // 4 MiB
       do_fixed_request(48'h0000_4040_0123, 13'h0022, 3'd3, 1'b0,
                        3'b011, 1'b1);
       do_fixed_request(48'h0000_405F_E456, 13'h0022, 3'd3, 1'b0,
                        3'b011, 1'b1);
-      // 256 MiB page: vary bits [27:13] within the same 256 MiB page.
+      cfg_write(TSB_BASE16, {IDX_W{1'b1}}, 3'b101); // 256 MiB
       do_fixed_request(48'h0000_8000_0123, 13'h0033, 3'd4, 1'b0,
                        3'b101, 1'b1);
       do_fixed_request(48'h0000_8FFF_E456, 13'h0033, 3'd4, 1'b0,
                        3'b101, 1'b1);
 
-      for (i = 0; i < 1000; i = i + 1)
+      // Same miss VA under two descriptor page sizes must select the
+      // descriptor-configured hash (proving pgsz is not derived from VA):
+      // run 250 random probes per configured page size.
+      cfg_write(TSB_BASE16, {IDX_W{1'b1}}, 3'b000);
+      for (i = 0; i < 250; i = i + 1)
          do_request(i);
+      cfg_write(TSB_BASE16, {IDX_W{1'b1}}, 3'b001);
+      for (i = 250; i < 500; i = i + 1)
+         do_request(i);
+      cfg_write(TSB_BASE16, {IDX_W{1'b1}}, 3'b011);
+      for (i = 500; i < 750; i = i + 1)
+         do_request(i);
+      cfg_write(TSB_BASE16, {IDX_W{1'b1}}, 3'b101);
+      for (i = 750; i < 1000; i = i + 1)
+         do_request(i);
+
+      test_cfg_busy_ignored();
 
       if (addr_err_seen != 0) errors = errors + addr_err_seen;
       if (errors == 0)
-         $display("TSB WALKER PASS: 1000 random TTE probes match reference MMU; protocol/backpressure OK");
+         $display("TSB WALKER PASS: 1000 random TTE probes across all descriptor page sizes match reference MMU; protocol/backpressure OK");
       else
          $display("TSB WALKER FAIL: errors=%0d", errors);
       $finish;

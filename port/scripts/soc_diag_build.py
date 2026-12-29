@@ -66,9 +66,11 @@ def main():
 
     obj = os.path.join(outdir, "diag.o")
     elf = os.path.join(outdir, "diag.elf")
-    subprocess.run([build_diag.ASSEMBLER, build_diag.AS_ARCH,
-                    os.path.join(HERE, "t1boot_min.s"), pp_file, "-o", obj],
-                   check=True)
+    asm_flags = [build_diag.ASSEMBLER, build_diag.AS_ARCH]
+    if "SOC_DIAG_ECC_TRAPS" in defines:
+        asm_flags += ["--defsym", "SOC_DIAG_ECC_TRAPS=1"]
+    subprocess.run(asm_flags + [os.path.join(HERE, "t1boot_min.s"),
+                                pp_file, "-o", obj], check=True)
     subprocess.run(["sparc64-linux-gnu-ld", "-T",
                     os.path.join(HERE, "soc_diag.ld"), obj, "-o", elf],
                    check=True)

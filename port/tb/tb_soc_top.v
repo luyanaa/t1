@@ -193,10 +193,25 @@ module tb_soc_top #(
    reg [63:0] preload_data;
    reg [1023:0] preload_file;
    integer preload_fd, preload_rc, preload_n;
+   reg allow_dram_read_err;
+   reg [39:0] ras_flip_addr;
+   reg [31:0] ras_flip_mask;
+   reg [39:0] watch_aw_addr;
+   reg watch_aw_en;
+   integer watch_aw_expected;
+   integer watch_aw_cnt;
+   reg [39:0] watch_ar_addr;
+   reg watch_ar_en;
+   integer watch_ar_expected;
+   integer watch_ar_cnt;
+   reg [39:0] diag_dump_base;
+   reg diag_dump_en;
+   integer diag_i;
+   reg [63:0] diag_dump_val;
 
    wire any_error = m0_wr_fatal || m0_addr_err || m0_proto_err || m0_wr_err ||
                     m1_wr_fatal || m1_addr_err || m1_proto_err || m1_wr_err ||
-                    dram_read_err || soc_fatal;
+                    (dram_read_err && !allow_dram_read_err) || soc_fatal;
 
    initial begin
       cycles = 0;
@@ -204,6 +219,10 @@ module tb_soc_top #(
       r_beat_cnt = 0; r_last_cnt = 0; b_cnt = 0;
       pass_seen = 1'b0; fail_seen = 1'b0;
       diag_mode = $test$plusargs("diag_mode");
+      allow_dram_read_err = $test$plusargs("allow_dram_read_err") ? 1'b1 : 1'b0;
+      watch_aw_en = 1'b0; watch_aw_expected = 0; watch_aw_cnt = 0;
+      watch_ar_en = 1'b0; watch_ar_expected = 0; watch_ar_cnt = 0;
+      diag_dump_en = 1'b0; diag_dump_base = 40'd0; diag_dump_val = 64'd0;
       preload_n = 0;
       if ($value$plusargs("preload=%s", preload_file)) begin
          preload_fd = $fopen(preload_file, "r");
@@ -222,6 +241,24 @@ module tb_soc_top #(
       if (preload_n != 0)
          $display("TB: preloaded %0d DRAM words from %0s", preload_n,
                   preload_file);
+      if ($value$plusargs("ras_flip_addr=%h", ras_flip_addr)) begin
+         if (!$value$plusargs("ras_flip_mask=%h", ras_flip_mask))
+            ras_flip_mask = 32'h0000_0001;
+         l2mem_ch0.mem_flip(ras_flip_addr, ras_flip_mask);
+         $display("TB: mem_flip addr=%h mask=%h", ras_flip_addr, ras_flip_mask);
+      end
+      if ($value$plusargs("watch_aw_addr=%h", watch_aw_addr)) begin
+         watch_aw_en = 1'b1;
+         if (!$value$plusargs("watch_aw_expected=%d", watch_aw_expected))
+            watch_aw_expected = 1;
+      end
+      if ($value$plusargs("watch_ar_addr=%h", watch_ar_addr)) begin
+         watch_ar_en = 1'b1;
+         if (!$value$plusargs("watch_ar_expected=%d", watch_ar_expected))
+            watch_ar_expected = 1;
+      end
+      if ($value$plusargs("diag_dump_base=%h", diag_dump_base))
+         diag_dump_en = 1'b1;
       $display("TB: start");
       repeat (20) @(posedge gclk);
       reset_l = 1'b1;
@@ -230,8 +267,18 @@ module tb_soc_top #(
 
    always @(posedge gclk) begin
       cycles <= cycles + 1;
-      if (m0_arvalid && m0_arready) ar_cnt <= ar_cnt + 1;
-      if (m0_awvalid && m0_awready) aw_cnt <= aw_cnt + 1;
+      if (m0_arvalid && m0_arready) begin
+         ar_cnt <= ar_cnt + 1;
+         if (watch_ar_en &&
+             (m0_araddr[39:6] == watch_ar_addr[39:6]))
+            watch_ar_cnt <= watch_ar_cnt + 1;
+      end
+      if (m0_awvalid && m0_awready) begin
+         aw_cnt <= aw_cnt + 1;
+         if (watch_aw_en &&
+             (m0_awaddr[39:6] == watch_aw_addr[39:6]))
+            watch_aw_cnt <= watch_aw_cnt + 1;
+      end
       if (m0_wvalid  && m0_wready ) begin
          w_beat_cnt <= w_beat_cnt + 1;
          if (m0_wlast) w_last_cnt <= w_last_cnt + 1;
@@ -275,6 +322,31 @@ module tb_soc_top #(
          if (fail_seen || any_error) begin
             $display("SOC DIAG FAIL: status PASS then late error");
             $finish;
+         end
+         if (watch_aw_en) begin
+            $display("TB: AW_WATCH addr=%h line=%h count=%0d expected=%0d",
+                     watch_aw_addr, watch_aw_addr[39:6], watch_aw_cnt,
+                     watch_aw_expected);
+            if (watch_aw_cnt != watch_aw_expected) begin
+               $display("SOC DIAG FAIL: watched AXI write count mismatch");
+               $finish;
+            end
+         end
+         if (watch_ar_en) begin
+            $display("TB: AR_WATCH addr=%h line=%h count=%0d expected=%0d",
+                     watch_ar_addr, watch_ar_addr[39:6], watch_ar_cnt,
+                     watch_ar_expected);
+            if (watch_ar_cnt != watch_ar_expected) begin
+               $display("SOC DIAG FAIL: watched AXI read count mismatch");
+               $finish;
+            end
+         end
+         if (diag_dump_en) begin
+            for (diag_i = 0; diag_i < 4; diag_i = diag_i + 1) begin
+               l2mem_ch0.mem_read64(diag_dump_base + diag_i*8, diag_dump_val);
+               $display("TB: DUMP addr=%h data=%h",
+                        diag_dump_base + diag_i*8, diag_dump_val);
+            end
          end
          $display("SOC DIAG PASS status cyc=%0d word=%h", cycles,
                   status_word);

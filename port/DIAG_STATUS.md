@@ -7345,3 +7345,149 @@ HONEST LIMITS / FOLLOW-UPS (unchanged except as noted):
     anomaly, sun4v hypervisor/Linux bring-up, and cache/L2 expansions
     remain separate open tracks; use spare FPGA LUT for real
     memory/peripherals/debug rather than immediate cache expansion.
+
+=== POST-R41 REVIEW ACCEPTANCE: strengthened reset/ECC/FRF/TSB verification ===
+
+This pass closes the user-review verification follow-ups from the R40
+review without changing the board ECC_NONE image or adding complex
+multi-outstanding TSB hardware.
+
+1. Reset verification strengthened (completion of P0-1, not structural)
+   - `port/tb/tb_soc_fpga_top.v` now checks cold start, three
+     during-boot reset pulses with different hold lengths/phases, and
+     two hot resets AFTER firmware fully boots (phase 2 ns / 5 ns and
+     hold 12 / 19 input clocks).  Each reset checks `core_clk`
+     continuity, `arst_sync[0]`/`arst_sync[1]`, `cmp_arst_l`,
+     `init_done_all` clearing and re-assertion, status-LED clear, and a
+     complete firmware boot PASS after recovery.
+     Evidence: `make -C port soc-fpga-sim` -> exit 0
+     (`/tmp/opencode/r41_soc_fpga_sim.log`): post-boot reset A init at
+     182,045,000 ps, boot PASS at 354,865,000 ps; post-boot reset B
+     init at 355,945,000 ps, boot PASS at 528,765,000 ps; final
+     `SOC FPGA TOP PASS ... final boot LED lit led=110111`.
+   - `port/tb/tb_soc_fpga_gl_reset.v` now checks the downstream
+     `soc.arst_sync[1]` and mapped `soc.init_done_all` reset
+     initialization-complete signal in addition to `arst_sync[0]` and
+     `core_clk`.  Cold release reaches init_done_all=1; three hot
+     resets at phases 0/3/4 ns with holds 12/13/14 input clocks each
+     clear arst_sync[1]/init_done_all and re-reach init_done_all=1.
+     Evidence: `make -C port soc-fpga-gl-reset-sim` -> exit 0
+     (`/tmp/opencode/r41_gl_reset.log`):
+       `GL RESET PASS: mapped netlist cold/hot/repeated reset
+        arst_sync0/1+init_done edges=206`.
+   - Physical-board items (different reset phases on real P16 CLK,
+     external reset button/input K16, power-on supply/Vcc ramp and
+     post-reset UART re-banner) require hardware and are recorded as a
+     board acceptance checklist in `port/FPGA_SOC_BUILD.md`; not claimed
+     as executed here.
+
+2. Real-core ECC fault-injection diag (full stored-sideband RAS gate)
+   - Added `port/diag/soc_ecc_atomic.s`, optional tt 0x63 handler in
+     `port/scripts/t1boot_min.s` gated by `SOC_DIAG_ECC_TRAPS` (normal
+     diags keep the original vector table), and `soc_diag_build.py`
+     `--defsym` plumbing for the gate.
+   - `port/tb/tb_soc_top.v` gains optional `+ras_flip_addr/mask`
+     (`axi_sram_model.mem_flip`), `+allow_dram_read_err`,
+     `+watch_aw_addr/expected`, `+watch_ar_addr/expected`, and
+     `+diag_dump_base`; defaults preserve all existing runs.
+   - Real SPARC core test under injected stored-sideband CE around CASXA
+     (victim 0x1122334455667788, bit0 flipped, corrected compare matches,
+     new value 0x0123456789abcdef):
+     * `make -C port soc-ecc-atomic` -> exit 0
+       (`/tmp/opencode/r41_soc_ecc_atomic.log`):
+         `TB: status cyc=3232 tid=0 word=0000000000000001`
+         `TB: AW_WATCH ... count=1 expected=1`
+         `TB: AR_WATCH ... count=2 expected=2`
+         `DUMP ce_count=1`, `cas_rd=1122334555667788`,
+         `victim_final=0123456789abcdef`, `SOC DIAG PASS`.
+     * `make -C port soc-ecc-atomic MEM_IMPL=fpga` -> exit 0
+       (`/tmp/opencode/r41_soc_ecc_atomic_fpga.log`) with identical
+       cyc=3333 / AW=1 / AR=2 / dumps / PASS.
+   - Interpretation locked by the diag: exactly one tt 0x63 correcting
+     error trap into the real core; handler clears ASI 0x4B ceen and
+     retries; CAS rd observes the raw corrupted old word with CE
+     (`0x1122334555667788`, the existing raw LOAD_RET contract); final
+     memory is the new committed value; exactly one AXI write to the
+     victim line (AW=1) and no duplicate atomic read after recovery
+     (AR=2 = original atomic read + diag final ldx).  This is the
+     stored-sideband full-RAS core-level gate and does not block the
+     ECC_NONE FPGA bring-up.  Raw-vs-corrected CAS old-value policy is
+     documented in SOC_IRQ_ERR_POLICY.md; any future policy change must
+     update the diag expectation with the RTL.
+   - Regression of existing small-SoC tests after the tb_soc_top/boot
+     harness changes:
+     * `make -C port soc-diags` -> exit 0
+       (`/tmp/opencode/r41_soc_diags.log`) all seven PASS (mem_rw
+       1674, mem_2st 1672, mem_img 1622, mem_line 3281, mem_dump 4075,
+       soc_mem_sub 2790, soc_atomic_l2 11509 cycles).
+     * `make -C port soc-sim` -> exit 0
+       (`/tmp/opencode/r41_soc_sim.log`): status cyc=8715 word=1,
+       PASS cyc=8736 ar=3 aw=2 wbeat=8 wlast=2 rbeat=12 rlast=3 b=2
+       dram_word=112233aa55667788; included soc-err, uart-cdc and
+       axi-ecc-policy PASS.
+     * `make -C port soc-mt-sim` -> exit 0
+       (`/tmp/opencode/r41_soc_mt_sim.log`): tids 1/2 reset 101/102,
+       wake 201/202, targeted timer IRQ tid1 301, tid0 done 1,
+       `MT PASS ... cycles=7297`.
+     * `make -C port soc-sim-memimpl` -> exit 0
+       (`/tmp/opencode/r41_soc_sim_memimpl.log`): behavioral and FPGA
+       memory-model full-SoC logs identical; `SOC MEM_IMPL PASS`.
+
+3. FRF full-address and post-synthesis tests (no FRF redesign)
+   - `port/tb/tb_frf_full.v` + `make -C port frf-full-unit` -> exit 0
+     (`/tmp/opencode/r41_frf_full_unit.log`):
+     `FRF FULL PASS: 128-address pair/even/odd coverage +
+      collision/sehold/rst_tri_en/hold zero/readback checks`.
+     Covers all 128 address pairs with even/odd full writes and readback,
+     even-only and odd-only overwrite passes over all 128 entries,
+     ren&wen collision zero output + write suppression, sehold read/write
+     freeze, rst_tri_en write gating with reads still active, and
+     write-only/idle zero output.
+   - `make -C port frf-post-synth-unit` -> exit 0
+     (`/tmp/opencode/r41_frf_post_synth.log`): synthesizes FRF with
+     `synth_gowin -family gw5a` to 4 SDPX9B, writes mapped Verilog, and
+     runs the same bench with `port/tb/sdpx9b_sim_model.v` (documented
+     reduced SDPX9B simulation model: BIT_WIDTH=36, BLK_SEL=000,
+     READ_MODE=0; simulation abstraction, not vendor timing/signoff).
+     Same `FRF FULL PASS` line on the mapped netlist.
+   - 18-type SRAM autodiff retained and re-run: `make -C port
+     sram-autodiff` -> exit 0 (`/tmp/opencode/r41_sram_autodiff.log`):
+     `autodiff overall: PASS (18/18 types compared)`; FRF 3 expected
+     collision diffs, 0 unexpected.
+
+4. TSB walker descriptor configuration (first integration step)
+   - `port/rtl/t1_tsb_walker.v` now exposes `cfg_we/cfg_ready`,
+     `cfg_base16`, `cfg_mask`, `cfg_pgsz`; descriptor registers are
+     written only while idle/no request and persist while a walk is
+     outstanding.  The miss request carries only VA/context/PID/real;
+     page size is taken from the software-configured descriptor (never
+     inferred from miss VA).  `req_ready`/`cfg_ready` serialize
+     descriptor and request handshakes in single-outstanding mode.
+   - `tb_tsb_walker.v`: 1000 random probes across all four descriptor
+     page sizes (250 each) plus fixed same-page offset probes and a
+     config-write-while-busy-ignored test; exact expected memory address
+     now checked on every grant.  `make -C port tsb-walker-unit` -> exit
+     0 (`/tmp/opencode/r41_tsb_unit2.log`):
+       `TSB WALKER PASS: 1000 random TTE probes across all descriptor
+        page sizes match reference MMU; protocol/backpressure OK`.
+   - `t1_tsb_walker_formal.v` + SymbiYosys BMC depth 8 proves the
+     descriptor gating and page-size-aware address from shadow
+     descriptor registers: `make -C port tsb-walker-formal` -> exit 0
+     (`/tmp/opencode/r41_tsb_formal.log`): `DONE (PASS, rc=0)`.
+   - Still not wired into TLU: next integration must feed the descriptor
+     from software-configured TSB/context registers (`tlu_ctxt_cfg_w2`,
+     TSB base/size) and keep the first version single-outstanding with
+     software-trap fallback; arbitration/permissions/PCX-L2 requester/
+     demap cancel/SMT outstanding remain open.
+
+HONEST LIMITS / UNCHANGED NEXT-ROUND ROUTES:
+  - No physical board is available here: board power-up, external UART,
+    GPIO, DDR/PHY, real payload loader, and physical reset/UART checks
+    remain hardware-dependent P0 items.
+  - Full CMP regressions and shared FPU/concurrency closure remain P1
+    system tracks; ECC core-level diag above is the required gate for a
+    full stored-sideband RAS configuration, not a claim that ECC_NONE
+    board bring-up has full RAS.
+  - The SDPX9B model in `port/tb/sdpx9b_sim_model.v` is a behavioral
+    simulation abstraction for mapped-netlist control/functional tests,
+    not a Gowin vendor timing or silicon-signoff model.

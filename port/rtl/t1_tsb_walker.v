@@ -22,16 +22,22 @@
 //   mem_data[42:0] = T1 STLB_DATA layout (PA/permissions)
 //   mem_tag[63:59] and mem_data[63:43] are ignored/zero-padded.
 //
-// TSB hash/index (documented local ABI for this standalone block): the
-// base page shift is selected by req_pgsz:
+// TSB descriptor configuration (software programmed; NOT derived from the
+// miss VA): cfg_base16, cfg_mask and cfg_pgsz are latched by the
+// cfg_we/cfg_ready handshake and held as the active TSB descriptor.  The
+// page size must come from the software-configured TSB descriptor because
+// a TLB miss does not itself reveal the missing mapping's page size.
+// Writes are accepted only while single-outstanding walker is idle and no
+// request is offered; writes while a walk is outstanding are ignored.
+// The base page shift is selected by the descriptor page-size field:
 //   3'b000 = 8 KiB   (shift 13)
 //   3'b001 = 64 KiB  (shift 16)
 //   3'b011 = 4 MiB   (shift 22)
 //   3'b101 = 256 MiB (shift 28); other encodings default to 8 KiB.
 // The index is the low TSB_IDX_W bits of
 //   req_va[page_shift+TSB_IDX_W-1:page_shift] ^ req_ctxt[TSB_IDX_W-1:0]
-// masked by req_tsb_mask (a power-of-two entry count minus one); the
-// 16-byte TTE address is req_tsb_base16 + index.  Starting from the page
+// masked by the descriptor mask (a power-of-two entry count minus one);
+// the 16-byte TTE address is cfg_base16 + index.  Starting from the page
 // shift makes all VAs within a large page select the same TSB slot.
 //
 // Memory protocol: level mem_req with stable mem_addr16 until mem_gnt;
@@ -44,16 +50,20 @@ module t1_tsb_walker #(
    input              clk,
    input              rst_l,
 
+   // software-programmed TSB descriptor (write while idle, held)
+   input              cfg_we,
+   output             cfg_ready,
+   input  [35:0]      cfg_base16,       // PA[39:4] of TSB base
+   input  [TSB_IDX_W-1:0] cfg_mask,     // (entries-1)
+   input  [2:0]       cfg_pgsz,         // 000 8K, 001 64K, 011 4M, 101 256M
+
    // miss request (valid/ready)
    input              req_valid,
    output             req_ready,
    input  [47:0]      req_va,
-   input  [2:0]       req_pgsz,         // 000 8K, 001 64K, 011 4M, 101 256M
    input  [12:0]      req_ctxt,
    input  [2:0]       req_pid,
    input              req_real,
-   input  [35:0]      req_tsb_base16,   // PA[39:4] of TSB base
-   input  [TSB_IDX_W-1:0] req_tsb_mask, // (entries-1)
 
    // TTE memory read interface (16B address units)
    output reg         mem_req,
@@ -80,6 +90,11 @@ module t1_tsb_walker #(
 
    reg [1:0] state;
 
+   // Software-programmed TSB descriptor registers.
+   reg [35:0]           desc_base16;
+   reg [TSB_IDX_W-1:0]  desc_mask;
+   reg [2:0]            desc_pgsz;
+
    // Captured request fields for the match performed on mem_rvalid.
    reg [47:0] va_r;
    reg [12:0] ctxt_r;
@@ -95,13 +110,17 @@ module t1_tsb_walker #(
    wire [TSB_IDX_W-1:0] va_idx_256m =
       req_va[27+TSB_IDX_W:28];
    wire [TSB_IDX_W-1:0] va_idx =
-      (req_pgsz == 3'b001) ? va_idx_64k :
-      (req_pgsz == 3'b011) ? va_idx_4m  :
-      (req_pgsz == 3'b101) ? va_idx_256m : va_idx_8k;
+      (desc_pgsz == 3'b001) ? va_idx_64k :
+      (desc_pgsz == 3'b011) ? va_idx_4m  :
+      (desc_pgsz == 3'b101) ? va_idx_256m : va_idx_8k;
    wire [TSB_IDX_W-1:0] req_hash = va_idx ^ req_ctxt[TSB_IDX_W-1:0];
-   wire [TSB_IDX_W-1:0] req_index = req_hash & req_tsb_mask;
+   wire [TSB_IDX_W-1:0] req_index = req_hash & desc_mask;
 
-   assign req_ready = (state == S_IDLE);
+   wire idle = (state == S_IDLE);
+   // Descriptor writes and miss requests are mutually exclusive on the
+   // single-outstanding walker; writes never disturb an in-flight walk.
+   assign cfg_ready = idle && !req_valid;
+   assign req_ready = idle && !cfg_we;
 
    // Exact T1 STLB tag mismatch rule (mirrors mismatch_bit() in
    // t1mem_tlb_core_fpga.v / the behavioral bw_r_tlb core).
@@ -144,6 +163,9 @@ module t1_tsb_walker #(
    always @(posedge clk or negedge rst_l) begin
       if (!rst_l) begin
          state         <= S_IDLE;
+         desc_base16   <= 36'd0;
+         desc_mask     <= {TSB_IDX_W{1'b0}};
+         desc_pgsz     <= 3'b000;
          mem_req       <= 1'b0;
          mem_addr16    <= 36'd0;
          rsp_valid     <= 1'b0;
@@ -155,16 +177,21 @@ module t1_tsb_walker #(
          pid_r         <= 3'd0;
          real_r        <= 1'b0;
       end else begin
+         if (cfg_we && cfg_ready) begin
+            desc_base16 <= cfg_base16;
+            desc_mask   <= cfg_mask;
+            desc_pgsz   <= cfg_pgsz;
+         end
          case (state)
             S_IDLE: begin
                mem_req   <= 1'b0;
                rsp_valid <= 1'b0;
-               if (req_valid) begin
+               if (req_valid && req_ready) begin
                   va_r       <= req_va;
                   ctxt_r     <= req_ctxt;
                   pid_r      <= req_pid;
                   real_r     <= req_real;
-                  mem_addr16 <= req_tsb_base16 +
+                  mem_addr16 <= desc_base16 +
                                 {{(36-TSB_IDX_W){1'b0}}, req_index};
                   mem_req    <= 1'b1;
                   state      <= S_MREQ;

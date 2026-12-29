@@ -331,6 +331,8 @@ bash port/fpga/mem/synth_mem.sh                  # batch synthesis xilinx+gowin
 python3 port/fpga/mem/memmap_report.py           # aggregate resource tables
 python3 port/fpga/mem/audit_frf.py               # FRF storage-retention netlist audit
 make -C port frf-audit                           # same via Make target
+make -C port frf-full-unit                       # 128-entry pair/even/odd full coverage + collision/hold
+make -C port frf-post-synth-unit                 # mapped Gowin FRF netlist simulation + reduced SDPX9B model
 ```
 
 ## 7. Round 36 PPA optimization round 1 (IRF/TLB + FRF re-audit)
@@ -432,6 +434,28 @@ reachability instead of hard-coding a single primitive/count.  Fresh
 re-run: xilinx 2 RAMB36E1 / 78 outputs PASS; gowin 4 SDPX9B / 78
 outputs PASS.  Functional equivalence remains guarded by the committed
 FRF auto-diff (3 expected ren&wen collision diffs, 0 unexpected).
+
+Post-R41 verification additions (no FRF redesign):
+
+* `port/tb/tb_frf_full.v` + `make -C port frf-full-unit` drive every
+  one of the 128 address pairs, both even and odd 39-bit halves, with
+  address-dependent patterns, then overwrite even-only and odd-only
+  halves on all 128 entries and read every entry back.  It also checks
+  the documented collision (ren&wen output zero + write suppressed),
+  `sehold` read/write freeze, `rst_tri_en` write gating with reads still
+  working, write-only/idle output zero, and scan output tie-off.
+* `make -C port frf-post-synth-unit` synthesizes the FRF with
+  `synth_gowin -family gw5a`, writes the mapped netlist, and runs the
+  same full bench against that netlist with the reduced SDPX9B
+  behavioral simulation model in `port/tb/sdpx9b_sim_model.v`
+  (`BIT_WIDTH=36`, `BLK_SEL=000`, `READ_MODE=0`; simulation abstraction,
+  not vendor timing/signoff).  This catches mapping/control changes that
+  the connectivity audit alone cannot prove, including read/write
+  collision gating and hold/freeze behavior at the mapped boundary.
+* The 18-type SRAM auto-diff (including FRF golden and the 3 expected
+  unreachable-collision diffs) remains mandatory; `regress-unit` now
+  includes `frf-full-unit` and `frf-post-synth-unit` alongside
+  `sram-autodiff`.
 
 ### 7.4 Round 36 validation evidence
 

@@ -11,22 +11,27 @@ properties.
 
 ## Interface and TSB ABI
 
-* Request (`req_valid/req_ready`): VA[47:0], page-size code
-  `req_pgsz[2:0]`, context[12:0], PID[2:0], real bit, TSB base
-  PA[39:4] (16-byte units), and a `TSB_IDX_W`-bit entry mask
-  (`entries-1`, power of two).  `req_pgsz` uses the T1 page-size
-  subset encoding: `000` = 8 KiB (shift 13), `001` = 64 KiB (shift 16),
-  `011` = 4 MiB (shift 22), `101` = 256 MiB (shift 28); other encodings
-  default to 8 KiB index selection.
-* Page-size-aware hash/index for this standalone ABI: low
-  `TSB_IDX_W` bits of
-  `req_va[page_shift+TSB_IDX_W-1:page_shift] ^ req_ctxt[TSB_IDX_W-1:0]`,
-  masked by `req_tsb_mask`, where `page_shift` is selected by
-  `req_pgsz`.  The memory address is `req_tsb_base16 + index` in
-  16-byte units.  Starting the index at the page shift keeps every VA
-  within one large page on the same TSB slot; tag matching still uses
-  the TTE V27/V21/V15 fields so a 64 KiB/4 MiB/256 MiB TTE ignores the
-  corresponding in-page VA fields.
+* Software-programmed TSB descriptor (`cfg_we/cfg_ready`): base
+  PA[39:4] (16-byte units), a `TSB_IDX_W`-bit entry mask (`entries-1`,
+  power of two), and page-size code `cfg_pgsz[2:0]`.  The descriptor is
+  latched only when the walker is idle and no miss request is offered
+  (`cfg_ready = idle && !req_valid`); writes while a walk is outstanding
+  are ignored.  `cfg_pgsz` uses the T1 page-size subset encoding:
+  `000` = 8 KiB (shift 13), `001` = 64 KiB (shift 16), `011` = 4 MiB
+  (shift 22), `101` = 256 MiB (shift 28); other encodings default to
+  8 KiB index selection.
+* Miss request (`req_valid/req_ready`): VA[47:0], context[12:0],
+  PID[2:0] and real bit.  `req_ready` is deasserted while `cfg_we` is
+  asserted so descriptor updates and requests never race
+  (single-outstanding mode).
+* Page-size-aware hash/index from the descriptor: low `TSB_IDX_W` bits
+  of `va[page_shift+TSB_IDX_W-1:page_shift] ^ req_ctxt[TSB_IDX_W-1:0]`,
+  masked by the descriptor mask, where `page_shift` comes from the
+  descriptor's `cfg_pgsz` (never inferred from the miss VA).  The memory
+  address is `cfg_base16 + index` in 16-byte units.  Starting the index
+  at the page shift keeps every VA within one large page on the same
+  TSB slot; tag matching still uses the TTE V27/V21/V15 fields so a
+  64 KiB/4 MiB/256 MiB TTE ignores the corresponding in-page VA fields.
 * Memory read interface: level `mem_req` with stable `mem_addr16` until
   `mem_gnt`, then a one-cycle `mem_rvalid` returning 64-bit `mem_tag`
   and `mem_data`.  The TTE is `mem_tag[58:0]` in T1 STLB_TAG layout and
@@ -40,18 +45,22 @@ properties.
 ## Verification
 
 * `tb_tsb_walker.v` (reference-MMU diff): 1000 random requests across
-  all supported page sizes and hit/mismatched TTE cases (invalid tag,
-  PID, real, context, each enabled VA field) with random memory latency
-  and response backpressure.  Explicit same-64KiB-page, same-4MiB-page
-  and same-256MiB-page probes with different in-page VA offsets verify
-  that all VAs of one large page select the same TSB slot and hit the
-  same TTE.  The reference lookup is an independent field-by-field
-  decoder of the `lsu.h` STLB tag layout.  It checks the memory address
-  range, tag/data echo, hit result, and output stability under stalls.
+  all supported descriptor page sizes (configured via `cfg_we/cfg_ready`,
+  250 per page size) and hit/mismatched TTE cases (invalid tag, PID,
+  real, context, each enabled VA field) with random memory latency and
+  response backpressure.  Explicit same-64KiB-page, same-4MiB-page and
+  same-256MiB-page probes with different in-page VA offsets verify that
+  all VAs of one large page select the same TSB slot and hit the same
+  TTE under the configured descriptor.  The reference lookup is an
+  independent field-by-field decoder of the `lsu.h` STLB tag layout.  It
+  checks the exact memory address, tag/data echo, hit result, and output
+  stability under stalls.
 * `port/formal/t1_tsb_walker_formal.v` + `t1_tsb_walker.sby`: SymbiYosys
-  BMC (depth 8) proves from the external ports (including `req_pgsz`)
-  that request acceptance produces the exact expected page-size-aware
-  memory address, the address is held until grant, memory wait/responses
+  BMC (depth 8) proves from the external ports and shadow descriptor
+  registers that accepted `cfg_we/cfg_ready` updates program the TSB
+  descriptor only while idle, request acceptance produces the exact
+  expected descriptor-page-size-aware memory address (including base and
+  mask), the address is held until grant, memory wait/responses
   transition only as specified, the result tag/data/hit are captured
   from the response and reference match function, and response/request
   outputs obey valid/ready backpressure.
@@ -68,14 +77,16 @@ properties.
   memory request port for TTE coherency; permission/trap fallback;
   demap/context-change invalidation of in-flight refills; memory-error
   and trap fallback; per-thread outstanding state if SMT concurrency is
-  enabled; and TSB pointer/size/page-size register wiring.  The first
-  integration target remains a single outstanding walk with unsupported
-  or missed cases falling back to the existing software trap path.
+  enabled; and TSB base/size/page-size wiring from the existing software
+  TSB/context-config CSRs (`tlu_ctxt_cfg_w2`, TSB base/size registers).
+  The first integration target remains a single outstanding walk driven
+  by a software-configured TSB descriptor, with unsupported or missed
+  cases falling back to the existing software trap path.
 * The hash/index formula is a documented local ABI for this standalone
   test harness (now page-size aware), not a claim about Sun's hardware
-  TSB hash.  Unsupported `req_pgsz` values default to 8 KiB selection;
-  callers must supply a valid T1 page-size code and align the TSB base
-  per the selected page size.
+  TSB hash.  Unsupported `cfg_pgsz` values default to 8 KiB selection;
+  software must program a valid T1 page-size code in the TSB descriptor
+  and align the TSB base per the selected page size.
 * Formal covers protocol/safety and match equivalence at the module
   boundary; end-to-end architectural translation equivalence remains
   with the existing MMU diag suite and future integration tests.

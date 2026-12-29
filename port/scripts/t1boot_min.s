@@ -128,10 +128,28 @@ Power_On_Reset:
 	 nop
 	 nop
 
-	! tt 0x03 .. 0xff : unhandled -> FAIL
+	! tt 0x03 .. 0xff : unhandled -> FAIL.  Optional ECC diag build routes
+	! tt 0x63 (correcting error) to a shared retry handler in .boot.
+.ifdef SOC_DIAG_ECC_TRAPS
+	.rept	0x60
+	SLOT_BAD
+	.endr
+	ba	proc_ce_trap
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	.rept	0x9c
+	SLOT_BAD
+	.endr
+.else
 	.rept	0xfd
 	SLOT_BAD
 	.endr
+.endif
 
 ! ----------------------------------------------------------------------
 ! Software `ta` region  (tt = 0x100+N, offset = 0x2000 + N*0x20)
@@ -448,6 +466,27 @@ proc_bad_trap:
 	nop
 	ba 2b
 	 nop
+
+.ifdef SOC_DIAG_ECC_TRAPS
+! =====================================================================
+! Correcting-error trap (tt 0x63) handler for the core-level ECC diag.
+! Counts trap entries at PA 0x00f0000500, clears the core CE trap enable
+! (ASI 0x4B bit0) so the level cannot re-fire, and retries the
+! interrupted instruction.  Scratch %g5/%g6 only (diag avoids them).
+! =====================================================================
+	.align 32
+	.global proc_ce_trap
+proc_ce_trap:
+	set	0x00f0000500, %g5
+	ldx	[%g5], %g6
+	add	%g6, 1, %g6
+	stx	%g6, [%g5]
+	membar	#Sync
+	stxa	%g0, [%g0] 0x4b	! core EE ceen=0: exactly-one CE trap
+	membar	#Sync
+	retry
+	 nop
+.endif
 
 ! =====================================================================
 ! thread_status_mem (one-hot word, read by the testbench)

@@ -1003,3 +1003,72 @@ G. Post-R40 review fixes (user review 2026-12-29):
      software-trap fallback); sun4v HV/Linux beyond boot handoff; and
      cache/L2 expansions.  Prefer using spare FPGA LUT budget for real
      memory/peripherals/debug rather than immediate cache expansion.
+
+H. Post-R41 review acceptance improvements (user review follow-up):
+
+   1. Reset verification strengthening (completion of the R40 P0-1 fix;
+      no longer a structural blocker):
+      - [x] Wrapper simulation (`tb_soc_fpga_top.v`) now covers cold
+        start, three during-boot reset pulses at varied hold/phase, and
+        two hot resets AFTER firmware fully boots, checking `arst_sync`
+        both stages, `cmp_arst_l`, `init_done_all`, status-LED clear,
+        clock continuity, fresh init completion and full re-boot PASS.
+      - [x] Mapped-netlist test (`soc-fpga-gl-reset-sim`) now checks
+        `arst_sync[0]`, downstream `arst_sync[1]`, `init_done_all`
+        assertion/clear/reassert and `core_clk` continuity over cold
+        release plus three hot reset phases.
+      - [ ] Physical-board acceptance still required: power-on init with
+        real supply ramp, external reset input/button K16 at different
+        phases relative to P16 CLK, repeated reset at boot and after
+        firmware PASS, and UART re-banner/LED release checks.
+
+   2. ECC core-level verification (full stored-sideband RAS gate; does
+      not block ECC_NONE FPGA bring-up):
+      - [x] Added real-core diag `port/diag/soc_ecc_atomic.s` and
+        `make -C port soc-ecc-atomic` (also MEM_IMPL=fpga): preloads a
+        victim line, injects a single-bit stored-ECC CE via
+        `axi_sram_model.mem_flip`, executes real CASXA with corrected
+        compare, routes CPX CE to core tt 0x63 handler (clears ASI 0x4B
+        ceen, retries), and checks trap counter=1, CAS rd=raw corrupted
+        old value (`0x1122334555667788`), final memory=new value
+        (`0x0123456789abcdef`), exactly one AXI write (`AW_WATCH=1`),
+        and no duplicate atomic read after recovery (`AR_WATCH=2` =
+        atomic read + final ldx).
+      - [x] Documented existing raw old-value-with-CE `LOAD_RET`
+        contract in SOC_IRQ_ERR_POLICY.md; full RAS sign-off must use
+        this diag.  If policy later changes to corrected CAS rd, update
+        diag expected value and IOB return path together.
+      - [ ] Physical-board / full-CMP RAS regression closure and any
+        corrected-vs-raw CAS read policy decision remain open.
+
+   3. FRF verification (no FRF redesign):
+      - [x] `make -C port frf-full-unit`: 128-address full pair +
+        even/odd half coverage, collision zero/write-suppress, sehold
+        read/write freeze, rst_tri_en write gate/read pass, idle output
+        zero.
+      - [x] `make -C port frf-post-synth-unit`: Gowin mapped FRF netlist
+        simulation with reduced `SDPX9B` model (`port/tb/sdpx9b_sim_model.v`)
+        passes the same coverage/collision/hold bench; model documented
+        as simulation abstraction, not silicon timing signoff.
+      - [x] 18-type SRAM autodiff retained in `regress-unit`; FRF golden
+        and expected collision spec unchanged.
+
+   4. TSB walker first-integration step:
+      - [x] `t1_tsb_walker` now latches a software-programmed TSB
+        descriptor (`cfg_we/cfg_ready`, base/mask/page-size) and uses
+        the descriptor page size (never inferred from miss VA);
+        descriptor writes while busy are ignored; request/descriptor
+        handshakes serialize in single-outstanding mode.  Unit
+        (1000 probes x 4 page sizes + busy-cfg test) and formal PASS;
+        docs updated.
+      - [ ] Actual TLU hookup remains open: wire descriptor from
+        software context-config/TSB registers (`tlu_ctxt_cfg_w2`, TSB
+        base/size), one outstanding walk first, then I/D/thread
+        arbitration, permissions, PCX/L2 requester, demap cancel,
+        trap/error fallback, and SMT outstanding state.
+
+   5. Next-round route priorities (from user review):
+      P0 FPGA platform: actual board power-up/GPIO/external UART;
+        DDR/real address space/payload loader.
+      P1 system correctness: full CMP regressions; core-level ECC
+        injection (above diag as RAS gate).

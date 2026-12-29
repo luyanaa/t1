@@ -64,13 +64,21 @@ power-up state; the simulation `initial` block supplies the same 0
 start.  The `reset_l` input remains a synchronous-reset data input to
 the t1_soc_top reset synchronizer (`arst_sync`), so board reset should
 be held low for at least two `core_clk` edges (>80 ns).  The wrapper
-simulation tests cold start, three hot resets mid-boot with clock
-continuity/reset-assertion checks, and repeated-reset boot recovery.
+simulation (`tb_soc_fpga_top.v`) tests cold start, three during-boot
+reset pulses with different hold lengths/phases, and two hot resets
+*after* the firmware has fully booted (phase and hold length varied).
+Each reset requires `core_clk` continuity, synchronous assertion of
+`arst_sync[0]/arst_sync[1]`, `cmp_arst_l`, `init_done_all` and status-LED
+clearing, followed by a fresh `init_done_all` release and a complete
+firmware boot PASS.
+
 The post-synthesis mapped-netlist smoke test (`soc-fpga-gl-reset-sim`)
-writes the mapped Gowin netlist from `soc_fpga.json`, drives cold and
-three repeated/hot reset pulses, and requires `core_clk` to keep
-toggling and the mapped `soc.arst_sync` synchronizer to assert/release
-with the divider flops having no reset pin.
+writes the mapped Gowin netlist from `soc_fpga.json`, drives cold reset
+plus three hot resets with varied phase/hold, and requires `core_clk` to
+keep toggling, `arst_sync[0]` and the downstream reset stage
+`arst_sync[1]` to assert/release, and the mapped `init_done_all` reset
+initialization-complete signal to clear and reassert while the divider
+flops have no reset pin.
 
 * `led[0]` heartbeat ~1.3 s toggle (active-low, 25 MHz core_clk)
 * `led[1]` `soc_fatal` fail-stop indicator lit
@@ -290,19 +298,23 @@ exit 0):
 * Bitstream: `gowin_pack -d GW5AST-138C -o t1_soc.fs
   soc_fpga.pnr.json` (the `make -C port soc-bitstream` recipe), exit 0
   (`/tmp/opencode/reviewfix_bitstream.log`): `t1_soc.fs` is 40,631,387 bytes.
-* Wrapper boot simulation (`make -C port soc-fpga-sim`, behavioral
+* Wrapper reset/boot simulation (`make -C port soc-fpga-sim`, behavioral
   core + FPGA module wrappers + on-chip AXI stub): exit 0
-  (`/tmp/opencode/reviewfix_soc_fpga_sim.log`) cold/hot/repeated reset
-  clock checks passed, `SOC FPGA TOP PASS: boot status LED lit
-  led=110111` at 180,225,000 ps (TB stimulus clock `#5`; functional/
-  reset check, not a board timing simulation).
+  (`/tmp/opencode/r41_soc_fpga_sim.log`): cold start + three
+  during-boot resets + two post-boot hot resets at different phases/hold
+  lengths all passed with `init_done_all` reassertion and complete boot
+  PASS after each hot reset; final
+  `SOC FPGA TOP PASS: ... final boot LED lit led=110111` at
+  528,765,000 ps (TB stimulus clock `#5`; functional/reset check, not a
+  board timing simulation).
 * Post-synthesis mapped-netlist reset smoke test
   (`make -C port soc-fpga-gl-reset-sim`, log
-  `/tmp/opencode/reviewfix_gl_make2.log`): exit 0,
+  `/tmp/opencode/r41_gl_reset.log`): exit 0,
   `GL RESET PASS: mapped netlist cold/hot/repeated reset
-  core_clk+sync edges=332`.  The test checks the mapped
-  `soc.arst_sync` bit as well as `core_clk` toggling through cold and
-  three hot reset pulses.
+  arst_sync0/1+init_done edges=206`.  The test checks mapped
+  `arst_sync[0]`, downstream `arst_sync[1]`, `init_done_all`, and
+  `core_clk` toggling through cold release plus three hot reset pulses
+  at different phases.
 
 ## 4. Scope and honest limits
 
@@ -323,6 +335,13 @@ exit 0):
   and is not a change to the compiled behavioral reset semantics.
   Board `reset_l` must be held low for at least 2 `core_clk` edges
   (>80 ns) to guarantee synchronous assertion.
+* Board-level reset acceptance still requires hardware: on the physical
+  board validate power-on initialization (cold POR with slow/Vcc ramp),
+  external reset button/input on K16 across different assertion/release
+  phases relative to P16 CLK, repeated reset pulses at boot and after
+  firmware PASS, and confirm GPIO/LED reset release plus UART console
+  re-banner after every reset.  The simulation benches cover these
+  phases functionally, not board electrical/analog behavior.
 * `ECC_POLICY=ECC_NONE` is used for this low-cost bring-up bitstream;
   stored-sideband RAS or controller-native ECC require a real memory
   backend and the corresponding `ECC_POLICY`.

@@ -1,19 +1,21 @@
 // Formal safety/protocol/correctness harness for port/rtl/t1_tsb_walker.v.
-// Uses only external ports; shadow FSM and registered pre-transition
-// inputs check every protocol transition and the independent match rule.
+// Uses only external ports; shadow FSM, shadow software-configured TSB
+// descriptor and registered pre-transition inputs check every protocol
+// transition, descriptor gating and the independent match rule.
 `default_nettype none
 
 module t1_tsb_walker_formal (
    input  wire        clk,
    input  wire        rst_l,
+   input  wire        cfg_we,
+   input  wire [35:0] cfg_base16,
+   input  wire [8:0]  cfg_mask,
+   input  wire [2:0]  cfg_pgsz,
    input  wire        req_valid,
    input  wire [47:0] req_va,
-   input  wire [2:0]  req_pgsz,
    input  wire [12:0] req_ctxt,
    input  wire [2:0]  req_pid,
    input  wire        req_real,
-   input  wire [35:0] req_tsb_base16,
-   input  wire [8:0]  req_tsb_mask,
    input  wire        mem_gnt,
    input  wire        mem_rvalid,
    input  wire [63:0] mem_tag,
@@ -21,6 +23,7 @@ module t1_tsb_walker_formal (
    input  wire        rsp_ready
 );
 
+   wire        cfg_ready;
    wire        req_ready;
    wire        mem_req;
    wire [35:0] mem_addr16;
@@ -31,11 +34,11 @@ module t1_tsb_walker_formal (
 
    t1_tsb_walker #(.TSB_IDX_W(9)) dut (
       .clk(clk), .rst_l(rst_l),
+      .cfg_we(cfg_we), .cfg_ready(cfg_ready),
+      .cfg_base16(cfg_base16), .cfg_mask(cfg_mask), .cfg_pgsz(cfg_pgsz),
       .req_valid(req_valid), .req_ready(req_ready),
-      .req_va(req_va), .req_pgsz(req_pgsz), .req_ctxt(req_ctxt),
-      .req_pid(req_pid),
-      .req_real(req_real), .req_tsb_base16(req_tsb_base16),
-      .req_tsb_mask(req_tsb_mask),
+      .req_va(req_va), .req_ctxt(req_ctxt), .req_pid(req_pid),
+      .req_real(req_real),
       .mem_req(mem_req), .mem_gnt(mem_gnt), .mem_addr16(mem_addr16),
       .mem_rvalid(mem_rvalid), .mem_tag(mem_tag), .mem_data(mem_data),
       .rsp_valid(rsp_valid), .rsp_ready(rsp_ready), .rsp_hit(rsp_hit),
@@ -65,6 +68,11 @@ module t1_tsb_walker_formal (
    reg [2:0]  f_pid;
    reg        f_real;
 
+   // Shadow of the software-programmed TSB descriptor.
+   reg [35:0] f_base16;
+   reg [8:0]  f_mask;
+   reg [2:0]  f_pgsz;
+
    always @(posedge clk) begin
       if (f_past_valid != 4'hf)
          f_past_valid <= f_past_valid + 4'd1;
@@ -75,9 +83,9 @@ module t1_tsb_walker_formal (
       end else begin
          case (fstate)
             S_IDLE:  if (req_valid && req_ready) fstate <= S_MREQ;
-            S_MREQ:  if (mem_gnt)               fstate <= S_MWAIT;
-            S_MWAIT: if (mem_rvalid)            fstate <= S_RSP;
-            default: if (rsp_ready)             fstate <= S_IDLE;
+            S_MREQ:  if (mem_gnt)                fstate <= S_MWAIT;
+            S_MWAIT: if (mem_rvalid)             fstate <= S_RSP;
+            default: if (rsp_ready)              fstate <= S_IDLE;
          endcase
       end
 
@@ -88,6 +96,17 @@ module t1_tsb_walker_formal (
          f_ctxt <= req_ctxt;
          f_pid  <= req_pid;
          f_real <= req_real;
+      end
+
+      // Shadow descriptor follows accepted cfg writes only.
+      if (!rst_l) begin
+         f_base16 <= 36'd0;
+         f_mask   <= 9'd0;
+         f_pgsz   <= 3'b000;
+      end else if (cfg_we && cfg_ready) begin
+         f_base16 <= cfg_base16;
+         f_mask   <= cfg_mask;
+         f_pgsz   <= cfg_pgsz;
       end
 
       // Register pre-transition state/inputs for next-cycle assertions.
@@ -126,6 +145,19 @@ module t1_tsb_walker_formal (
       end
    endfunction
 
+   function [8:0] va_index;
+      input [2:0]  pgsz;
+      input [47:0] va;
+      begin
+         case (pgsz)
+            3'b001:  va_index = va[24:16]; // 64 KiB
+            3'b011:  va_index = va[30:22]; // 4 MiB
+            3'b101:  va_index = va[36:28]; // 256 MiB
+            default: va_index = va[21:13]; // 8 KiB
+         endcase
+      end
+   endfunction
+
    // Environment assumptions: reset on step 0 only; request payload is
    // held stable while valid && !ready.
    always @(posedge clk) begin
@@ -134,16 +166,17 @@ module t1_tsb_walker_formal (
       else
          assume (rst_l);
       if (f_past_valid >= 4'd2 && req_valid && !req_ready)
-         assume ($stable(req_va) && $stable(req_pgsz) &&
-                 $stable(req_ctxt) && $stable(req_pid) &&
-                 $stable(req_real) && $stable(req_tsb_base16) &&
-                 $stable(req_tsb_mask));
+         assume ($stable(req_va) && $stable(req_ctxt) &&
+                 $stable(req_pid) && $stable(req_real));
    end
 
    always @(posedge clk) begin
       if (f_past_valid >= 4'd2 && rst_l && p_valid) begin
-         // Current-cycle output encoding follows the shadow FSM.
-         assert (req_ready == (fstate == S_IDLE));
+         // Current-cycle output encoding follows the shadow FSM.  Config
+         // and request valid handshakes are mutually exclusive; config
+         // writes are only accepted while idle and no request is offered.
+         assert (cfg_ready == (fstate == S_IDLE && !req_valid));
+         assert (req_ready == (fstate == S_IDLE && !cfg_we));
          assert (mem_req == (fstate == S_MREQ));
          assert (rsp_valid == (fstate == S_RSP));
          assert (!(mem_req && rsp_valid));
@@ -156,25 +189,17 @@ module t1_tsb_walker_formal (
       end
    end
 
-   // The address expectation needs the request inputs sampled at the
-   // acceptance edge; keep a small registered copy for that check.
+   // The address expectation needs the request inputs and active
+   // descriptor sampled at the acceptance edge.
    reg [35:0] f_exp_addr;
-   reg [8:0]  f_va_idx;
-   always @* begin
-      case (req_pgsz)
-         3'b001:  f_va_idx = req_va[24:16]; // 64 KiB
-         3'b011:  f_va_idx = req_va[30:22]; // 4 MiB
-         3'b101:  f_va_idx = req_va[36:28]; // 256 MiB
-         default: f_va_idx = req_va[21:13]; // 8 KiB
-      endcase
-   end
    always @(posedge clk) begin
       if (!rst_l)
          f_exp_addr <= 36'd0;
       else if (fstate == S_IDLE && req_valid && req_ready)
-         f_exp_addr <= req_tsb_base16 +
-                       (({27'd0, (f_va_idx ^ req_ctxt[8:0])} &
-                         {27'd0, req_tsb_mask}));
+         f_exp_addr <= f_base16 +
+                       ({27'd0, (va_index(f_pgsz, req_va) ^
+                                req_ctxt[8:0])} &
+                        {27'd0, f_mask});
    end
 
    always @(posedge clk) begin
@@ -216,7 +241,7 @@ module t1_tsb_walker_formal (
          if (p_state == S_RSP && p_rsp_ready) begin
             assert (fstate == S_IDLE);
             assert (!rsp_valid);
-            assert (req_ready);
+            assert (req_ready == !cfg_we);
          end
       end
    end

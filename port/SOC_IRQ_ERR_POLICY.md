@@ -80,6 +80,27 @@ PA base `0xfff0023000` (page decoded by `t1_iob`, word offsets 8 bytes):
   instead of being permanently baked into the line, and CAS compares
   corrected data.  In non-stored ECC policies the corrected output is
   bypassed to raw data (local CE decode is disabled).
+  The atomic `LOAD_RET` old-value return still follows the existing
+  contract: `R_ATOM_LD` returns the raw `line_buf` old word with the CPX
+  CE flag (`err[0]=1`), while compare/merge/writeback use
+  `line_corr_buf`.  The real-core fault-injection diag
+  `soc_ecc_atomic.s` (`make -C port soc-ecc-atomic`, also with
+  `MEM_IMPL=fpga`) locks down the observed architectural behavior under
+  a single-bit stored-sideband CE on CAS:
+  * exactly one Correctable Error Trap (tt 0x63) is delivered; the
+    handler clears core `ceen` (ASI 0x4B) and returns with `retry`;
+  * CAS `rd` receives the raw old word with the injected bit flipped
+    (`0x1122334555667788` for preloaded `0x1122334455667788`), matching
+    the CPX error contract, while the corrected compare matched and
+    committed `0x0123456789abcdef`;
+  * final memory is the committed new value with exactly one AXI write
+    transaction to the victim line (`AW_WATCH count=1 expected=1`) and
+    no duplicate atomic read after recovery (`AR_WATCH count=2
+    expected=2` = the original atomic read + the diag's final `ldx`).
+  This core-level diag is a gate for a complete stored-sideband RAS
+  configuration; it does not block the `ECC_NONE` FPGA bring-up image.
+  Any future change to raw-vs-corrected atomic old-value policy must
+  keep this diag and its documented expected values in sync.
 * **Uncorrectable atomic RMW** aborts the write and returns an error
   `LOAD_RET` plus atomic `ST_ACK` so the core can take its architectural
   trap (tested in `tb_iob_err`).  Correctable atomic RMW proceeds on
@@ -115,6 +136,10 @@ whether the boundary consumes it.
   `CE CAS corrected compare/write`), unmapped RED load/store,
   atomic/plain RMW UE abort, `ERR_STATUS`/`ERR_CLEAR`/`ERR_MASK`, error
   IRQ vector 18 delivery, unsupported RQ fail-stop.
+* `port/diag/soc_ecc_atomic.s` + `make -C port soc-ecc-atomic`: real-core
+  stored-sideband ECC fault injection around atomic CAS, with testbench
+  `mem_flip`, CPX CE -> tt 0x63 handler, AXI AW/AR line watches, and
+  scratch dumps of trap count, CAS `rd`, and final victim memory.
 * `port/tb/tb_axi_ecc_policy.v`: all three ECC policies exercised for
   WUSER, RUSER ignore/decode, local flags, `ecc_r2`, and RRESP forced mecc.
 * `port/tb/tb_uart_cdc.v`: 2FF `rxd` synchronizer under asynchronous phase

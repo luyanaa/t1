@@ -109,11 +109,12 @@ ASIC_DIR := $(ROOT)/port/asic
 	regress-store regress-store-negative regress-ccx regress-memif-legacy \
 	regress-modern regress-legacy regress-system \
 	fpga-flist fpga-sim fpga-synth fpga-pnr fpga-bitstream fpga fpga-smoke \
-	soc-boot soc-rom soc-sim soc-sim-memimpl soc-xport soc-err soc-diags soc-lint soc-synth \
+	soc-boot soc-rom soc-sim soc-sim-memimpl soc-xport soc-err soc-ecc-atomic soc-diags soc-lint soc-synth \
 	soc-pnr soc-bitstream soc-fpga soc-fpga-sim soc-fpga-gl-reset-sim soc-flist \
 	soc-fw-sim soc-mt-sim \
 	tsb-walker-unit tsb-walker-formal \
 	uart-cdc-unit axi-ecc-policy-unit frf-audit \
+	frf-full-unit frf-post-synth-unit \
 	sram-autodiff \
 	asic-smoke asic-config asic-synth \
 	playback playback-nop playback-simple_br playback-smoke \
@@ -729,8 +730,8 @@ regress-legacy: regress-memif-legacy
 # and the round-30 AXI memory stress lanes in the unit profile.
 regress-unit: fpu-unit l2mem-unit proto-unit dimm-unit \
 		axi-l2mem-unit axi-stress-unit axi-stress-configs sram-autodiff \
-		uart-cdc-unit axi-ecc-policy-unit
-	@echo "REGRESSION PASS (unit: fpu+l2mem+proto+dimm+axi-stress+sram-autodiff+uart-cdc+axi-ecc-policy)"
+		uart-cdc-unit axi-ecc-policy-unit frf-full-unit frf-post-synth-unit
+	@echo "REGRESSION PASS (unit: fpu+l2mem+proto+dimm+axi-stress+sram-autodiff+uart-cdc+axi-ecc-policy+frf-full+frf-post-synth)"
 
 regress-mmu: regress-shoot
 	@echo "REGRESSION PASS (mmu directed: shoot proto)"
@@ -1495,6 +1496,40 @@ soc-sim: $(BUILD)/tb_soc_top.vvp $(SOC_BUILD)/soc_boot.mem soc-rom soc-xport soc
 	@grep -q "SOC PASS" $(BUILD)/soc_sim.log || \
 		{ echo "SOC FAIL - see $(BUILD)/soc_sim.log"; exit 1; }
 
+# ------------------------------------------------------------------
+# Core-level ECC fault injection around atomic CAS (real SPARC core,
+# stored-sideband ECC via axi_sram_model mem_flip + CPX CE -> tt 0x63).
+# Not required for the ECC_NONE FPGA bring-up image; this is the
+# full-RAS core-level acceptance diag.
+# ------------------------------------------------------------------
+SOC_ECC_DIR := $(BUILD)/soc_ecc_atomic
+soc-ecc-atomic: $(BUILD)/core1_rtl.f $(ROOT)/port/scripts/soc_diag_build.py \
+		$(ROOT)/port/scripts/t1boot_min.s $(ROOT)/port/diag/soc_ecc_atomic.s \
+		$(addprefix $(ROOT)/,$(filter-out port/rtl/t1_boot_rom.v,$(SOC_SRCS))) \
+		$(ROOT)/port/env/axi_sram_model.v $(ROOT)/port/tb/tb_soc_top.v
+	@mkdir -p $(SOC_ECC_DIR)
+	cd $(ROOT) && $(PYTHON) port/scripts/soc_diag_build.py \
+		port/diag/soc_ecc_atomic.s $(SOC_ECC_DIR) > $(SOC_ECC_DIR)/build.log 2>&1
+	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s tb_soc_top $(SIM_DEFS) \
+		-f $(BUILD)/core1_rtl.f $(SOC_ECC_DIR)/t1_boot_rom.v \
+		$(filter-out port/rtl/t1_boot_rom.v,$(SOC_SRCS)) \
+		port/env/axi_sram_model.v port/tb/tb_soc_top.v \
+		-o $(SOC_ECC_DIR)/tb.vvp
+	cd $(ROOT) && $(VVP) $(SOC_ECC_DIR)/tb.vvp \
+		+diag_mode +preload=$(SOC_ECC_DIR)/preload.txt \
+		+ras_flip_addr=00f0000000 +ras_flip_mask=1 +allow_dram_read_err \
+		+watch_aw_addr=00f0000000 +watch_aw_expected=1 \
+		+watch_ar_addr=00f0000000 +watch_ar_expected=2 \
+		+diag_dump_base=00f0000500 > $(SOC_ECC_DIR)/run.log 2>&1 || \
+		{ cat $(SOC_ECC_DIR)/run.log; exit 1; }
+	@grep -q "SOC DIAG PASS" $(SOC_ECC_DIR)/run.log || \
+		{ cat $(SOC_ECC_DIR)/run.log; exit 1; }
+	@grep -q "AW_WATCH .*count=1 expected=1" $(SOC_ECC_DIR)/run.log || \
+		{ cat $(SOC_ECC_DIR)/run.log; exit 1; }
+	@grep -q "AR_WATCH .*count=2 expected=2" $(SOC_ECC_DIR)/run.log || \
+		{ cat $(SOC_ECC_DIR)/run.log; exit 1; }
+	@cat $(SOC_ECC_DIR)/run.log
+
 # Round 35: run the same Boot ROM + system transaction scoreboard with
 # both MEM_IMPL=behavioral and MEM_IMPL=fpga memory models and require
 # the complete bench logs to be byte-identical.
@@ -1671,6 +1706,46 @@ soc-fpga-gl-reset-sim: $(SOC_FPGA_GL_VVP)
 
 frf-audit:
 	cd $(ROOT) && $(PYTHON) port/fpga/mem/audit_frf.py
+
+# Full 128-pair FRF address read/write coverage + collision/sehold/
+# rst_tri_en/hold contract against the FPGA inference model.
+$(BUILD)/tb_frf_full.vvp: $(ROOT)/port/tb/tb_frf_full.v \
+		$(ROOT)/port/fpga/mem/t1mem_frf_core_fpga.v
+	cd $(ROOT) && $(IVERILOG) -g2005 -DFPGA_SYN_GOWIN -s tb_frf_full \
+		-o $@ port/tb/tb_frf_full.v port/fpga/mem/t1mem_frf_core_fpga.v
+frf-full-unit: $(BUILD)/tb_frf_full.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_frf_full.vvp \
+		> $(BUILD)/frf_full_unit.log 2>&1 || \
+		{ cat $(BUILD)/frf_full_unit.log; exit 1; }
+	@grep -q "FRF FULL PASS" $(BUILD)/frf_full_unit.log || \
+		{ cat $(BUILD)/frf_full_unit.log; exit 1; }
+	@cat $(BUILD)/frf_full_unit.log
+
+# Post-synthesis Gowin FRF netlist simulation with the reduced SDPX9B
+# simulation model (see port/tb/sdpx9b_sim_model.v): full-address
+# coverage and collision/hold control behavior on the mapped netlist.
+FRF_SYNTH_DIR := $(BUILD)/frf_post_synth
+FRF_SYNTH_JSON := $(FRF_SYNTH_DIR)/frf_gowin.json
+FRF_SYNTH_GL := $(FRF_SYNTH_DIR)/frf_gowin_gl.v
+FRF_SYNTH_VVP := $(FRF_SYNTH_DIR)/tb_frf_post_synth.vvp
+$(FRF_SYNTH_JSON): $(ROOT)/port/fpga/mem/t1mem_frf_core_fpga.v
+	@mkdir -p $(FRF_SYNTH_DIR)
+	cd $(ROOT) && $(FPGA_YOSYS) -q -l $(FRF_SYNTH_DIR)/synth.log \
+		-p 'verilog_defaults -add -DFPGA_SYN_GOWIN; verilog_defaults -add -I$(ROOT)/design/sys/iop/include; read_verilog port/fpga/mem/t1mem_frf_core_fpga.v; hierarchy -top t1mem_frf_core; synth_gowin -family gw5a -top t1mem_frf_core; write_json $(FRF_SYNTH_JSON)'
+$(FRF_SYNTH_GL): $(FRF_SYNTH_JSON)
+	cd $(ROOT) && $(FPGA_YOSYS) -q -p 'read_json $(FRF_SYNTH_JSON); write_verilog -noattr -noexpr $(FRF_SYNTH_GL)'
+$(FRF_SYNTH_VVP): $(FRF_SYNTH_GL) $(ROOT)/port/tb/tb_frf_full.v \
+		$(ROOT)/port/tb/sdpx9b_sim_model.v
+	cd $(ROOT) && $(IVERILOG) -g2005 -s tb_frf_full -o $@ \
+		port/tb/tb_frf_full.v $(FRF_SYNTH_GL) port/tb/sdpx9b_sim_model.v \
+		$(OSS_CAD_SUITE)/../share/yosys/gowin/cells_sim.v
+frf-post-synth-unit: $(FRF_SYNTH_VVP)
+	cd $(ROOT) && $(VVP) $(FRF_SYNTH_VVP) \
+		> $(BUILD)/frf_post_synth_unit.log 2>&1 || \
+		{ cat $(BUILD)/frf_post_synth_unit.log; exit 1; }
+	@grep -q "FRF FULL PASS" $(BUILD)/frf_post_synth_unit.log || \
+		{ cat $(BUILD)/frf_post_synth_unit.log; exit 1; }
+	@cat $(BUILD)/frf_post_synth_unit.log
 
 # ---------------------------------------------------------------
 # Round 39: firmware console / boot-handoff + multithread reset/wake
