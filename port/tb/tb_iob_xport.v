@@ -67,6 +67,7 @@ module tb_iob_xport;
       .dram_chunk_id_r0       (dram_sctag0_chunk_id_r0),
       .dram_rd_req_id_r0      (dram_sctag0_rd_req_id_r0),
       .dram_scbuf_data_r2     (dram_scbuf0_data_r2),
+      .dram_scbuf_data_corr_r2(dram_scbuf0_data_corr_r2),
       .dram_scbuf_ecc_r2      (dram_scbuf0_ecc_r2),
       .dram_mecc_err_r2       (dram_sctag0_mecc_err_r2),
       .dram_secc_err_r2       (dram_sctag0_secc_err_r2),
@@ -103,6 +104,7 @@ module tb_iob_xport;
    wire [1:0]   dram_sctag0_chunk_id_r0;
    wire [2:0]   dram_sctag0_rd_req_id_r0;
    wire [127:0] dram_scbuf0_data_r2;
+   wire [127:0] dram_scbuf0_data_corr_r2;
    wire [27:0]  dram_scbuf0_ecc_r2;
    wire         dram_sctag0_mecc_err_r2;
    wire         dram_sctag0_secc_err_r2;
@@ -159,6 +161,7 @@ module tb_iob_xport;
       .dram_sctag0_chunk_id_r0    (dram_sctag0_chunk_id_r0),
       .dram_sctag0_rd_req_id_r0   (dram_sctag0_rd_req_id_r0),
       .dram_scbuf0_data_r2        (dram_scbuf0_data_r2),
+      .dram_scbuf0_data_corr_r2   (dram_scbuf0_data_corr_r2),
       .dram_scbuf0_ecc_r2         (dram_scbuf0_ecc_r2),
       .dram_sctag0_mecc_err_r2    (dram_sctag0_mecc_err_r2),
       .dram_sctag0_secc_err_r2    (dram_sctag0_secc_err_r2),

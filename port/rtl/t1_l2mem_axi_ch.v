@@ -69,6 +69,7 @@ module t1_l2mem_axi_ch #(
    output [1:0]   chunk_id_r0,
    output [2:0]   rd_req_id_r0,
    output [127:0] data_r2,
+   output [127:0] data_corr_r2,
    output [27:0]  ecc_r2,
    output         mecc_err_r2,
    output         secc_err_r2,
@@ -214,6 +215,7 @@ module t1_l2mem_axi_ch #(
 
    // r0 -> r1 -> r2 -> r3 pipeline
    reg [127:0] dp1, dp2, dp3;
+   reg [127:0] dcorr_p3;
    reg [27:0]  ep1, ep2, ep3;
    reg         fm_p1, fm_p2, fm_p3;   // forced-mecc (RRESP error) pipe
    reg         mecc_p3, secc_p3;
@@ -231,6 +233,7 @@ module t1_l2mem_axi_ch #(
    //  self-consistent parity (DRAM RAS protection is controller-native
    //  or explicitly disabled).
    wire stored_ecc = (ECC_POLICY == `ECC_STORED_SIDEBAND);
+   assign data_corr_r2 = stored_ecc ? dcorr_p3 : dp3;
    assign ecc_r2       = stored_ecc ? ep3 : ecc28(dp3);
    assign mecc_err_r2  = mecc_p3 | fm_p3;
    assign secc_err_r2  = secc_p3 & ~mecc_p3 & ~fm_p3;
@@ -335,6 +338,7 @@ module t1_l2mem_axi_ch #(
          em_id       <= 3'd0;
          em_gap      <= 1'b0;
          dp1 <= 128'd0; dp2 <= 128'd0; dp3 <= 128'd0;
+         dcorr_p3 <= 128'd0;
          ep1 <= 28'd0;  ep2 <= 28'd0;  ep3 <= 28'd0;
          fm_p1 <= 1'b0; fm_p2 <= 1'b0; fm_p3 <= 1'b0;
          mecc_p3 <= 1'b0; secc_p3 <= 1'b0;
@@ -499,6 +503,7 @@ module t1_l2mem_axi_ch #(
          ep2   <= ep1;
          fm_p2 <= fm_p1;
          dp3   <= dp2;
+         dcorr_p3 <= {ec_d0, ec_d1, ec_d2, ec_d3};
          ep3   <= ep2;
          fm_p3 <= fm_p2;
          mecc_p3 <= stored_ecc ? ec_mecc : 1'b0;

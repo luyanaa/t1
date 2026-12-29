@@ -35,18 +35,23 @@ module t1_soc_fpga_top (
    // clk_div_r toggles on the 50 MHz input; core_clk_r resamples it so
    // the BUFG-routed generated clock net (core_clk) has only clock-pin
    // loads and no feedback data load on the global clock network.
+   // The divider is intentionally independent of reset_l: the board flow
+   // converts async-reset FFs to synchronous reset (--sync-reset), so
+   // core_clk must keep running while reset_l is low or the SoC can
+   // neither assert nor release synchronous reset reliably (cold/hot
+   // reset).  GSR/config gives the flops their 0 power-up state; the
+   // simulation initial block provides the same 0 start.
    reg         clk_div_r;
    reg         core_clk_r;
+   initial begin
+      clk_div_r  = 1'b0;
+      core_clk_r = 1'b0;
+   end
    (* keep *) wire core_clk;
    assign core_clk = core_clk_r;
-   always @(posedge clk or negedge reset_l) begin
-      if (!reset_l) begin
-         clk_div_r  <= 1'b0;
-         core_clk_r <= 1'b0;
-      end else begin
-         clk_div_r  <= ~clk_div_r;
-         core_clk_r <= clk_div_r;
-      end
+   always @(posedge clk) begin
+      clk_div_r  <= ~clk_div_r;
+      core_clk_r <= clk_div_r;
    end
 
    wire        uart_loop;

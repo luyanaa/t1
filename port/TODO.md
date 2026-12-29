@@ -969,3 +969,37 @@ F. Post-R32 review corrections (user review 2026-12-28; govern rounds 33-39):
    - R32 (f75ad4c) milestone label: "T1 modernization infrastructure
      v0.1" - proof-of-concept SoC infrastructure, NOT a full FPGA SoC
      release.
+
+G. Post-R40 review fixes (user review 2026-12-29):
+   - [x] P0-1 FPGA sync-reset divider conflict: `clk_div_r`/`core_clk_r`
+     are now free-running on the 50 MHz input (no `reset_l` term), so
+     `--sync-reset` SoC reset can assert/release while `core_clk` runs.
+     `tb_soc_fpga_top` covers cold/hot/repeated reset; added
+     `soc-fpga-gl-reset-sim` mapped-netlist test checking `core_clk`
+     and `soc.arst_sync` through reset pulses; wrapper `soc-fpga-sim`
+     PASS; final P&R timing 35.62 MHz core_clk / 1018.33 MHz input,
+     0 hold/min violations, bitstream 40,631,387 bytes (see
+     DIAG_STATUS post-R40 review section).
+   - [x] P0-2 ECC CE data-integrity for RMW/CAS: SECDED-corrected beat
+     data exported from `t1_l2mem_axi_ch`, captured by `t1_iob` and used
+     for store RMW merge and atomic CAS/SWAP compare/writeback while
+     ordinary LOAD/IFILL keeps raw data + CE/UE flags; CE RMW/CAS tests
+     in `tb_iob_err` PASS.  Board ECC_NONE image folds corrected path
+     to raw.
+   - [x] P1 FRF audit: `audit_frf.py` generalized for actual RAM
+     primitive capacity/modes/control/port connectivity and 78/78
+     `frf_dp_data` reachability; xilinx 2 RAMB36E1 and gowin 4 SDPX9B
+     PASS; added `frf-audit` Make target.
+   - [x] TSB walker page-size indexing follow-up: `req_pgsz` ABI for
+     8KiB/64KiB/4MiB/256MiB page shifts, offset-invariance probes and
+     page-aware formal expected address; unit + formal PASS.  TLU
+     integration remains open (see below).
+   - Open roadmap unchanged: external UART console, real DDR/PHY and
+     payload loading, physical board programming/on-board capture;
+     full CMP regressions; SMT2 PPA; shared FPU backend/concurrency
+     anomaly; TSB TLU integration (I/D/thread arbitration, permissions,
+     PCX/L2 port, demap/context-change cancel, trap/error fallback, SMT
+     outstanding; first integration one outstanding walk with
+     software-trap fallback); sun4v HV/Linux beyond boot handoff; and
+     cache/L2 expansions.  Prefer using spare FPGA LUT budget for real
+     memory/peripherals/debug rather than immediate cache expansion.

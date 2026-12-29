@@ -109,6 +109,7 @@ module t1_iob (
    input  [1:0]   dram_chunk_id_r0,
    input  [2:0]   dram_rd_req_id_r0,
    input  [127:0] dram_scbuf_data_r2,
+   input  [127:0] dram_scbuf_data_corr_r2,
    input  [27:0]  dram_scbuf_ecc_r2,
    input          dram_mecc_err_r2,
    input          dram_secc_err_r2,
@@ -266,6 +267,7 @@ module t1_iob (
    // DRAM line assembly and transaction state
    // ----------------------------------------------------------------
    reg [511:0] line_buf;
+   reg [511:0] line_corr_buf;
    reg [511:0] wr_line;
    reg [2:0]   wr_beat;
    reg [2:0]   cap_cnt;
@@ -1036,11 +1038,14 @@ module t1_iob (
    assign scbuf_dram_data_vld_r5 = (rsp_state == R_DWR_DATA);
    assign scbuf_dram_wr_data_r5  = wr_beat_word(wr_line, wr_beat);
 
-   wire [511:0] merged_line = merge_line(line_buf, rsp_addr[5:0],
+   // RMW/CAS operate on the SECDED-corrected line so a correctable
+   // error in an untouched byte cannot be re-encoded as clean data;
+   // normal load/IFILL responses keep the raw line + CPX error flags.
+   wire [511:0] merged_line = merge_line(line_corr_buf, rsp_addr[5:0],
                                          rsp_sz, rsp_data);
-   wire [511:0] atom_merged_line = merge_line(line_buf, rsp_addr[5:0],
+   wire [511:0] atom_merged_line = merge_line(line_corr_buf, rsp_addr[5:0],
                                          atom_sz, atom_swap);
-   wire atom_cmp_pass = atom_cmp_ok(line_buf, rsp_addr[5:0],
+   wire atom_cmp_pass = atom_cmp_ok(line_corr_buf, rsp_addr[5:0],
                                     rsp_sz, rsp_data);
 
    // ----------------------------------------------------------------
@@ -1126,6 +1131,7 @@ module t1_iob (
          ck3      <= 2'd0;
          cap_cnt  <= 3'd0;
          line_buf <= 512'b0;
+         line_corr_buf <= 512'b0;
          dram_err_r <= 1'b0;
          rd_mecc  <= 1'b0;
          rd_secc  <= 1'b0;
@@ -1145,10 +1151,22 @@ module t1_iob (
 
          if (dv3) begin
             case (ck3)
-               2'd0:    line_buf[511:384] <= dram_scbuf_data_r2;
-               2'd1:    line_buf[383:256] <= dram_scbuf_data_r2;
-               2'd2:    line_buf[255:128] <= dram_scbuf_data_r2;
-               default: line_buf[127:0]   <= dram_scbuf_data_r2;
+               2'd0: begin
+                  line_buf[511:384]      <= dram_scbuf_data_r2;
+                  line_corr_buf[511:384] <= dram_scbuf_data_corr_r2;
+               end
+               2'd1: begin
+                  line_buf[383:256]      <= dram_scbuf_data_r2;
+                  line_corr_buf[383:256] <= dram_scbuf_data_corr_r2;
+               end
+               2'd2: begin
+                  line_buf[255:128]      <= dram_scbuf_data_r2;
+                  line_corr_buf[255:128] <= dram_scbuf_data_corr_r2;
+               end
+               default: begin
+                  line_buf[127:0]        <= dram_scbuf_data_r2;
+                  line_corr_buf[127:0]   <= dram_scbuf_data_corr_r2;
+               end
             endcase
             if (cap_cnt != 3'd4)
                cap_cnt <= cap_cnt + 3'd1;

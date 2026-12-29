@@ -8,6 +8,7 @@ module t1_tsb_walker_formal (
    input  wire        rst_l,
    input  wire        req_valid,
    input  wire [47:0] req_va,
+   input  wire [2:0]  req_pgsz,
    input  wire [12:0] req_ctxt,
    input  wire [2:0]  req_pid,
    input  wire        req_real,
@@ -31,7 +32,8 @@ module t1_tsb_walker_formal (
    t1_tsb_walker #(.TSB_IDX_W(9)) dut (
       .clk(clk), .rst_l(rst_l),
       .req_valid(req_valid), .req_ready(req_ready),
-      .req_va(req_va), .req_ctxt(req_ctxt), .req_pid(req_pid),
+      .req_va(req_va), .req_pgsz(req_pgsz), .req_ctxt(req_ctxt),
+      .req_pid(req_pid),
       .req_real(req_real), .req_tsb_base16(req_tsb_base16),
       .req_tsb_mask(req_tsb_mask),
       .mem_req(mem_req), .mem_gnt(mem_gnt), .mem_addr16(mem_addr16),
@@ -132,9 +134,10 @@ module t1_tsb_walker_formal (
       else
          assume (rst_l);
       if (f_past_valid >= 4'd2 && req_valid && !req_ready)
-         assume ($stable(req_va) && $stable(req_ctxt) &&
-                 $stable(req_pid) && $stable(req_real) &&
-                 $stable(req_tsb_base16) && $stable(req_tsb_mask));
+         assume ($stable(req_va) && $stable(req_pgsz) &&
+                 $stable(req_ctxt) && $stable(req_pid) &&
+                 $stable(req_real) && $stable(req_tsb_base16) &&
+                 $stable(req_tsb_mask));
    end
 
    always @(posedge clk) begin
@@ -156,12 +159,21 @@ module t1_tsb_walker_formal (
    // The address expectation needs the request inputs sampled at the
    // acceptance edge; keep a small registered copy for that check.
    reg [35:0] f_exp_addr;
+   reg [8:0]  f_va_idx;
+   always @* begin
+      case (req_pgsz)
+         3'b001:  f_va_idx = req_va[24:16]; // 64 KiB
+         3'b011:  f_va_idx = req_va[30:22]; // 4 MiB
+         3'b101:  f_va_idx = req_va[36:28]; // 256 MiB
+         default: f_va_idx = req_va[21:13]; // 8 KiB
+      endcase
+   end
    always @(posedge clk) begin
       if (!rst_l)
          f_exp_addr <= 36'd0;
       else if (fstate == S_IDLE && req_valid && req_ready)
          f_exp_addr <= req_tsb_base16 +
-                       (({27'd0, (req_va[21:13] ^ req_ctxt[8:0])} &
+                       (({27'd0, (f_va_idx ^ req_ctxt[8:0])} &
                          {27'd0, req_tsb_mask}));
    end
 

@@ -110,10 +110,10 @@ ASIC_DIR := $(ROOT)/port/asic
 	regress-modern regress-legacy regress-system \
 	fpga-flist fpga-sim fpga-synth fpga-pnr fpga-bitstream fpga fpga-smoke \
 	soc-boot soc-rom soc-sim soc-sim-memimpl soc-xport soc-err soc-diags soc-lint soc-synth \
-	soc-pnr soc-bitstream soc-fpga soc-fpga-sim soc-flist \
+	soc-pnr soc-bitstream soc-fpga soc-fpga-sim soc-fpga-gl-reset-sim soc-flist \
 	soc-fw-sim soc-mt-sim \
 	tsb-walker-unit tsb-walker-formal \
-	uart-cdc-unit axi-ecc-policy-unit \
+	uart-cdc-unit axi-ecc-policy-unit frf-audit \
 	sram-autodiff \
 	asic-smoke asic-config asic-synth \
 	playback playback-nop playback-simple_br playback-smoke \
@@ -1648,6 +1648,29 @@ soc-fpga-sim: $(BUILD)/tb_soc_fpga_top.vvp
 	@grep -q "SOC FPGA TOP PASS" $(BUILD)/soc_fpga_sim.log || \
 		{ cat $(BUILD)/soc_fpga_sim.log; exit 1; }
 	@cat $(BUILD)/soc_fpga_sim.log
+
+# Post-synthesis netlist reset smoke test: generate the touched-out Gowin
+# Verilog from the mapped soc_fpga.json and verify the free-running divider
+# keeps core_clk toggling through cold/hot/repeated reset pulses.
+SOC_FPGA_GL_SRC := $(SOC_FPGA_BUILD)/soc_fpga_gl.v
+SOC_FPGA_GL_VVP := $(SOC_FPGA_BUILD)/soc_fpga_gl_reset.vvp
+$(SOC_FPGA_GL_SRC): $(SOC_FPGA_JSON)
+	cd $(ROOT) && $(FPGA_YOSYS) -q -p 'read_json $<; write_verilog -noattr -noexpr $@'
+$(SOC_FPGA_GL_VVP): $(SOC_FPGA_GL_SRC) $(ROOT)/port/tb/tb_soc_fpga_gl_reset.v
+	cd $(ROOT) && $(IVERILOG) -g2005 -s tb_soc_fpga_gl_reset -o $@ \
+		port/tb/tb_soc_fpga_gl_reset.v $(SOC_FPGA_GL_SRC) \
+		$(OSS_CAD_SUITE)/../share/yosys/gowin/cells_sim.v \
+		$(OSS_CAD_SUITE)/../share/yosys/gowin/cells_xtra_gw5a.v
+soc-fpga-gl-reset-sim: $(SOC_FPGA_GL_VVP)
+	cd $(ROOT) && $(VVP) $(SOC_FPGA_GL_VVP) \
+		> $(SOC_FPGA_BUILD)/soc_fpga_gl_reset.log 2>&1 || \
+		{ cat $(SOC_FPGA_BUILD)/soc_fpga_gl_reset.log; exit 1; }
+	@grep -q "GL RESET PASS" $(SOC_FPGA_BUILD)/soc_fpga_gl_reset.log || \
+		{ cat $(SOC_FPGA_BUILD)/soc_fpga_gl_reset.log; exit 1; }
+	@cat $(SOC_FPGA_BUILD)/soc_fpga_gl_reset.log
+
+frf-audit:
+	cd $(ROOT) && $(PYTHON) port/fpga/mem/audit_frf.py
 
 # ---------------------------------------------------------------
 # Round 39: firmware console / boot-handoff + multithread reset/wake

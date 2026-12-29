@@ -7186,3 +7186,162 @@ HONEST LIMITS / FOLLOW-UPS CARRIED:
     and ~204 FF/LUT overhead, all within budget.  Timing remains the
     single-corner GW5AST-138C nextpnr-himbaechel model, not vendor
     signoff/PVT corners; no physical board programming was performed.
+
+=== POST-R40 REVIEW FIXES: sync-reset divider, ECC CE RMW/CAS, generic FRF audit, page-size-aware TSB walker ===
+
+1. P0-1 fixed: free-running board clock divider for `--sync-reset`
+   - Cause: the board wrapper divided the 50 MHz input with
+     `always @(posedge clk or negedge reset_l)`; `--sync-reset` maps the
+     SoC's reset tree to synchronous-reset flops, so a reset held low
+     stopped `core_clk` and the SoC could not reliably assert/release
+     synchronous reset during cold or hot reset.
+   - Fix: `port/fpga/t1_soc_fpga_top.v` now clocks `clk_div_r` and
+     `core_clk_r` continuously (`always @(posedge clk)`, no `reset_l`
+     term); `initial` gives the same 0 start as GSR/configuration.
+     `reset_l` remains the synchronous-reset data input to
+     `t1_soc_top`'s reset synchronizer (`arst_sync`); board reset must
+     be held low for at least two `core_clk` edges (>80 ns).
+   - `port/tb/tb_soc_fpga_top.v` now tests cold reset, three hot resets
+     (reset low 12 input clocks), clock continuity and SoC reset
+     assertion (`dut.soc.cmp_arst_l`), then boot recovery.
+   - `make -C port soc-fpga-sim` -> exit 0
+     (`/tmp/opencode/reviewfix_soc_fpga_sim.log`): cold/hot/repeated reset
+     clock checks passed; `SOC FPGA TOP PASS: boot status LED lit
+     led=110111` at 180,225,000 ps.
+   - Post-synthesis mapped-netlist test added as
+     `make -C port soc-fpga-gl-reset-sim`
+     (`port/tb/tb_soc_fpga_gl_reset.v`, JSON-to-Gowin-Verilog via
+     Yosys, standard Gowin cell simulation models): exit 0
+     (`/tmp/opencode/reviewfix_gl_make2.log`):
+     `GL RESET PASS: mapped netlist cold/hot/repeated reset core_clk+sync
+     edges=332`.  The test checks both `core_clk` toggling and the
+     mapped `soc.arst_sync` synchronizer across cold and repeated hot
+     reset pulses.
+   - Structural inspection of the final `soc_fpga.json` confirms
+     `clk_div_r_DFF_Q` (`DFF` CLK=clk_IBUF_I_O, D=~Q) and
+     `core_clk_r_DFF_Q` (`DFF` CLK=clk_IBUF_I_O, D=clk_div_r) have no
+     reset/preset pins, while `soc.arst_sync_DFF_Q` is a `DFF` clocked
+     by `core_clk` with D=`reset_l`, and `soc.arst_sync_DFFRE_Q` is a
+     `DFFRE` clocked by `core_clk` with `RESET` driven by `~reset_l`
+     (`/tmp/opencode/reviewfix_netlist_check.log`).  All 33,204 SoC
+     flops see `core_clk` as their clock.
+
+2. P0-2 fixed: correctable-error data used for RMW/CAS
+   - `t1_l2mem_axi_ch` now exports `data_corr_r2`, aligned with the raw
+     `data_r2` pipeline stage, from the existing `zzecc_sctag_ecc39`
+     SECDED correction outputs (`stored_ecc ? corrected : raw`); the
+     raw-data/stored-ECC contract is unchanged.
+   - `t1_axi_mem`/`t1_soc_top` route it to
+     `t1_iob.dram_scbuf_data_corr_r2`; `t1_iob` captures a parallel
+     `line_corr_buf` and uses it for store RMW merge, atomic
+     CAS/SWAP compare and atomic merged writeback.  Ordinary LOAD/IFILL
+     responses still return the raw line plus CPX CE/UE bits and do not
+     silently rewrite memory.  In the board `ECC_POLICY=ECC_NONE` build
+     the corrected output bypasses to raw data (and the duplicate
+     storage folds), so the board image keeps DFF count 33,206.
+   - `port/tb/tb_iob_err.v` adds CE-corrected RMW and CAS tests:
+     `make -C port soc-err` -> exit 0
+     (`/tmp/opencode/r38fix2_soc_err.log`):
+       `CE RMW corrected merge w0=1122334455667788 w1=aabbccddeeff1122 err=00`
+       `CE CAS corrected compare/write data=0123456789abcdef err=00 lerr=01`
+       `ERR TEST PASS`.
+   - Supporting reruns: `make -C port axi-ecc-policy-unit` -> exit 0
+     (`/tmp/opencode/r38fix2_ecc_policy.log`), `make -C port
+     axi-l2mem-unit` -> exit 0
+     (`/tmp/opencode/reviewfix_axi_l2mem.log`), `make -C port
+     axi-stress-unit` -> exit 0 (`/tmp/opencode/reviewfix_axi_stress.log`),
+     and the full SoC behavioral/FPGA-memory/multithread/firmware
+     regressions (`soc-sim`, `soc-mt-sim`, `soc-sim-memimpl`,
+     `soc-fw-sim`) all PASS.
+
+3. P1 fixed: generalized FRF storage-retention/connectivity audit
+   - `port/fpga/mem/audit_frf.py` no longer hard-codes 3 SPX9.  It
+     synthesizes the FRF on Xilinx and Gowin, identifies known RAM
+     primitives and physical capacity (requiring >= 9,984 logical bits
+     from the 2 x 128 x 39 banks), checks synchronous read/write mode
+     parameters, nonconstant clock/address/data/control connectivity,
+     and graph reachability from RAM read outputs to all 78
+     `frf_dp_data` bits.
+   - Added `make -C port frf-audit`; exit 0
+     (`/tmp/opencode/reviewfix_frf_audit_make.log`):
+       xilinx: 2 RAMB36E1, 73,728 physical bits, 78/78 outputs PASS
+       gowin : 4 SDPX9B, 73,728 physical bits, 78/78 outputs PASS
+     Functional equivalence remains guarded by the committed FRF
+     auto-diff (18/18 types, 3 expected ren&wen collision diffs, 0
+     unexpected).
+
+4. TSB walker page-size-aware indexing follow-up
+   - `t1_tsb_walker` adds `req_pgsz[2:0]` with the documented local ABI:
+     `000` 8 KiB (shift 13), `001` 64 KiB (shift 16), `011` 4 MiB
+     (shift 22), `101` 256 MiB (shift 28); other codes default to 8 KiB.
+     Index is `va[page_shift + TSB_IDX_W-1 : page_shift] ^ ctxt[TSB_IDX_W-1:0]`
+     masked by `req_tsb_mask`; this keeps all VAs in one large page on
+     the same TSB slot.
+   - `tb_tsb_walker.v` adds random page-size requests and explicit
+     same-64KiB/4MiB/256MiB-page offset probes; `t1_tsb_walker_formal.v`
+     now includes `req_pgsz` and the page-aware expected address.
+     `make -C port tsb-walker-unit` -> exit 0
+     (`/tmp/opencode/r38fix2_tsb_unit.log`): 1000 random probes match
+     the reference MMU; `make -C port tsb-walker-formal` -> exit 0
+     (`/tmp/opencode/r38fix2_tsb_formal.log`): SBY BMC depth 8 PASS.
+   - `port/TSB_WALKER.md` documents the ABI and remaining TLU
+     integration requirements (I/D/thread miss arbitration, permissions,
+     PCX/L2 port, demap/context-change cancel, trap/error fallback,
+     SMT outstanding state); the first integration remains one
+     outstanding walk with software-trap fallback for unsupported/miss
+     cases.  Still NOT wired into TLU.
+
+5. Final board-tree rebuild and validation
+   - Fresh full SMT1 Gowin synth (`make -C port soc-synth`, log
+     `/tmp/opencode/r40fix_synth.log`; board config TLB16, ECC_NONE,
+     -nowidelut, --sync-reset, R39 ROM/thread-control, free-running
+     divider, ECC correction plumbing): LUT1-4 73,507 (121 LUT1 + 8,360
+     LUT2 + 32,521 LUT3 + 32,505 LUT4), ALU 5,800, DFF family 33,206
+     (8,722 DFF + 2 DFFN + 684 DFFNE + 23,657 DFFRE + 141 DFFSE; 0
+     DFFCE/DFFPE), RAM16SDP4 223, SDPX9B 123, SPX9 0, top cells 116,330.
+   - Final `nextpnr-himbaechel` P&R on the fresh netlist
+     (`/tmp/opencode/reviewfix_pnr/pnr.out`, exit 0):
+     HeAP 443.63 s (strict legalisation 211.39 s), refine 245.64 s,
+     Router2 650.15 s / 86 iterations, overused=0 overuse=0 archfail=0,
+     0 warnings, 0 errors; 1 BUFG used.
+     Packed utilisation from `soc_fpga.report.json`: LUT4 90,275 /
+     138,240 (65.3%), ALU 6,184 / 103,680, DFF 33,206 / 138,240,
+     RAM16SDP4 223 / 17,280, BSRAM 123 / 340, MUX2_LUT5/6/7/8 = 0,
+     BUFG 1/1.
+     Post-route setup: `core_clk` 35.62 MHz (PASS at 25.00 MHz), input
+     `clk_IBUF_I_O` 1018.33 MHz (PASS at 50.00 MHz); 0 hold/min
+     violations (no min-delay warnings).
+   - `make -C port soc-bitstream` -> exit 0
+     (`/tmp/opencode/reviewfix_bitstream.log`): `t1_soc.fs` =
+     40,631,387 bytes (gowin_pack GW5AST-138C).
+   - `make -C port soc-lint` -> exit 0
+     (`/tmp/opencode/reviewfix_soc_lint.log`): `SOC LINT PASS`.
+   - `make -C port soc-fpga-sim` -> exit 0
+     (`/tmp/opencode/reviewfix_soc_fpga_sim.log`); reset checks + boot LED
+     PASS.  `make -C port soc-fpga-gl-reset-sim` -> exit 0 (above).
+   - `make -C port soc-sim`, `soc-mt-sim`, `soc-sim-memimpl` (behavioral
+     vs FPGA-memory logs byte-identical), `soc-err`, `soc-xport`,
+     `soc-fw-sim`, `axi-ecc-policy-unit`, `axi-l2mem-unit`,
+     `axi-stress-unit`, `tsb-walker-unit/formal`, `frf-audit` all PASS
+     on the relevant final tree/targets.
+
+HONEST LIMITS / FOLLOW-UPS (unchanged except as noted):
+  - This is still a single-corner GW5AST-138C nextpnr timing model, not
+    vendor timing signoff or PVT-corner closure; no physical board
+    programming, external DDR/PHY, external UART console capture, or
+    payload loading was performed.  Board image remains SMT1/TLB16/
+    ECC_NONE with on-chip AXI stub and UART loopback.
+  - Synthetic reset test covers divider clock continuity and
+    reset-synchronizer assertion/release on the mapped netlist (not a
+    full gate-level boot with SDF/back-annotated delays).
+  - CE-corrected RMW/CAS is verified for stored-sideband mode in IOB
+    unit tests; the low-cost board image keeps ECC_NONE and folds the
+    corrected path.  Full stored-sideband board build requires a real
+    memory backend/controller ECC policy.
+  - TSB walker page-size support is a standalone block/ABI; TLU
+    integration (arbitration, permissions, PCX/L2 requester, demap
+    cancel, trap/error fallback, SMT outstanding) remains open.
+  - Full CMP regressions, SMT2 PPA, shared FPU backend/concurrency
+    anomaly, sun4v hypervisor/Linux bring-up, and cache/L2 expansions
+    remain separate open tracks; use spare FPGA LUT for real
+    memory/peripherals/debug rather than immediate cache expansion.

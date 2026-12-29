@@ -22,6 +22,7 @@ module tb_tsb_walker;
    reg              req_valid = 1'b0;
    wire             req_ready;
    reg  [47:0]      req_va = 48'd0;
+   reg  [2:0]       req_pgsz = 3'b000;
    reg  [12:0]      req_ctxt = 13'd0;
    reg  [2:0]       req_pid = 3'd0;
    reg              req_real = 1'b0;
@@ -44,7 +45,8 @@ module tb_tsb_walker;
    t1_tsb_walker #(.TSB_IDX_W(IDX_W)) dut (
       .clk(clk), .rst_l(rst_l),
       .req_valid(req_valid), .req_ready(req_ready),
-      .req_va(req_va), .req_ctxt(req_ctxt), .req_pid(req_pid),
+      .req_va(req_va), .req_pgsz(req_pgsz), .req_ctxt(req_ctxt),
+      .req_pid(req_pid),
       .req_real(req_real), .req_tsb_base16(req_tsb_base16),
       .req_tsb_mask(req_tsb_mask),
       .mem_req(mem_req), .mem_gnt(mem_gnt), .mem_addr16(mem_addr16),
@@ -147,9 +149,15 @@ module tb_tsb_walker;
       input [47:0] va;
       input [12:0] ctxt;
       input [IDX_W-1:0] mask;
+      input [2:0]  pgsz;
       reg [IDX_W-1:0] h;
       begin
-         h = va[12+IDX_W:13] ^ ctxt[IDX_W-1:0];
+         case (pgsz)
+            3'b001:  h = va[15+IDX_W:16] ^ ctxt[IDX_W-1:0]; // 64 KiB
+            3'b011:  h = va[21+IDX_W:22] ^ ctxt[IDX_W-1:0]; // 4 MiB
+            3'b101:  h = va[27+IDX_W:28] ^ ctxt[IDX_W-1:0]; // 256 MiB
+            default: h = va[12+IDX_W:13] ^ ctxt[IDX_W-1:0]; // 8 KiB
+         endcase
          ref_index = h & mask;
       end
    endfunction
@@ -160,6 +168,7 @@ module tb_tsb_walker;
       input [2:0]  pid;
       input        real_bit;
       input        valid;
+      input [2:0]  pgsz;
       reg [58:0] t;
       begin
          t = 59'd0;
@@ -167,12 +176,12 @@ module tb_tsb_walker;
          t[55]    = real_bit;
          t[53:34] = va[47:28];
          t[33:28] = va[27:22];
-         t[27]    = 1'b1;
+         t[27]    = (pgsz != 3'b101);
          t[26]    = valid;
          t[23:18] = va[21:16];
-         t[17]    = 1'b1;
+         t[17]    = (pgsz == 3'b000) || (pgsz == 3'b001);
          t[16:14] = va[15:13];
-         t[13]    = 1'b1;
+         t[13]    = (pgsz == 3'b000);
          t[12:0]  = ctxt;
          make_tag = t;
       end
@@ -187,6 +196,7 @@ module tb_tsb_walker;
       reg [12:0] ctxt;
       reg [2:0]  pid;
       reg        real_bit;
+      reg [2:0]  pgsz;
       reg [IDX_W-1:0] idx;
       reg [58:0] tag_ref;
       reg [63:0] tag64, data64;
@@ -198,28 +208,37 @@ module tb_tsb_walker;
       reg        held_hit;
       reg        hit_case;
       begin
-         // random request
-         va       = {$random(seed), $random(seed)} & 48'hFFFF_FFFF_E000;
+         // random request (page size sampled; VA low offset bits arbitrary)
+         va       = {$random(seed), $random(seed)};
          ctxt     = $random(seed) & 13'h1FFF;
          pid      = $random(seed) & 3'h7;
          real_bit = $random(seed) & 1;
-         idx      = ref_index(va, ctxt, req_tsb_mask);
+         case ($random(seed) & 3)
+            0: pgsz = 3'b000; // 8 KiB
+            1: pgsz = 3'b001; // 64 KiB
+            2: pgsz = 3'b011; // 4 MiB
+            3: pgsz = 3'b101; // 256 MiB
+         endcase
+         idx      = ref_index(va, ctxt, req_tsb_mask, pgsz);
          hit_case = $random(seed) & 1;
 
          if (hit_case) begin
-            tag_ref = make_tag(va, ctxt, pid, real_bit, 1'b1);
+            tag_ref = make_tag(va, ctxt, pid, real_bit, 1'b1, pgsz);
          end else begin
             // force a mismatch in one of the compared fields
-            tag_ref = make_tag(va, ctxt, pid, real_bit, 1'b1);
+            tag_ref = make_tag(va, ctxt, pid, real_bit, 1'b1, pgsz);
             case ($random(seed) & 7)
                0: tag_ref[26] = 1'b0;                 // invalid
                1: tag_ref[58:56] = tag_ref[58:56] + 1; // pid
                2: tag_ref[53:34] = tag_ref[53:34] ^ 1; // va hi
                3: tag_ref[55] = ~tag_ref[55];          // real
                4: tag_ref[12:0] = tag_ref[12:0] ^ 1;   // ctxt
-               5: tag_ref[33:28] = tag_ref[33:28] ^ 1; // va 27:22 (V27=1)
-               6: tag_ref[23:18] = tag_ref[23:18] ^ 1; // va 21:16
-               default: tag_ref[16:14] = tag_ref[16:14] ^ 1; // va 15:13
+               5: if (tag_ref[27]) tag_ref[33:28] = tag_ref[33:28] ^ 1;
+                  else tag_ref[58:56] = tag_ref[58:56] + 1;
+               6: if (tag_ref[17]) tag_ref[23:18] = tag_ref[23:18] ^ 1;
+                  else tag_ref[58:56] = tag_ref[58:56] + 1;
+               default: if (tag_ref[13]) tag_ref[16:14] = tag_ref[16:14] ^ 1;
+                        else tag_ref[58:56] = tag_ref[58:56] + 1;
             endcase
          end
          tag64  = {5'b0, tag_ref};
@@ -231,6 +250,7 @@ module tb_tsb_walker;
          // drive request
          @(negedge clk);
          req_va       = va;
+         req_pgsz     = pgsz;
          req_ctxt     = ctxt;
          req_pid      = pid;
          req_real     = real_bit;
@@ -284,6 +304,56 @@ module tb_tsb_walker;
       end
    endtask
 
+   // Fixed request used to prove all VAs within a large page select the
+   // same TSB slot and match one TTE.
+   task do_fixed_request;
+      input [47:0] va;
+      input [12:0] ctxt;
+      input [2:0]  pid;
+      input        real_bit;
+      input [2:0]  pgsz;
+      input        exp_hit;
+      reg [IDX_W-1:0] idx;
+      reg [58:0] tag_ref;
+      reg [63:0] tag64, data64;
+      integer t;
+      begin
+         idx = ref_index(va, ctxt, {IDX_W{1'b1}}, pgsz);
+         tag_ref = make_tag(va, ctxt, pid, real_bit, 1'b1, pgsz);
+         tag64  = {5'b0, tag_ref};
+         data64 = {$random(seed), $random(seed)};
+         tsb_tag[idx]  = tag64;
+         tsb_data[idx] = data64;
+         @(negedge clk);
+         req_va = va; req_ctxt = ctxt; req_pid = pid;
+         req_real = real_bit; req_pgsz = pgsz;
+         req_tsb_base16 = TSB_BASE16;
+         req_tsb_mask = {IDX_W{1'b1}};
+         req_valid = 1'b1; rsp_ready = 1'b0;
+         t = 0;
+         while (!req_ready && t < 100) begin @(posedge clk); t = t + 1; end
+         if (!req_ready) fail("req_ready timeout");
+         @(posedge clk);
+         @(negedge clk);
+         req_valid = 1'b0;
+         t = 0;
+         while (!rsp_valid && t < 200) begin @(posedge clk); t = t + 1; end
+         if (!rsp_valid) fail("rsp_valid timeout");
+         if (rsp_hit !== exp_hit) begin
+            errors = errors + 1;
+            $display("TSB WALKER FAIL: fixed page probe hit=%b exp=%b va=%h pgsz=%b",
+                     rsp_hit, exp_hit, va, pgsz);
+         end
+         if (rsp_tte_tag !== tag_ref) fail("fixed page probe tag mismatch");
+         @(negedge clk);
+         rsp_ready = 1'b1;
+         @(posedge clk);
+         @(negedge clk);
+         rsp_ready = 1'b0;
+         req_va = 48'd0;
+      end
+   endtask
+
    // verify memory address on each granted request
    always @(posedge clk) begin
       if (rst_l && mem_req && mem_gnt) begin
@@ -306,6 +376,25 @@ module tb_tsb_walker;
       repeat (5) @(posedge clk);
       rst_l = 1'b1;
       repeat (3) @(posedge clk);
+
+      // Page-size-aware index: different offsets within one large page
+      // must select the same TSB slot and hit the same TTE.
+      // 64 KiB page: vary bits [15:13] (which the old 8 KiB-only hash
+      // used for indexing) while keeping page number constant.
+      do_fixed_request(48'h0000_2345_0123, 13'h0011, 3'd2, 1'b0,
+                       3'b001, 1'b1);
+      do_fixed_request(48'h0000_2345_E456, 13'h0011, 3'd2, 1'b0,
+                       3'b001, 1'b1);
+      // 4 MiB page: vary bits [21:13] within the same 4 MiB page.
+      do_fixed_request(48'h0000_4040_0123, 13'h0022, 3'd3, 1'b0,
+                       3'b011, 1'b1);
+      do_fixed_request(48'h0000_405F_E456, 13'h0022, 3'd3, 1'b0,
+                       3'b011, 1'b1);
+      // 256 MiB page: vary bits [27:13] within the same 256 MiB page.
+      do_fixed_request(48'h0000_8000_0123, 13'h0033, 3'd4, 1'b0,
+                       3'b101, 1'b1);
+      do_fixed_request(48'h0000_8FFF_E456, 13'h0033, 3'd4, 1'b0,
+                       3'b101, 1'b1);
 
       for (i = 0; i < 1000; i = i + 1)
          do_request(i);

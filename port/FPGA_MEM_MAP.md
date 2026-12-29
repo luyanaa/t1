@@ -330,6 +330,7 @@ bash port/fpga/mem/run_autodiff.sh               # auto-diff all 18 models + gol
 bash port/fpga/mem/synth_mem.sh                  # batch synthesis xilinx+gowin
 python3 port/fpga/mem/memmap_report.py           # aggregate resource tables
 python3 port/fpga/mem/audit_frf.py               # FRF storage-retention netlist audit
+make -C port frf-audit                           # same via Make target
 ```
 
 ## 7. Round 36 PPA optimization round 1 (IRF/TLB + FRF re-audit)
@@ -420,6 +421,17 @@ retained and readable, not optimized away:
 * gowin: 3 SPX9 blocks, each 36-bit PORT width; CLK/CE/WRE/RESET/AD/DI/DO
   connected, AD/DI nonconstant; all 78 `frf_dp_data` bits reachable from
   the BSRAM outputs -> PASS.
+
+Round-38 follow-up: the FRF is now the banked synchronous-read model
+(2 x 128 x 39), mapped to **2 RAMB36E1** on Xilinx and **4 SDPX9B** on
+Gowin (73,728 physical bits each, >= 9,984 logical bits).  The audit
+script was generalized to check known RAM primitive capacity, valid
+synchronous read/write mode parameters, nonconstant clock/address/
+write-control/data connections, and 78/78 `frf_dp_data` output
+reachability instead of hard-coding a single primitive/count.  Fresh
+re-run: xilinx 2 RAMB36E1 / 78 outputs PASS; gowin 4 SDPX9B / 78
+outputs PASS.  Functional equivalence remains guarded by the committed
+FRF auto-diff (3 expected ren&wen collision diffs, 0 unexpected).
 
 ### 7.4 Round 36 validation evidence
 
@@ -517,9 +529,11 @@ boundary: full `soc-sim-memimpl` (behavioral vs FPGA memory models)
 remains byte-identical and full `run_autodiff.sh` is 18/18 PASS
 (0 unexpected).  The full SoC board synthesis drops from 1,951
 `RAM16SDP4` / 170 BSRAM to 223 `RAM16SDP4` / 123 BSRAM, with LUT1-4
-76,113 -> 73,532 and FF 35,299 -> 33,206 (see FPGA_SOC_BUILD.md;
-final tree includes R39 Boot ROM/thread control and the FRF bank split,
-with 123 SDPX9B and 0 SPX9 BSRAM cells).  The `--sync-reset` pass
+76,113 -> 73,507 and FF 35,299 -> 33,206 (see FPGA_SOC_BUILD.md;
+final tree includes R39 Boot ROM/thread control, the FRF bank split,
+and the review-fix reset/ECC plumbing, with 123 SDPX9B and 0 SPX9
+BSRAM cells; the board `ECC_NONE` build folds the corrected-data path
+to raw data).  The `--sync-reset` pass
 (`port/scripts/adff_sync.v`) converts async-reset/preset flops to
 DFFRE/DFFSE with no DFFCE/DFFPE and lets the 16 ICD banks pack to
 16 x 1 SDPX9B (the intermediate pre-sync-reset netlist used 250

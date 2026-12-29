@@ -67,6 +67,7 @@ module tb_iob_err;
       .dram_chunk_id_r0       (dram_sctag0_chunk_id_r0),
       .dram_rd_req_id_r0      (dram_sctag0_rd_req_id_r0),
       .dram_scbuf_data_r2     (dram_scbuf0_data_r2),
+      .dram_scbuf_data_corr_r2(dram_scbuf0_data_corr_r2),
       .dram_scbuf_ecc_r2      (dram_scbuf0_ecc_r2),
       .dram_mecc_err_r2       (dram_sctag0_mecc_err_r2),
       .dram_secc_err_r2       (dram_sctag0_secc_err_r2),
@@ -103,6 +104,7 @@ module tb_iob_err;
    wire [1:0]   dram_sctag0_chunk_id_r0;
    wire [2:0]   dram_sctag0_rd_req_id_r0;
    wire [127:0] dram_scbuf0_data_r2;
+   wire [127:0] dram_scbuf0_data_corr_r2;
    wire [27:0]  dram_scbuf0_ecc_r2;
    wire         dram_sctag0_mecc_err_r2;
    wire         dram_sctag0_secc_err_r2;
@@ -159,6 +161,7 @@ module tb_iob_err;
       .dram_sctag0_chunk_id_r0    (dram_sctag0_chunk_id_r0),
       .dram_sctag0_rd_req_id_r0   (dram_sctag0_rd_req_id_r0),
       .dram_scbuf0_data_r2        (dram_scbuf0_data_r2),
+      .dram_scbuf0_data_corr_r2   (dram_scbuf0_data_corr_r2),
       .dram_scbuf0_ecc_r2         (dram_scbuf0_ecc_r2),
       .dram_sctag0_mecc_err_r2    (dram_sctag0_mecc_err_r2),
       .dram_sctag0_secc_err_r2    (dram_sctag0_secc_err_r2),
@@ -528,6 +531,72 @@ module tb_iob_err;
          errors = errors + 1;
       end else begin
          $display("ERR TEST: CE load err=%b data=%h", got_err, got_data[127:64]);
+      end
+
+      // ---- 1b. correctable error is corrected before RMW merge / CAS compare ----
+      begin : ce_rmw_cas
+         reg [63:0] rdw0, rdw1;
+         reg [1:0]  e2;
+         reg        ok;
+         integer    g2, got_ld, got_ack;
+         reg [1:0]  ld_err;
+         reg [63:0] after_swap;
+         // RMW store to bytes 8..15 must preserve corrected byte 3.
+         l2mem_ch0.mem_write64(40'h00_f000_3200, 64'h1122334455667788);
+         l2mem_ch0.mem_write64(40'h00_f000_3208, 64'h0102030405060708);
+         l2mem_ch0.mem_flip(40'h00_f000_3200, 32'h0000_0001);
+         send_dram_req(RQ_STORE, 2'd0, 2'd0, 3'b011,
+                       40'h00_f000_3208, 64'haabbccddeeff1122);
+         wait_cpx_stack(ok);
+         repeat (10) @(posedge clk);
+         send_dram_req(RQ_LOAD, 2'd0, 2'd0, 3'b011,
+                       40'h00_f000_3200, 64'h0);
+         wait_cpx_load(e2, got_data);
+         rdw0 = got_data[127:64];
+         rdw1 = got_data[63:0];
+         if (!ok || e2 !== 2'b00 ||
+             rdw0 !== 64'h1122334455667788 ||
+             rdw1 !== 64'haabbccddeeff1122) begin
+            $display("ERR TEST FAIL: CE RMW correction ok=%0d err=%b w0=%h w1=%h",
+                     ok, e2, rdw0, rdw1);
+            errors = errors + 1;
+         end else begin
+            $display("ERR TEST: CE RMW corrected merge w0=%h w1=%h err=%b",
+                     rdw0, rdw1, e2);
+         end
+
+         // CAS compare must use the corrected old word, then write clean data.
+         l2mem_ch0.mem_write64(40'h00_f000_3240, 64'hdeadbeefcafebabe);
+         l2mem_ch0.mem_flip(40'h00_f000_3240, 32'h0000_0001);
+         send_atom_cas(40'h00_f000_3240, 64'hdeadbeefcafebabe,
+                       64'h0123456789abcdef);
+         g2 = 0; got_ld = 0; got_ack = 0; ld_err = 2'b00;
+         while (g2 < 20000 && !(got_ld && got_ack)) begin
+            @(posedge clk);
+            if (cpx_rdy && cpx_data[143:140] == RET_LOAD &&
+                cpx_data[129] === 1'b1) begin
+               got_ld = 1; ld_err = cpx_data[138:137];
+            end
+            if (cpx_rdy && cpx_data[143:140] == RET_STACK &&
+                cpx_data[129] === 1'b1) begin
+               got_ack = 1;
+            end
+            g2 = g2 + 1;
+         end
+         repeat (10) @(posedge clk);
+         send_dram_req(RQ_LOAD, 2'd0, 2'd0, 3'b011,
+                       40'h00_f000_3240, 64'h0);
+         wait_cpx_load(e2, got_data);
+         after_swap = got_data[127:64];
+         if (!got_ld || !got_ack || ld_err !== 2'b01 || e2 !== 2'b00 ||
+             after_swap !== 64'h0123456789abcdef) begin
+            $display("ERR TEST FAIL: CE CAS correction ld=%0d ack=%0d lerr=%b err=%b data=%h",
+                     got_ld, got_ack, ld_err, e2, after_swap);
+            errors = errors + 1;
+         end else begin
+            $display("ERR TEST: CE CAS corrected compare/write data=%h err=%b lerr=%b",
+                     after_swap, e2, ld_err);
+         end
       end
 
       // ---- 2. uncorrectable DRAM load error (2-bit flip -> err[1]) ----

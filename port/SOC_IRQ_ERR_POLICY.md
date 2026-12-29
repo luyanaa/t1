@@ -32,8 +32,11 @@ Rules:
   the T1 interrupt receive register (INRR, ASI `0x72`: write zeros, e.g.
   `stxa %g0, [%g0] 0x72`).  The minimal boot does this in `proc_hwint_trap`
   (trap type 0x60) and retries the interrupted instruction.
-* Only thread 0 is targeted and woken in this revision; multithread
-  reset/wake remains a later firmware/Linux bring-up item.
+* `IRQ_TARGET` (MMIO word 6, `0xfff0023030`) selects the target tid for
+  CPX hardware-interrupt packets (reset default 0, preserving the
+  round-37 thread-0 behaviour); round-39 `THREAD_CTL` provides reset /
+  wake / nuke CPX commands for threads 0..3.  The SMT1 board image has
+  only thread 0; multithread testing uses the SMT4 simulation core.
 
 ## 2. IRQ / error MMIO block
 
@@ -47,12 +50,13 @@ PA base `0xfff0023000` (page decoded by `t1_iob`, word offsets 8 bytes):
 | 3 | 0x18 | ERR_STATUS | R | `[7:0]` sticky error bits (below) |
 | 4 | 0x20 | ERR_MASK | RW | `[7:0]` error bits that raise error IRQ |
 | 5 | 0x28 | ERR_CLEAR | W1C | write 1s to clear matching ERR_STATUS bits |
+| 6 | 0x30 | IRQ_TARGET | RW | `[1:0]` hardware-interrupt target tid (reset 0) |
 
 `ERR_STATUS` bits:
 
 | bit | event | severity / action |
 |---|---|---|
-| 0 | DRAM read correctable (SECC) seen on fill | architectural CPX error bit 137 + sticky status + optional IRQ; no fatal |
+| 0 | DRAM read correctable (SECC) seen on fill | architectural CPX error bit 137 + sticky status + optional IRQ; RMW/CAS operate on SECDED-corrected data; no fatal |
 | 1 | DRAM read uncorrectable (MECC) seen on fill | CPX error bit 138; atomic/LOAD trap; plain RMW abort + fail-stop (below) |
 | 2 | AXI write retry event (BRESP non-OKAY retry) | sticky status + optional IRQ; master re-issues retained line |
 | 3 | AXI write fatal / wr_err (retries exhausted) | sticky status; **fail-stop** (`soc_fatal`, no auto-reset) |
@@ -66,13 +70,20 @@ PA base `0xfff0023000` (page decoded by `t1_iob`, word offsets 8 bytes):
 * **Recoverable/architecturally reportable errors** are always visible in
   `ERR_STATUS` and (where applicable) in the CPX error field; enabling
   `ERR_MASK` optionally turns them into error interrupts (vector 18).
-  Correctable DRAM reads are flagged (bit 137) but the small IOB returns
-  the raw line; on-the-fly SEC data rewrite is not implemented in the IOB
-  (the stored-ECC decode path in `t1_l2mem_axi_ch` is available for full
-  sctag integration).
+  Correctable DRAM reads are flagged (bit 137); ordinary LOAD/IFILL
+  responses still return the raw line plus the CPX error field, and
+  on-the-fly correction of the memory line is not done as a side effect.
+  For store RMW and atomic CAS/SWAP, however, `t1_l2mem_axi_ch` now
+  exports the `zzecc_sctag_ecc39`-corrected beat data alongside the raw
+  data, and `t1_iob` uses the corrected line for merge/compare/writeback.
+  Thus a CE in an untouched byte is written back with fresh clean ECC
+  instead of being permanently baked into the line, and CAS compares
+  corrected data.  In non-stored ECC policies the corrected output is
+  bypassed to raw data (local CE decode is disabled).
 * **Uncorrectable atomic RMW** aborts the write and returns an error
   `LOAD_RET` plus atomic `ST_ACK` so the core can take its architectural
-  trap (tested in `tb_iob_err`).
+  trap (tested in `tb_iob_err`).  Correctable atomic RMW proceeds on
+  corrected data while still reporting the CE flag in its response.
 * **Unsuppressible corruption / protocol violations** (`R_FATAL`, AXI
   write retry exhaustion) assert `soc_fatal` and wedge the offending
   responder/master; `soc_fatal` is explicitly a **halt/reset request**.
@@ -99,9 +110,11 @@ whether the boundary consumes it.
 
 ## 5. Validation anchors
 
-* `port/tb/tb_iob_err.v`: CE/UE LOAD + IMISS CPX error bits, unmapped RED
-  load/store, atomic/plain RMW abort, `ERR_STATUS`/`ERR_CLEAR`/`ERR_MASK`,
-  error IRQ vector 18 delivery, unsupported RQ fail-stop.
+* `port/tb/tb_iob_err.v`: CE/UE LOAD + IMISS CPX error bits, CE-corrected
+  RMW merge and CAS compare/writeback (`CE RMW corrected merge`,
+  `CE CAS corrected compare/write`), unmapped RED load/store,
+  atomic/plain RMW UE abort, `ERR_STATUS`/`ERR_CLEAR`/`ERR_MASK`, error
+  IRQ vector 18 delivery, unsupported RQ fail-stop.
 * `port/tb/tb_axi_ecc_policy.v`: all three ECC policies exercised for
   WUSER, RUSER ignore/decode, local flags, `ecc_r2`, and RRESP forced mecc.
 * `port/tb/tb_uart_cdc.v`: 2FF `rxd` synchronizer under asynchronous phase

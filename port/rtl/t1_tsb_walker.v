@@ -23,10 +23,16 @@
 //   mem_tag[63:59] and mem_data[63:43] are ignored/zero-padded.
 //
 // TSB hash/index (documented local ABI for this standalone block): the
-// index is the low TSB_IDX_W bits of
-//   req_va[12+TSB_IDX_W:13] ^ req_ctxt[TSB_IDX_W-1:0]
+// base page shift is selected by req_pgsz:
+//   3'b000 = 8 KiB   (shift 13)
+//   3'b001 = 64 KiB  (shift 16)
+//   3'b011 = 4 MiB   (shift 22)
+//   3'b101 = 256 MiB (shift 28); other encodings default to 8 KiB.
+// The index is the low TSB_IDX_W bits of
+//   req_va[page_shift+TSB_IDX_W-1:page_shift] ^ req_ctxt[TSB_IDX_W-1:0]
 // masked by req_tsb_mask (a power-of-two entry count minus one); the
-// 16-byte TTE address is req_tsb_base16 + index.
+// 16-byte TTE address is req_tsb_base16 + index.  Starting from the page
+// shift makes all VAs within a large page select the same TSB slot.
 //
 // Memory protocol: level mem_req with stable mem_addr16 until mem_gnt;
 // then wait for a one-cycle mem_rvalid carrying {mem_tag,mem_data}.
@@ -42,6 +48,7 @@ module t1_tsb_walker #(
    input              req_valid,
    output             req_ready,
    input  [47:0]      req_va,
+   input  [2:0]       req_pgsz,         // 000 8K, 001 64K, 011 4M, 101 256M
    input  [12:0]      req_ctxt,
    input  [2:0]       req_pid,
    input              req_real,
@@ -79,8 +86,19 @@ module t1_tsb_walker #(
    reg [2:0]  pid_r;
    reg        real_r;
 
-   wire [TSB_IDX_W-1:0] req_hash =
-      req_va[12+TSB_IDX_W:13] ^ req_ctxt[TSB_IDX_W-1:0];
+   wire [TSB_IDX_W-1:0] va_idx_8k =
+      req_va[12+TSB_IDX_W:13];
+   wire [TSB_IDX_W-1:0] va_idx_64k =
+      req_va[15+TSB_IDX_W:16];
+   wire [TSB_IDX_W-1:0] va_idx_4m =
+      req_va[21+TSB_IDX_W:22];
+   wire [TSB_IDX_W-1:0] va_idx_256m =
+      req_va[27+TSB_IDX_W:28];
+   wire [TSB_IDX_W-1:0] va_idx =
+      (req_pgsz == 3'b001) ? va_idx_64k :
+      (req_pgsz == 3'b011) ? va_idx_4m  :
+      (req_pgsz == 3'b101) ? va_idx_256m : va_idx_8k;
+   wire [TSB_IDX_W-1:0] req_hash = va_idx ^ req_ctxt[TSB_IDX_W-1:0];
    wire [TSB_IDX_W-1:0] req_index = req_hash & req_tsb_mask;
 
    assign req_ready = (state == S_IDLE);
