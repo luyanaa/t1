@@ -88,7 +88,8 @@ module t1mem_frf_core (/*AUTOARG*/
    // scan out of scope for inference models
    assign so = 1'b0;
 
-   reg [38:0]     regfile [255:0];
+   (* ram_style = "block" *) reg [38:0] bank_even [127:0];
+   (* ram_style = "block" *) reg [38:0] bank_odd  [127:0];
 
    reg            rst_tri_en_d1;
    reg            ren_d1;
@@ -105,8 +106,7 @@ module t1mem_frf_core (/*AUTOARG*/
       write_data_d1 = 78'b0;
    end
 
-   wire [7:0] regfile_index_low  = {addr_d1[6:0], 1'b0};
-   wire [7:0] regfile_index_high = {addr_d1[6:0], 1'b1};
+   wire [6:0] regfile_addr = addr_d1[6:0];
 
    // input capture at posedge, sehold freeze
    always @(posedge rclk) begin
@@ -119,35 +119,57 @@ module t1mem_frf_core (/*AUTOARG*/
       end
    end
 
+   // Simulation-only mirror of the original 256-entry array name so the
+   // existing memory auto-diff testbench hierarchical probes (regfile[])
+   // remain valid.  Synthesis uses only the two 128x39 banks above.
+`ifndef FPGA_SYN_GOWIN
+   reg [38:0] regfile [255:0];
+`endif
+
    // write: both halves independent, suppressed when read active
    // (matches behavioral; the ren&wen coincidence is unreachable from
    // the FFU anyway, see header)
    always @(posedge rclk) begin
       if (wen_d1[0] & ~ren_d1 & ~rst_tri_en_d1)
-        regfile[regfile_index_low] <= write_data_d1[38:0];
+        bank_even[regfile_addr] <= write_data_d1[38:0];
       if (wen_d1[1] & ~ren_d1 & ~rst_tri_en_d1)
-        regfile[regfile_index_high] <= write_data_d1[77:39];
+        bank_odd[regfile_addr] <= write_data_d1[77:39];
    end
-
-   // read: combinational from captured control, zero when no read or
-   // ren&wen coincidence (RTL_FF_POR_INIT behavioral outcome, which is
-   // what the golden harness compiles)
-   wire wen_any = wen_d1[1] | wen_d1[0];
-   wire [77:0] read_data = (~ren_d1) ? 78'b0 :
-                           (wen_any)  ? 78'b0 :
-                           {regfile[regfile_index_high],
-                            regfile[regfile_index_low]};
-
-   // registered output, one-cycle read response.  NOT sehold-held:
-   // the behavioral output dff_s_por0 instances clock every posedge
-   // even during sehold (only the input captures recirculate), so the
-   // output register continues tracking read_data through a sehold
-   // window.
-   reg [77:0] out_d;
-   initial out_d = 78'b0;
+`ifndef FPGA_SYN_GOWIN
    always @(posedge rclk) begin
-      out_d <= read_data;
+      if (wen_d1[0] & ~ren_d1 & ~rst_tri_en_d1)
+        regfile[{regfile_addr, 1'b0}] <= write_data_d1[38:0];
+      if (wen_d1[1] & ~ren_d1 & ~rst_tri_en_d1)
+        regfile[{regfile_addr, 1'b1}] <= write_data_d1[77:39];
    end
-   assign frf_dp_data = out_d;
+`endif
+
+   // read: synchronous from captured control, zero when no read or
+   // ren&wen coincidence (RTL_FF_POR_INIT behavioral outcome, which is
+   // what the golden harness compiles).  Registering the two 39b bank
+   // reads and the gate controls together reproduces the original
+   // out_d <= read_data timing exactly.
+   wire wen_any = wen_d1[1] | wen_d1[0];
+   reg [38:0] rd_even, rd_odd;
+   reg        ren_q, wen_q;
+   initial begin
+      rd_even = 39'b0;
+      rd_odd  = 39'b0;
+      ren_q   = 1'b0;
+      wen_q   = 1'b0;
+   end
+   // Synchronous read of both banks at the same edge as the original
+   // registered output; gate control is registered in the same cycle so
+   // the external timing matches out_d <= read_data exactly, including
+   // sehold freeze behavior.
+   always @(posedge rclk) begin
+      rd_even <= bank_even[regfile_addr];
+      rd_odd  <= bank_odd[regfile_addr];
+      ren_q   <= ren_d1;
+      wen_q   <= wen_any;
+   end
+   assign frf_dp_data = (~ren_q) ? 78'b0 :
+                        (wen_q)  ? 78'b0 :
+                        {rd_odd, rd_even};
 
 endmodule // t1mem_frf_core

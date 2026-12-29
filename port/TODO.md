@@ -764,16 +764,16 @@ E. Round sequence of record (supersedes ad-hoc ordering):
                                                 TLB16, ECC_NONE, AXI BSRAM
                                                 stub, dcd/IRF/idct BSRAM,
                                                 sync-reset adff_sync):
-                                                LUT1-4 71,635, DFF 33,002, BSRAM 122;
+                                                LUT1-4 73,532, DFF 33,206, BSRAM 123;
                                                 nextpnr-himbaechel P&R
                                                 (disable_gp_clock_routing,
                                                 core_clk BUFG, heap beta 0.5
                                                 + no-ctrl-set + parallel-refine
                                                 + router2; packed LUT4
-                                                88,203/138,240
-                                                = 63.8%, 0 wide
-                                                mux); gowin_pack t1_soc.fs 41,268,238 bytes;
-                                                timing core_clk 35.46 MHz (PASS at 25.00 MHz), input clk 1044.93 MHz (PASS at 50.00 MHz), 100 hold violations;
+                                                90,289/138,240
+                                                = 65.3%, 0 wide
+                                                mux); gowin_pack t1_soc.fs 39,696,565 bytes;
+                                                timing core_clk 32.52 MHz (PASS at 25.00), input clk 1044.93 MHz (PASS at 50.00), 0 hold/min violations after FRF SDPX9B remap;
                                                 soc-fpga-sim PASS, autodiff
                                                 18/18, soc-sim-memimpl PASS;
                                                 on-chip 32-line AXI stub +
@@ -927,8 +927,9 @@ F. Post-R32 review corrections (user review 2026-12-28; govern rounds 33-39):
          [R38 CLOSED: full SMT1 Gowin synthesis + nextpnr-himbaechel P&R
          + timing report + gowin_pack bitstream for t1_soc_fpga_top;
          see port/FPGA_SOC_BUILD.md and ../../DIAG_STATUS.md round 38.
-         Board image runs at 25 MHz core_clk (50 MHz input / 2); timing
-         closure is at 25 MHz on the single-corner nextpnr model.]
+         Board image runs at 25 MHz core_clk (50 MHz input / 2); setup+hold
+         closure is clean at 25 MHz after the FRF SDPX9B bank remap on
+         the single-corner nextpnr model.]
        * current soc-synth is only hierarchy check + IOB/AXI proc/opt/
          check, NOT full technology mapping;
          [R38 CLOSED: soc-lint remains the fast hierarchy/lint gate;

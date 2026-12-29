@@ -483,6 +483,19 @@ inverter on the global clock:
   `RAM16SDP4` 558 -> 0, `SDPX9B` 62.  Auto-diff: PASS (8 expected spec
   diffs, 0 unexpected).
 
+* `t1mem_frf_core_fpga.v` (round-38 follow-up hold closure) splits the
+  256 x 39b FP register file into explicit even/odd 128 x 39 banks with
+  synchronous registered reads (write-control gating registered in the
+  same cycle; the exact two-edge capture/write and one-cycle output
+  contract, sehold freeze and collision zero-out are preserved).  This
+  maps to 4 `SDPX9B` instead of 3 `SPX9` 36-bit cells; the old `SPX9`
+  packing duplicated A/B BSRAM ports (`CLK->CLKB`, `AD->ADB`) and
+  triggered 100 nextpnr hold/min warnings on `ADB` address paths, while
+  the `SDPX9B` mapping has no such duplicated-port hold paths.  A
+  simulation-only `regfile[255:0]` mirror under `ifndef FPGA_SYN_GOWIN`
+  preserves the auto-diff testbench hierarchical probes; auto-diff is
+  PASS (3 expected collision diffs, 0 unexpected) and full
+  `soc-sim-memimpl` is byte-identical.
 * `t1mem_idct_core_fpga.v` removes the last negedge-clock array access
   (I$/D$ tag + SPU MAMEM array: 2 instances x 4 x 128 x 33).  The tag
   arrays are positive-edge `(* ram_style = "block", no_rw_check *)`
@@ -503,10 +516,11 @@ These changes are functionally transparent at the memory-model
 boundary: full `soc-sim-memimpl` (behavioral vs FPGA memory models)
 remains byte-identical and full `run_autodiff.sh` is 18/18 PASS
 (0 unexpected).  The full SoC board synthesis drops from 1,951
-`RAM16SDP4` / 170 BSRAM to 223 `RAM16SDP4` / 122 BSRAM, with LUT1-4
-76,113 -> 71,635 and FF 35,299 -> 33,002 (see FPGA_SOC_BUILD.md).
-The final 122-BSRAM count includes the round-38 `--sync-reset` pass
-(`port/scripts/adff_sync.v`), which converts async-reset/preset flops
-to DFFRE/DFFSE with no DFFCE/DFFPE and lets the 16 ICD banks pack to
+`RAM16SDP4` / 170 BSRAM to 223 `RAM16SDP4` / 123 BSRAM, with LUT1-4
+76,113 -> 73,532 and FF 35,299 -> 33,206 (see FPGA_SOC_BUILD.md;
+final tree includes R39 Boot ROM/thread control and the FRF bank split,
+with 123 SDPX9B and 0 SPX9 BSRAM cells).  The `--sync-reset` pass
+(`port/scripts/adff_sync.v`) converts async-reset/preset flops to
+DFFRE/DFFSE with no DFFCE/DFFPE and lets the 16 ICD banks pack to
 16 x 1 SDPX9B (the intermediate pre-sync-reset netlist used 250
 BSRAM: 72,717 LUT1-4 / 32,799 FF including 4,981 DFFCE + 12 DFFPE).

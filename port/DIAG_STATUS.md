@@ -6895,7 +6895,7 @@ FINAL VALIDATION EVIDENCE (exact commands / exit status / logs):
       RAM16SDP4 223 / 17,280, BSRAM 122 / 340,
       MUX2_LUT5/6/7/8 = 0, BUFG 1/1;
       router2 514.89 s after HeAP 426.57 s / refine 170.00 s; 10 warnings, 0 errors; routing bytes=929970 SPINE=True GBO=True
-      timing: core_clk 35.46 MHz (PASS at 25.00 MHz); input clk 1044.93 MHz (PASS at 50.00 MHz); 100 hold/min violations.
+      timing: core_clk 35.46 MHz (PASS at 25.00 MHz); input clk 1044.93 MHz (PASS at 50.00 MHz); 100 hold/min violations (initial run; resolved by the round-38 follow-up below: 0 hold/min violations).
   - gowin_pack / make -C port soc-bitstream -> exit 0 (/tmp/opencode/r38_bitstream.log):
       t1_soc.fs 41,268,238 bytes (Gowin GW5AST-138C bitstream; gowin_pack exit 0).
   - make -C port soc-fpga-sim -> exit 0 (/tmp/opencode/r38_final_soc_fpga_sim.log):
@@ -6926,7 +6926,7 @@ HONEST LIMITS / FOLLOW-UPS CARRIED:
     The mapped core does not close at 50 MHz on this fabric mapping;
     the pre-divider sync3 non-TD attempt reached ~23.44 MHz.  Timing is
     the single-corner Gowin GW5AST-138C nextpnr-himbaechel model, not
-    vendor timing signoff/PVT corners.  Hold/min analysis reports 100 violations; the 10 worst shown are all FF-to-FRF `regfile` BSRAM address pins (`regfile.0.*.ADB*`), with printed minimum data/hold path totals ~1.0-1.7 ns and no clock-skew segment. nextpnr's router does not repair hold; this remains an explicit timing-closure warning.
+    vendor timing signoff/PVT corners.  The initial run's 100 FRF BSRAM hold/min warnings were resolved by the round-38 follow-up below (0 hold/min violations).
   - --sync-reset converts async-reset flops to synchronous-reset
     semantics for this reset-synchronized board SoC (the compiled
     behavioral/RTL default is unchanged); board reset_l must be held
@@ -7114,3 +7114,75 @@ HONEST LIMITS / FOLLOW-UPS:
     AXI/PCX memory requester and trap/permission arbitration.
   - The hash formula is a documented local ABI, not a claim about
     Sun's hardware TSB hash.
+
+=== ROUND 38 FOLLOW-UP: FRF SDPX9B remap closes setup+hold timing (TODO 7.3 round 38 follow-up) ===
+
+CLOSED the residual round-38 hold/min timing issue.  The initial
+round-38 P&R reported 100 hold/min violations, all on FF-to-FRF
+`regfile` SPX9/SP `ADB` address paths.  Root cause: Yosys inferred the
+256 x 39b FRF array as 3 `SPX9` 36-bit cells; nextpnr's `pack_SP`
+duplicates the A/B BSRAM ports for 36-bit SPX9 (`CLK->CLKB`,
+`AD->ADB`), and its min-delay checks on the duplicated `ADB/CLKB`
+paths flagged 100 violations.
+
+BEFORE -> AFTER:
+  before:
+    - `t1mem_frf_core_fpga.v` used one 256 x 39 array with combinational
+      read, inferred as 3 `SPX9` (BIT_WIDTH=36) packed to `SP` with
+      duplicated `ADB/CLKB` ports; initial R38 P&R setup passed at
+      25 MHz but reported 100 hold/min violations.
+  after:
+    - `port/fpga/mem/t1mem_frf_core_fpga.v` now splits storage into
+      explicit even/odd 128 x 39 `bank_even`/`bank_odd` arrays with
+      synchronous registered reads; write-gating controls are registered
+      in the same cycle so the original two-edge capture/write and
+      one-cycle output contract (including sehold freeze and ren&wen
+      collision zero-out) is preserved.  A simulation-only
+      `regfile[255:0]` mirror under `ifndef FPGA_SYN_GOWIN` keeps the
+      auto-diff testbench hierarchical probes valid; synthesis excludes
+      it.  Fresh synthesis maps FRF to 4 `SDPX9B` cells (full image:
+      123 `SDPX9B`, 0 `SPX9`).
+    - Final round-38 follow-up rebuild on the current tree (includes
+      R39 838-word Boot ROM/thread-control and the FRF bank remap):
+      LUT1-4 73,532 (121 LUT1 + 8,442 LUT2 + 32,305 LUT3 + 32,664
+      LUT4), ALU 5,809, DFF family 33,206 (8,720 DFF + 2 DFFN +
+      684 DFFNE + 23,659 DFFRE + 141 DFFSE; 0 DFFCE/DFFPE), RAM16SDP4
+      223, SDPX9B 123, SPX9 0, JSON top cells 116,364.
+    - Final P&R: setup core_clk 32.52 MHz (PASS at 25 MHz), input clk
+      1044.93 MHz (PASS at 50 MHz), 0 hold/min violations, 0 warnings,
+      0 errors; packed LUT4 90,289/138,240 (65.3%), ALU 6,194/103,680,
+      DFF 33,206/138,240, RAM16SDP4 223/17,280, BSRAM 123/340, BUFG 1/1.
+    - Repacked bitstream `t1_soc.fs`: 39,696,565 bytes.
+
+FINAL VALIDATION EVIDENCE (exact commands / exit status / logs):
+  - bash port/fpga/mem/run_autodiff.sh -> exit 0
+    (/tmp/opencode/r38fix_autodiff_all.log): autodiff overall PASS
+    (18/18 types compared, 0 unexpected; FRF 3 expected collision diffs).
+  - make -C port soc-sim-memimpl -> exit 0
+    (/tmp/opencode/r38fix_soc_memimpl.log): behavioral and FPGA
+    memory-model full-SoC logs byte-identical (SOC MEM_IMPL PASS).
+  - make -C port soc-synth -> exit 0
+    (/tmp/opencode/r38fix_synth.log): SOC LINT PASS + full SMT1 Gowin
+    mapping with FRF banks (SDPX9B=123, SPX9=0) and R39 Boot ROM.
+  - nextpnr-himbaechel place+route (fresh synth output copied to
+    /tmp/opencode/r38fix_pnr/soc_fpga.json; same Makefile recipe with
+    --sdc 40 ns core_clk, --vopt disable_gp_clock_routing, CST
+    CLOCK_LOC core_clk BUFG, heap beta 0.5 / no-ctrl-set /
+    parallel-refine / router2) -> exit 0
+    (/tmp/opencode/r38fix_pnr/pnr.out):
+      HeAP 539.35 s (strict legalisation 332.23 s), refine 130.81 s,
+      Router2 479.21 s, 59 iterations, 0 overused arcs, archfail=0,
+      0 warnings, 0 errors;
+      post-route setup: core_clk 32.52 MHz (PASS at 25.00 MHz),
+      input clk 1044.93 MHz (PASS at 50.00 MHz); 0 hold/min violations.
+  - make -C port soc-bitstream -> exit 0
+    (/tmp/opencode/r38fix_bitstream.log): t1_soc.fs 39,696,565 bytes
+    (gowin_pack GW5AST-138C, SOC BITSTREAM PASS).
+
+HONEST LIMITS / FOLLOW-UPS CARRIED:
+  - The final rebuild uses the current tree, so its resource counts
+    include R39 Boot ROM/thread-control relative to the initial pre-R39
+    round-38 image; the FRF remap adds 1 BSRAM (~4 SDPX9B vs 3 SPX9)
+    and ~204 FF/LUT overhead, all within budget.  Timing remains the
+    single-corner GW5AST-138C nextpnr-himbaechel model, not vendor
+    signoff/PVT corners; no physical board programming was performed.

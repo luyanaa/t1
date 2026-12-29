@@ -120,6 +120,21 @@ place and route on GW5AST-138:
     `DFFNE`, 136 LUT4; auto-diff PASS (23 expected collision spec
     diffs, 0 unexpected; high-phase hold and negedge write-data tests
     preserved).
+  * `t1mem_frf_core_fpga.v` splits the 256 x 39b FP register file into
+    explicit even/odd 128 x 39 banks with synchronous registered reads;
+    write-gating controls are registered in the same cycle so the
+    original two-edge write/capture and one-cycle output contract
+    (including sehold freeze and collision zero-out) is preserved.
+    Yosys now maps the storage to 4 `SDPX9B` instead of 3 `SPX9`
+    36-bit cells.  The old `SPX9` packing duplicated A/B BSRAM ports
+    (`CLK->CLKB`, `AD->ADB`), and nextpnr reported 100 hold/min
+    violations on the duplicated `ADB` address paths; the `SDPX9B`
+    mapping has no such duplicated-port hold paths.  A simulation-only
+    `regfile[255:0]` mirror under `ifndef FPGA_SYN_GOWIN` keeps the
+    existing auto-diff testbench hierarchical probes valid; synthesis
+    excludes the mirror.  Auto-diff PASS (FRF 3 expected collision
+    diffs, 0 unexpected), full `soc-sim-memimpl` byte-identical, and the
+    final routed design has 0 hold/min violations.
   Both the memory-model RTL and the post-synthesis netlist were
   revalidated: `run_autodiff.sh` is 18/18 PASS (0 unexpected), full
   `soc-sim-memimpl` behavioral-vs-FPGA is byte-identical, and the
@@ -161,48 +176,57 @@ place and route on GW5AST-138:
   while preserving the exact CPX response cycle counts (`soc-sim`
   status cyc=8715/PASS 8736 before and after).
 
-Fresh SMT1 Gowin synthesis (`make -C port soc-synth`, with TLB16, the
-AXI BSRAM stub, dcd/IRF/idct memory conversions, `-nowidelut` and
-`--sync-reset`) reports:
+Fresh SMT1 Gowin synthesis (`make -C port soc-synth` on the final tree
+with R39 Boot ROM/thread-control, TLB16, the AXI BSRAM stub, dcd/IRF/
+idct/FRF memory conversions, `-nowidelut` and `--sync-reset`) reports:
 
 | item | count |
 |---|---|
-| LUT1 / LUT2 / LUT3 / LUT4 | 120 / 7,946 / 32,246 / 31,323 (71,635 total) |
-| ALU | 5,781 |
+| LUT1 / LUT2 / LUT3 / LUT4 | 121 / 8,442 / 32,305 / 32,664 (73,532 total) |
+| ALU | 5,809 |
 | MUX2_LUT5 / LUT6 / LUT7 / LUT8 | 0 / 0 / 0 / 0 |
-| DFF family | 33,002 (8,551 DFF + 2 DFFN + 684 DFFNE + 23,624 DFFRE + 141 DFFSE; 0 DFFCE / 0 DFFPE) |
+| DFF family | 33,206 (8,720 DFF + 2 DFFN + 684 DFFNE + 23,659 DFFRE + 141 DFFSE; 0 DFFCE / 0 DFFPE) |
 | RAM16SDP4 | 223 |
-| SDPX9B / SPX9 BSRAM | 119 / 3 (122 total of 340) |
-| JSON top cells | 114,234 |
+| SDPX9B / SPX9 BSRAM | 123 / 0 (123 total of 340) |
+| JSON top cells | 116,364 |
 
 Compared with the pre-fix SMT1 synthesis (111,194 LUT1-4 cells +
 20,435 wide mux cells, 61,153 FF, 1,951 `RAM16SDP4`, 155 BSRAM), the
-final board configuration uses ~36% fewer LUT1-4 cells, ~46% fewer
+final board configuration uses ~34% fewer LUT1-4 cells, ~46% fewer
 flip-flops, zero wide-mux cells, 89% fewer distributed-RAM primitives
-and 122 BSRAM blocks.  The intermediate memory-conversion pass without
+and 123 BSRAM blocks.  The intermediate memory-conversion pass without
 sync-reset mapped 72,717 LUT1-4 / 32,799 DFF / 250 BSRAM; the
 sync-reset pass removes the 4,981 DFFCE and 12 DFFPE flops (replacing
 them with DFFRE/DFFSE) and halves BSRAM use via the 16 ICD bank
-packing.  An SMT4 synthesis was previously measured over the 138K LUT
-budget; the board flow pins `SOC_FPGA_SMT=1` (the real round-36 SMT1
-IRF sizing), while SMT1/SMT4 behavioural regressions remain separate.
+packing.  The final tree adds ~1,897 LUT and 204 FF relative to the
+initial round-38 pre-R39 image (R39 838-word Boot ROM/thread-control
+plus the FRF 2-bank synchronous-read remap, which converts the 3 SPX9
+cells into 4 SDPX9B + 1 BSRAM).  An SMT4 synthesis was previously
+measured over the 138K LUT budget; the board flow pins `SOC_FPGA_SMT=1`
+(the real round-36 SMT1 IRF sizing), while SMT1/SMT4 behavioural
+regressions remain separate.
 
 ### 3.2 Full Gowin synthesis + P&R + bitstream
 
-The final place-and-route run used the fresh two-flop wrapper netlist
-`/tmp/opencode/r38_final_pnr3/soc_fpga.json` (copied from the canonical
-`make -C port soc-synth` build output) and the exact Makefile
+The initial round-38 P&R used the pre-R39 two-flop wrapper netlist and
+reported setup closure at 25 MHz but 100 hold/min violations on the
+FRF `regfile` SPX9 `ADB` paths.  The final round-38 follow-up replaces
+the FRF memory inference with the even/odd `SDPX9B` bank model above
+and rebuilds the whole flow on the current tree (including the R39
+Boot ROM/thread-control); this final run used the fresh
+`make -C port soc-synth` netlist copied to
+`/tmp/opencode/r38fix_pnr/soc_fpga.json` and the exact Makefile
 `nextpnr-himbaechel` recipe:
 
 ```
 nextpnr-himbaechel --device GW5AST-LV138FPG676AC1/I0 \
   --vopt family=GW5AST-138C --vopt disable_gp_clock_routing \
-  --json /tmp/opencode/r38_final_pnr3/soc_fpga.json \
+  --json /tmp/opencode/r38fix_pnr/soc_fpga.json \
   --vopt cst=/home/yanlu/t1/port/fpga/tang_mega_138k.cst \
   --sdc=/home/yanlu/t1/port/fpga/tang_mega_138k.sdc \
-  --write /tmp/opencode/r38_final_pnr3/soc_fpga.pnr.json \
-  --log /tmp/opencode/r38_final_pnr3/pnr.log --threads 16 \
-  --report /tmp/opencode/r38_final_pnr3/soc_fpga.report.json \
+  --write /tmp/opencode/r38fix_pnr/soc_fpga.pnr.json \
+  --log /tmp/opencode/r38fix_pnr/pnr.log --threads 16 \
+  --report /tmp/opencode/r38fix_pnr/soc_fpga.report.json \
   --placer heap --placer-heap-beta 0.5 --placer-heap-no-ctrl-set \
   --freq 50 --timing-allow-fail --router router2 \
   --placer-heap-cell-placement-timeout 130000 --parallel-refine
@@ -214,23 +238,22 @@ flags.  `port/fpga/tang_mega_138k.cst` appends
 constrains `core_clk` to 25 MHz (40 ns); `--freq 50` constrains the
 input clock (`clk_IBUF_I_O`) to 50 MHz.
 
-Final P&R results (`/tmp/opencode/r38_final_pnr3/pnr.out`, exit 0):
-* HeAP placer `426.57` s (strict legalisation `302.38` s),
-  parallel refinement `170.00` s, Router2 `514.89` s
-  with 0 overused arcs and 0 errors; 1 BUFG used and generated clock
-  routed on the global clock spine (no partial-clock warning).
-* Packed utilisation: LUT4 `88,203` / 138,240
-  (`63.8%`), ALU `6,164` / 103,680, DFF
-  `33,002` / 138,240, RAM16SDP4 `223` / 17,280,
-  BSRAM `122` / 340, MUX2_LUT5/6/7/8 = 0, BUFG 1/1.
+Final P&R results (`/tmp/opencode/r38fix_pnr/pnr.out`, exit 0):
+* HeAP placer 539.35 s (strict legalisation 332.23 s), parallel
+  refinement 130.81 s, Router2 479.21 s with 0 overused arcs,
+  0 warnings and 0 errors; 1 BUFG used and generated clock routed on
+  the global clock spine.
+* Packed utilisation: LUT4 90,289 / 138,240 (65.3%), ALU 6,194 /
+  103,680, DFF 33,206 / 138,240, RAM16SDP4 223 / 17,280,
+  BSRAM 123 / 340, MUX2_LUT5/6/7/8 = 0, BUFG 1/1.
 * Timing analysis after routing:
-  * `core_clk` (25 MHz / 40 ns): `35.46 MHz (PASS at 25.00 MHz)`.
-  * `clk_IBUF_I_O` (50 MHz input): `1044.93 MHz (PASS at 50.00 MHz)`.
-  * Hold/min analysis reports 100 violations; the 10 worst shown are all FF-to-FRF `regfile` BSRAM address pins (`regfile.0.*.ADB*`), with printed minimum data/hold path totals ~1.0-1.7 ns and no clock-skew segment. nextpnr's router does not repair hold; this remains an explicit timing-closure warning.
+  * `core_clk` (25 MHz / 40 ns): 32.52 MHz (PASS at 25.00 MHz).
+  * `clk_IBUF_I_O` (50 MHz input): 1044.93 MHz (PASS at 50.00 MHz).
+  * Hold/min analysis: 0 violations (the previous 100 FRF `ADB`
+    warnings are eliminated by the `SDPX9B` bank remap).
 * Bitstream: `gowin_pack -d GW5AST-138C -o t1_soc.fs
   soc_fpga.pnr.json` (the `make -C port soc-bitstream` recipe), exit 0
-  (`/tmp/opencode/r38_bitstream.log`): `t1_soc.fs` is `41,268,238` bytes
-  (`Gowin GW5AST-138C bitstream; gowin_pack exit 0`).
+  (`/tmp/opencode/r38fix_bitstream.log`): `t1_soc.fs` is 39,696,565 bytes.
 * Wrapper boot simulation (`make -C port soc-fpga-sim`, behavioral
   core + FPGA module wrappers + on-chip AXI stub): exit 0
   (`/tmp/opencode/r38_final_soc_fpga_sim.log`) `SOC FPGA TOP PASS: boot status LED lit
@@ -247,10 +270,11 @@ Final P&R results (`/tmp/opencode/r38_final_pnr3/pnr.out`, exit 0):
   no physical board programming or on-board UART console capture was
   performed in this environment.
 * Timing closure is for the 25 MHz generated `core_clk` (50 MHz board
-  input divided by 2), not for a 50 MHz SoC clock.  The mapped core
-  closes at 25 MHz in nextpnr's single-corner GW5AST-138C timing
-  model; a pre-divider sync3 non-TD attempt reached ~23.44 MHz.  This
-  is not vendor timing signoff or PVT-corner closure.  Hold/min analysis reports 100 residual warnings (worst shown all on the FRF `regfile` SPX9/SP BSRAM `ADB` address inputs; the printed path totals are positive ~1.0-1.7 ns with no clock-skew segment, so this is carried as an unresolved nextpnr hold-check/tool-model limit rather than claimed clean hold closure).
+  input divided by 2), not for a 50 MHz SoC clock.  In the final
+  follow-up run nextpnr reports setup PASS on both clocks (`core_clk`
+  32.52 MHz >= 25 MHz, input 1044.93 MHz >= 50 MHz) and 0 hold/min
+  violations; this is still a single-corner GW5AST-138C nextpnr timing
+  model, not vendor timing signoff or PVT-corner closure.
 * `--sync-reset` matches this board SoC's reset-synchronized contract
   and is not a change to the compiled behavioral reset semantics.
   Board `reset_l` must be held low for at least 2 `core_clk` edges
