@@ -439,3 +439,74 @@ CORE1 memory-macro LUT total 164,142 -> **62,782** (-61.8%); CHIP_C2
 dominated by the IRF active-window fabric cache (32.6K) and two TLB
 CAMs (2 x 9.2K); TLB BRAM/LUTRAM conversion or CAM banking and IRF
 active-window pair/read-port packing are the next PPA round candidates.
+
+## 8. Round 38: TLB depth parameterization and board BSRAM conversions
+
+`port/fpga/mem/t1mem_tlb_core_fpga.v` now parameterizes storage, CAM
+compare/replacement vectors and index width by `FPGA_SYN_16TLB`
+(`TLB_ENTRIES=16, TLB_IDX_W=4`) versus the default full 64-entry
+contract (`64, 6`).  The define is already part of the Sun/FPGA
+default define list in `port/scripts/flist_common.py`; previously the
+converted TLB model ignored it.  Auto-diff (no define) still passes
+18/18 types with the full 64-entry model (TLB: 7 expected diffs,
+0 unexpected).  Fresh Gowin synthesis of the isolated TLB with
+`-DFPGA_SYN_16TLB` gives 5,091 LUT1-4 cells (904 LUT1 + 459 LUT2 +
+1,026 LUT3 + 2,702 LUT4) / 2,160 FF (477 DFF + 16 DFFCE + 1,662 DFFRE +
+5 DFFSE) versus the round-36 64-entry Gowin result of 15,780 LUT1-4 /
+7,252 FF.  This is the depth-parameterization item listed as a round-36
+TLB follow-up; banked CAM/pre-filter and BRAM/LUTRAM tag/data storage
+remain open for the full 64-entry configuration.  The board image uses
+the 16-entry configuration and documents the reduced software TLB
+capacity; the behavioural/64-entry default is unchanged.
+
+The board image also moves the largest distributed-RAM users to block
+RAM (so nextpnr's Gowin `RAM16SDP4` clusters, each reserving a full
+8-LUT + 8-FF CLS in the strict legaliser, do not dominate placement)
+and removes the last negedge-clock array model that created a LUT
+inverter on the global clock:
+
+* `t1mem_dcd_core_fpga.v` now stores each 144-bit word as 16 x 9-bit
+  `{data byte k, parity bit k}` lanes so `byteen_n[k]` is a native
+  BRAM byte enable; it is marked `ram_style = "block"` with
+  `no_rw_check` (same-set read/write collision is functionally
+  unreachable and the RTL simulation model still returns pre-write data
+  via nonblocking ordering).  Standalone Gowin `-nowidelut` synthesis:
+  LUT1-4 5,862 -> 998, FF 1,080 -> 504, `RAM16SDP4` 1,152 -> 0,
+  `SDPX9B` 16.  Auto-diff: PASS (2 expected collision spec diffs,
+  0 unexpected).
+* `t1mem_irf_core_fpga.v` marks the four 576-bit backing window
+  memories `ram_style = "block"` with `no_rw_check` (the model's
+  explicit same-slot bypass registers already cover forwarding).
+  Standalone Gowin `-nowidelut`: LUT1-4 17,378 -> 17,397, FF 6,920 ->
+  4,692 (the read output registers are absorbed into the BSRAM read
+  port and the 161 negedge staging bits map to native `DFFNE`),
+  `RAM16SDP4` 558 -> 0, `SDPX9B` 62.  Auto-diff: PASS (8 expected spec
+  diffs, 0 unexpected).
+
+* `t1mem_idct_core_fpga.v` removes the last negedge-clock array access
+  (I$/D$ tag + SPU MAMEM array: 2 instances x 4 x 128 x 33).  The tag
+  arrays are positive-edge `(* ram_style = "block", no_rw_check *)`
+  BSRAMs; write address/ways/data are captured at negedge by native
+  Gowin `DFFNE` helper cells, the array write lands at the next rising
+  edge, and the `rdtag_sa_y` low-phase output latch is a 132-bit
+  negative-edge `DFFNE` register with a same-address write bypass.  The
+  same helper is behavioral `always @(negedge clk)` in simulation, so
+  the cycle contract (high-phase hold, negedge write-data sampling,
+  pre-write OLD collision) is unchanged: auto-diff PASS (23 expected
+  spec diffs, 0 unexpected; includes the high-phase hold and negedge
+  write-data tests).  Standalone Gowin: 4 `SDPX9B`, 276 `DFFNE`,
+  136 LUT4, 7 DFF + 6 DFFRE.  Together with the IRF/DTag staging
+  change this removes the generated LUT clock inverter from `soc.gclk`;
+  the packed board netlist has only CLK loads on the global clock.
+
+These changes are functionally transparent at the memory-model
+boundary: full `soc-sim-memimpl` (behavioral vs FPGA memory models)
+remains byte-identical and full `run_autodiff.sh` is 18/18 PASS
+(0 unexpected).  The full SoC board synthesis drops from 1,951
+`RAM16SDP4` / 170 BSRAM to 223 `RAM16SDP4` / 122 BSRAM, with LUT1-4
+76,113 -> 71,635 and FF 35,299 -> 33,002 (see FPGA_SOC_BUILD.md).
+The final 122-BSRAM count includes the round-38 `--sync-reset` pass
+(`port/scripts/adff_sync.v`), which converts async-reset/preset flops
+to DFFRE/DFFSE with no DFFCE/DFFPE and lets the 16 ICD banks pack to
+16 x 1 SDPX9B (the intermediate pre-sync-reset netlist used 250
+BSRAM: 72,717 LUT1-4 / 32,799 FF including 4,981 DFFCE + 12 DFFPE).

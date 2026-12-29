@@ -6780,3 +6780,180 @@ HONEST LIMITS / FOLLOW-UPS CARRIED:
   - Boot image grew 615 -> 682 ROM words (still well inside 64 KiB).
     Shared FPU backend, R36 PPA follow-ups and R38 full FPGA P&R
     remain open.
+=== ROUND 38: full-SoC Gowin synthesis, P&R, bitstream and timing closure (TODO 7.3 round 38) ===
+
+CLOSED this commit: the round-32..37 small SoC (t1_soc_top + t1_iob +
+t1_axi_mem) now builds through a real Gowin GW5AST-138 technology
+mapping, place-and-route, timing report and gowin_pack bitstream for
+the Tang Mega 138K bring-up wrapper.  The board image uses SMT1 core
+sizing, a 16-entry FPGA TLB, ECC_NONE, an on-chip 32-line AXI4 line-RAM
+stub, internal UART loopback, and a board 50 MHz input divided by 2 to
+a 25 MHz core clock for the SoC and AXI stub.
+
+BEFORE -> AFTER (HEAD r37 -> this commit):
+  before:
+    - Round 35/37 soc-synth was only t1_soc_top hierarchy check plus
+      IOB/AXI proc/opt/check lint; there was no full technology mapping,
+      no nextpnr place-and-route, no timing report and no bitstream.
+    - The small-SoC memory models were only simulated in isolation/system
+      (FPGA models); they were never synthesized together with the core.
+      The TLB model ignored the existing FPGA_SYN_16TLB define, the dcd/
+      IRF/idct models used distributed RAM and/or a negedge-generated LUT
+      clock inverter, and the AXI stub read path was a wide FF mux.
+  after:
+    - port/fpga/t1_soc_fpga_top.v (NEW): board wrapper instantiating
+      t1_soc_top #(.ECC_POLICY(ECC_NONE)) + a synthesizable AXI4 line-RAM
+      stub (32 x 64B lines, 4-beat INCR, OKAY, one transfer in flight),
+      internal UART TX/RX loopback, status/fatal/DRAM error LED latches
+      and two active-low heartbeats; channel 1 tied off.  The 50 MHz P16
+      input clocks a /2 divider flop (clk_div_r) and a resampling flop
+      (core_clk_r) whose kept output core_clk drives the SoC, AXI stub,
+      heartbeat and pass/fail LED latches at 25 MHz.  Keeping the divider
+      feedback LUT off the generated clock net leaves core_clk with only
+      clock-pin loads.
+    - port/fpga/tang_mega_138k.sdc (NEW): create_clock -period 40
+      [get_nets core_clk]; port/fpga/tang_mega_138k.cst adds
+      CLOCK_LOC "core_clk" BUFG so nextpnr routes the generated 25 MHz
+      clock entirely on the one BUFG global clock resource (the base
+      input clock drives only the two divider/resample flops).
+    - port/tb/tb_soc_fpga_top.v (NEW): behavioral wrapper boot simulation
+      (real core + on-chip AXI stub + Boot ROM self-test) checking the
+      LED PASS latch (soc-fpga-sim).
+    - port/fpga/mem/t1mem_tlb_core_fpga.v: honors FPGA_SYN_16TLB
+      (TLB_ENTRIES=16, TLB_IDX_W=4) while the default build keeps the
+      full 64-entry TLB contract (auto-diff 18/18 PASS, 7 expected TLB
+      diffs / 0 unexpected).
+    - port/fpga/t1_soc_fpga_top.v AXI line storage uses one
+      simple-dual-port (* ram_style = "block" *) memory read/write port
+      (15 BSRAM blocks) instead of a combinational FF array read.
+    - port/fpga/mem/t1mem_dcd_core_fpga.v: packs the 16 d$ byte lanes as
+      16 x 9-bit {data byte, parity bit} BRAM bytes with per-lane
+      byteen_n write enables, (* ram_style = "block", no_rw_check *);
+      standalone Gowin LUT1-4 5,862 -> 998, FF 1,080 -> 504, RAM16SDP4
+      1,152 -> 0, SDPX9B 16.  Same-set collision remains unreachable;
+      RTL simulation still returns pre-write data.
+    - port/fpga/mem/t1mem_irf_core_fpga.v: marks the four 576-bit
+      backing window arrays (* ram_style = "block", no_rw_check *);
+      explicit bypass registers cover same-slot forwarding; the 161
+      negedge staging bits use native Gowin DFFNE cells.  Standalone
+      Gowin LUT1-4 17,378 -> 17,397, FF 6,920 -> 4,692, RAM16SDP4
+      558 -> 0, SDPX9B 62.
+    - port/fpga/mem/t1mem_idct_core_fpga.v: keeps its 4 x 128 x 33 tag
+      arrays on positive-edge BSRAM (no_rw_check) with negedge DFFNE
+      write staging/read-latch helper cells and same-address write
+      bypass, preserving the high-phase hold and negedge write-data
+      contract (auto-diff 23 expected collision diffs, 0 unexpected).
+      This removes the generated LUT clock inverter from the global
+      clock net; the packed board netlist has only CLK loads on soc.gclk.
+    - port/scripts/gen_fpga_ys.py: new --nowidelut option (used by
+      soc-flist/soc-synth only) so ABC9 maps to LUT4 cells instead of
+      exploding wide functions into LUT4+MUX2_LUT5/6/7/8 trees (15,110
+      MUX2 cells / 94,123 LUT1-4 cells pre-fix); the wide-mux rewrite
+      workaround (gowin_dewide.py) is not used in the final flow.  For
+      Gowin synthesis it also reads the primitive library for hierarchy
+      -check and defines FPGA_SYN_GOWIN (for the native DFFNE helpers;
+      soc-lint and simulations keep the behavioral helper branch).
+    - port/scripts/adff_sync.v + gen_fpga_ys.py --sync-reset: maps
+      $adff/$adffe to clocked synchronous-reset semantics, then
+      opt_dff; opt -full before Gowin RAM/FF mapping.  Unlike Yosys
+      async2sync, this adds no combinational output-bypass gates; all
+      4,993 async-reset/preset FFs become DFFRE/DFFSE with zero
+      DFFCE/DFFPE, and the 16 ICD banks pack to 16 x 1 SDPX9B (BSRAM
+      250 -> 122).  Assumption: external reset_l is held low for at
+      least 2 core_clk edges (>80 ns at 25 MHz); t1_soc_top already
+      synchronizes reset release.
+    - port/rtl/t1_iob.v: registers Boot ROM/MMIO read address and data
+      (rd_waddr0_q/1_q, rd_data0_q/1_q) and prefetches low 16B during
+      R_IDLY/R_LDLY and high 16B during R_ILOW/R_IGAP0; CPX response
+      cycle counts are unchanged (soc-sim status cyc=8715/PASS 8736,
+      and the round-39 firmware/MT tests still pass).
+    - port/Makefile + port/FPGA_SOC_BUILD.md + port/FPGA_MEM_MAP.md
+      section 8: soc-lint/soc-flist/soc-synth/soc-pnr/soc-bitstream/
+      soc-fpga/soc-fpga-sim flow, board configuration, memory/BSRAM
+      conversion results and honest board limits.
+
+FINAL VALIDATION EVIDENCE (exact commands / exit status / logs):
+  - make -C port soc-synth -> exit 0
+    (/tmp/opencode/r38_final_synth.log): full SMT1 Gowin mapping
+    (SMT1, ECC_NONE, TLB16, LUT4-only -nowidelut, --sync-reset) reports
+      LUT1/2/3/4 = 120 / 7,946 / 32,246 / 31,323 (71,635 total)
+      ALU = 5,781; MUX2_LUT5/6/7/8 = 0 / 0 / 0 / 0
+      DFF family = 33,002 (8,551 DFF + 2 DFFN + 684 DFFNE +
+        23,624 DFFRE + 141 DFFSE; 0 DFFCE / 0 DFFPE)
+      RAM16SDP4 = 223; SDPX9B = 119; SPX9 = 3 (122 / 340 BSRAM)
+      JSON top cells = 114,234; pack-only check: soc.gclk has only CLK
+      loads (no LUT clock inverter).
+  - nextpnr-himbaechel place+route (fresh make soc-synth output copied
+    to /tmp/opencode/r38_final_pnr3/soc_fpga.json; command matches
+    Makefile recipe with --sdc 40 ns core_clk, --vopt
+    disable_gp_clock_routing, CST CLOCK_LOC core_clk BUFG, and
+    SOC_FPGA_PNR_FLAGS heap beta 0.5 / no-ctrl-set / parallel-refine /
+    router2) -> exit 0
+    (/tmp/opencode/r38_final_pnr3/pnr.out):
+      packed utilisation LUT4 88,203 / 138,240 (63.8%),
+      ALU 6,164 / 103,680, DFF 33,002 / 138,240,
+      RAM16SDP4 223 / 17,280, BSRAM 122 / 340,
+      MUX2_LUT5/6/7/8 = 0, BUFG 1/1;
+      router2 514.89 s after HeAP 426.57 s / refine 170.00 s; 10 warnings, 0 errors; routing bytes=929970 SPINE=True GBO=True
+      timing: core_clk 35.46 MHz (PASS at 25.00 MHz); input clk 1044.93 MHz (PASS at 50.00 MHz); 100 hold/min violations.
+  - gowin_pack / make -C port soc-bitstream -> exit 0 (/tmp/opencode/r38_bitstream.log):
+      t1_soc.fs 41,268,238 bytes (Gowin GW5AST-138C bitstream; gowin_pack exit 0).
+  - make -C port soc-fpga-sim -> exit 0 (/tmp/opencode/r38_final_soc_fpga_sim.log):
+      SOC FPGA TOP PASS: boot status LED lit led=110111 (Boot ROM
+      self-test status word written through the on-chip AXI stub).
+  - bash port/fpga/mem/run_autodiff.sh -> exit 0
+    (/tmp/opencode/r38_autodiff_final.log): autodiff overall PASS
+    (18/18 types compared, 0 unexpected; dcd 2, irf 8, idct 23 expected).
+  - make -C port soc-sim-memimpl -> exit 0
+    (/tmp/opencode/r38_modified_soc_memimpl2.log, memory-conversion
+    pass before the IOB read pipeline): behavioral and FPGA
+    memory-model full-SoC logs byte-identical (SOC MEM_IMPL PASS).
+  - make -C port soc-sim (post-IOB-pipeline) -> exit 0
+    (/tmp/opencode/r38_pipe_soc_sim.log): status cyc=8715 tid=0 word=1;
+    PASS cyc=8736 exact AXI census; SOC PASS (same cycle counts before
+    and after the IOB read pipeline).
+  - make -C port soc-lint -> exit 0 (/tmp/opencode/r38_soc_lint3.log):
+      hierarchy t1_soc_top + proc/opt/check t1_iob/t1_axi_mem PASS.
+
+HONEST LIMITS / FOLLOW-UPS CARRIED:
+  - Board wrapper has only Tang Mega 138K clk/reset/LED pins; UART is
+    internally looped back and memory is the 32-line on-chip AXI stub,
+    not an external DDR controller/PHY.  The bitstream and timing are
+    verified at the netlist/bitstream file level; no physical board was
+    programmed in this environment.
+  - Board timing closure is at the 25 MHz core_clk (50 MHz P16 input
+    divided by 2): core_clk setup 35.46 MHz (PASS at 25.00 MHz), input clk setup 1044.93 MHz (PASS at 50.00 MHz).
+    The mapped core does not close at 50 MHz on this fabric mapping;
+    the pre-divider sync3 non-TD attempt reached ~23.44 MHz.  Timing is
+    the single-corner Gowin GW5AST-138C nextpnr-himbaechel model, not
+    vendor timing signoff/PVT corners.  Hold/min analysis reports 100 violations; the 10 worst shown are all FF-to-FRF `regfile` BSRAM address pins (`regfile.0.*.ADB*`), with printed minimum data/hold path totals ~1.0-1.7 ns and no clock-skew segment. nextpnr's router does not repair hold; this remains an explicit timing-closure warning.
+  - --sync-reset converts async-reset flops to synchronous-reset
+    semantics for this reset-synchronized board SoC (the compiled
+    behavioral/RTL default is unchanged); board reset_l must be held
+    low for at least 2 core_clk edges to guarantee assertion without the
+    async path.
+  - ECC_POLICY=ECC_NONE disables DRAM RAS for this low-cost bring-up
+    image; stored-sideband or controller-native ECC need a real memory
+    backend.  FPGA_SYN_NO_SPU removes the SPU; the board image is
+    FPU-less (shared FPU backend remains an open P0-3 follow-up).
+  - The board image uses SMT1 core sizing (thread 0 only) and a
+    16-entry TLB (upper tlb_rw_index bits ignored); the default
+    behavioural 64-entry TLB contract is unchanged.  Remaining PPA
+    follow-ups: TLB banking/BRAM data+tag storage and IRF active-window
+    read-port packing.
+  - The dcd BRAM model uses no_rw_check relying on the controller-side
+    same-set collision unreachability already documented in
+    COLLISION_REACHABILITY.md; simulation still returns pre-write OLD
+    data and full saturating dcd auto-diff passes with only the 2
+    documented behavioral process-order spec diffs.  The idct model's
+    same-cycle read+write collision keeps the FPGA natural OLD behavior
+    (23 documented spec diffs against behavioral X); its negedge
+    staging/read latch use native DFFNE cells (FPGA_SYN_GOWIN) with
+    behavioral negedge helpers for simulation.
+  - nextpnr's HeAP strict legaliser needed a lower spreader density
+    target (--placer-heap-beta 0.5 and --placer-heap-no-ctrl-set) to
+    legalise the Gowin LUTFF/RAM16 clusters; default beta 0.9 failed at
+    58% LUT4 with "Unable to find legal placement for all cells".  The
+    router2 algorithm was required because router1 was impractically
+    slow on the 366k-arc board netlist after the global-clock routing
+    warning (no LUT load remains on soc.gclk in the final netlist).

@@ -39,6 +39,14 @@ def main():
                     default="gowin")
     ap.add_argument("--family", default="gw5a",
                     help="Gowin family for synth_gowin (default: gw5a)")
+    ap.add_argument("--nowidelut", action="store_true",
+                    help="disable Gowin LUT5-8 wide-mux mapping "
+                         "(LUT4-only mapping; synth_gowin -nowidelut)")
+    ap.add_argument("--sync-reset", action="store_true",
+                    help="coarse-map, map async-reset flops ($adff/$adffe) "
+                         "to clocked sync-reset semantics + opt_dff, then "
+                         "continue Gowin mapping (for reset trees already "
+                         "synchronized to the clock)")
     ap.add_argument("--json", default=None)
     ap.add_argument("-o", "--output", required=True)
     args = ap.parse_args()
@@ -78,6 +86,8 @@ def main():
     check_sources(files, "FPGA synthesis")
 
     defines = list(DEFAULT_DEFINES)
+    if args.synth == "gowin" and "FPGA_SYN_GOWIN" not in defines:
+        defines.append("FPGA_SYN_GOWIN")
     if args.define:
         for extra in args.define:
             if extra not in defines:
@@ -94,14 +104,29 @@ def main():
                 incdir = os.path.join(root, incdir)
             out.write("verilog_defaults -add %s\n" % shlex.quote("-I" + incdir))
         out.write("verilog_defaults -add -DNO_VERA\n")
+        if args.synth == "gowin":
+            # Gowin primitive library (incl. negative-edge DFFNE) must be
+            # visible to hierarchy -check before synth_gowin flattens.
+            out.write("read_verilog -lib -specify +/gowin/cells_sim.v\n")
         for start in range(0, len(files), 40):
             chunk = [os.path.abspath(f) for f in files[start:start + 40]]
             out.write("read_verilog %s\n" % " ".join(
                 shlex.quote(f) for f in chunk))
         out.write("hierarchy -check -top %s\n" % shlex.quote(args.top))
         if args.synth == "gowin":
-            out.write("synth_gowin -family %s -top %s" % (
-                shlex.quote(args.family), shlex.quote(args.top)))
+            opts = " -nowidelut" if args.nowidelut else ""
+            if args.sync_reset:
+                adff_map = os.path.join(root, "port", "scripts", "adff_sync.v")
+                out.write("synth_gowin%s -family %s -top %s -run begin:map_ram\n" % (
+                    opts, shlex.quote(args.family), shlex.quote(args.top)))
+                out.write("techmap -autoproc -map %s\n" % shlex.quote(adff_map))
+                out.write("opt_dff\n")
+                out.write("opt -full\n")
+                out.write("synth_gowin%s -family %s -top %s -run map_ram:" % (
+                    opts, shlex.quote(args.family), shlex.quote(args.top)))
+            else:
+                out.write("synth_gowin%s -family %s -top %s" % (
+                    opts, shlex.quote(args.family), shlex.quote(args.top)))
             if args.json:
                 out.write(" -json %s" % shlex.quote(os.path.abspath(args.json)))
             out.write("\n")

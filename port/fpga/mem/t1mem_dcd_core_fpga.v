@@ -100,10 +100,10 @@ output          dcache_rparity_err_wb;
    assign          clk = rclk;
 
    // 4 ways x 128 sets x 144b storage.  Never initial-initialized.
-   reg [143:0]   w0 [0:127];
-   reg [143:0]   w1 [0:127];
-   reg [143:0]   w2 [0:127];
-   reg [143:0]   w3 [0:127];
+   (* ram_style = "block", no_rw_check = 1 *) reg [143:0]   w0 [0:127];
+   (* ram_style = "block", no_rw_check = 1 *) reg [143:0]   w1 [0:127];
+   (* ram_style = "block", no_rw_check = 1 *) reg [143:0]   w2 [0:127];
+   (* ram_style = "block", no_rw_check = 1 *) reg [143:0]   w3 [0:127];
 
    // M-stage capture registers (posedge).
    reg [10:3]    dcache_rwaddr_m;
@@ -118,6 +118,8 @@ output          dcache_rparity_err_wb;
 
    reg           dcache_alt_mx_sel_wb;
    reg [3:0]     dcache_alt_rsel_way_wb;
+
+   integer       k;
 
    // Read capture registers (equivalent to behavioral negedge capture).
    reg [143:0]   temp_w0a_reg;
@@ -188,19 +190,38 @@ output          dcache_rparity_err_wb;
 
    wire        wr_fire  = wvld_n & ~rst_tri_en;
 
-   wire [143:0] way_mask_n =
-       {{8{byteen_n[15]}},{8{byteen_n[14]}},{8{byteen_n[13]}},
-        {8{byteen_n[12]}},{8{byteen_n[11]}},{8{byteen_n[10]}},
-        {8{byteen_n[9]}}, {8{byteen_n[8]}}, {8{byteen_n[7]}},
-        {8{byteen_n[6]}}, {8{byteen_n[5]}}, {8{byteen_n[4]}},
-        {8{byteen_n[3]}}, {8{byteen_n[2]}}, {8{byteen_n[1]}},
-        {8{byteen_n[0]}}, byteen_n[15:0]} ;
+   // Pack the 16 byte lanes into 9-bit BRAM bytes: lane k = {data byte k,
+   // parity bit k}; an array word is therefore 16 x 9 = 144 bits with
+   // byteen_n[k] as the byte-write enable for lane k.
+   wire [143:0] wdata_pack;
+   genvar gk;
+   generate
+      for (gk = 0; gk < 16; gk = gk + 1) begin : g_dcd_pack
+         assign wdata_pack[gk*9 +: 9] =
+            {wdata_n[16 + gk*8 +: 8], wdata_n[gk]};
+      end
+   endgenerate
 
-   // Current (post-edge) read-view of the array; rvld_m=0 zeroes it.
-   wire [143:0] temp_w0a = dcache_rvld_m ? temp_w0a_reg : 144'b0;
-   wire [143:0] temp_w1a = dcache_rvld_m ? temp_w1a_reg : 144'b0;
-   wire [143:0] temp_w2a = dcache_rvld_m ? temp_w2a_reg : 144'b0;
-   wire [143:0] temp_w3a = dcache_rvld_m ? temp_w3a_reg : 144'b0;
+   // Unpack the BRAM lane layout {data byte k, parity bit k} back to the
+   // controller's original 144-bit word layout.  rvld_m=0 zeroes it.
+   wire [143:0] temp_w0a_unpack, temp_w1a_unpack;
+   wire [143:0] temp_w2a_unpack, temp_w3a_unpack;
+   generate
+      for (gk = 0; gk < 16; gk = gk + 1) begin : g_dcd_unpack
+         assign temp_w0a_unpack[16 + gk*8 +: 8] = temp_w0a_reg[gk*9 + 1 +: 8];
+         assign temp_w1a_unpack[16 + gk*8 +: 8] = temp_w1a_reg[gk*9 + 1 +: 8];
+         assign temp_w2a_unpack[16 + gk*8 +: 8] = temp_w2a_reg[gk*9 + 1 +: 8];
+         assign temp_w3a_unpack[16 + gk*8 +: 8] = temp_w3a_reg[gk*9 + 1 +: 8];
+         assign temp_w0a_unpack[gk] = temp_w0a_reg[gk*9];
+         assign temp_w1a_unpack[gk] = temp_w1a_reg[gk*9];
+         assign temp_w2a_unpack[gk] = temp_w2a_reg[gk*9];
+         assign temp_w3a_unpack[gk] = temp_w3a_reg[gk*9];
+      end
+   endgenerate
+   wire [143:0] temp_w0a = dcache_rvld_m ? temp_w0a_unpack : 144'b0;
+   wire [143:0] temp_w1a = dcache_rvld_m ? temp_w1a_unpack : 144'b0;
+   wire [143:0] temp_w2a = dcache_rvld_m ? temp_w2a_unpack : 144'b0;
+   wire [143:0] temp_w3a = dcache_rvld_m ? temp_w3a_unpack : 144'b0;
 
    wire [63:0] dcache_rdata_w0_m = ~dcache_rwaddr_m[3] ? temp_w0a[143:80] : temp_w0a[79:16];
    wire [63:0] dcache_rdata_w1_m = ~dcache_rwaddr_m[3] ? temp_w1a[143:80] : temp_w1a[79:16];
@@ -324,16 +345,18 @@ output          dcache_rparity_err_wb;
          temp_w3a_reg <= w3[set_n];
       end
 
-      // Byte-masked RMW write.
+      // Byte-masked per-9-bit-lane write (maps to BRAM byte enables).
       if (wr_fire) begin
-         if (wrway_n[0])
-            w0[set_n] <= (w0[set_n] & ~way_mask_n) | (wdata_n & way_mask_n);
-         if (wrway_n[1])
-            w1[set_n] <= (w1[set_n] & ~way_mask_n) | (wdata_n & way_mask_n);
-         if (wrway_n[2])
-            w2[set_n] <= (w2[set_n] & ~way_mask_n) | (wdata_n & way_mask_n);
-         if (wrway_n[3])
-            w3[set_n] <= (w3[set_n] & ~way_mask_n) | (wdata_n & way_mask_n);
+         for (k = 0; k < 16; k = k + 1) begin
+            if (wrway_n[0] && byteen_n[k])
+               w0[set_n][k*9 +: 9] <= wdata_pack[k*9 +: 9];
+            if (wrway_n[1] && byteen_n[k])
+               w1[set_n][k*9 +: 9] <= wdata_pack[k*9 +: 9];
+            if (wrway_n[2] && byteen_n[k])
+               w2[set_n][k*9 +: 9] <= wdata_pack[k*9 +: 9];
+            if (wrway_n[3] && byteen_n[k])
+               w3[set_n][k*9 +: 9] <= wdata_pack[k*9 +: 9];
+         end
       end
 
       // WB stage

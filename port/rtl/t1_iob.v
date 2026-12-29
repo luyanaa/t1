@@ -770,13 +770,27 @@ module t1_iob (
    // Boot ROM read ports + word read mux
    // ----------------------------------------------------------------
    wire [39:0] rsp_line16 = {rsp_addr[39:4], 4'b0};
-   wire [39:0] rd_base    = (rsp_state == R_IHIGH) ? (rsp_addr + 40'd16) :
-                            (rsp_state == R_LDRDY) ? rsp_line16 : rsp_addr;
+   // Round 38 FPGA timing: register the ROM/MMIO address and read data so
+   // the 40-bit address adders, combinational boot ROM mux and CPX response
+   // mux are three separate register-to-register paths.  The response FSM
+   // already has multi-cycle R_IDLY/R_LDLY delay states, so prefetching the
+   // low 16B word during R_IDLY/R_LDLY and the high 16B word during
+   // R_ILOW/R_IGAP0 keeps the CPX response cycle unchanged.
+   wire        rd_high    = (rsp_state == R_ILOW) ||
+                            (rsp_state == R_IGAP0) ||
+                            (rsp_state == R_IHIGH);
+   wire        rd_line16  = (rsp_state == R_LDLY) ||
+                            (rsp_state == R_LDRDY);
+   wire [39:0] rd_base    = rd_high   ? (rsp_addr + 40'd16) :
+                            rd_line16 ? rsp_line16 : rsp_addr;
    wire [39:0] rd_waddr0  = rd_base;
    wire [39:0] rd_waddr1  = rd_base + 40'd8;
 
-   wire [12:0] rom_addr0 = rd_waddr0[15:3];
-   wire [12:0] rom_addr1 = rd_waddr1[15:3];
+   reg  [39:0] rd_waddr0_q, rd_waddr1_q;
+   reg  [63:0] rd_data0_q,  rd_data1_q;
+
+   wire [12:0] rom_addr0 = rd_waddr0_q[15:3];
+   wire [12:0] rom_addr1 = rd_waddr1_q[15:3];
    wire [63:0] rom_data0;
    wire [63:0] rom_data1;
 
@@ -792,27 +806,27 @@ module t1_iob (
 
    always @* begin
       rd_data0 = 64'b0;
-      if (rd_waddr0[39:16] == 24'hFFF000) begin
+      if (rd_waddr0_q[39:16] == 24'hFFF000) begin
          rd_data0 = rom_data0;
-      end else if ((rd_waddr0[39:12] == 28'hFFF0021) &&
-                   (rd_waddr0[11:5] == 7'b0)) begin
-         case (rd_waddr0[4:3])
+      end else if ((rd_waddr0_q[39:12] == 28'hFFF0021) &&
+                   (rd_waddr0_q[11:5] == 7'b0)) begin
+         case (rd_waddr0_q[4:3])
             2'd1:    rd_data0 = uart_txstat;
             2'd2:    rd_data0 = uart_rxdata;
             2'd3:    rd_data0 = uart_rxstat;
             default: rd_data0 = 64'b0;
          endcase
-      end else if ((rd_waddr0[39:12] == 28'hFFF0022) &&
-                   (rd_waddr0[11:5] == 7'b0)) begin
-         case (rd_waddr0[4:3])
+      end else if ((rd_waddr0_q[39:12] == 28'hFFF0022) &&
+                   (rd_waddr0_q[11:5] == 7'b0)) begin
+         case (rd_waddr0_q[4:3])
             2'd0:    rd_data0 = timer_counter;
             2'd1:    rd_data0 = timer_compare;
             2'd2:    rd_data0 = timer_status;
             default: rd_data0 = 64'b0;
          endcase
-      end else if ((rd_waddr0[39:12] == 28'hFFF0023) &&
-                   (rd_waddr0[11:6] == 6'b0)) begin
-         case (rd_waddr0[5:3])
+      end else if ((rd_waddr0_q[39:12] == 28'hFFF0023) &&
+                   (rd_waddr0_q[11:6] == 6'b0)) begin
+         case (rd_waddr0_q[5:3])
             3'd0:    rd_data0 = {61'b0, err_irq_req, uart_irq, timer_irq};
             3'd1:    rd_data0 = {61'b0, irq_en};
             3'd2:    rd_data0 = {61'b0, irq_sent};
@@ -825,27 +839,27 @@ module t1_iob (
 
    always @* begin
       rd_data1 = 64'b0;
-      if (rd_waddr1[39:16] == 24'hFFF000) begin
+      if (rd_waddr1_q[39:16] == 24'hFFF000) begin
          rd_data1 = rom_data1;
-      end else if ((rd_waddr1[39:12] == 28'hFFF0021) &&
-                   (rd_waddr1[11:5] == 7'b0)) begin
-         case (rd_waddr1[4:3])
+      end else if ((rd_waddr1_q[39:12] == 28'hFFF0021) &&
+                   (rd_waddr1_q[11:5] == 7'b0)) begin
+         case (rd_waddr1_q[4:3])
             2'd1:    rd_data1 = uart_txstat;
             2'd2:    rd_data1 = uart_rxdata;
             2'd3:    rd_data1 = uart_rxstat;
             default: rd_data1 = 64'b0;
          endcase
-      end else if ((rd_waddr1[39:12] == 28'hFFF0022) &&
-                   (rd_waddr1[11:5] == 7'b0)) begin
-         case (rd_waddr1[4:3])
+      end else if ((rd_waddr1_q[39:12] == 28'hFFF0022) &&
+                   (rd_waddr1_q[11:5] == 7'b0)) begin
+         case (rd_waddr1_q[4:3])
             2'd0:    rd_data1 = timer_counter;
             2'd1:    rd_data1 = timer_compare;
             2'd2:    rd_data1 = timer_status;
             default: rd_data1 = 64'b0;
          endcase
-      end else if ((rd_waddr1[39:12] == 28'hFFF0023) &&
-                   (rd_waddr1[11:6] == 6'b0)) begin
-         case (rd_waddr1[5:3])
+      end else if ((rd_waddr1_q[39:12] == 28'hFFF0023) &&
+                   (rd_waddr1_q[11:6] == 6'b0)) begin
+         case (rd_waddr1_q[5:3])
             3'd0:    rd_data1 = {61'b0, err_irq_req, uart_irq, timer_irq};
             3'd1:    rd_data1 = {61'b0, irq_en};
             3'd2:    rd_data1 = {61'b0, irq_sent};
@@ -853,6 +867,20 @@ module t1_iob (
             3'd4:    rd_data1 = {56'b0, err_mask};
             default: rd_data1 = 64'b0;
          endcase
+      end
+   end
+
+   always @(posedge clk or negedge rst_l) begin
+      if (!rst_l) begin
+         rd_waddr0_q <= 40'b0;
+         rd_waddr1_q <= 40'b0;
+         rd_data0_q  <= 64'b0;
+         rd_data1_q  <= 64'b0;
+      end else begin
+         rd_waddr0_q <= rd_waddr0;
+         rd_waddr1_q <= rd_waddr1;
+         rd_data0_q  <= rd_data0;
+         rd_data1_q  <= rd_data1;
       end
    end
 
@@ -897,7 +925,7 @@ module t1_iob (
                                  chunk128(line_buf, {rsp_addr[5], 1'b0}),
                                  rsp_err);
          else
-            cpx_data = ifill_pkt(rsp_tid, {rd_data0, rd_data1}, rsp_err);
+            cpx_data = ifill_pkt(rsp_tid, {rd_data0_q, rd_data1_q}, rsp_err);
       end else if (rsp_state == R_IHIGH) begin
          cpx_rdy = 1'b1;
          if (rsp_is_dram)
@@ -905,7 +933,7 @@ module t1_iob (
                                  chunk128(line_buf, {rsp_addr[5], 1'b1}),
                                  rsp_err);
          else
-            cpx_data = ifill_pkt(rsp_tid, {rd_data0, rd_data1}, rsp_err);
+            cpx_data = ifill_pkt(rsp_tid, {rd_data0_q, rd_data1_q}, rsp_err);
       end else if (rsp_state == R_LDRDY) begin
          cpx_rdy = 1'b1;
          if (rsp_is_dram)
@@ -913,7 +941,7 @@ module t1_iob (
                                 chunk128(line_buf, rsp_addr[5:4]),
                                 rsp_err, 1'b0);
          else
-            cpx_data = load_pkt(rsp_tid, {rd_data0, rd_data1},
+            cpx_data = load_pkt(rsp_tid, {rd_data0_q, rd_data1_q},
                                 rsp_err, 1'b0);
       end else if (rsp_state == R_ATOM_LD) begin
          cpx_rdy  = 1'b1;

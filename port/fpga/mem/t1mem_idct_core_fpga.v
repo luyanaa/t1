@@ -90,10 +90,13 @@ module t1mem_idct_core(/*AUTOARG*/
    assign       clk = rclk;
 
    // 4 ways x 128 sets x 33b storage.  Never initial-initialized.
-   reg [32:0]   ictag_w0 [0:127];
-   reg [32:0]   ictag_w1 [0:127];
-   reg [32:0]   ictag_w2 [0:127];
-   reg [32:0]   ictag_w3 [0:127];
+   // Block RAM with explicit read/write on the rising edge (the
+   // negative-edge write staging and read latch below keep the original
+   // half-cycle contract without creating an inverted global clock).
+   (* ram_style = "block", no_rw_check = 1 *) reg [32:0]   ictag_w0 [0:127];
+   (* ram_style = "block", no_rw_check = 1 *) reg [32:0]   ictag_w1 [0:127];
+   (* ram_style = "block", no_rw_check = 1 *) reg [32:0]   ictag_w2 [0:127];
+   (* ram_style = "block", no_rw_check = 1 *) reg [32:0]   ictag_w3 [0:127];
 
    // Captured input flops.
    reg [6:0]    index_y;
@@ -101,7 +104,20 @@ module t1mem_idct_core(/*AUTOARG*/
    reg [3:0]    dec_wrway_y;
 
    // Held read output (low-phase SA latch equivalent).
-   reg [131:0]  rdtag_sa_y;
+   wire [131:0] rdtag_sa_y;
+
+   // ROM/RAM read data registers (absorbed into the BSRAM read ports).
+   reg [32:0]   rd_bram_w0, rd_bram_w1, rd_bram_w2, rd_bram_w3;
+
+   // Negative-edge next-state write staging registers.
+   wire         wr_pending_q;
+   wire [6:0]   wr_addr_q;
+   wire [3:0]   wr_way_q;
+   wire [131:0] wr_data_q;
+   wire [131:0] wrtag_live = {wrtag_w3_y, wrtag_w2_y,
+                              wrtag_w1_y, wrtag_w0_y};
+   wire         wr_fire_neg = wrreq_y & reset_l & ~rst_tri_en;
+   wire [6:0]   index_next = sehold ? index_y : index_x;
 
    wire [6:0]   index_x = index_sel_x ? index1_x : index0_x;
 
@@ -110,7 +126,6 @@ module t1mem_idct_core(/*AUTOARG*/
       rdreq_y = 1'b0;
       wrreq_y = 1'b0;
       dec_wrway_y = 4'b0;
-      rdtag_sa_y = 132'b0;
    end
 
    // Input capture on posedge, ~sehold gated.
@@ -123,23 +138,53 @@ module t1mem_idct_core(/*AUTOARG*/
       end
    end
 
-   // Read capture + write on the falling edge.  Read samples pre-write
-   // array state (natural OLD collision outcome); output holds when
-   // rdreq_y/reset_l are low.  Write uses live wrtag_wX_y.
-   always @(negedge clk) begin
-      if (rdreq_y & reset_l) begin
-         rdtag_sa_y[32:0]  <= ictag_w0[index_y];
-         rdtag_sa_y[65:33] <= ictag_w1[index_y];
-         rdtag_sa_y[98:66] <= ictag_w2[index_y];
-         rdtag_sa_y[131:99]<= ictag_w3[index_y];
-      end
-      if (wrreq_y & reset_l & ~rst_tri_en) begin
-         if (dec_wrway_y[0]) ictag_w0[index_y] <= wrtag_w0_y;
-         if (dec_wrway_y[1]) ictag_w1[index_y] <= wrtag_w1_y;
-         if (dec_wrway_y[2]) ictag_w2[index_y] <= wrtag_w2_y;
-         if (dec_wrway_y[3]) ictag_w3[index_y] <= wrtag_w3_y;
-      end
+   // Positive-edge BSRAM access.  The negative-edge staging below
+   // captures the write (address/ways/live data) at the falling edge;
+   // the array write lands at the next rising edge.  The BSRAM read
+   // samples index_next at the rising edge and is latched into the
+   // low-phase output register at the following falling edge, preserving
+   // the original read timing and high-phase hold.  A same-edge read vs
+   // staged write is bypassed with the staged write data (write happens
+   // before the next rising-edge read).
+   always @(posedge clk) begin
+      rd_bram_w0 <= ictag_w0[index_next];
+      rd_bram_w1 <= ictag_w1[index_next];
+      rd_bram_w2 <= ictag_w2[index_next];
+      rd_bram_w3 <= ictag_w3[index_next];
+      if (wr_pending_q && wr_way_q[0]) ictag_w0[wr_addr_q] <= wr_data_q[32:0];
+      if (wr_pending_q && wr_way_q[1]) ictag_w1[wr_addr_q] <= wr_data_q[65:33];
+      if (wr_pending_q && wr_way_q[2]) ictag_w2[wr_addr_q] <= wr_data_q[98:66];
+      if (wr_pending_q && wr_way_q[3]) ictag_w3[wr_addr_q] <= wr_data_q[131:99];
    end
+
+   // Negative-edge input staging for write and output capture.
+   assign wr_pending_q = wr_fire_neg_q;
+   wire wr_fire_neg_q;
+   t1mem_idct_negff #(.WIDTH(1))   u_wr_pending (
+      .clk(clk), .en(1'b1), .d(wr_fire_neg), .q(wr_fire_neg_q));
+   t1mem_idct_negff #(.WIDTH(7))   u_wr_addr (
+      .clk(clk), .en(1'b1), .d(index_y), .q(wr_addr_q));
+   t1mem_idct_negff #(.WIDTH(4))   u_wr_way (
+      .clk(clk), .en(1'b1), .d(dec_wrway_y), .q(wr_way_q));
+   t1mem_idct_negff #(.WIDTH(132)) u_wr_data (
+      .clk(clk), .en(1'b1), .d(wrtag_live), .q(wr_data_q));
+
+   wire [32:0] rd_eff_w0 =
+      (wr_pending_q && wr_way_q[0] && (wr_addr_q == index_y)) ?
+      wr_data_q[32:0] : rd_bram_w0;
+   wire [32:0] rd_eff_w1 =
+      (wr_pending_q && wr_way_q[1] && (wr_addr_q == index_y)) ?
+      wr_data_q[65:33] : rd_bram_w1;
+   wire [32:0] rd_eff_w2 =
+      (wr_pending_q && wr_way_q[2] && (wr_addr_q == index_y)) ?
+      wr_data_q[98:66] : rd_bram_w2;
+   wire [32:0] rd_eff_w3 =
+      (wr_pending_q && wr_way_q[3] && (wr_addr_q == index_y)) ?
+      wr_data_q[131:99] : rd_bram_w3;
+
+   t1mem_idct_negff #(.WIDTH(132)) u_rd_sa (
+      .clk(clk), .en(rdreq_y & reset_l),
+      .d({rd_eff_w3, rd_eff_w2, rd_eff_w1, rd_eff_w0}), .q(rdtag_sa_y));
 
    assign rdtag_w0_y = rdtag_sa_y[32:0];
    assign rdtag_w1_y = rdtag_sa_y[65:33];
@@ -147,3 +192,29 @@ module t1mem_idct_core(/*AUTOARG*/
    assign rdtag_w3_y = rdtag_sa_y[131:99];
 
 endmodule // t1mem_idct_core
+
+
+// Negative-edge register primitive for the idct model.  Simulation uses
+// a behavioural negedge FF; synthesis uses Gowin native DFFNE cells so no
+// inverted clock net/LUT is generated on the global clock.
+module t1mem_idct_negff #(parameter WIDTH = 1) (
+   input              clk,
+   input              en,
+   input  [WIDTH-1:0] d,
+   output [WIDTH-1:0] q
+);
+`ifdef FPGA_SYN_GOWIN
+   genvar i;
+   generate
+      for (i = 0; i < WIDTH; i = i + 1) begin : g_ff
+         DFFNE u_ff (.D(d[i]), .CLK(clk), .CE(en), .Q(q[i]));
+      end
+   endgenerate
+`else
+   reg [WIDTH-1:0] q_r;
+   initial q_r = {WIDTH{1'b0}};
+   always @(negedge clk)
+      if (en) q_r <= d;
+   assign q = q_r;
+`endif
+endmodule

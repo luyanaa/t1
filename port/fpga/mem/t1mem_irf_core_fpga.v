@@ -206,10 +206,10 @@ module t1mem_irf_core(/*AUTOARG*/
    // XMR probes; synthesis removes them when unused.
    // ------------------------------------------------------------------
    reg [71:0]    active_window [0:32*IRF_NTHREADS-1];
-   reg [575:0]   locals_w      [0:8*IRF_NTHREADS-1]; // {tid, cwp[2:0]}, 8x72b
-   reg [575:0]   odds_w        [0:4*IRF_NTHREADS-1]; // {tid, lo_cwp[2:1]}
-   reg [575:0]   evens_w       [0:4*IRF_NTHREADS-1]; // {tid, e_cwp[1:0]}
-   reg [575:0]   globals_w     [0:4*IRF_NTHREADS-1]; // {tid, agp[1:0]}
+   (* ram_style = "block", no_rw_check = 1 *) reg [575:0]   locals_w      [0:8*IRF_NTHREADS-1]; // {tid, cwp[2:0]}, 8x72b
+   (* ram_style = "block", no_rw_check = 1 *) reg [575:0]   odds_w        [0:4*IRF_NTHREADS-1]; // {tid, lo_cwp[2:1]}
+   (* ram_style = "block", no_rw_check = 1 *) reg [575:0]   evens_w       [0:4*IRF_NTHREADS-1]; // {tid, e_cwp[1:0]}
+   (* ram_style = "block", no_rw_check = 1 *) reg [575:0]   globals_w     [0:4*IRF_NTHREADS-1]; // {tid, agp[1:0]}
 
    reg [575:0]   locals_q, odds_q, evens_q, globals_q;
    reg           locals_byp, odds_byp, evens_byp, globals_byp;
@@ -253,13 +253,13 @@ module t1mem_irf_core(/*AUTOARG*/
    reg [1:0]  global_tid_d1, global_tid_d2;
    reg [1:0]  old_agp_d1, new_agp_d1, new_agp_d2;
 
-   reg [71:0] active_win_thr_rd_w_neg;
-   reg        active_win_thr_rd_w_neg_wr_en;
-   reg [6:0]  thr_rd_w_neg;
-   reg [71:0] active_win_thr_rd_w2_neg;
-   reg        active_win_thr_rd_w2_neg_wr_en;
-   reg [6:0]  thr_rd_w2_neg;
-   reg        rst_tri_en_neg;
+   wire [71:0] active_win_thr_rd_w_neg;
+   wire        active_win_thr_rd_w_neg_wr_en;
+   wire [6:0]  thr_rd_w_neg;
+   wire [71:0] active_win_thr_rd_w2_neg;
+   wire        active_win_thr_rd_w2_neg_wr_en;
+   wire [6:0]  thr_rd_w2_neg;
+   wire        rst_tri_en_neg;
 
    initial begin
       ifu_exu_thr_d                    = 2'b0;
@@ -295,13 +295,6 @@ module t1mem_irf_core(/*AUTOARG*/
       old_agp_d1                       = 2'b0;
       new_agp_d1                       = 2'b0;
       new_agp_d2                       = 2'b0;
-      active_win_thr_rd_w_neg          = 72'b0;
-      active_win_thr_rd_w_neg_wr_en    = 1'b0;
-      thr_rd_w_neg                     = 7'b0;
-      active_win_thr_rd_w2_neg         = 72'b0;
-      active_win_thr_rd_w2_neg_wr_en   = 1'b0;
-      thr_rd_w2_neg                    = 7'b0;
-      rst_tri_en_neg                   = 1'b0;
       locals_q                         = 576'b0;
       odds_q                           = 576'b0;
       evens_q                          = 576'b0;
@@ -413,27 +406,29 @@ module t1mem_irf_core(/*AUTOARG*/
    // Natural two-port behavior: both ports stage independently; on the
    // same destination the posedge commit order makes port 2 win.
    // ------------------------------------------------------------------
-   always @(negedge rclk) begin
-      if (reset_l) begin
-         rst_tri_en_neg <= rst_tri_en;
+   wire wr1_stage_cond = ecl_irf_wen_w  & (thr_rd_w[4:0]  != 5'b0);
+   wire wr2_stage_cond = ecl_irf_wen_w2 & (thr_rd_w2[4:0] != 5'b0);
 
-         if (ecl_irf_wen_w && (thr_rd_w[4:0] != 5'b0)) begin
-            active_win_thr_rd_w_neg       <= byp_irf_rd_data_w;
-            thr_rd_w_neg                  <= thr_rd_w;
-            active_win_thr_rd_w_neg_wr_en <= 1'b1;
-         end else begin
-            active_win_thr_rd_w_neg_wr_en <= 1'b0;
-         end
-
-         if (ecl_irf_wen_w2 && (thr_rd_w2[4:0] != 5'b0)) begin
-            active_win_thr_rd_w2_neg       <= byp_irf_rd_data_w2;
-            thr_rd_w2_neg                  <= thr_rd_w2;
-            active_win_thr_rd_w2_neg_wr_en <= 1'b1;
-         end else begin
-            active_win_thr_rd_w2_neg_wr_en <= 1'b0;
-         end
-      end
-   end
+   t1mem_irf_negff #(.WIDTH(1)) u_rst_tri_neg (
+      .clk(rclk), .en(reset_l), .d(rst_tri_en), .q(rst_tri_en_neg));
+   t1mem_irf_negff #(.WIDTH(72)) u_wr1_data_neg (
+      .clk(rclk), .en(reset_l & wr1_stage_cond),
+      .d(byp_irf_rd_data_w), .q(active_win_thr_rd_w_neg));
+   t1mem_irf_negff #(.WIDTH(7)) u_wr1_idx_neg (
+      .clk(rclk), .en(reset_l & wr1_stage_cond),
+      .d(thr_rd_w), .q(thr_rd_w_neg));
+   t1mem_irf_negff #(.WIDTH(1)) u_wr1_en_neg (
+      .clk(rclk), .en(reset_l), .d(wr1_stage_cond),
+      .q(active_win_thr_rd_w_neg_wr_en));
+   t1mem_irf_negff #(.WIDTH(72)) u_wr2_data_neg (
+      .clk(rclk), .en(reset_l & wr2_stage_cond),
+      .d(byp_irf_rd_data_w2), .q(active_win_thr_rd_w2_neg));
+   t1mem_irf_negff #(.WIDTH(7)) u_wr2_idx_neg (
+      .clk(rclk), .en(reset_l & wr2_stage_cond),
+      .d(thr_rd_w2), .q(thr_rd_w2_neg));
+   t1mem_irf_negff #(.WIDTH(1)) u_wr2_en_neg (
+      .clk(rclk), .en(reset_l), .d(wr2_stage_cond),
+      .q(active_win_thr_rd_w2_neg_wr_en));
 
    // ------------------------------------------------------------------
    // Window-management control pipeline (non-blocking, reads old state).
@@ -684,3 +679,29 @@ module t1mem_irf_core(/*AUTOARG*/
    end
 
 endmodule // t1mem_irf_core_fpga
+
+
+// Negative-edge register primitive for the IRF model (simulation uses a
+// behavioural negedge FF; synthesis uses Gowin native DFFNE cells so no
+// inverted global clock net/LUT is inferred).
+module t1mem_irf_negff #(parameter WIDTH = 1) (
+   input              clk,
+   input              en,
+   input  [WIDTH-1:0] d,
+   output [WIDTH-1:0] q
+);
+`ifdef FPGA_SYN_GOWIN
+   genvar i;
+   generate
+      for (i = 0; i < WIDTH; i = i + 1) begin : g_ff
+         DFFNE u_ff (.D(d[i]), .CLK(clk), .CE(en), .Q(q[i]));
+      end
+   endgenerate
+`else
+   reg [WIDTH-1:0] q_r;
+   initial q_r = {WIDTH{1'b0}};
+   always @(negedge clk)
+      if (en) q_r <= d;
+   assign q = q_r;
+`endif
+endmodule

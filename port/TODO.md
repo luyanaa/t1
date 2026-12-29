@@ -759,6 +759,29 @@ E. Round sequence of record (supersedes ad-hoc ordering):
                                                 soc-diags, policy1/2 boot,
                                                 soc-sim-memimpl PASS]
    38  FPGA full synthesis + P&R             -> bitstream + timing closure
+                                                [CLOSED r38: full SMT1 Gowin
+                                                SoC synthesis (-nowidelut,
+                                                TLB16, ECC_NONE, AXI BSRAM
+                                                stub, dcd/IRF/idct BSRAM,
+                                                sync-reset adff_sync):
+                                                LUT1-4 71,635, DFF 33,002, BSRAM 122;
+                                                nextpnr-himbaechel P&R
+                                                (disable_gp_clock_routing,
+                                                core_clk BUFG, heap beta 0.5
+                                                + no-ctrl-set + parallel-refine
+                                                + router2; packed LUT4
+                                                88,203/138,240
+                                                = 63.8%, 0 wide
+                                                mux); gowin_pack t1_soc.fs 41,268,238 bytes;
+                                                timing core_clk 35.46 MHz (PASS at 25.00 MHz), input clk 1044.93 MHz (PASS at 50.00 MHz), 100 hold violations;
+                                                soc-fpga-sim PASS, autodiff
+                                                18/18, soc-sim-memimpl PASS;
+                                                on-chip 32-line AXI stub +
+                                                UART loopback, no DDR/PHY,
+                                                SMT1/TLB16/FPU-less and
+                                                25 MHz core limits documented;
+                                                shared FPU backend remains
+                                                open]
    39  SPARC firmware and Linux boot env     -> sun4v boot interface, console
    Independent: hardware TLB walker          -> reference MMU diff + formal
                                                 properties
@@ -864,10 +887,17 @@ F. Post-R32 review corrections (user review 2026-12-28; govern rounds 33-39):
          soc_atomic_l2 ported diags also pass cycle-identically on the
          FPGA memory models.]
        * full-SoC synthesis FPGA_TARGET=gowin; soc-pnr; soc-bitstream;
-         [R38 work; not done in R35]
+         [R38 CLOSED: full SMT1 Gowin synthesis + nextpnr-himbaechel P&R
+         + timing report + gowin_pack bitstream for t1_soc_fpga_top;
+         see port/FPGA_SOC_BUILD.md and ../../DIAG_STATUS.md round 38.
+         Board image runs at 25 MHz core_clk (50 MHz input / 2); timing
+         closure is at 25 MHz on the single-corner nextpnr model.]
        * current soc-synth is only hierarchy check + IOB/AXI proc/opt/
          check, NOT full technology mapping;
-         [R38 work; unchanged in R35]
+         [R38 CLOSED: soc-lint remains the fast hierarchy/lint gate;
+         soc-synth is now full synth_gowin technology mapping of
+         t1_soc_fpga_top; soc-pnr/soc-bitstream/soc-fpga-sim added.
+         Board config uses SMT1/TLB16/ECC_NONE and a 25 MHz core clock.]
        * fix run_autodiff.sh skipping missing models instead of enforcing
          committed golden comparison;
          [R35 CLOSED: canonical 18-type list, missing model/tb/golden fails,

@@ -54,6 +54,15 @@ CORES_DEFS := $(if $(filter 2,$(CORES)),-DRTL_SPARC1,)
 FPU_DEFS := $(if $(filter 0,$(FPU)),-DSPARC_NO_FPU,)
 CONFIG_DEFS := $(SMT_DEFS) $(FPU_DEFS) $(CORES_DEFS)
 CONFIG_NAMES := $(patsubst -D%,%,$(CONFIG_DEFS))
+# Round 38 full-SoC FPGA image configuration: the board bring-up
+# bitstream uses the real SMT1 physical sizing (letting the 75k-LUT
+# memory-macro budget fit the GW5AST-138) unless overridden.
+SOC_FPGA_SMT ?= 1
+ifneq ($(filter-out 1 2 4,$(SOC_FPGA_SMT)),)
+$(error SOC_FPGA_SMT must be 1, 2, or 4)
+endif
+SOC_FPGA_SMT_DEF := $(if $(filter 1,$(SOC_FPGA_SMT)),-DSPARC_1THREAD,$(if $(filter 2,$(SOC_FPGA_SMT)),-DSPARC_2THREAD,))
+SOC_FPGA_CONFIG_NAMES := $(patsubst -D%,%,$(SOC_FPGA_SMT_DEF) $(FPU_DEFS) $(CORES_DEFS))
 # Simulation-only: flops model a defined power-up state (RTL_FF_POR_INIT in
 # swrvr_clib.v) so benches no longer need to force unreset thread-state
 # flops.  Never defined for synthesis.
@@ -78,6 +87,10 @@ OSS_CAD_SUITE ?= /shared/oss-cad-suite/bin
 else
 OSS_CAD_SUITE ?= /opt/oss-cad-suite/bin
 endif
+FPGA_TARGET ?= gowin
+ifneq ($(filter-out gowin,$(FPGA_TARGET)),)
+$(error FPGA_TARGET must be gowin for the Tang Mega 138K board flow)
+endif
 FPGA_YOSYS ?= $(if $(wildcard $(OSS_CAD_SUITE)/yosys),$(OSS_CAD_SUITE)/yosys,$(YOSYS))
 NEXTPNR ?= $(OSS_CAD_SUITE)/nextpnr-himbaechel
 GOWIN_PACK ?= $(OSS_CAD_SUITE)/gowin_pack
@@ -96,7 +109,8 @@ ASIC_DIR := $(ROOT)/port/asic
 	regress-store regress-store-negative regress-ccx regress-memif-legacy \
 	regress-modern regress-legacy regress-system \
 	fpga-flist fpga-sim fpga-synth fpga-pnr fpga-bitstream fpga fpga-smoke \
-	soc-boot soc-rom soc-sim soc-sim-memimpl soc-xport soc-err soc-diags soc-synth \
+	soc-boot soc-rom soc-sim soc-sim-memimpl soc-xport soc-err soc-diags soc-lint soc-synth \
+	soc-pnr soc-bitstream soc-fpga soc-fpga-sim soc-flist \
 	uart-cdc-unit axi-ecc-policy-unit \
 	sram-autodiff \
 	asic-smoke asic-config asic-synth \
@@ -1468,14 +1482,16 @@ soc-sim-memimpl:
 
 SOC_YS = $(BUILD)/soc_synth.ys
 
-soc-synth:
+# Round 35/36 lightweight SoC hierarchy/lint gate.  Kept separate from the
+# round-38 full technology-mapping target so the fast lint check stays cheap.
+soc-lint:
 	$(PYTHON) $(ROOT)/port/scripts/gen_fpga_ys.py \
 		--root $(ROOT) \
 		--top t1_soc_top \
 		--synth none \
 		--extra design/sys/iop/common/rtl/t1_reset_ctl.v \
 		$(foreach f,$(SOC_SRCS),--extra $(f)) \
-		$(foreach d,$(CONFIG_NAMES),--define $(d)) \
+		$(foreach d,$(SOC_FPGA_CONFIG_NAMES),--define $(d)) \
 		-o $(SOC_YS)
 	cd $(ROOT) && $(FPGA_YOSYS) -q -l $(BUILD)/soc_synth.log \
 		-s $(SOC_YS) > $(BUILD)/soc_synth.out 2>&1 || \
@@ -1490,7 +1506,121 @@ soc-synth:
 		-p 'read_verilog port/rtl/t1_axi_mem.v port/rtl/t1_l2mem_axi_ch.v port/rtl/t1_axi_line_master.v lib/m1/m1.behV; hierarchy -check -top t1_axi_mem; proc; opt; check -assert' \
 		> $(BUILD)/soc_lint_axi.log 2>&1 || \
 		{ cat $(BUILD)/soc_lint_axi.log; exit 1; }
-	@echo "SOC SYNTH PASS (hierarchy t1_soc_top; proc/opt/check t1_iob, t1_axi_mem)"
+	@echo "SOC LINT PASS (hierarchy t1_soc_top; proc/opt/check t1_iob, t1_axi_mem)"
+
+# Round 38 full-SoC Gowin technology mapping / P&R / bitstream.
+# The board image build tree is keyed by SOC_FPGA_SMT (default SMT1) so
+# the bitstream configuration is isolated from the default SMT4 sim tree.
+SOC_FPGA_BUILD_ID := sparc-smt$(SOC_FPGA_SMT)-fpu$(FPU)$(if $(filter 2,$(CORES)),-c2,)
+SOC_FPGA_BUILD := $(ROOT)/port/build/$(SOC_FPGA_BUILD_ID)/soc_fpga
+SOC_FPGA_YS    := $(SOC_FPGA_BUILD)/soc_fpga.ys
+SOC_FPGA_JSON  := $(SOC_FPGA_BUILD)/soc_fpga.json
+SOC_FPGA_PNR   := $(SOC_FPGA_BUILD)/soc_fpga.pnr.json
+SOC_FPGA_FS    := $(SOC_FPGA_BUILD)/t1_soc.fs
+SOC_FPGA_CST   ?= $(FPGA_CST)
+SOC_FPGA_SDC   ?= $(ROOT)/port/fpga/tang_mega_138k.sdc
+SOC_FPGA_PNR_FLAGS ?= --placer heap --placer-heap-beta 0.5 \
+                      --placer-heap-no-ctrl-set --parallel-refine \
+                      --freq 50 --timing-allow-fail --router router2 \
+                      --placer-heap-cell-placement-timeout 130000
+SOC_FPGA_SRCS  := $(addprefix $(ROOT)/,$(SOC_SRCS)) \
+                  $(ROOT)/port/fpga/t1_soc_fpga_top.v \
+                  $(ROOT)/port/rtl/t1_boot_rom.v
+
+$(SOC_FPGA_YS): $(ROOT)/port/scripts/gen_fpga_ys.py \
+		$(ROOT)/port/scripts/adff_sync.v \
+		$(ROOT)/port/scripts/flist_common.py \
+		$(SOC_FPGA_SRCS) \
+		$(wildcard $(ROOT)/design/sys/iop/sparc/xst/sparc.flist) \
+		$(wildcard $(ROOT)/port/fpga/mem/t1mem_*_core_fpga.v)
+	@mkdir -p $(SOC_FPGA_BUILD)
+	$(PYTHON) $(ROOT)/port/scripts/gen_fpga_ys.py \
+		--root $(ROOT) \
+		--top t1_soc_fpga_top \
+		--synth $(FPGA_TARGET) \
+		--family gw5a \
+		--nowidelut \
+		--sync-reset \
+		--json $(SOC_FPGA_JSON) \
+		--extra design/sys/iop/common/rtl/t1_reset_ctl.v \
+		$(foreach f,$(SOC_SRCS),--extra $(f)) \
+		--extra port/fpga/t1_soc_fpga_top.v \
+		$(foreach d,$(SOC_FPGA_CONFIG_NAMES),--define $(d)) \
+		-o $(SOC_FPGA_YS)
+
+soc-flist: $(SOC_FPGA_YS)
+
+$(SOC_FPGA_JSON): $(SOC_FPGA_YS)
+	cd $(ROOT) && $(FPGA_YOSYS) -q -l $(SOC_FPGA_BUILD)/synth.log \
+		-s $(SOC_FPGA_YS)
+	@test -s $(SOC_FPGA_JSON) || \
+		{ tail -60 $(SOC_FPGA_BUILD)/synth.log; echo "SOC SYNTH FAIL: no JSON"; exit 1; }
+	@grep -q "=== t1_soc_fpga_top ===" $(SOC_FPGA_BUILD)/synth.log || \
+		{ tail -60 $(SOC_FPGA_BUILD)/synth.log; exit 1; }
+	@echo "SOC SYNTH PASS (full Gowin mapping -> $(SOC_FPGA_JSON))"
+
+soc-synth: soc-lint $(SOC_FPGA_JSON)
+
+# Round 38: synthesize with -nowidelut (LUT4-only technology mapping).
+# Without it synth_gowin maps wide LUTs to LUT4+MUX2_LUT5/6/7/8 trees
+# (area blow-up, and nextpnr's strict cluster legaliser cannot place the
+# 15k MUX2_LUT* cells at 83% LUT4 utilisation).
+$(SOC_FPGA_PNR): $(SOC_FPGA_JSON) $(SOC_FPGA_CST) $(SOC_FPGA_SDC)
+	cd $(ROOT) && $(NEXTPNR) \
+		--device $(FPGA_DEVICE) \
+		--vopt family=$(FPGA_FAMILY) \
+		--vopt disable_gp_clock_routing \
+		--json $(SOC_FPGA_JSON) \
+		--vopt cst=$(SOC_FPGA_CST) \
+		--sdc $(SOC_FPGA_SDC) \
+		--write $(SOC_FPGA_PNR) \
+		--log $(SOC_FPGA_BUILD)/pnr.log \
+		--threads $(JOBS) $(SOC_FPGA_PNR_FLAGS) \
+		--report $(SOC_FPGA_BUILD)/soc_fpga.report.json
+	@test -s $(SOC_FPGA_PNR) || { tail -60 $(SOC_FPGA_BUILD)/pnr.log; exit 1; }
+	@echo "SOC PNR PASS ($(SOC_FPGA_PNR))"
+
+soc-pnr: $(SOC_FPGA_PNR)
+
+$(SOC_FPGA_FS): $(SOC_FPGA_PNR)
+	$(GOWIN_PACK) -d $(FPGA_FAMILY) \
+		-o $(SOC_FPGA_FS) $(SOC_FPGA_PNR)
+	@test -s $(SOC_FPGA_FS) || { echo "SOC BITSTREAM FAIL"; exit 1; }
+	@echo "SOC BITSTREAM PASS ($(SOC_FPGA_FS))"
+
+soc-bitstream: $(SOC_FPGA_FS)
+
+soc-fpga: soc-bitstream
+
+# Simulate the full-SoC FPGA wrapper (t1_soc_fpga_top) through the boot
+# image using the on-chip AXI line-RAM stub; pass/fail are LED latches.
+# Uses the same SMT configuration as the bitstream synth (SOC_FPGA_SMT).
+$(SOC_FPGA_BUILD)/soc_sim_rtl.f: $(ROOT)/port/scripts/gen_filelist.py \
+		$(ROOT)/port/scripts/flist_common.py \
+		$(wildcard $(ROOT)/port/config/*.config) \
+		$(ROOT)/port/Makefile $(DESIGN_SRCS) \
+		$(ROOT)/lib/u1/u1.behV $(ROOT)/lib/m1/m1.behV
+	@mkdir -p $(SOC_FPGA_BUILD)
+	$(PYTHON) $(ROOT)/port/scripts/gen_filelist.py \
+		--mode rtl --top sparc --mem-impl behavioral \
+		$(foreach d,$(SOC_FPGA_CONFIG_NAMES),--define $(d)) \
+		-o $@
+
+$(BUILD)/tb_soc_fpga_top.vvp: $(SOC_FPGA_BUILD)/soc_sim_rtl.f \
+		$(addprefix $(ROOT)/,$(SOC_SRCS)) \
+		$(ROOT)/port/fpga/t1_soc_fpga_top.v $(ROOT)/port/tb/tb_soc_fpga_top.v
+	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s tb_soc_fpga_top $(SIM_DEFS) \
+		-f $(SOC_FPGA_BUILD)/soc_sim_rtl.f \
+		$(SOC_SRCS) port/fpga/t1_soc_fpga_top.v port/tb/tb_soc_fpga_top.v \
+		-o $@
+
+soc-fpga-sim: $(BUILD)/tb_soc_fpga_top.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_soc_fpga_top.vvp \
+		> $(BUILD)/soc_fpga_sim.log 2>&1 || \
+		{ cat $(BUILD)/soc_fpga_sim.log; exit 1; }
+	@grep -q "SOC FPGA TOP PASS" $(BUILD)/soc_fpga_sim.log || \
+		{ cat $(BUILD)/soc_fpga_sim.log; exit 1; }
+	@cat $(BUILD)/soc_fpga_sim.log
 
 # ---------------------------------------------------------------
 # Stage 3: FPGA flow (nextpnr-himbaechel / Gowin GW5AST-138)
@@ -1500,7 +1630,7 @@ fpga-flist:
 	$(PYTHON) $(ROOT)/port/scripts/gen_fpga_ys.py \
 		--root $(ROOT) \
 		--top t1_fpga_top \
-		--synth gowin \
+		--synth $(FPGA_TARGET) \
 		--json $(FPGA_BUILD)/t1_fpga.json \
 		$(foreach d,$(CONFIG_NAMES),--define $(d)) \
 		--extra design/sys/iop/rtl/iop_fpga.v \

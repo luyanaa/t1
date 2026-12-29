@@ -126,21 +126,36 @@ localparam TAG_V = 26;
 localparam TAG_L = 25;
 localparam TAG_U = 24;
 
+// Round 38 PPA: compile-time depth parameterization.  The architectural
+// default remains the full 64-entry TLB; the Sun FPGA synthesis define
+// FPGA_SYN_16TLB selects the 16-entry low-area board configuration
+// (upper tlb_rw_index bits are ignored in that configuration; software
+// TLB capacity is correspondingly 16 entries).  Auto-diff and the
+// default simulation memory implementation build without the define
+// and keep the full 64-entry contract.
+`ifdef FPGA_SYN_16TLB
+localparam integer TLB_ENTRIES = 16;
+localparam integer TLB_IDX_W   = 4;
+`else
+localparam integer TLB_ENTRIES = 64;
+localparam integer TLB_IDX_W   = 6;
+`endif
+
 // ---------------------------------------------------------------------
 // Storage arrays (uninitialised, fabric FF arrays)
 // ---------------------------------------------------------------------
-reg [58:0] tte_tag_ram  [63:0];
-reg [42:0] tte_data_ram [63:0];
+reg [58:0] tte_tag_ram  [TLB_ENTRIES-1:0];
+reg [42:0] tte_data_ram [TLB_ENTRIES-1:0];
 
 // Control state vectors
-reg [63:0] tlb_entry_vld;
-reg [63:0] tlb_entry_locked;
-reg [63:0] tlb_entry_used;
+reg [TLB_ENTRIES-1:0] tlb_entry_vld;
+reg [TLB_ENTRIES-1:0] tlb_entry_locked;
+reg [TLB_ENTRIES-1:0] tlb_entry_used;
 
 // Negedge-domain behavioral regs reproduced as posedge state
 reg [58:0] rd_tte_tag;
 reg [42:0] rd_tte_data;
-reg [63:0] ademap_hit;
+reg [TLB_ENTRIES-1:0] ademap_hit;
 
 // Output pipeline registers (posedge)
 reg [58:0] tlb_rd_tte_tag;
@@ -157,7 +172,7 @@ reg        wr_vld_tmp;
 reg        rd_tag;
 reg        rd_data;
 reg        rw_index_vld;
-reg [5:0]  rw_index;
+reg [TLB_IDX_W-1:0] rw_index;
 
 // rst_tri_en_lat (sampled on clk in behavioral; posedge sampling is
 // equivalent for the cycle-static tri-enable contract)
@@ -171,13 +186,13 @@ reg [29:0] cache_ptag_w0_g, cache_ptag_w1_g;
 reg [29:0] cache_ptag_w2_g, cache_ptag_w3_g;
 
 // Replacement pipeline / writeable detection
-reg [63:0] tlb_entry_replace;
-reg [63:0] tlb_entry_replace_d2;
+reg [TLB_ENTRIES-1:0] tlb_entry_replace;
+reg [TLB_ENTRIES-1:0] tlb_entry_replace_d2;
 reg        tlb_not_writeable_d1;
 reg        tlb_writeable;
-reg [63:0] tlb_entry_replace_d1;
-reg [5:0]  tlb_entry_replace_idx_d1;
-reg [5:0]  tlb_entry_replace_idx;
+reg [TLB_ENTRIES-1:0] tlb_entry_replace_d1;
+reg [TLB_IDX_W-1:0] tlb_entry_replace_idx_d1;
+reg [TLB_IDX_W-1:0] tlb_entry_replace_idx;
 
 // ---------------------------------------------------------------------
 // Combinational CAM/demap compare
@@ -233,12 +248,13 @@ wire        eff_wr_vld         = hold ? wr_vld_tmp     : tlb_wr_vld;
 wire        eff_rd_tag         = hold ? rd_tag         : tlb_rd_tag_vld;
 wire        eff_rd_data        = hold ? rd_data        : tlb_rd_data_vld;
 wire        eff_rw_index_vld   = hold ? rw_index_vld   : tlb_rw_index_vld;
-wire [5:0]  eff_rw_index       = hold ? rw_index       : tlb_rw_index;
+wire [TLB_IDX_W-1:0] eff_rw_index = hold ? rw_index :
+                                      tlb_rw_index[TLB_IDX_W-1:0];
 
 // ---------------------------------------------------------------------
 // Priority encoder for replacement (combinational from current state)
 // ---------------------------------------------------------------------
-wire [63:0] used = tlb_entry_used & tlb_entry_vld;
+wire [TLB_ENTRIES-1:0] used = tlb_entry_used & tlb_entry_vld;
 wire        tlb_not_writeable = &used;
 
 // priority encoder declared above
@@ -246,18 +262,18 @@ reg        replace_flag;
 integer    u;
 always @* begin
    replace_flag = 1'b0;
-   tlb_entry_replace_d1 = 64'b0;
-   tlb_entry_replace_idx_d1 = 6'd0;
-   for (u = 0; u < 64; u = u + 1) begin
+   tlb_entry_replace_d1 = {TLB_ENTRIES{1'b0}};
+   tlb_entry_replace_idx_d1 = {TLB_IDX_W{1'b0}};
+   for (u = 0; u < TLB_ENTRIES; u = u + 1) begin
       if (~replace_flag & ~used[u]) begin
          tlb_entry_replace_d1[u] = ~used[u];
-         tlb_entry_replace_idx_d1 = u[5:0];
+         tlb_entry_replace_idx_d1 = u[TLB_IDX_W-1:0];
          replace_flag = 1'b1;
       end
    end
    if (~replace_flag) begin
-      tlb_entry_replace_d1[63] = 1'b1;
-      tlb_entry_replace_idx_d1 = 6'd63;
+      tlb_entry_replace_d1[TLB_ENTRIES-1] = 1'b1;
+      tlb_entry_replace_idx_d1 = TLB_ENTRIES - 1;
    end
 end
 
@@ -272,23 +288,25 @@ wire sync_reset     = ~rst_soft_l & ~rst_tri_en;
 
 wire       rw_wdline_any = (eff_wr_vld & eff_rw_index_vld) |
                            eff_rd_tag | eff_rd_data;
-wire [63:0] rw_wdline_x = rw_wdline_any ? (64'b1 << eff_rw_index) : 64'b0;
+wire [TLB_ENTRIES-1:0] rw_wdline_x = rw_wdline_any ?
+        ({{(TLB_ENTRIES-1){1'b0}}, 1'b1} << eff_rw_index) :
+        {TLB_ENTRIES{1'b0}};
 
 // Write entry selection for this edge.  Behavioral negedge write uses
 // tlb_entry_replace_d2 which, after the same-edge posedge update, equals
 // the pre-edge value of tlb_entry_replace.  Using tlb_entry_replace here
 // reproduces that exact pipeline stage.
-wire [63:0] write_sel_x =
-   ((({64{eff_rw_index_vld}} & rw_wdline_x) |
-     ({64{~eff_rw_index_vld}} & tlb_entry_replace)) &
-    {64{eff_wr_vld & ~rw_disable_eff}});
+wire [TLB_ENTRIES-1:0] write_sel_x =
+   ((({TLB_ENTRIES{eff_rw_index_vld}} & rw_wdline_x) |
+     ({TLB_ENTRIES{~eff_rw_index_vld}} & tlb_entry_replace)) &
+    {TLB_ENTRIES{eff_wr_vld & ~rw_disable_eff}});
 
 // Pre-edge mismatches / hits for execution (uses effective request and
 // current state before this edge's updates).
-reg [63:0] mismatch_x, cam_hit_x, demap_hit_x, demap_all_but_locked_x;
+reg [TLB_ENTRIES-1:0] mismatch_x, cam_hit_x, demap_hit_x, demap_all_but_locked_x;
 integer nx;
 always @* begin
-   for (nx = 0; nx < 64; nx = nx + 1) begin
+   for (nx = 0; nx < TLB_ENTRIES; nx = nx + 1) begin
       mismatch_x[nx] = mismatch_bit(tte_tag_ram[nx], eff_cam_data,
                                     eff_cam_pid, eff_demap_all);
       demap_all_but_locked_x[nx] = ~tte_tag_ram[nx][TAG_L] & eff_demap_all;
@@ -308,28 +326,31 @@ end
 // parallel 64-entry comparator network.
 wire        wmismatch = mismatch_bit(tlb_wr_tte_tag, eff_cam_data,
                                      eff_cam_pid, eff_demap_all);
-wire [63:0] mismatch_post = (write_sel_x & {64{wmismatch}}) |
-                            (~write_sel_x & mismatch_x);
-reg  [63:0] mismatch_q;
+wire [TLB_ENTRIES-1:0] mismatch_post =
+    (write_sel_x & {TLB_ENTRIES{wmismatch}}) |
+    (~write_sel_x & mismatch_x);
+reg  [TLB_ENTRIES-1:0] mismatch_q;
 
 // Exactly-one-hit detection and one-hot data select (replaces a 64-entry
 // sequential popcount/priority chain with a bit-clear test + OR tree).
 wire        cam_hit_x_any = |cam_hit_x;
 wire        cam_hit_x_one = cam_hit_x_any &
-                            ~|(cam_hit_x & (cam_hit_x - 64'd1));
+                            ~|(cam_hit_x & (cam_hit_x - 1));
 reg  [42:0] cam_hit_x_data;
 integer     cd;
 always @* begin
    cam_hit_x_data = 43'b0;
-   for (cd = 0; cd < 64; cd = cd + 1)
+   for (cd = 0; cd < TLB_ENTRIES; cd = cd + 1)
       if (cam_hit_x[cd])
          cam_hit_x_data = cam_hit_x_data | tte_data_ram[cd];
 end
 
 // ademap_hit enable/value for this edge (holds when not auto-demap)
 wire        ademap_en_x = eff_demap_auto & eff_demap_other & ~rst_tri_en;
-wire [63:0] ademap_val_x = ~mismatch_x & {64{demap_other_x}} & tlb_entry_vld;
-wire [63:0] ademap_hit_new = ademap_en_x ? ademap_val_x : ademap_hit;
+wire [TLB_ENTRIES-1:0] ademap_val_x =
+    ~mismatch_x & {TLB_ENTRIES{demap_other_x}} & tlb_entry_vld;
+wire [TLB_ENTRIES-1:0] ademap_hit_new =
+    ademap_en_x ? ademap_val_x : ademap_hit;
 
 // ---------------------------------------------------------------------
 // Request capture (posedge, hold mux)
@@ -359,8 +380,8 @@ wire [42:0] rd_data_ram_val = tte_data_ram[eff_rw_index];
 wire        rd_locked_mix = write_sel_x[eff_rw_index] ?
                             tlb_wr_tte_tag[TAG_L] :
                             tlb_entry_locked[eff_rw_index];
-wire [5:0]  write_idx = eff_rw_index_vld ? eff_rw_index :
-                                             tlb_entry_replace_idx;
+wire [TLB_IDX_W-1:0] write_idx =
+    eff_rw_index_vld ? eff_rw_index : tlb_entry_replace_idx;
 wire        write_any = |write_sel_x;
 
 always @(posedge rclk) begin : exec_blk
@@ -393,7 +414,7 @@ always @(posedge rclk) begin : exec_blk
       if (cam_hit_x_one) begin
          rd_tte_data <= cam_hit_x_data;
       end else begin
-         for (kk = 0; kk < 64; kk = kk + 1)
+         for (kk = 0; kk < TLB_ENTRIES; kk = kk + 1)
             if (cam_hit_x[kk])
                tte_data_ram[kk] <= 43'bx;
          rd_tte_data <= 43'bx;
@@ -401,14 +422,14 @@ always @(posedge rclk) begin : exec_blk
    end
 
    // ---- set used on CAM hit ----
-   for (ss = 0; ss < 64; ss = ss + 1)
+   for (ss = 0; ss < TLB_ENTRIES; ss = ss + 1)
       if (cam_hit_x[ss])
          tlb_entry_used[ss] <= 1'b1;
 
    // ---- clear used when all writeable/used and idle ----
    if (tlb_not_writeable_d1 & ~cam_vld_x & ~wr_vld_x &
        ~eff_rd_tag & ~rst_tri_en) begin
-      for (tt = 0; tt < 64; tt = tt + 1)
+      for (tt = 0; tt < TLB_ENTRIES; tt = tt + 1)
          if (~tlb_entry_locked[tt] & ~cam_vld_x & ~wr_vld_x)
             tlb_entry_used[tt] <= 1'b0;
    end
@@ -421,14 +442,14 @@ end
 // Valid vector (async reset on negedge arst_l, plus initial power-up 0
 // matching behavioral async_reset event at t=0)
 // ---------------------------------------------------------------------
-initial tlb_entry_vld = 64'b0;
+initial tlb_entry_vld = {TLB_ENTRIES{1'b0}};
 
 always @(posedge rclk or negedge arst_l) begin : vld_blk
    integer rr;
    if (!arst_l) begin
-      tlb_entry_vld <= 64'b0;
+      tlb_entry_vld <= {TLB_ENTRIES{1'b0}};
    end else begin
-      for (rr = 0; rr < 64; rr = rr + 1) begin
+      for (rr = 0; rr < TLB_ENTRIES; rr = rr + 1) begin
          if (write_sel_x[rr])
             tlb_entry_vld[rr] <= tlb_wr_tte_tag[TAG_V];
          else if (ademap_hit_new[rr] & wr_vld_x)
@@ -473,12 +494,12 @@ end
 wire cam_vld_comb = cam_vld_tmp & ~rst_tri_en_lat;
 wire demap_other_comb = demap_other_tmp & ~rst_tri_en;
 
-reg [63:0] cam_hit;
-reg [63:0] demap_hit;
-reg [63:0] demap_all_but_locked_hit;
+reg [TLB_ENTRIES-1:0] cam_hit;
+reg [TLB_ENTRIES-1:0] demap_hit;
+reg [TLB_ENTRIES-1:0] demap_all_but_locked_hit;
 integer nc;
 always @* begin
-   for (nc = 0; nc < 64; nc = nc + 1) begin
+   for (nc = 0; nc < TLB_ENTRIES; nc = nc + 1) begin
       demap_all_but_locked_hit[nc] = ~tte_tag_ram[nc][TAG_L] & demap_all;
       cam_hit[nc] = ~mismatch_q[nc] & cam_vld_comb & tlb_entry_vld[nc];
       if (demap_all)
@@ -489,7 +510,7 @@ always @* begin
    end
 end
 
-assign tlb_cam_hit = |cam_hit[63:0];
+assign tlb_cam_hit = |cam_hit;
 
 // ---------------------------------------------------------------------
 // PNGNUM / cache tag compare
