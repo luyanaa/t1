@@ -36,7 +36,7 @@ module lsu_excpctl ( /*AUTOARG*/
    lsu_tlu_early_flush_w, lsu_tlu_early_flush2_w, lsu_ttype_vld_m2, 
    lsu_ttype_vld_m2_bf1, lsu_ifu_flush_pipe_w, lsu_exu_flush_pipe_w, 
    lsu_mmu_flush_pipe_w, lsu_ffu_flush_pipe_w, lsu_tlu_wtchpt_trp_g, 
-   lsu_tlu_dmmu_miss_g, lsu_tlu_misalign_addr_ldst_atm_m, 
+   lsu_tlu_dmmu_miss_g, lsu_tlu_dmmu_miss_real_g, lsu_tlu_misalign_addr_ldst_atm_m, 
    lsu_tlu_daccess_excptn_g, lsu_tlu_daccess_prot_g, 
    lsu_tlu_priv_action_g, lsu_ifu_tlb_data_su, lsu_ifu_tlb_data_ue, 
    lsu_ifu_tlb_tag_ue, lsu_tlu_ttype_m2, lsu_tlu_ttype_vld_m2, 
@@ -149,6 +149,7 @@ module lsu_excpctl ( /*AUTOARG*/
 
    output lsu_tlu_wtchpt_trp_g ;        // watchpt trap has occurred.
    output lsu_tlu_dmmu_miss_g;
+   output lsu_tlu_dmmu_miss_real_g;
    output lsu_tlu_misalign_addr_ldst_atm_m ; // mem_addr unaligned
 //   output lsu_tlu_priv_violtn_g;
    wire   lsu_tlu_priv_violtn_g;
@@ -1050,6 +1051,7 @@ wire	squash_priority_g ; // Bug 4678
 assign	squash_priority_g = priv_action | early_trap_vld_g | va_wtchpt_match ;
    
 assign  lsu_tlu_dmmu_miss_g = dmmu_miss_g & ~squash_priority_g ;
+assign  lsu_tlu_dmmu_miss_real_g = cam_real_g ;
 assign  lsu_tlu_priv_violtn_g = (priv_pg_usr_mode | as_if_usr_priv_pg) & tlb_tte_vld_g ; 
 wire	dmmu_va_oor_g ;
 assign  lsu_tlu_daccess_excptn_g = 

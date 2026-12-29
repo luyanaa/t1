@@ -1,47 +1,47 @@
 // =====================================================================
-// port/rtl/t1_tsb_walker.v - standalone synthesizable TSB TLB walker
-// (independent T2 track, round 40 work item).
+// port/rtl/t1_tsb_walker.v - synthesizable single-outstanding TSB TLB
+// walker (integration version).
 //
-// This block is a small hardware accelerator for a single TSB probe:
-// given a missing VA/context/PID and a TSB pointer, it fetches one
-// 16-byte TTE from a simple synchronous memory port, applies the exact
-// T1 STLB tag-match rules (same fields/valid bits as
-// t1mem_tlb_core.v / bw_r_tlb.v), and returns the TTE tag/data pair
-// that software can install with an indexed TLB write.  It is NOT wired
-// into the core TLU in this milestone: the TLU trap path is unchanged
-// and this block is verified independently against a reference MMU
-// model and formal properties.
+// Performs one direct-mapped TSB probe for a missing TLB translation,
+// parses the T1 sun4r software TTE stored in the TSB (16-byte entry:
+// 8-byte TTE tag + 8-byte TTE data), and returns the T1 STLB tag/data
+// pair required by the hardware TLB write port (bw_r_tlb/t1mem_tlb_core).
 //
-// TTE memory format (16-byte entry, TSB base/index in 16B units):
-//   mem_tag[58:0]  = T1 STLB_TAG layout
-//                    [58:56] PID, [55] R, [54] parity,
-//                    [53:34] VA[47:28], [33:28] VA[27:22], [27] V27,
-//                    [26] V, [25] L, [24] U,
-//                    [23:18] VA[21:16], [17] V21,
-//                    [16:14] VA[15:13], [13] V15, [12:0] context
-//   mem_data[42:0] = T1 STLB_DATA layout (PA/permissions)
-//   mem_tag[63:59] and mem_data[63:43] are ignored/zero-padded.
+// TSB descriptor configuration (software-programmed; page size is NEVER
+// inferred from the miss VA):
+//   cfg_base16 = TSB physical base in 16-byte units (PA[39:4])
+//   cfg_mask   = 2^(9+N)-1 (TSB size N -> 2^(9+N) 16-byte entries)
+//   cfg_pgsz   = descriptor page size used for the TSB index:
+//                000 = 8 KiB (VA shift 13)
+//                001 = 64 KiB (VA shift 16)
+//                011 = 4 MiB (VA shift 22)
+//                101 = 256 MiB (VA shift 28); other encodings default 8K.
+// Descriptor writes are accepted only while idle and no request is
+// offered; writes during an outstanding walk are ignored.
 //
-// TSB descriptor configuration (software programmed; NOT derived from the
-// miss VA): cfg_base16, cfg_mask and cfg_pgsz are latched by the
-// cfg_we/cfg_ready handshake and held as the active TSB descriptor.  The
-// page size must come from the software-configured TSB descriptor because
-// a TLB miss does not itself reveal the missing mapping's page size.
-// Writes are accepted only while single-outstanding walker is idle and no
-// request is offered; writes while a walk is outstanding are ignored.
-// The base page shift is selected by the descriptor page-size field:
-//   3'b000 = 8 KiB   (shift 13)
-//   3'b001 = 64 KiB  (shift 16)
-//   3'b011 = 4 MiB   (shift 22)
-//   3'b101 = 256 MiB (shift 28); other encodings default to 8 KiB.
-// The index is the low TSB_IDX_W bits of
-//   req_va[page_shift+TSB_IDX_W-1:page_shift] ^ req_ctxt[TSB_IDX_W-1:0]
-// masked by the descriptor mask (a power-of-two entry count minus one);
-// the 16-byte TTE address is cfg_base16 + index.  Starting from the page
-// shift makes all VAs within a large page select the same TSB slot.
+// Index = T1 TSB pointer formula: (req_va >> page_shift) low TSB_IDX_W
+// bits, masked by cfg_mask.  (T1 uses VA page-number bits only; the
+// context is matched in the TTE tag, not XORed into the index.)
+// TTE address = cfg_base16 + index (16-byte units).
+//
+// TTE tag word (software TTE tag / tag-access form, big-endian memory):
+//   [63:48] sign extension of VA[47]   [47:13] VA[47:13]
+//   [12:0]  context
+// TTE data word (sun4r software TTE data, big-endian memory):
+//   [63] V, [62:61] size[1:0], [60] NFO, [59] IE, [48] size[2],
+//   [40:13] PA[40:13], [6] L, [5] CP, [4] CV, [3] E, [2] P, [1] W.
+//
+// Hit rules match the T1 software fast-miss handler:
+//   * TTE data V=1, supported page size (8K/64K/4M/256M)
+//   * TTE tag context matches req_ctxt
+//   * upper tag bits [63:48] are the canonical sign extension of VA[47]
+//   * page-size mask comparison of TTE tag VA vs miss VA
+//     (8K: [47:13], 64K: [47:16], 4M: [47:22], 256M: [47:28])
+//   * PID / R are supplied by hardware state on the hardware fill
+//     (req_pid / req_real) exactly as tlu_mmu_dp builds the STLB tag.
 //
 // Memory protocol: level mem_req with stable mem_addr16 until mem_gnt;
-// then wait for a one-cycle mem_rvalid carrying {mem_tag,mem_data}.
+// then a one-cycle mem_rvalid carrying {mem_tag,mem_data}.
 // Response protocol: level rsp_valid with stable result until rsp_ready.
 // =====================================================================
 module t1_tsb_walker #(
@@ -73,7 +73,7 @@ module t1_tsb_walker #(
    input  [63:0]      mem_tag,
    input  [63:0]      mem_data,
 
-   // refill result
+   // refill result (STLB hardware tag/data for indexed TLB fill)
    output reg         rsp_valid,
    input              rsp_ready,
    output reg         rsp_hit,
@@ -113,8 +113,7 @@ module t1_tsb_walker #(
       (desc_pgsz == 3'b001) ? va_idx_64k :
       (desc_pgsz == 3'b011) ? va_idx_4m  :
       (desc_pgsz == 3'b101) ? va_idx_256m : va_idx_8k;
-   wire [TSB_IDX_W-1:0] req_hash = va_idx ^ req_ctxt[TSB_IDX_W-1:0];
-   wire [TSB_IDX_W-1:0] req_index = req_hash & desc_mask;
+   wire [TSB_IDX_W-1:0] req_index = va_idx & desc_mask;
 
    wire idle = (state == S_IDLE);
    // Descriptor writes and miss requests are mutually exclusive on the
@@ -122,43 +121,79 @@ module t1_tsb_walker #(
    assign cfg_ready = idle && !req_valid;
    assign req_ready = idle && !cfg_we;
 
-   // Exact T1 STLB tag mismatch rule (mirrors mismatch_bit() in
-   // t1mem_tlb_core_fpga.v / the behavioral bw_r_tlb core).
-   function mismatch_bit;
-      input [58:0] tag;
-      input [53:0] cdata;
-      input [2:0]  cpid;
-      reg m47, m27, m21, m15, mct, mpid, mreal;
-      begin
-         m47  = (tag[53:34] != cdata[53:34]);
-         m27  = (tag[33:28] != cdata[32:27]);
-         m21  = (tag[23:18] != cdata[25:20]);
-         m15  = (tag[16:14] != cdata[18:16]);
-         mct  = (tag[12:0]  != cdata[12:0]);
-         mpid = (tag[58:56] != cpid[2:0]);
-         mreal = (tag[55] ^ cdata[13]);
-         mismatch_bit =
-           (m47 & cdata[33]) |
-           (m27 & tag[27] & cdata[26]) |
-           (m21 & tag[17] & cdata[19]) |
-           (m15 & tag[13] & cdata[15]) |
-           (mct & ~cdata[14]) |
-           mreal |
-           mpid;
-      end
-   endfunction
+   // ------------------------------------------------------------------
+   // Fetched TTE decode / T1 fast-miss matching
+   // ------------------------------------------------------------------
+   // Software sun4r TTE data page-size field: {data[48], data[62:61]}
+   // 000=8K, 001=64K, 011=4M, 101=256M; 010 (512K) unsupported in RTL.
+   wire [2:0] tte_pgsz = {mem_data[48], mem_data[62:61]};
+   wire       tte_size_ok = (tte_pgsz == 3'b000) ||
+                            (tte_pgsz == 3'b001) ||
+                            (tte_pgsz == 3'b011) ||
+                            (tte_pgsz == 3'b101);
+   wire       tte_v = mem_data[63];
 
-   wire [53:0] match_cdata = {
-      va_r[47:28], 1'b1,
-      va_r[27:22], 1'b1,
-      va_r[21:16], 1'b1,
-      va_r[15:13], 1'b1,
-      real_r, real_r,
-      ctxt_r
+   // TTE tag comparison (T1 fast-miss handler semantics).
+   wire tte_canon = (mem_tag[63:48] == {16{va_r[47]}});
+   wire tte_ctxt_ok = (mem_tag[12:0] == ctxt_r);
+   wire tte_va_ok =
+      (tte_pgsz == 3'b000) ? (mem_tag[47:13] == va_r[47:13]) :
+      (tte_pgsz == 3'b001) ? (mem_tag[47:16] == va_r[47:16]) :
+      (tte_pgsz == 3'b011) ? (mem_tag[47:22] == va_r[47:22]) :
+      (tte_pgsz == 3'b101) ? (mem_tag[47:28] == va_r[47:28]) : 1'b0;
+
+   wire fetched_hit = tte_v && tte_size_ok && tte_canon &&
+                      tte_ctxt_ok && tte_va_ok;
+
+   // ------------------------------------------------------------------
+   // Build STLB hardware tag/data for the TLB write port
+   // ------------------------------------------------------------------
+   wire v27 = (tte_pgsz == 3'b000) || (tte_pgsz == 3'b001) ||
+              (tte_pgsz == 3'b011);
+   wire v21 = (tte_pgsz == 3'b000) || (tte_pgsz == 3'b001);
+   wire v15 = (tte_pgsz == 3'b000);
+
+   wire [53:0] stlb_tag_b53t0 = {
+      va_r[47:28],          // STLB[53:34]
+      va_r[27:22],          // STLB[33:28]
+      v27,                  // STLB[27]
+      tte_v,                // STLB[26] V
+      mem_data[6],          // STLB[25] L (sun4r data bit6)
+      1'b1,                 // STLB[24] U (must be set on write)
+      va_r[21:16],          // STLB[23:18]
+      v21,                  // STLB[17]
+      va_r[15:13],          // STLB[16:14]
+      v15,                  // STLB[13]
+      ctxt_r[12:0]          // STLB[12:0]
    };
-   wire [58:0] fetched_tag = mem_tag[58:0];
-   wire fetched_hit = ~mismatch_bit(fetched_tag, match_cdata, pid_r) &
-                      fetched_tag[TAG_V];
+
+   wire tag_parity = ^{pid_r[2:0], real_r,
+                       stlb_tag_b53t0[53:27], stlb_tag_b53t0[25],
+                       stlb_tag_b53t0[23:0]};
+   wire [58:0] stlb_tag = {pid_r[2:0], real_r, tag_parity,
+                           stlb_tag_b53t0[53:0]};
+
+   wire [41:0] stlb_data_b41t0 = {
+      mem_data[39:28],      // STLB[41:30] PA[39:28]
+      mem_data[27:22],      // STLB[29:24] PA[27:22]
+      ~v27,                 // STLB[23] PA_27_22_SEL
+      mem_data[21:16],      // STLB[22:17] PA[21:16]
+      ~v21,                 // STLB[16] PA_21_16_SEL
+      mem_data[15:13],      // STLB[15:13] PA[15:13]
+      ~v15,                 // STLB[12] PA_15_13_SEL
+      mem_data[63],         // STLB[11] V
+      mem_data[60],         // STLB[10] NFO
+      mem_data[59],         // STLB[9]  IE
+      mem_data[6],          // STLB[8]  L
+      mem_data[5],          // STLB[7]  CP
+      mem_data[4],          // STLB[6]  CV
+      mem_data[3],          // STLB[5]  E
+      mem_data[2],          // STLB[4]  P
+      mem_data[1],          // STLB[3]  W
+      3'b000                // STLB[2:0] spare
+   };
+   wire data_parity = ^stlb_data_b41t0;
+   wire [42:0] stlb_data = {data_parity, stlb_data_b41t0};
 
    always @(posedge clk or negedge rst_l) begin
       if (!rst_l) begin
@@ -207,8 +242,8 @@ module t1_tsb_walker #(
 
             S_MWAIT: begin
                if (mem_rvalid) begin
-                  rsp_tte_tag  <= fetched_tag;
-                  rsp_tte_data <= mem_data[42:0];
+                  rsp_tte_tag  <= stlb_tag;
+                  rsp_tte_data <= stlb_data;
                   rsp_hit      <= fetched_hit;
                   rsp_valid    <= 1'b1;
                   state        <= S_RSP;

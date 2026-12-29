@@ -49,7 +49,7 @@ module lsu ( /*AUTOARG*/
    lsu_tlu_pctxt_m, lsu_tlu_misalign_addr_ldst_atm_m, 
    lsu_tlu_ldst_va_m, lsu_tlu_l2_dmiss, lsu_tlu_intpkt, 
    lsu_tlu_early_flush_w, lsu_tlu_early_flush2_w, lsu_tlu_dtlb_done, 
-   lsu_tlu_dside_ctxt_m, lsu_tlu_dmmu_miss_g, 
+   lsu_tlu_dside_ctxt_m, lsu_tlu_dmmu_miss_g, lsu_tlu_dmmu_miss_real_g, tsb_dtlb_fill_ready, 
    lsu_tlu_defr_trp_taken_g, lsu_tlu_dcache_miss_w2, 
    lsu_tlu_daccess_excptn_g, lsu_tlu_cpx_vld, lsu_tlu_cpx_req, 
    lsu_tlu_async_ttype_w2, lsu_tlu_async_ttype_vld_w2, 
@@ -106,6 +106,7 @@ module lsu ( /*AUTOARG*/
    spu_lsu_unc_error_w2, spu_lsu_stxa_ack_tid, spu_lsu_stxa_ack, 
    spu_lsu_ldxa_tid_w2, spu_lsu_ldxa_illgl_va_w2, 
    spu_lsu_ldxa_data_w2, spu_lsu_ldxa_data_vld_w2, spu_lsu_int_w2, 
+   tsb_dtlb_fill_vld, tsb_dtlb_fill_idx, tsb_dtlb_fill_tag, tsb_dtlb_fill_data,
    sehold, se, pcx_spc_grant_px, mux_drive_disable, 
    mem_write_disable, mbist_write_data, mbist_dcache_write, 
    mbist_dcache_word, mbist_dcache_way, mbist_dcache_read, 
@@ -231,6 +232,10 @@ input                   tlu_dtlb_rw_index_vld_g;// To dctl of lsu_dctl.v
 input                   tlu_dtlb_tag_rd_g;      // To dctl of lsu_dctl.v
 input [42:0]            tlu_dtlb_tte_data_w2;   // To dtlb of bw_r_tlb.v
 input [58:0]            tlu_dtlb_tte_tag_w2;    // To dctldp of lsu_dctldp.v, ...
+input                   tsb_dtlb_fill_vld;
+input [5:0]             tsb_dtlb_fill_idx;
+input [58:0]            tsb_dtlb_fill_tag;
+input [42:0]            tsb_dtlb_fill_data;
 input                   tlu_early_flush_pipe2_w;// To qctl1 of lsu_qctl1.v, ...
 input                   tlu_early_flush_pipe_w; // To excpctl of lsu_excpctl.v
 input                   tlu_exu_early_flush_pipe_w;// To stb_rwctl of lsu_stb_rwctl.v
@@ -349,6 +354,8 @@ output                  lsu_tlu_daccess_excptn_g;// From excpctl of lsu_excpctl.
 output [3:0]            lsu_tlu_dcache_miss_w2; // From qctl1 of lsu_qctl1.v
 output                  lsu_tlu_defr_trp_taken_g;// From excpctl of lsu_excpctl.v
 output                  lsu_tlu_dmmu_miss_g;    // From excpctl of lsu_excpctl.v
+output                  lsu_tlu_dmmu_miss_real_g; // From excpctl of lsu_excpctl.v
+output                  tsb_dtlb_fill_ready;
 output [12:0]           lsu_tlu_dside_ctxt_m;   // From dctldp of lsu_dctldp.v
 output                  lsu_tlu_dtlb_done;      // From dctl of lsu_dctl.v
 output                  lsu_tlu_early_flush2_w; // From excpctl of lsu_excpctl.v
@@ -2177,6 +2184,7 @@ lsu_excpctl excpctl (
                      .lsu_ffu_flush_pipe_w(lsu_ffu_flush_pipe_w),
                      .lsu_tlu_wtchpt_trp_g(lsu_tlu_wtchpt_trp_g),
                      .lsu_tlu_dmmu_miss_g(lsu_tlu_dmmu_miss_g),
+                     .lsu_tlu_dmmu_miss_real_g(lsu_tlu_dmmu_miss_real_g),
                      .lsu_tlu_misalign_addr_ldst_atm_m(lsu_tlu_misalign_addr_ldst_atm_m),
                      .lsu_tlu_daccess_excptn_g(lsu_tlu_daccess_excptn_g),
                      .lsu_tlu_daccess_prot_g(lsu_tlu_daccess_prot_g),
@@ -3608,6 +3616,30 @@ bw_r_tlb  AUTO_TEMPLATE (
                  .cache_ptag_w3   ({dtag_rdata_w3_m[28:0], lsu_ldst_va_m[10]}));     
 */
 
+wire lsu_dtlb_soft_busy = lsu_dtlb_wr_vld_e | lsu_dtlb_rwindex_vld_e |
+                          lsu_dtlb_dmp_vld_e | lsu_dtlb_tag_rd_e |
+                          lsu_dtlb_data_rd_e;
+wire tsb_dtlb_fill_eff = tsb_dtlb_fill_vld & ~lsu_dtlb_soft_busy;
+assign tsb_dtlb_fill_ready = ~lsu_dtlb_soft_busy;
+reg tsb_dtlb_fill_hold;
+always @(posedge clk or negedge arst_l) begin
+   if (!arst_l)
+      tsb_dtlb_fill_hold <= 1'b0;
+   else
+      tsb_dtlb_fill_hold <= tsb_dtlb_fill_eff;
+end
+wire dtlb_sw_data_sel = lsu_dtlb_wr_vld_e | lsu_dtlb_rwindex_vld_e;
+wire dtlb_fill_data_sel = tsb_dtlb_fill_eff |
+                          (tsb_dtlb_fill_hold & ~dtlb_sw_data_sel);
+wire dtlb_wr_vld_mux = lsu_dtlb_wr_vld_e | tsb_dtlb_fill_eff;
+wire dtlb_rwidx_vld_mux = lsu_dtlb_rwindex_vld_e | tsb_dtlb_fill_eff;
+wire [5:0] dtlb_rwidx_mux = tsb_dtlb_fill_eff ? tsb_dtlb_fill_idx :
+                            tlu_dtlb_rw_index_g[5:0];
+wire [58:0] dtlb_tte_tag_mux = dtlb_fill_data_sel ? tsb_dtlb_fill_tag :
+                               tlu_dtlb_tte_tag_w2[58:0];
+wire [42:0] dtlb_tte_data_mux = dtlb_fill_data_sel ? tsb_dtlb_fill_data :
+                                tlu_dtlb_tte_data_w2[42:0];
+
 bw_r_tlb dtlb  (
                 .so                     (short_scan0_4),
                 .si                     (short_scan0_3),
@@ -3635,13 +3667,13 @@ bw_r_tlb dtlb  (
                 .tlb_demap_key          (tlu_idtlb_dmp_key_g[40:0]), // Templated
                 .tlb_addr_mask_l        (lsu_dtlb_addr_mask_l_e), // Templated
                 .tlb_ctxt               (tlb_ctxt[12:0]),
-                .tlb_wr_vld             (lsu_dtlb_wr_vld_e),     // Templated
-                .tlb_wr_tte_tag         (tlu_dtlb_tte_tag_w2[58:0]), // Templated
-                .tlb_wr_tte_data        (tlu_dtlb_tte_data_w2[42:0]), // Templated
+                .tlb_wr_vld             (dtlb_wr_vld_mux),       // TSB fill mux
+                .tlb_wr_tte_tag         (dtlb_tte_tag_mux),      // TSB fill mux
+                .tlb_wr_tte_data        (dtlb_tte_data_mux),     // TSB fill mux
                 .tlb_rd_tag_vld         (lsu_dtlb_tag_rd_e),     // Templated
                 .tlb_rd_data_vld        (lsu_dtlb_data_rd_e),    // Templated
-                .tlb_rw_index           (tlu_dtlb_rw_index_g[5:0]), // Templated
-                .tlb_rw_index_vld       (lsu_dtlb_rwindex_vld_e), // Templated
+                .tlb_rw_index           (dtlb_rwidx_mux),        // TSB fill mux
+                .tlb_rw_index_vld       (dtlb_rwidx_vld_mux),    // TSB fill mux
                 .tlb_demap              (lsu_dtlb_dmp_vld_e),    // Templated
                 .tlb_demap_auto         (tlu_dtlb_dmp_actxt_g),  // Templated
                 .tlb_demap_all          (lsu_dtlb_dmp_all_e),    // Templated

@@ -114,7 +114,10 @@ module tlu (/*AUTOARG*/
    lsu_tlu_nucleus_ctxt_m,lsu_tlu_tte_pg_sz_g, exu_tlu_ue_trap_m,
    lsu_ifu_inj_ack, ifu_tlu_alt_space_d, // lsu_tlu_ill_inst_m, 
    ifu_lsu_thrid_s,lsu_dsfsr_din_g,lsu_dmmu_sfsr_trp_wr,lsu_mmu_flush_pipe_w,
-   exu_lsu_priority_trap_m, lsu_tlu_wsr_inst_e, lsu_mmu_defr_trp_taken_g);
+   exu_lsu_priority_trap_m, lsu_tlu_wsr_inst_e, lsu_mmu_defr_trp_taken_g,
+   // TSB descriptor shadow snoop outputs
+   tsb_mra_wr_vld, tsb_mra_wr_ptr, tsb_mra_ps0_we, tsb_mra_ps1_we,
+   tsb_mra_cfg_we, tsb_mra_ps0_data, tsb_mra_ps1_data, tsb_mra_cfg_data);
 
 
 /*AUTOINPUT*/
@@ -416,6 +419,15 @@ output		lsu_exu_ldxa_m ;
 output	[63:0]	lsu_exu_ldxa_data_g ;
 // Added to shift dsfsr logic from tlu to lsu.
 output	[3:0]	tlu_dsfsr_flt_vld;	// From mmu_dp of tlu_mmu_dp.v
+// TSB descriptor shadow snoop (MRA write port)
+output		tsb_mra_wr_vld;
+output	[3:0]	tsb_mra_wr_ptr;
+output		tsb_mra_ps0_we;
+output		tsb_mra_ps1_we;
+output		tsb_mra_cfg_we;
+output	[47:0]	tsb_mra_ps0_data;
+output	[47:0]	tsb_mra_ps1_data;
+output	[5:0]	tsb_mra_cfg_data;
 
  
 //
@@ -1830,6 +1842,16 @@ bw_r_rf32x80 tlu_scpd (
                  .si      (short_scan0_5),
                  //.clk	  (clk));
                  .rclk	  (rclk));
+// TSB descriptor shadow snoop (software MRA write port)
+assign tsb_mra_wr_vld    = mra_wr_vld;
+assign tsb_mra_wr_ptr    = mra_wr_ptr[3:0];
+assign tsb_mra_ps0_we    = mra_byte_wen[19];
+assign tsb_mra_ps1_we    = mra_byte_wen[13];
+assign tsb_mra_cfg_we    = mra_byte_wen[1];
+assign tsb_mra_ps0_data  = mra_wdata[155:108];
+assign tsb_mra_ps1_data  = mra_wdata[107:60];
+assign tsb_mra_cfg_data  = mra_wdata[11:6];
+
 endmodule
 // Local Variables:
 // verilog-library-directories:("." "../../../srams/rtl")

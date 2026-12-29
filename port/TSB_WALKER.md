@@ -1,127 +1,172 @@
-# Standalone hardware TSB TLB walker (independent T2 track)
+# Hardware TSB TLB walker and first TLU miss-path integration
 
-`port/rtl/t1_tsb_walker.v` is a new independent, synthesizable block that
-performs one direct-mapped TSB probe for a missing TLB translation and
-returns the exact T1 STLB tag/data pair for an indexed TLB write.  It is
-deliberately **not** connected to the core TLU in this milestone: the
-software trap handlers and architectural MMU behavior in
-`design/sys/iop/sparc/tlu/` remain unchanged.  The block is verified
-against an independent reference MMU model and formal protocol
-properties.
+`port/rtl/t1_tsb_walker.v` is a synthesizable single-probe TSB walker.
+The first integration step adds `port/rtl/t1_tsb_tlu_bridge.v`,
+`port/rtl/t1_tsb_tlu_unit.v`, a real PCX/L2 TTE requester
+(`port/rtl/t1_tsb_pcx_requester.v`), an SoC L2 target/arbiter
+(`port/rtl/t1_tsb_l2_target.v`, `port/rtl/t1_sctag_arb.v`), and the
+core-level DTLB/ITLB fill and T1 software-TTE parsing.
 
-## Interface and TSB ABI
+## TSB/RAM ABI (T1 software TTE format)
+
+The walker now reads T1 sun4r software TTE entries from the TSB, matching
+the format used by the original fast TLB miss handlers, and converts a
+hit to the STLB hardware tag/data pair written into the hardware TLB.
 
 * Software-programmed TSB descriptor (`cfg_we/cfg_ready`): base
-  PA[39:4] (16-byte units), a `TSB_IDX_W`-bit entry mask (`entries-1`,
-  power of two), and page-size code `cfg_pgsz[2:0]`.  The descriptor is
-  latched only when the walker is idle and no miss request is offered
-  (`cfg_ready = idle && !req_valid`); writes while a walk is outstanding
-  are ignored.  `cfg_pgsz` uses the T1 page-size subset encoding:
-  `000` = 8 KiB (shift 13), `001` = 64 KiB (shift 16), `011` = 4 MiB
-  (shift 22), `101` = 256 MiB (shift 28); other encodings default to
-  8 KiB index selection.
+  `PA[39:4]` (16-byte units), a `TSB_IDX_W`-bit entry mask (`entries-1`, a
+  power of two minus one), and `cfg_pgsz[2:0]`.  The descriptor is latched
+  only while idle and no request is offered (`cfg_ready = idle &&
+  !req_valid`); writes during a walk are ignored.  `cfg_pgsz` uses the
+  T1 page-size subset encoding: `000` = 8 KiB (shift 13), `001` = 64 KiB
+  (shift 16), `011` = 4 MiB (shift 22), `101` = 256 MiB (shift 28); other
+  encodings default to 8 KiB selection for the index.
+* Index (T1 TSB pointer formula): low `TSB_IDX_W` bits of
+  `va[page_shift + TSB_IDX_W - 1 : page_shift]`, masked by the descriptor
+  mask.  The descriptor page size fixes the shift and is never inferred
+  from the miss VA.  The context is matched in the TTE tag, not XORed
+  into the index.  The 16-byte TTE address is `cfg_base16 + index`.
 * Miss request (`req_valid/req_ready`): VA[47:0], context[12:0],
-  PID[2:0] and real bit.  `req_ready` is deasserted while `cfg_we` is
-  asserted so descriptor updates and requests never race
-  (single-outstanding mode).
-* Page-size-aware hash/index from the descriptor: low `TSB_IDX_W` bits
-  of `va[page_shift+TSB_IDX_W-1:page_shift] ^ req_ctxt[TSB_IDX_W-1:0]`,
-  masked by the descriptor mask, where `page_shift` comes from the
-  descriptor's `cfg_pgsz` (never inferred from the miss VA).  The memory
-  address is `cfg_base16 + index` in 16-byte units.  Starting the index
-  at the page shift keeps every VA within one large page on the same
-  TSB slot; tag matching still uses the TTE V27/V21/V15 fields so a
-  64 KiB/4 MiB/256 MiB TTE ignores the corresponding in-page VA fields.
-* Memory read interface: level `mem_req` with stable `mem_addr16` until
-  `mem_gnt`, then a one-cycle `mem_rvalid` returning 64-bit `mem_tag`
-  and `mem_data`.  The TTE is `mem_tag[58:0]` in T1 STLB_TAG layout and
-  `mem_data[42:0]` in T1 STLB_DATA layout (upper bits ignored).
-* Result (`rsp_valid/rsp_ready`): `rsp_hit`, `rsp_tte_tag[58:0]`,
-  `rsp_tte_data[42:0]`, held stable until `rsp_ready`.  A hit requires
-  STLB_TAG_V (tag bit 26) and the exact T1 per-field tag match:
-  PID, R/real, VA[47:28], optional VA[27:22]/[21:16]/[15:13] via their
-  V bits, and context when not real.
+  PID[2:0], and real bit.  `req_ready` is deasserted while `cfg_we` is
+  asserted so descriptor updates and requests never race.
+* Memory entry (16-byte TTE, big-endian 8-byte words):
+  * `mem_tag[63:0]` = software TTE tag: `[63:48]` canonical sign extension
+    of VA[47], `[47:13]` VA[47:13], `[12:0]` context.
+  * `mem_data[63:0]` = sun4r software TTE data: `[63]` V, `[62:61]`
+    size[1:0], `[48]` size[2], `[60]` NFO, `[59]` IE, `[39:13]` PA,
+    `[6]` L, `[5]` CP, `[4]` CV, `[3]` E, `[2]` P, `[1]` W.
+* Hit rules follow the T1 fast-miss handler: TTE data V=1, supported page
+  size (8K/64K/4M/256M), context match, canonical tag upper bits, and
+  page-size-aware VA tag comparison (8K `[47:13]`, 64K `[47:16]`, 4M
+  `[47:22]`, 256M `[47:28]`).
+* Result (`rsp_valid/rsp_ready`): `rsp_hit`, plus `rsp_tte_tag[58:0]`
+  and `rsp_tte_data[42:0]` in the hardware STLB layout (including tag/data
+  parity bits) ready for an indexed TLB write.  PID/R come from the miss
+  request state exactly as `tlu_mmu_dp` builds the STLB tag from the
+  current PID/R state; TSB tag matching follows the software TTE format.
 
-## TLU descriptor bridge (first integration step)
+## TLU integration (first single-outstanding stage)
 
-`port/rtl/t1_tsb_tlu_bridge.v` begins the single-outstanding TLU
-integration by wiring the existing TLU software-configured descriptor
-signals into the walker's `cfg_*` handshake:
+`port/rtl/t1_tsb_tlu_unit.v` is instantiated inside `sparc.v` (enabled by
+the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
 
-* base: `tlu_tsb_base_w2_d1[39:13]` -> `cfg_base16 = PA[39:4]` (low 9
-  bits zero-extended to the 16-byte TSB base);
-* context-config page size: `tlu_ctxt_cfg_w2[2:0]` when
-  `tlu_tsb_rd_ps0_sel` is set, else `tlu_ctxt_cfg_w2[5:3]` (same
-  selection as `tlu_mmu_ctl`'s `tsb_page_size_g`);
-* TSB size: `tlu_dtsb_size_w2` when `tlu_tsb_rd_ps0_sel`, else
-  `tlu_itsb_size_w2` (same selection as `tlu_mmu_ctl`'s `tsb_size`).
-  T1 size N corresponds to `2^(9+N)` 16-byte entries; the bridge derives
-  the index mask when `9+N <= TSB_IDX_W` (default `TSB_IDX_W=9`, i.e.
-  `tsb_size==0` / 512 entries).  Larger descriptors set
-  `desc_supported=0` and do not accept the request, exposing `fallback`
-  for the software trap path.
-
-Descriptor updates are stalled while the walker is busy and reloaded
-automatically once idle; a pending request is held off until the new
-descriptor has been latched.  The bridge keeps exactly one outstanding
-walk and exposes the walker memory/response interfaces for a future
-PCX/L2 requester connection.  It is **not yet instantiated inside
-`sparc.v`/`tlu.v`**: the remaining integration step is to connect the
-TLU miss request/response and a PCX/L2 TTE requester to this bridge.
+* Software TSB/context registers: the TLU MRA write port
+  (`mra_wr_vld/mra_wr_ptr/mra_byte_wen/mra_wdata`) is snooped into a
+  shadow table of 16 entries indexed by `{thread, zero/nonzero context,
+  I/D}` storing ps0 TSB, ps1 TSB, and the 6-bit context-config page-size
+  pair.  This reads exactly the software-programmed values without
+  disturbing the shared MRA read port.  The unit feeds the shadowed
+  descriptor to `t1_tsb_tlu_bridge.v`; ps0 is tried first and ps1 second,
+  sequentially in single-outstanding mode.  Split TSB descriptors, missing
+  descriptors, and TSB sizes larger than `TSB_IDX_W=9` complete as
+  fallback.
+* Miss capture: D-side `lsu_tlu_dmmu_miss_g` with full miss VA (E-stage
+  VA pipelined to G), delayed M-context, per-thread PID, real bit and
+  thread id; I-side `ifu_tlu_immu_miss_m` with `ifu_tlu_pc_m` VA, selected
+  primary context, PID, real bit and thread id.  One miss is outstanding at
+  a time; if D and I miss together D has priority and the other falls back
+  to the software trap path.
+* TTE fetch/requester: the bridge memory interface drives
+  `t1_tsb_pcx_requester.v` (one real PCX LOAD packet in PQ/PA cycles)
+  -> `t1_tsb_l2_target.v` (CPX RET_LOAD response) -> the SoC channel-0 L2
+  sctag path through `t1_sctag_arb.v` using FBID 1 while IOB keeps FBID 0.
+  The target returns the requested 16-byte chunk from the four-beat
+  64-byte line read and zeroes on uncorrectable error so the walker misses
+  and falls back.
+* TLB fill: a walker hit writes the STLB tag/data pair into the real
+  DTLB (`lsu.v` `bw_r_tlb dtlb`) or ITLB (`sparc_ifu.v` `bw_r_tlb itlb`)
+  through a hardware fill mux that only wins when no software TLB access
+  or pending TLU ITLB write is active (`fill_ready` gates the unit's fill
+  state).  The first integration uses a rotating fill slot counter
+  starting at `0x3f` rather than the hardware used/locked replacement
+  policy; software-indexed writes remain unchanged.  A fill is only
+  issued for a genuine CAM miss, so no stale matching entry exists for
+  the inserted translation.
+* Clocking / pipeline details required by the real core:
+  * The core clusters run on `rclk`, which the cluster header models as
+    `gclk` delayed by 10 ps.  `t1_tsb_pcx_requester` therefore keeps its
+    `mem_gnt` asserted through the `S_PQ` cycle (not only the accepting
+    `gclk` edge); otherwise the walker's `rclk` edge samples after
+    `mem_gnt` deasserts and the walker loses the grant.
+  * `t1_sctag_arb` aligns the TSB target's valid/chunk stream with the
+    `t1_l2mem_axi_ch` fill architecture: `data_vld_r0`/`chunk_id_r0` are
+    emitted at stage r0 while data/ECC arrive at r2 three cycles later.
+    The arbiter delays the TSB valid/chunk by the same three cycles and
+    also pipelines the source FBID so r2 ECC flags are attributed to the
+    correct client (IOB already pipelines its own copy internally).
+  * `bw_r_tlb` captures `wr_vld`/index at the rising edge but writes the
+    tag/data RAMs at the following falling edge using the live tag/data
+    inputs.  The LSU/IFU fill muxes hold the fill tag/data selection one
+    extra cycle after `fill_eff` so the negedge write sees the walker
+    result rather than the stale TLU software tag/data.
+  * The SoC simulation defines `RTL_ANY_POR_INIT` for the translation-on
+    core test (`soc-tsb-hw`): `dff_s_por0` flops (`true_hpstate`,
+    trap/PC state, etc.) otherwise start at X in Icarus, poisoning the
+    first translated accesses.  This models the FPGA/POR value 0; it does
+    not change synthesizable RTL.
+  * `t1_tsb_tlu_unit` is reset by the core-wide `spc_grst_l` (POR and
+    functional cluster reset) so its MRA descriptor shadow clears with
+    the software TSB/context registers on a functional/hot reset.
+* Software trap compatibility / fallback: this stage does not suppress
+  or replace the T1 trap entry.  The hardware walker runs on the real
+  miss and fills the TLB on a hit; the normal software trap handler runs
+  and can poll the read-only status MMIO register (`0xfff0025000` word 0,
+  bits: busy, last_hit, last_fallback, last_side, last_desc_ok, plus
+  miss/hit/fallback counters) and `retry`.  If the hardware unit flags
+  fallback (miss, unsupported size, split, unprogrammed descriptor), the
+  software handler performs the original T1 TSB/software walk and indexed
+  TLB fill, unchanged.  Trap suppression/hardware auto-retry is explicitly
+  left for a later integration stage.
 
 ## Verification
 
-* `tb_tsb_walker.v` (reference-MMU diff): 1000 random requests across
-  all supported descriptor page sizes (configured via `cfg_we/cfg_ready`,
-  250 per page size) and hit/mismatched TTE cases (invalid tag, PID,
-  real, context, each enabled VA field) with random memory latency and
-  response backpressure.  Explicit same-64KiB-page, same-4MiB-page and
-  same-256MiB-page probes with different in-page VA offsets verify that
-  all VAs of one large page select the same TSB slot and hit the same
-  TTE under the configured descriptor.  The reference lookup is an
-  independent field-by-field decoder of the `lsu.h` STLB tag layout.  It
-  checks the exact memory address, tag/data echo, hit result, and output
-  stability under stalls.
-* `port/formal/t1_tsb_walker_formal.v` + `t1_tsb_walker.sby`: SymbiYosys
-  BMC (depth 8) proves from the external ports and shadow descriptor
-  registers that accepted `cfg_we/cfg_ready` updates program the TSB
-  descriptor only while idle, request acceptance produces the exact
-  expected descriptor-page-size-aware memory address (including base and
-  mask), the address is held until grant, memory wait/responses
-  transition only as specified, the result tag/data/hit are captured
-  from the response and reference match function, and response/request
-  outputs obey valid/ready backpressure.
-* `tb_tsb_tlu_bridge.v` (`make -C port tsb-tlu-bridge-unit`) drives the
-  TLU descriptor signal names (context-config page sizes, TSB base,
-  D/I TSB sizes, ps0 select) and verifies descriptor auto-loading,
-  page-size/base switching, exact memory address generation, single
-  outstanding response behavior, descriptor-change deferral with a
-  second request held off while a walk is busy, and unsupported-size
-  fallback gating.
-* Commands: `make -C port tsb-walker-unit`,
-  `make -C port tsb-tlu-bridge-unit`, and
-  `make -C port tsb-walker-formal` (the latter invokes `/opt/oss-cad-suite/bin/sby`).
+* `tb_tsb_walker.v` (`make -C port tsb-walker-unit`): 1000 random
+  T1 software-TTE probes across 8K/64K/4M/256M descriptor page sizes,
+  hit/miss mutations, stable response under stalls, exact STLB tag/data
+  reference comparison, large-page offset probes, and descriptor-write
+  deferral while busy.
+* `tb_tsb_tlu_bridge.v` (`make -C port tsb-tlu-bridge-unit`): TLU
+  context-config/TSB base-size descriptor muxing, single-outstanding walk,
+  descriptor switching while busy, exact generated TSB address and STLB
+  response, and unsupported-size fallback gating.
+* `tb_tsb_tlu_unit.v` (`make -C port tsb-tlu-unit-unit`): MRA write snoop
+  shadowing, D and I miss capture, descriptor-to-bridge wiring, TTE memory
+  handshake, fill/status handshake, and fallback/status encoding.
+* `port/formal/t1_tsb_walker_formal.v` + `t1_tsb_walker.sby`
+  (`make -C port tsb-walker-formal`): SymbiYosys BMC depth 8 proves
+  descriptor gating, T1 index/address generation, protocol transitions,
+  request/response backpressure, and STLB tag/data conversion.
+* `port/diag/soc_tsb_hw.s` + `make -C port soc-tsb-hw`: real `sparc` core
+  SoC integration diag with `TSB_HW_EN=1`: programs TSB descriptors via
+  ASI 0x31/0x33, preloads a T1 TTE in DRAM, triggers a real DTLB miss,
+  hardware walks/fills the DTLB, handler polls status and retries, checks
+  data and no second trap; then exercises a TTE miss with software-trap
+  fallback and indexed software fill.  The diag verifies the exact status
+  words `0x01000112` (phase 1: one miss, hardware hit, descriptor ok) and
+  `0x02010114` (phase 2: second miss, software fallback, one hardware
+  hit) and the two DMMU trap counts.  `make -C port soc-tsb-hw` passes in
+  7414 cycles (`SOC DIAG PASS`) with dumps `3000=0x01000112`,
+  `3008=0x02010114`, `3010=2`, `3018=1`; the same result is verified with
+  `SMT=1` and with `SMT=1 MEM_IMPL=fpga` (see `DIAG_STATUS.md`).
 
-## Honest limits / follow-ups
+## Honest limits / next steps
 
-* One direct-mapped 16-byte probe per request; no multi-level page walk,
-  multi-TSB select, split-mode retry, or TSB cache.  Software still owns
-  TTE replacement and TLB fill.
-* The bridge consumes the existing software TSB/context-config register
-  signals, but is not yet instantiated in the `tlu`/`lsu` miss path; the
-  actual integration still needs: I-TLB/D-TLB/thread miss arbitration;
-  PCX/L2 memory request port for TTE coherency; permission/trap fallback;
-  demap/context-change invalidation of in-flight refills; memory-error
-  and trap fallback; per-thread outstanding state if SMT concurrency is
-  enabled; and wiring the TLU miss request/response to the bridge.
-  The first integration target remains a single outstanding walk driven
-  by the software-configured TSB descriptor, with unsupported or missed
-  cases falling back to the existing software trap path.
-* The hash/index formula is a documented local ABI for this standalone
-  test harness (now page-size aware), not a claim about Sun's hardware
-  TSB hash.  Unsupported `cfg_pgsz` values default to 8 KiB selection;
-  software must program a valid T1 page-size code in the TSB descriptor
-  and align the TSB base per the selected page size.
-* Formal covers protocol/safety and match equivalence at the module
-  boundary; end-to-end architectural translation equivalence remains
-  with the existing MMU diag suite and future integration tests.
+* First integration is single-outstanding and preserves the software trap
+  handler as the authoritative trap path; it does not yet suppress traps
+  or auto-retry.  The status MMIO register gives handlers an explicit
+  hardware-done/fallback handshake for this stage.
+* TSB size is limited to `TSB_IDX_W=9` (512 entries, `tsb_size=0`);
+  larger TSB sizes, split TSBs, or a `cfg_pgsz` outside the T1 subset fall
+  back to software.  ps0/ps1 selection is sequential rather than based on
+  the unknown page size; TTE data page size still governs tag comparison.
+* Hardware fill uses a simple rotating victim slot rather than the TLB
+  used/locked replacement policy, and does not demap locked/overlapping
+  entries first (only genuine misses are filled); a production version
+  should integrate replacement/locked handling and demap/cancel rules.
+* The PCX requester uses real PCX LOAD / CPX RET_LOAD packet formats and
+  the real L2/sctag path (FBID 1) but currently uses bank 0 and a dedicated
+  SoC target/arbiter rather than sharing the core's PCX queue/CPX response
+  mux; per-thread outstanding state and full SMT concurrency remain open.
+* Board FPGA configuration defaults `TSB_HW_EN=0`; the board bitstream was
+  not revalidated with TSB enable in this round.  Physical-board, DDR/L2
+  PHY and payload-loader validation remain hardware-dependent P0 work.

@@ -731,8 +731,8 @@ regress-legacy: regress-memif-legacy
 regress-unit: fpu-unit l2mem-unit proto-unit dimm-unit \
 		axi-l2mem-unit axi-stress-unit axi-stress-configs sram-autodiff \
 		uart-cdc-unit axi-ecc-policy-unit frf-full-unit frf-post-synth-unit \
-		tsb-walker-unit tsb-tlu-bridge-unit
-	@echo "REGRESSION PASS (unit: fpu+l2mem+proto+dimm+axi-stress+sram-autodiff+uart-cdc+axi-ecc-policy+frf-full+frf-post-synth+tsb)"
+		tsb-walker-unit tsb-tlu-bridge-unit tsb-pcx-unit tsb-tlu-unit-unit
+	@echo "REGRESSION PASS (unit: fpu+l2mem+proto+dimm+axi-stress+sram-autodiff+uart-cdc+axi-ecc-policy+frf-full+frf-post-synth+tsb+tlu)"
 
 regress-mmu: regress-shoot
 	@echo "REGRESSION PASS (mmu directed: shoot proto)"
@@ -1418,6 +1418,33 @@ tsb-tlu-bridge-unit: $(BUILD)/tb_tsb_tlu_bridge.vvp
 		{ cat $(BUILD)/tsb_tlu_bridge_unit.log; exit 1; }
 	@cat $(BUILD)/tsb_tlu_bridge_unit.log
 
+$(BUILD)/tb_tsb_pcx.vvp: $(ROOT)/port/rtl/t1_tsb_pcx_requester.v \
+		$(ROOT)/port/rtl/t1_tsb_l2_target.v $(ROOT)/port/tb/tb_tsb_pcx.v
+	cd $(ROOT) && $(IVERILOG) -g2005 -s tb_tsb_pcx -o $@ \
+		port/rtl/t1_tsb_pcx_requester.v port/rtl/t1_tsb_l2_target.v \
+		port/tb/tb_tsb_pcx.v
+tsb-pcx-unit: $(BUILD)/tb_tsb_pcx.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_tsb_pcx.vvp \
+		> $(BUILD)/tsb_pcx_unit.log 2>&1 || \
+		{ cat $(BUILD)/tsb_pcx_unit.log; exit 1; }
+	@grep -q "TSB PCX PASS" $(BUILD)/tsb_pcx_unit.log || \
+		{ cat $(BUILD)/tsb_pcx_unit.log; exit 1; }
+	@cat $(BUILD)/tsb_pcx_unit.log
+
+$(BUILD)/tb_tsb_tlu_unit.vvp: $(ROOT)/port/rtl/t1_tsb_walker.v \
+		$(ROOT)/port/rtl/t1_tsb_tlu_bridge.v $(ROOT)/port/rtl/t1_tsb_tlu_unit.v \
+		$(ROOT)/port/tb/tb_tsb_tlu_unit.v
+	cd $(ROOT) && $(IVERILOG) -g2005 -s tb_tsb_tlu_unit -o $@ \
+		port/rtl/t1_tsb_walker.v port/rtl/t1_tsb_tlu_bridge.v \
+		port/rtl/t1_tsb_tlu_unit.v port/tb/tb_tsb_tlu_unit.v
+tsb-tlu-unit-unit: $(BUILD)/tb_tsb_tlu_unit.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_tsb_tlu_unit.vvp \
+		> $(BUILD)/tsb_tlu_unit_unit.log 2>&1 || \
+		{ cat $(BUILD)/tsb_tlu_unit_unit.log; exit 1; }
+	@grep -q "TSB TLU UNIT PASS" $(BUILD)/tsb_tlu_unit_unit.log || \
+		{ cat $(BUILD)/tsb_tlu_unit_unit.log; exit 1; }
+	@cat $(BUILD)/tsb_tlu_unit_unit.log
+
 tsb-walker-formal:
 	cd $(ROOT)/port/formal && \
 		$(OSS_CAD_SUITE)/sby -f t1_tsb_walker.sby > $(BUILD)/tsb_walker_formal.log 2>&1 || \
@@ -1435,7 +1462,10 @@ SOC_LD    ?= sparc64-linux-gnu-ld
 SOC_SRCS  := port/rtl/t1_boot_rom.v port/rtl/t1_uart.v port/rtl/t1_timer.v \
              port/rtl/t1_iob.v port/rtl/t1_cmp.v port/rtl/t1_soc_top.v \
              port/rtl/t1_axi_mem.v port/rtl/t1_l2mem_axi_ch.v \
-             port/rtl/t1_axi_line_master.v
+             port/rtl/t1_axi_line_master.v \
+             port/rtl/t1_tsb_walker.v port/rtl/t1_tsb_tlu_bridge.v \
+             port/rtl/t1_tsb_tlu_unit.v port/rtl/t1_tsb_pcx_requester.v \
+             port/rtl/t1_tsb_l2_target.v port/rtl/t1_sctag_arb.v
 
 soc-boot: $(SOC_BUILD)/soc_boot.mem
 	@echo "SOC BOOT IMAGE $(SOC_BUILD)/soc_boot.mem"
@@ -1544,6 +1574,33 @@ soc-ecc-atomic: $(BUILD)/core1_rtl.f $(ROOT)/port/scripts/soc_diag_build.py \
 	@grep -q "AR_WATCH .*count=2 expected=2" $(SOC_ECC_DIR)/run.log || \
 		{ cat $(SOC_ECC_DIR)/run.log; exit 1; }
 	@cat $(SOC_ECC_DIR)/run.log
+
+# ------------------------------------------------------------------
+# Hardware TSB miss-assist core integration diag (real sparc core,
+# TLU MRA descriptor writes, DTLB miss, PCX/L2 TTE requester, TLB fill,
+# and software-trap fallback).
+# ------------------------------------------------------------------
+SOC_TSB_DIR := $(BUILD)/soc_tsb_hw
+soc-tsb-hw: $(BUILD)/core1_rtl.f $(ROOT)/port/scripts/soc_diag_build.py \
+		$(ROOT)/port/scripts/t1boot_min.s $(ROOT)/port/diag/soc_tsb_hw.s \
+		$(addprefix $(ROOT)/,$(filter-out port/rtl/t1_boot_rom.v,$(SOC_SRCS))) \
+		$(ROOT)/port/env/axi_sram_model.v $(ROOT)/port/tb/tb_soc_top.v
+	@mkdir -p $(SOC_TSB_DIR)
+	cd $(ROOT) && $(PYTHON) port/scripts/soc_diag_build.py \
+		port/diag/soc_tsb_hw.s $(SOC_TSB_DIR) > $(SOC_TSB_DIR)/build.log 2>&1
+	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s tb_soc_top $(SIM_DEFS) \
+		-DRTL_ANY_POR_INIT -Ptb_soc_top.TSB_HW_EN=1 \
+		-f $(BUILD)/core1_rtl.f $(SOC_TSB_DIR)/t1_boot_rom.v \
+		$(filter-out port/rtl/t1_boot_rom.v,$(SOC_SRCS)) \
+		port/env/axi_sram_model.v port/tb/tb_soc_top.v \
+		-o $(SOC_TSB_DIR)/tb.vvp
+	cd $(ROOT) && $(VVP) $(SOC_TSB_DIR)/tb.vvp \
+		+diag_mode +preload=$(SOC_TSB_DIR)/preload.txt \
+		+diag_dump_base=00f0003000 > $(SOC_TSB_DIR)/run.log 2>&1 || \
+		{ cat $(SOC_TSB_DIR)/run.log; exit 1; }
+	@grep -q "SOC DIAG PASS" $(SOC_TSB_DIR)/run.log || \
+		{ cat $(SOC_TSB_DIR)/run.log; exit 1; }
+	@cat $(SOC_TSB_DIR)/run.log
 
 # Round 35: run the same Boot ROM + system transaction scoreboard with
 # both MEM_IMPL=behavioral and MEM_IMPL=fpga memory models and require

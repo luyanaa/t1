@@ -13,7 +13,8 @@
 `timescale 1ns/1ps
 
 module tb_soc_top #(
-   parameter integer ECC_POLICY = 0
+   parameter integer ECC_POLICY = 0,
+   parameter integer TSB_HW_EN = 0
 );
 
    reg gclk = 1'b0;
@@ -74,7 +75,7 @@ module tb_soc_top #(
    wire         m1_proto_err;
    wire         m1_wr_err;
 
-   t1_soc_top #(.ECC_POLICY(ECC_POLICY)) dut (
+   t1_soc_top #(.ECC_POLICY(ECC_POLICY), .TSB_HW_EN(TSB_HW_EN)) dut (
       .gclk                (gclk),
       .reset_l             (reset_l),
       .uart_rxd            (uart_txd),

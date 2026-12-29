@@ -37,7 +37,9 @@ module t1_soc_top #(
    parameter integer ECC_POLICY = 0,
    // UART clocks per bit (default 8 for short simulation loops; board
    // wrapper overrides for 115200 baud at 25 MHz)
-   parameter integer UART_BIT_CLKS = 8
+   parameter integer UART_BIT_CLKS = 8,
+   // Hardware TSB miss assist (0 = default software MMU only)
+   parameter integer TSB_HW_EN = 0
 ) (
    input              gclk,
    input              reset_l,
@@ -172,8 +174,30 @@ module t1_soc_top #(
    wire [4:0]   pcx_spc_grant_px;
    wire         cpx_spc_data_rdy_cx2;
    wire [144:0] cpx_spc_data_cx2;
+   wire         tsb_core_req;
+   wire [35:0]  tsb_core_addr16;
+   wire         tsb_core_gnt;
+   wire         tsb_core_rvalid;
+   wire [63:0]  tsb_core_tag;
+   wire [63:0]  tsb_core_data;
+   wire [31:0]  tsb_status_core;
+   wire [4:0]   tsb_pcx_req_pq;
+   wire         tsb_pcx_atom_pq;
+   wire [123:0] tsb_pcx_data_pa;
+   wire [4:0]   tsb_pcx_grant_px;
+   wire         tsb_cpx_rdy;
+   wire [144:0] tsb_cpx_data;
+   wire         tsb_l2_rd_req;
+   wire         tsb_l2_rd_gnt;
+   wire [39:5]  tsb_l2_rd_addr;
+   wire         tsb_l2_rd_ack;
+   wire         tsb_l2_data_vld;
+   wire [1:0]   tsb_l2_chunk_id;
+   wire [127:0] tsb_l2_data_corr;
+   wire         tsb_l2_mecc;
+   wire         tsb_l2_secc;
 
-   t1_cmp u_cmp (
+   t1_cmp #(.TSB_HW_EN(TSB_HW_EN)) u_cmp (
       .gclk               (gclk),
       .cmp_arst_l         (cmp_arst_l),
       .cmp_grst_l         (cmp_grst_l),
@@ -189,7 +213,14 @@ module t1_soc_top #(
       .spc_pcx_data_pa    (spc_pcx_data_pa),
       .pcx_spc_grant_px   (pcx_spc_grant_px),
       .cpx_spc_data_rdy_cx2 (cpx_spc_data_rdy_cx2),
-      .cpx_spc_data_cx2   (cpx_spc_data_cx2)
+      .cpx_spc_data_cx2   (cpx_spc_data_cx2),
+      .tsb_mem_req        (tsb_core_req),
+      .tsb_mem_addr16     (tsb_core_addr16),
+      .tsb_mem_gnt        (tsb_core_gnt),
+      .tsb_mem_rvalid     (tsb_core_rvalid),
+      .tsb_mem_tag        (tsb_core_tag),
+      .tsb_mem_data       (tsb_core_data),
+      .tsb_status         (tsb_status_core)
    );
 
    // ----------------------------------------------------------------
@@ -213,6 +244,77 @@ module t1_soc_top #(
    wire         dram_sctag0_mecc_err_r2;
    wire         dram_sctag0_secc_err_r2;
 
+   // sctag client wires: IOB side separate from downstream channel-0
+   wire [39:5]  iob_sctag_dram_addr;
+   wire         iob_sctag_dram_rd_req;
+   wire [2:0]   iob_sctag_dram_rd_req_id;
+   wire         iob_sctag_dram_rd_dummy_req;
+   wire         iob_sctag_dram_wr_req;
+   wire         iob_scbuf_dram_data_vld_r5;
+   wire [63:0]  iob_scbuf_dram_wr_data_r5;
+   wire         iob_dram_rd_ack;
+   wire         iob_dram_wr_ack;
+   wire         iob_dram_data_vld_r0;
+   wire [1:0]   iob_dram_chunk_id_r0;
+   wire [2:0]   iob_dram_rd_req_id_r0;
+   wire [127:0] iob_dram_data_r2;
+   wire [127:0] iob_dram_data_corr_r2;
+   wire [27:0]  iob_dram_ecc_r2;
+   wire         iob_dram_mecc_err_r2;
+   wire         iob_dram_secc_err_r2;
+
+   generate
+      if (TSB_HW_EN != 0) begin : g_tsb_pcx
+         t1_tsb_pcx_requester u_tsb_pcx_req (
+            .clk          (gclk),
+            .rst_l        (cmp_grst_l),
+            .mem_req      (tsb_core_req),
+            .mem_gnt      (tsb_core_gnt),
+            .mem_addr16   (tsb_core_addr16),
+            .mem_rvalid   (tsb_core_rvalid),
+            .mem_tag      (tsb_core_tag),
+            .mem_data     (tsb_core_data),
+            .pcx_req_pq   (tsb_pcx_req_pq),
+            .pcx_atom_pq  (tsb_pcx_atom_pq),
+            .pcx_data_pa  (tsb_pcx_data_pa),
+            .pcx_grant_px (tsb_pcx_grant_px),
+            .cpx_rdy      (tsb_cpx_rdy),
+            .cpx_data     (tsb_cpx_data)
+         );
+         t1_tsb_l2_target u_tsb_l2_target (
+            .clk          (gclk),
+            .rst_l        (cmp_grst_l),
+            .pcx_req_pq   (tsb_pcx_req_pq),
+            .pcx_atom_pq  (tsb_pcx_atom_pq),
+            .pcx_data_pa  (tsb_pcx_data_pa),
+            .pcx_grant_px (tsb_pcx_grant_px),
+            .cpx_rdy      (tsb_cpx_rdy),
+            .cpx_data     (tsb_cpx_data),
+            .l2_rd_req    (tsb_l2_rd_req),
+            .l2_rd_gnt    (tsb_l2_rd_gnt),
+            .l2_rd_addr   (tsb_l2_rd_addr),
+            .l2_rd_ack    (tsb_l2_rd_ack),
+            .l2_data_vld  (tsb_l2_data_vld),
+            .l2_chunk_id  (tsb_l2_chunk_id),
+            .l2_data_corr (tsb_l2_data_corr),
+            .l2_mecc      (tsb_l2_mecc),
+            .l2_secc      (tsb_l2_secc)
+         );
+      end else begin : g_no_tsb_pcx
+         assign tsb_core_gnt    = 1'b0;
+         assign tsb_core_rvalid = 1'b0;
+         assign tsb_core_tag    = 64'd0;
+         assign tsb_core_data   = 64'd0;
+      end
+      // Keep TSB target ports deterministic when disabled.
+      if (TSB_HW_EN == 0) begin : g_tsb_tie
+         assign tsb_l2_rd_req    = 1'b0;
+         assign tsb_l2_rd_addr   = 35'd0;
+         assign tsb_pcx_req_pq   = 5'd0;
+         assign tsb_pcx_data_pa  = 124'd0;
+      end
+   endgenerate
+
    t1_iob #(.UART_BIT_CLKS(UART_BIT_CLKS)) u_iob (
       .clk                    (gclk),
       .rst_l                  (cmp_grst_l),
@@ -222,23 +324,24 @@ module t1_soc_top #(
       .pcx_spc_grant_px       (pcx_spc_grant_px),
       .cpx_spc_data_rdy_cx2   (cpx_spc_data_rdy_cx2),
       .cpx_spc_data_cx2       (cpx_spc_data_cx2),
-      .sctag_dram_addr        (sctag0_dram_addr),
-      .sctag_dram_rd_req      (sctag0_dram_rd_req),
-      .sctag_dram_rd_req_id   (sctag0_dram_rd_req_id),
-      .sctag_dram_rd_dummy_req(sctag0_dram_rd_dummy_req),
-      .sctag_dram_wr_req      (sctag0_dram_wr_req),
-      .scbuf_dram_data_vld_r5 (scbuf0_dram_data_vld_r5),
-      .scbuf_dram_wr_data_r5  (scbuf0_dram_wr_data_r5),
-      .dram_rd_ack            (dram_sctag0_rd_ack),
-      .dram_wr_ack            (dram_sctag0_wr_ack),
-      .dram_data_vld_r0       (dram_sctag0_data_vld_r0),
-      .dram_chunk_id_r0       (dram_sctag0_chunk_id_r0),
-      .dram_rd_req_id_r0      (dram_sctag0_rd_req_id_r0),
-      .dram_scbuf_data_r2     (dram_scbuf0_data_r2),
-      .dram_scbuf_data_corr_r2(dram_scbuf0_data_corr_r2),
-      .dram_scbuf_ecc_r2      (dram_scbuf0_ecc_r2),
-      .dram_mecc_err_r2       (dram_sctag0_mecc_err_r2),
-      .dram_secc_err_r2       (dram_sctag0_secc_err_r2),
+      .sctag_dram_addr        (iob_sctag_dram_addr),
+      .sctag_dram_rd_req      (iob_sctag_dram_rd_req),
+      .sctag_dram_rd_req_id   (iob_sctag_dram_rd_req_id),
+      .sctag_dram_rd_dummy_req(iob_sctag_dram_rd_dummy_req),
+      .sctag_dram_wr_req      (iob_sctag_dram_wr_req),
+      .scbuf_dram_data_vld_r5 (iob_scbuf_dram_data_vld_r5),
+      .scbuf_dram_wr_data_r5  (iob_scbuf_dram_wr_data_r5),
+      .dram_rd_ack            (iob_dram_rd_ack),
+      .dram_wr_ack            (iob_dram_wr_ack),
+      .dram_data_vld_r0       (iob_dram_data_vld_r0),
+      .dram_chunk_id_r0       (iob_dram_chunk_id_r0),
+      .dram_rd_req_id_r0      (iob_dram_rd_req_id_r0),
+      .dram_scbuf_data_r2     (iob_dram_data_r2),
+      .dram_scbuf_data_corr_r2(iob_dram_data_corr_r2),
+      .dram_scbuf_ecc_r2      (iob_dram_ecc_r2),
+      .dram_mecc_err_r2       (iob_dram_mecc_err_r2),
+      .dram_secc_err_r2       (iob_dram_secc_err_r2),
+      .tsb_status             (tsb_status_core),
       .uart_rxd               (uart_rxd),
       .uart_txd               (uart_txd),
       .status_we              (status_we),
@@ -256,6 +359,55 @@ module t1_soc_top #(
    // ----------------------------------------------------------------
    // exported AXI4 boundary (channel 1 sctag inputs tied off)
    // ----------------------------------------------------------------
+   t1_sctag_arb u_sctag_arb (
+      .clk                    (gclk),
+      .rst_l                  (cmp_grst_l),
+      .iob_dram_addr          (iob_sctag_dram_addr),
+      .iob_dram_rd_req        (iob_sctag_dram_rd_req),
+      .iob_dram_rd_req_id     (iob_sctag_dram_rd_req_id),
+      .iob_dram_rd_dummy_req  (iob_sctag_dram_rd_dummy_req),
+      .iob_dram_wr_req        (iob_sctag_dram_wr_req),
+      .iob_scbuf_data_vld_r5  (iob_scbuf_dram_data_vld_r5),
+      .iob_scbuf_wr_data_r5   (iob_scbuf_dram_wr_data_r5),
+      .iob_dram_rd_ack        (iob_dram_rd_ack),
+      .iob_dram_wr_ack        (iob_dram_wr_ack),
+      .iob_data_vld_r0        (iob_dram_data_vld_r0),
+      .iob_chunk_id_r0        (iob_dram_chunk_id_r0),
+      .iob_rd_req_id_r0       (iob_dram_rd_req_id_r0),
+      .iob_data_r2            (iob_dram_data_r2),
+      .iob_data_corr_r2       (iob_dram_data_corr_r2),
+      .iob_ecc_r2             (iob_dram_ecc_r2),
+      .iob_mecc_err_r2        (iob_dram_mecc_err_r2),
+      .iob_secc_err_r2        (iob_dram_secc_err_r2),
+      .tsb_dram_addr          (tsb_l2_rd_addr),
+      .tsb_dram_rd_req        (tsb_l2_rd_req),
+      .tsb_dram_rd_gnt        (tsb_l2_rd_gnt),
+      .tsb_dram_rd_ack        (tsb_l2_rd_ack),
+      .tsb_data_vld_r0        (tsb_l2_data_vld),
+      .tsb_chunk_id_r0        (tsb_l2_chunk_id),
+      .tsb_data_r2            (),
+      .tsb_data_corr_r2       (tsb_l2_data_corr),
+      .tsb_mecc_err_r2        (tsb_l2_mecc),
+      .tsb_secc_err_r2        (tsb_l2_secc),
+      .dram_addr              (sctag0_dram_addr),
+      .dram_rd_req            (sctag0_dram_rd_req),
+      .dram_rd_req_id         (sctag0_dram_rd_req_id),
+      .dram_rd_dummy_req      (sctag0_dram_rd_dummy_req),
+      .dram_wr_req            (sctag0_dram_wr_req),
+      .scbuf_data_vld_r5      (scbuf0_dram_data_vld_r5),
+      .scbuf_wr_data_r5       (scbuf0_dram_wr_data_r5),
+      .dram_rd_ack            (dram_sctag0_rd_ack),
+      .dram_wr_ack            (dram_sctag0_wr_ack),
+      .dram_data_vld_r0       (dram_sctag0_data_vld_r0),
+      .dram_chunk_id_r0       (dram_sctag0_chunk_id_r0),
+      .dram_rd_req_id_r0      (dram_sctag0_rd_req_id_r0),
+      .dram_data_r2           (dram_scbuf0_data_r2),
+      .dram_data_corr_r2      (dram_scbuf0_data_corr_r2),
+      .dram_ecc_r2            (dram_scbuf0_ecc_r2),
+      .dram_mecc_err_r2       (dram_sctag0_mecc_err_r2),
+      .dram_secc_err_r2       (dram_sctag0_secc_err_r2)
+   );
+
    t1_axi_mem #(.ECC_POLICY(ECC_POLICY)) u_axi_mem (
       .clk                       (gclk),
       .rst_l                     (cmp_grst_l),

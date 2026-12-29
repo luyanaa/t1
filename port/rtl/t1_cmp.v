@@ -8,7 +8,9 @@
 // t1_reset_ctl.  No simulation-only signal is referenced.
 // =====================================================================
 
-module t1_cmp (
+module t1_cmp #(
+   parameter integer TSB_HW_EN = 0
+) (
    // clock / reset / scrub controls from t1_reset_ctl and t1_soc_top
    input          gclk,
    input          cmp_arst_l,
@@ -27,7 +29,16 @@ module t1_cmp (
    output [123:0] spc_pcx_data_pa,
    input  [4:0]   pcx_spc_grant_px,
    input          cpx_spc_data_rdy_cx2,
-   input  [144:0] cpx_spc_data_cx2
+   input  [144:0] cpx_spc_data_cx2,
+
+   // hardware TSB TTE read interface (to SoC PCX/L2 target)
+   output         tsb_mem_req,
+   output [35:0]  tsb_mem_addr16,
+   input          tsb_mem_gnt,
+   input          tsb_mem_rvalid,
+   input  [63:0]  tsb_mem_tag,
+   input  [63:0]  tsb_mem_data,
+   output [31:0]  tsb_status
 );
 
    // straps (same as design/sys/iop/rtl/iop_fpga.v)
@@ -63,7 +74,7 @@ module t1_cmp (
    wire       spc_efc_ifuse_data;
    wire       spc_efc_dfuse_data;
 
-   sparc sparc0 (
+   sparc #(.TSB_HW_EN(TSB_HW_EN)) sparc0 (
       .spc_pcx_req_pq        (spc_pcx_req_pq),
       .spc_pcx_atom_pq       (spc_pcx_atom_pq),
       .spc_pcx_data_pa       (spc_pcx_data_pa),
@@ -108,7 +119,14 @@ module t1_cmp (
       .gdbginit_l            (gdbginit_l),
       .cluster_init_done     (cluster_init_done),
       .ctl_scrub_rst_l       (ctl_scrub_rst_l),
-      .ctl_scrub_start       (ctl_scrub_start)
+      .ctl_scrub_start       (ctl_scrub_start),
+      .tsb_mem_req           (tsb_mem_req),
+      .tsb_mem_addr16        (tsb_mem_addr16),
+      .tsb_mem_gnt           (tsb_mem_gnt),
+      .tsb_mem_rvalid        (tsb_mem_rvalid),
+      .tsb_mem_tag           (tsb_mem_tag),
+      .tsb_mem_data          (tsb_mem_data),
+      .tsb_status            (tsb_status)
    );
 
 endmodule

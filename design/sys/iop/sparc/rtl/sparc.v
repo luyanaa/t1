@@ -24,14 +24,17 @@
 `include "tlu.h"
 `include "lsu.h"
 	 
-module sparc (/*AUTOARG*/
+module sparc #(
+   parameter integer TSB_HW_EN = 0
+) (/*AUTOARG*/
    // Outputs
-   spc_pcx_req_pq, spc_pcx_atom_pq, spc_pcx_data_pa, spc_sscan_so, 
+   spc_pcx_req_pq, spc_pcx_atom_pq, spc_pcx_data_pa, tsb_mem_req, tsb_mem_addr16, tsb_status, spc_sscan_so, 
    spc_scanout0, spc_scanout1, tst_ctu_mbist_done, 
    tst_ctu_mbist_fail, spc_efc_ifuse_data, spc_efc_dfuse_data, 
    cluster_init_done,
    // Inputs
    pcx_spc_grant_px, cpx_spc_data_rdy_cx2, cpx_spc_data_cx2, 
+   tsb_mem_gnt, tsb_mem_rvalid, tsb_mem_tag, tsb_mem_data,
    const_cpuid, const_maskid, ctu_tck, ctu_sscan_se, ctu_sscan_snap, 
    ctu_sscan_tid, ctu_tst_mbist_enable, efc_spc_fuse_clk1, 
    efc_spc_fuse_clk2, efc_spc_ifuse_ashift, efc_spc_ifuse_dshift, 
@@ -49,6 +52,13 @@ module sparc (/*AUTOARG*/
    output [4:0]   spc_pcx_req_pq;    // processor to pcx request
    output         spc_pcx_atom_pq;   // processor to pcx atomic request
    output [`PCX_WIDTH-1:0] spc_pcx_data_pa;  // processor to pcx packet
+   output        tsb_mem_req;       // hardware TSB TTE read request
+   output [35:0] tsb_mem_addr16;    // TSB TTE read address (16B units)
+   output [31:0] tsb_status;        // hardware TSB assist status
+   input         tsb_mem_gnt;
+   input         tsb_mem_rvalid;
+   input  [63:0] tsb_mem_tag;
+   input  [63:0] tsb_mem_data;
 
    // shadow scan
    output     spc_sscan_so;         // From ifu of sparc_ifu.v
@@ -198,6 +208,31 @@ module sparc (/*AUTOARG*/
    wire [`CPX_WIDTH-1:0]cpx_spc_data_cx2_buf;   // From buf_cpx of cpx_spc_buf.v
    wire [`CPX_WIDTH-1:0]cpx_spc_data_cx3;       // From ff_cpx of cpx_spc_rpt.v
    wire                 cpx_spc_data_rdy_cx2_buf;// From buf_cpx of cpx_spc_buf.v
+   // hardware TSB miss-assist interconnect
+   wire                 tsb_dtlb_fill_vld;
+   wire [5:0]           tsb_dtlb_fill_idx;
+   wire [58:0]          tsb_dtlb_fill_tag;
+   wire [42:0]          tsb_dtlb_fill_data;
+   wire                 tsb_dtlb_fill_ready;
+   wire                 tsb_itlb_fill_vld;
+   wire [5:0]           tsb_itlb_fill_idx;
+   wire [58:0]          tsb_itlb_fill_tag;
+   wire [42:0]          tsb_itlb_fill_data;
+   wire                 tsb_itlb_fill_ready;
+   wire                 ifu_tlu_immu_real_m;
+   wire [1:0]           ifu_tlu_thrid_m;
+   wire                 lsu_tlu_dmmu_miss_real_g;
+   wire                 tsb_mra_wr_vld;
+   wire [3:0]           tsb_mra_wr_ptr;
+   wire                 tsb_mra_ps0_we;
+   wire                 tsb_mra_ps1_we;
+   wire                 tsb_mra_cfg_we;
+   wire [47:0]          tsb_mra_ps0_data;
+   wire [47:0]          tsb_mra_ps1_data;
+   wire [5:0]           tsb_mra_cfg_data;
+   wire                 tsb_mem_req_i;
+   wire [35:0]          tsb_mem_addr16_i;
+   wire [31:0]          tsb_status_i;
    wire                 cpx_spc_data_rdy_cx3;   // From ff_cpx of cpx_spc_rpt.v
    wire                 exu_ffu_wsr_inst_e;     // From exu of sparc_exu.v
    wire [47:0]          exu_ifu_brpc_e;         // From exu of sparc_exu.v
@@ -1103,7 +1138,15 @@ module sparc (/*AUTOARG*/
                  .tlu_itlb_wr_vld_g     (tlu_itlb_wr_vld_g),
                  .tlu_lsu_pstate_am     (tlu_lsu_pstate_am[3:0]),
                  .tlu_lsu_pstate_priv   (tlu_lsu_pstate_priv[3:0]),
-                 .tlu_lsu_redmode       (tlu_lsu_redmode[3:0]));
+                 .tlu_lsu_redmode       (tlu_lsu_redmode[3:0]),
+                 .ifu_tlu_thrid_m       (ifu_tlu_thrid_m[1:0]),
+                 .ifu_tlu_immu_real_m   (ifu_tlu_immu_real_m),
+                 .tsb_itlb_fill_vld     (tsb_itlb_fill_vld),
+                 .tsb_itlb_fill_idx     (tsb_itlb_fill_idx[5:0]),
+                 .tsb_itlb_fill_tag     (tsb_itlb_fill_tag[58:0]),
+                 .tsb_itlb_fill_data    (tsb_itlb_fill_data[42:0]),
+                 .tsb_itlb_fill_ready   (tsb_itlb_fill_ready)
+);
 
 `else
    
@@ -1438,7 +1481,15 @@ module sparc (/*AUTOARG*/
                  .tlu_itlb_wr_vld_g     (tlu_itlb_wr_vld_g),
                  .tlu_lsu_pstate_am     (tlu_lsu_pstate_am[3:0]),
                  .tlu_lsu_pstate_priv   (tlu_lsu_pstate_priv[3:0]),
-                 .tlu_lsu_redmode       (tlu_lsu_redmode[3:0]));
+                 .tlu_lsu_redmode       (tlu_lsu_redmode[3:0]),
+                 .ifu_tlu_thrid_m       (ifu_tlu_thrid_m[1:0]),
+                 .ifu_tlu_immu_real_m   (ifu_tlu_immu_real_m),
+                 .tsb_itlb_fill_vld     (tsb_itlb_fill_vld),
+                 .tsb_itlb_fill_idx     (tsb_itlb_fill_idx[5:0]),
+                 .tsb_itlb_fill_tag     (tsb_itlb_fill_tag[58:0]),
+                 .tsb_itlb_fill_data    (tsb_itlb_fill_data[42:0]),
+                 .tsb_itlb_fill_ready   (tsb_itlb_fill_ready)
+);
 
 `endif //  `ifdef FPGA_SYN_NO_SPU
    
@@ -1786,7 +1837,14 @@ module sparc (/*AUTOARG*/
            .spu_lsu_ldst_pckt           (124'h0000000000000000000000000000000),
            .exu_lsu_ldst_va_e           (exu_lsu_ldst_va_e[47:0]),
            .exu_lsu_early_va_e          (exu_lsu_early_va_e[10:3]),
-           .ffu_lsu_data                (ffu_lsu_data[80:0])); 
+           .ffu_lsu_data                (ffu_lsu_data[80:0]),
+                 .lsu_tlu_dmmu_miss_real_g    (lsu_tlu_dmmu_miss_real_g),
+           .tsb_dtlb_fill_vld           (tsb_dtlb_fill_vld),
+           .tsb_dtlb_fill_idx           (tsb_dtlb_fill_idx[5:0]),
+           .tsb_dtlb_fill_tag           (tsb_dtlb_fill_tag[58:0]),
+           .tsb_dtlb_fill_data          (tsb_dtlb_fill_data[42:0]),
+           .tsb_dtlb_fill_ready         (tsb_dtlb_fill_ready)
+); 
 
 `else
      
@@ -2131,7 +2189,14 @@ module sparc (/*AUTOARG*/
            .spu_lsu_ldst_pckt           (spu_lsu_ldst_pckt[`PCX_WIDTH-1:0]),
            .exu_lsu_ldst_va_e           (exu_lsu_ldst_va_e[47:0]),
            .exu_lsu_early_va_e          (exu_lsu_early_va_e[10:3]),
-           .ffu_lsu_data                (ffu_lsu_data[80:0])); 
+           .ffu_lsu_data                (ffu_lsu_data[80:0]),
+                 .lsu_tlu_dmmu_miss_real_g    (lsu_tlu_dmmu_miss_real_g),
+           .tsb_dtlb_fill_vld           (tsb_dtlb_fill_vld),
+           .tsb_dtlb_fill_idx           (tsb_dtlb_fill_idx[5:0]),
+           .tsb_dtlb_fill_tag           (tsb_dtlb_fill_tag[58:0]),
+           .tsb_dtlb_fill_data          (tsb_dtlb_fill_data[42:0]),
+           .tsb_dtlb_fill_ready         (tsb_dtlb_fill_ready)
+); 
 
 `endif //  `ifdef FPGA_SYN_NO_SPU
 
@@ -2673,7 +2738,16 @@ sparc_exu exu   (
            .lsu_dsfsr_din_g             (lsu_dsfsr_din_g[23:0]),
            .lsu_dmmu_sfsr_trp_wr        (lsu_dmmu_sfsr_trp_wr[3:0]),
            .lsu_mmu_flush_pipe_w        (lsu_mmu_flush_pipe_w),
-           .exu_lsu_priority_trap_m     (exu_lsu_priority_trap_m));
+           .exu_lsu_priority_trap_m     (exu_lsu_priority_trap_m),
+                 .tsb_mra_wr_vld              (tsb_mra_wr_vld),
+           .tsb_mra_wr_ptr              (tsb_mra_wr_ptr[3:0]),
+           .tsb_mra_ps0_we              (tsb_mra_ps0_we),
+           .tsb_mra_ps1_we              (tsb_mra_ps1_we),
+           .tsb_mra_cfg_we              (tsb_mra_cfg_we),
+           .tsb_mra_ps0_data            (tsb_mra_ps0_data[47:0]),
+           .tsb_mra_ps1_data            (tsb_mra_ps1_data[47:0]),
+           .tsb_mra_cfg_data            (tsb_mra_cfg_data[5:0])
+);
    
 `else
    
@@ -2911,7 +2985,16 @@ sparc_exu exu   (
            .lsu_dsfsr_din_g             (lsu_dsfsr_din_g[23:0]),
            .lsu_dmmu_sfsr_trp_wr        (lsu_dmmu_sfsr_trp_wr[3:0]),
            .lsu_mmu_flush_pipe_w        (lsu_mmu_flush_pipe_w),
-           .exu_lsu_priority_trap_m     (exu_lsu_priority_trap_m));
+           .exu_lsu_priority_trap_m     (exu_lsu_priority_trap_m),
+                 .tsb_mra_wr_vld              (tsb_mra_wr_vld),
+           .tsb_mra_wr_ptr              (tsb_mra_wr_ptr[3:0]),
+           .tsb_mra_ps0_we              (tsb_mra_ps0_we),
+           .tsb_mra_ps1_we              (tsb_mra_ps1_we),
+           .tsb_mra_cfg_we              (tsb_mra_cfg_we),
+           .tsb_mra_ps0_data            (tsb_mra_ps0_data[47:0]),
+           .tsb_mra_ps1_data            (tsb_mra_ps1_data[47:0]),
+           .tsb_mra_cfg_data            (tsb_mra_cfg_data[5:0])
+);
 
 `endif //  `ifdef FPGA_SYN_NO_SPU
 
@@ -3387,6 +3470,93 @@ sparc_exu exu   (
                                .grst_l  (cmp_grst_l),            // Templated
                                .se      (se),
                                .si      (scan0_6));               // Templated
+
+   // ----------------------------------------------------------------
+   // Hardware TSB miss assist (optional per parameter; default off)
+   // ----------------------------------------------------------------
+   generate
+      if (TSB_HW_EN != 0) begin : g_tsb_hw
+   // D-side miss VA/thread aligned to G stage, I-side context mux
+   reg [47:0] tsb_va_e1, tsb_va_e2;
+   reg [1:0]  tsb_tid_d1, tsb_tid_d2, tsb_tid_d3;
+   always @(posedge rclk) begin
+      tsb_va_e1  <= exu_lsu_ldst_va_e[47:0];
+      tsb_va_e2  <= tsb_va_e1;
+      tsb_tid_d1 <= lsu_tlu_thrid_d[1:0];
+      tsb_tid_d2 <= tsb_tid_d1;
+      tsb_tid_d3 <= tsb_tid_d2;
+   end
+   wire [47:0] tsb_dmmu_va_g = tsb_va_e2;
+   wire [1:0]  tsb_dmmu_tid_g = tsb_tid_d3;
+   wire [47:0] tsb_immu_va_m = ifu_tlu_pc_m[47:0];
+   wire [12:0] tsb_immu_ctxt_m =
+      (ifu_tlu_thrid_m == 2'd0) ? lsu_t0_pctxt_state :
+      (ifu_tlu_thrid_m == 2'd1) ? lsu_t1_pctxt_state :
+      (ifu_tlu_thrid_m == 2'd2) ? lsu_t2_pctxt_state :
+                                  lsu_t3_pctxt_state;
+
+         assign tsb_mem_req    = tsb_mem_req_i;
+         assign tsb_mem_addr16 = tsb_mem_addr16_i;
+         assign tsb_status     = tsb_status_i;
+
+         t1_tsb_tlu_unit #(.TSB_IDX_W(9)) u_tsb_unit (
+            .clk                (rclk),
+            .rst_l              (spc_grst_l),
+            .mra_wr_vld         (tsb_mra_wr_vld),
+            .mra_wr_ptr         (tsb_mra_wr_ptr),
+            .mra_ps0_we         (tsb_mra_ps0_we),
+            .mra_ps1_we         (tsb_mra_ps1_we),
+            .mra_cfg_we         (tsb_mra_cfg_we),
+            .mra_ps0_data       (tsb_mra_ps0_data),
+            .mra_ps1_data       (tsb_mra_ps1_data),
+            .mra_cfg_data       (tsb_mra_cfg_data),
+            .dmmu_miss_g        (lsu_tlu_dmmu_miss_g),
+            .dmmu_va_g          (tsb_dmmu_va_g),
+            .dmmu_ctxt_m        (lsu_tlu_dside_ctxt_m),
+            .dmmu_real_g        (lsu_tlu_dmmu_miss_real_g),
+            .dmmu_tid_g         (tsb_dmmu_tid_g),
+            .lsu_pid_state0     (lsu_pid_state0),
+            .lsu_pid_state1     (lsu_pid_state1),
+            .lsu_pid_state2     (lsu_pid_state2),
+            .lsu_pid_state3     (lsu_pid_state3),
+            .immu_miss_m        (ifu_tlu_immu_miss_m),
+            .immu_va_m          (tsb_immu_va_m),
+            .immu_ctxt_m        (tsb_immu_ctxt_m),
+            .immu_real_m        (ifu_tlu_immu_real_m),
+            .immu_tid_m         (ifu_tlu_thrid_m),
+            .mem_req            (tsb_mem_req_i),
+            .mem_gnt            (tsb_mem_gnt),
+            .mem_addr16         (tsb_mem_addr16_i),
+            .mem_rvalid         (tsb_mem_rvalid),
+            .mem_tag            (tsb_mem_tag),
+            .mem_data           (tsb_mem_data),
+            .dtlb_fill_vld      (tsb_dtlb_fill_vld),
+            .dtlb_fill_idx      (tsb_dtlb_fill_idx),
+            .dtlb_fill_tag      (tsb_dtlb_fill_tag),
+            .dtlb_fill_data     (tsb_dtlb_fill_data),
+            .dtlb_fill_ready    (tsb_dtlb_fill_ready),
+            .itlb_fill_vld      (tsb_itlb_fill_vld),
+            .itlb_fill_idx      (tsb_itlb_fill_idx),
+            .itlb_fill_tag      (tsb_itlb_fill_tag),
+            .itlb_fill_data     (tsb_itlb_fill_data),
+            .itlb_fill_ready    (tsb_itlb_fill_ready),
+            .tsb_status         (tsb_status_i)
+         );
+      end else begin : g_no_tsb
+         assign tsb_mem_req    = 1'b0;
+         assign tsb_mem_addr16 = 36'd0;
+         assign tsb_status     = 32'd0;
+         assign tsb_dtlb_fill_vld  = 1'b0;
+         assign tsb_dtlb_fill_idx  = 6'd0;
+         assign tsb_dtlb_fill_tag  = 59'd0;
+         assign tsb_dtlb_fill_data = 43'd0;
+         assign tsb_itlb_fill_vld  = 1'b0;
+         assign tsb_itlb_fill_idx  = 6'd0;
+         assign tsb_itlb_fill_tag  = 59'd0;
+         assign tsb_itlb_fill_data = 43'd0;
+      end
+   endgenerate
+
 endmodule // sparc
 
 

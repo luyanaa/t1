@@ -116,6 +116,9 @@ module t1_iob #(
    input          dram_mecc_err_r2,
    input          dram_secc_err_r2,
 
+   // read-only TSB hardware-assist status (0xfff0025000 word 0)
+   input  [31:0]  tsb_status,
+
    // AXI/SoC error status inputs from t1_axi_mem (round 37)
    input          axi_wr_fatal,
    input          axi_wr_retry_event,
@@ -568,7 +571,8 @@ module t1_iob #(
                         (dq_addr[39:12] == 28'hFFF0021) ||
                         (dq_addr[39:12] == 28'hFFF0022) ||
                         (dq_addr[39:12] == 28'hFFF0023) ||
-                        (dq_addr[39:12] == 28'hFFF0024);
+                        (dq_addr[39:12] == 28'hFFF0024) ||
+                        (dq_addr[39:12] == 28'hFFF0025);
    // STQ_RQ is a 16B store carried as two 8B PCX packets; PCX P=10 is
    // the first half at the 16B-aligned base, P=01 the second half at +8.
    // P=00 keeps the legacy single 8B store at the given address.
@@ -965,6 +969,12 @@ module t1_iob #(
             3'd5:    rd_data0 = {48'b0, thr_sent_cnt};
             default: rd_data0 = 64'b0;
          endcase
+      end else if ((rd_waddr0_q[39:12] == 28'hFFF0025) &&
+                   (rd_waddr0_q[11:6] == 6'b0)) begin
+         case (rd_waddr0_q[5:3])
+            3'd0:    rd_data0 = {32'b0, tsb_status};
+            default: rd_data0 = 64'b0;
+         endcase
       end
    end
 
@@ -1010,6 +1020,12 @@ module t1_iob #(
             3'd4:    rd_data1 = {59'b0, thr_last_valid, thr_last_tid,
                                  thr_last_type};
             3'd5:    rd_data1 = {48'b0, thr_sent_cnt};
+            default: rd_data1 = 64'b0;
+         endcase
+      end else if ((rd_waddr1_q[39:12] == 28'hFFF0025) &&
+                   (rd_waddr1_q[11:6] == 6'b0)) begin
+         case (rd_waddr1_q[5:3])
+            3'd0:    rd_data1 = {32'b0, tsb_status};
             default: rd_data1 = 64'b0;
          endcase
       end

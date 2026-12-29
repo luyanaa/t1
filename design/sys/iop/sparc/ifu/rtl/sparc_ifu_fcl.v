@@ -58,7 +58,7 @@ module sparc_ifu_fcl(/*AUTOARG*/
    ifu_tlu_inst_vld_m, ifu_exu_inst_vld_e, ifu_exu_inst_vld_w, 
    ifu_spu_inst_vld_w, ifu_tlu_inst_vld_w, ifu_tlu_flush_w, 
    ifu_tlu_flush_m, fcl_swl_int_activate_i3, fcl_swl_flush_wake_w, 
-   fcl_swl_flush_w, fcl_dcl_regz_e, ifu_tlu_thrid_e, ifu_tlu_thrid_d, 
+   fcl_swl_flush_w, fcl_dcl_regz_e, ifu_tlu_thrid_e, ifu_tlu_thrid_d, ifu_tlu_thrid_m, ifu_tlu_immu_real_m, 
    ifu_tlu_immu_miss_m, ifu_tlu_priv_violtn_m, ifu_tlu_icmiss_e, 
    ifu_tlu_ttype_vld_m, ifu_exu_ttype_vld_m, ifu_mmu_trap_m, 
    ifu_tlu_trap_m, ifu_tlu_ttype_m, ifu_tlu_hwint_m, 
@@ -338,6 +338,8 @@ module sparc_ifu_fcl(/*AUTOARG*/
    // to tlu
    output [1:0] ifu_tlu_thrid_e;
    output [1:0] ifu_tlu_thrid_d;
+   output [1:0] ifu_tlu_thrid_m;
+   output       ifu_tlu_immu_real_m;
 
    output       ifu_tlu_immu_miss_m,
 		            ifu_tlu_priv_violtn_m;
@@ -667,7 +669,8 @@ module sparc_ifu_fcl(/*AUTOARG*/
 		            immu_miss_e,
 //                immu_miss_qual_e,
                 immu_miss_m,
-                addr_real_e;
+                addr_real_e,
+                addr_real_m;
    wire [3:0]   itlb_addr_real_l,
                 itlb_addr_real;
    wire [3:0]   pstate_am_d1;
@@ -2982,6 +2985,13 @@ endgenerate
 
    assign     ifu_tlu_thrid_e[1] = thr_e[3] | thr_e[2];
    assign     ifu_tlu_thrid_e[0] = thr_e[3] | thr_e[1];
+
+   assign     ifu_tlu_thrid_m[1] = thr_m[3] | thr_m[2];
+   assign     ifu_tlu_thrid_m[0] = thr_m[3] | thr_m[1];
+   dff_s_por0 addr_real_stgm (
+       .din (addr_real_e), .q (addr_real_m), .clk (clk), .se (se),
+       .si (), .so ());
+   assign     ifu_tlu_immu_real_m = addr_real_m;
 
    assign thr_match_de = (thr_d[0] & thr_e[0] | 
 			                    thr_d[1] & thr_e[1] | 

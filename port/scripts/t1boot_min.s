@@ -130,6 +130,34 @@ Power_On_Reset:
 
 	! tt 0x03 .. 0xff : unhandled -> FAIL.  Optional ECC diag build routes
 	! tt 0x63 (correcting error) to a shared retry handler in .boot.
+.ifdef SOC_DIAG_TSB_TRAPS
+	! tt 0x03..0x63 unhandled; tt 0x64 fast IMMU miss; tt 0x68 fast DMMU miss.
+	.rept	0x61
+	SLOT_BAD
+	.endr
+	ba	proc_tsb_immu_miss
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	.rept	3
+	SLOT_BAD
+	.endr
+	ba	proc_tsb_dmmu_miss
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	.rept	0x97
+	SLOT_BAD
+	.endr
+.else
 .ifdef SOC_DIAG_ECC_TRAPS
 	.rept	0x60
 	SLOT_BAD
@@ -149,6 +177,7 @@ Power_On_Reset:
 	.rept	0xfd
 	SLOT_BAD
 	.endr
+.endif
 .endif
 
 ! ----------------------------------------------------------------------
@@ -483,6 +512,92 @@ proc_ce_trap:
 	stx	%g6, [%g5]
 	membar	#Sync
 	stxa	%g0, [%g0] 0x4b	! core EE ceen=0: exactly-one CE trap
+	membar	#Sync
+	retry
+	 nop
+.endif
+
+
+.ifdef SOC_DIAG_TSB_TRAPS
+! =====================================================================
+! Hardware TSB miss-assist integration handlers.
+! D fast miss: count, poll the TSB status MMIO register until busy=0,
+! record status, and (if the hardware walker flagged fallback) install a
+! fixed software TLB mapping for the diag fallback page before retry.
+! I fast miss: same poll/record and retry (hit path).
+! Scratch globals %g4-%g7 only; diag avoids those.
+! =====================================================================
+	.align 32
+	.global proc_tsb_dmmu_miss
+proc_tsb_dmmu_miss:
+	set	0x00f0003010, %g4
+	ldx	[%g4], %g5
+	add	%g5, 1, %g5
+	stx	%g5, [%g4]
+	membar	#Sync
+	setx	0xfffffffff0025000, %g4, %g5
+	set	10000, %g6
+tsb_d_poll:
+	ldx	[%g5], %g7
+	andcc	%g7, 1, %g0
+	be	tsb_d_done
+	 nop
+	subcc	%g6, 1, %g6
+	bne	tsb_d_poll
+	 nop
+tsb_d_done:
+	! Distinguish hit status vs fallback status into two dump words.
+	andcc	%g7, 4, %g0
+	bne	tsb_d_store_fb
+	 nop
+	set	0x00f0003000, %g4
+	ba	tsb_d_store
+	 nop
+tsb_d_store_fb:
+	set	0x00f0003008, %g4
+tsb_d_store:
+	stx	%g7, [%g4]
+	membar	#Sync
+	andcc	%g7, 4, %g0
+	be	tsb_d_retry
+	 nop
+	! software fallback for VA 0x04420000 -> PA 0xf0004000 in TLB slot 0x3e
+	set	0x00f0003018, %g4
+	ldx	[%g4], %g6
+	add	%g6, 1, %g6
+	stx	%g6, [%g4]
+	setx	0x0000000004420000, %g4, %g6
+	mov	0x30, %g4
+	stxa	%g6, [%g4] 0x58		! DMMU tag access = VA|ctxt 0
+	setx	0x80000000f0004002, %g4, %g6	! V, 8K, PA 0xf0004000, W
+	mov	0x1f0, %g4		! TLB slot 0x3e << 3
+	stxa	%g6, [%g4] 0x5d		! DTLB indexed data access
+	membar	#Sync
+tsb_d_retry:
+	retry
+	 nop
+
+	.align 32
+	.global proc_tsb_immu_miss
+proc_tsb_immu_miss:
+	set	0x00f0003020, %g4
+	ldx	[%g4], %g5
+	add	%g5, 1, %g5
+	stx	%g5, [%g4]
+	membar	#Sync
+	setx	0xfffffffff0025000, %g4, %g5
+	set	10000, %g6
+tsb_i_poll:
+	ldx	[%g5], %g7
+	andcc	%g7, 1, %g0
+	be	tsb_i_done
+	 nop
+	subcc	%g6, 1, %g6
+	bne	tsb_i_poll
+	 nop
+tsb_i_done:
+	set	0x00f0003028, %g4
+	stx	%g7, [%g4]
 	membar	#Sync
 	retry
 	 nop

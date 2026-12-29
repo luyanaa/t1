@@ -1061,11 +1061,36 @@ H. Post-R41 review acceptance improvements (user review follow-up):
         handshakes serialize in single-outstanding mode.  Unit
         (1000 probes x 4 page sizes + busy-cfg test) and formal PASS;
         docs updated.
-      - [ ] Actual TLU hookup remains open: wire descriptor from
-        software context-config/TSB registers (`tlu_ctxt_cfg_w2`, TSB
-        base/size), one outstanding walk first, then I/D/thread
-        arbitration, permissions, PCX/L2 requester, demap cancel,
-        trap/error fallback, and SMT outstanding state.
+      - [x] First actual TLU hookup (single-outstanding): `t1_tsb_tlu_unit`
+        is instantiated in `sparc.v` under `TSB_HW_EN` (default 0) and
+        snoops the real TLU MRA write port into a 16-entry
+        `{thread,nzctxt,iside}` descriptor shadow.  Real D-side
+        `lsu_tlu_dmmu_miss_g` (with pipelined VA/thread, M context,
+        PID, real bit) and I-side miss ports feed the bridge/walker;
+        ps0 then ps1 are tried sequentially; split/unsupported/missing
+        descriptors and TTE misses fall back to the original software
+        trap path.  Added real PCX LOAD/CPX RET_LOAD requester and
+        L2/sctag target/arbiter (channel 0, FBID 1 while IOB keeps
+        FBID 0), real DTLB/ITLB fill muxes, rotating fill slot starting
+        at `0x3f`, and read-only status MMIO `0xfff0025000` word 0
+        (`busy,last_hit,last_fallback,last_side,last_desc_ok` + 8-bit
+        miss/fallback/hit counters).
+      - [x] `soc_tsb_hw.s` integration diag on the real core
+        (`make -C port soc-tsb-hw`): programs descriptors via ASI
+        0x31/0x33, preloads a T1 software TTE, verifies a real DTLB miss
+        is hardware-walked/filled (first job retry hits, status
+        `0x01000112`, exactly one DMMU trap), then verifies a TTE miss
+        falls back to the software handler with indexed fill and retry
+        (status `0x02010114`, two DMMU traps, one software fill).
+        `make -C port soc-tsb-hw SMT=1` PASS at cycle 7414; default
+        target result and regression results are recorded in
+        `DIAG_STATUS.md`.
+      - [ ] Remaining TSB integration work: trap suppression or hardware
+        auto-retry, explicit core-level ITLB-miss diag, ps1-only and
+        unsupported-size core fallback tests, demap/context-change
+        cancel and locked/used replacement policy, sharing the core's
+        PCX queue/CPX response mux, permissions checks, per-thread/SMT
+        outstanding state, and board-image (`TSB_HW_EN=1`) validation.
 
    5. Next-round route priorities (from user review):
       P0 FPGA platform: actual board power-up/GPIO/external UART;
@@ -1112,10 +1137,14 @@ I. Post-R42 next-round progress (user review direction; started):
      - [x] Unit test `make -C port tsb-tlu-bridge-unit` covers context
        config page-size/base switching, exact address, single-outstanding
        handshake and unsupported-size fallback; added to `regress-unit`.
-     - [ ] Actual TLU integration remains: wire miss request/response into
-       `sparc/tlu`/`lsu` path, connect PCX/L2 TTE requester, permissions/
-       demap/trap fallback, and per-thread state; bridge is not yet
-       instantiated inside `sparc.v`/`tlu.v`.
+     - [x] Superseded by the post-R43 first TLU integration: the bridge
+       is now instantiated in `sparc.v` via `t1_tsb_tlu_unit` under
+       `TSB_HW_EN` (default 0), with real DTLB fill, PCX/L2 TTE
+       requester/target/arbiter, status MMIO and software-trap fallback;
+       see `DIAG_STATUS.md` post-R43 section and section J below.  Still
+       open: trap suppression/auto-retry, demap/locked replacement,
+       permissions, shared PCX/CPX queue, per-thread/SMT outstanding and
+       board-image validation.
 
    - CMP regression:
      - [x] `make -C port regress-cmp` -> exit 0: full-chip DDR/SJM/POR
@@ -1125,3 +1154,39 @@ I. Post-R42 next-round progress (user review direction; started):
        multi-thread diag smoke, FPU unit, L2 model unit PASS.
      - [ ] Exhaustive multi-hour directed sweep (`regress-all` / system
        lanes) remains a separate long-running gate.
+
+J. Post-R43 TSB TLU miss-assist integration (first single-outstanding stage):
+   - [x] `t1_tsb_tlu_unit` instantiated in `sparc.v` (`TSB_HW_EN`, default
+     0), snooping TLU MRA writes into a 16-entry `{thread,nzctxt,iside}`
+     descriptor shadow; real D/I miss inputs; ps0 then ps1; unsupported/
+     missing/split/TTE-miss fallback; read-only status MMIO at
+     PA `0xfff0025000` word 0 (`0x12` hit / `0x14` fallback low bits).
+     Unit reset is tied to `spc_grst_l` (functional + POR cluster reset).
+   - [x] Real PCX LOAD / CPX RET_LOAD requester (`t1_tsb_pcx_requester`),
+     SoC L2 target (`t1_tsb_l2_target`) and channel-0 sctag arbiter
+     (`t1_sctag_arb`, IOB FBID 0 / TSB FBID 1).  Bring-up fixes:
+     requester holds `mem_gnt` through `S_PQ` for the rclk/gclk 10 ps
+     skew; arbiter aligns TSB r0 valid/chunk to the 3-cycle r2 data/ECC
+     stage and pipelines source ID; LSU/IFU hold fill tag/data one extra
+     cycle for the negedge TLB write; `soc-tsb-hw` defines
+     `RTL_ANY_POR_INIT` for translation-on core flops.
+   - [x] Verification PASS: `tsb-walker-unit`, `tsb-tlu-bridge-unit`,
+     `tsb-tlu-unit-unit`, `tsb-pcx-unit` (exit 0); `tsb-walker-formal`
+     `DONE (PASS, rc=0)`; `make -C port soc-tsb-hw` (default SMT4) exit
+     0, `SOC DIAG PASS status cyc=7414 word=1`, dumps
+     `3000=0x01000112` (hit, one miss), `3008=0x02010114` (fallback,
+     one software fill), `3010=2` DMMU traps, `3018=1` fallback;
+     `make -C port soc-sim` still PASS (`status cyc=8715`, `SOC PASS`),
+     `make -C port soc-sim-memimpl` PASS (identical behavioral/FPGA logs),
+     `make -C port soc-fpga-sim` PASS (cold/3 during-boot/2 post-boot
+     resets, `core_edges=26438`), `make -C port soc-ecc-atomic` PASS,
+     `make -C port regress-core` PASS, `make -C port regress-cmp` PASS
+     (`CMP-ENV PASS (full chip + DDR + SJM 4/5 + POR)`),
+     `make -C port soc-lint` PASS.  Exact logs/evidence are in
+     `DIAG_STATUS.md`.
+   - [ ] Remaining: trap suppression/auto-retry, core-level ITLB-miss
+     diag, ps1-only/unsupported-size core tests, demap/context-change
+     cancel + locked/used replacement, shared core PCX queue/CPX mux,
+     permissions and per-thread/SMT outstanding state; board
+     synthesis/P&R/bitstream and physical DDR/PHY/Linux validation are
+     not claimed from this simulation-only integration.

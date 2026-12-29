@@ -125,23 +125,79 @@ module t1_tsb_walker_formal (
       p_mem_data    <= mem_data;
    end
 
+   function [2:0] tte_pgsz;
+      input [63:0] data64;
+      begin
+         tte_pgsz = {data64[48], data64[62:61]};
+      end
+   endfunction
+
    function ref_hit;
       input [63:0] tag64;
+      input [63:0] data64;
+      input [47:0] va;
+      input [12:0] ctxt;
+      reg [2:0] pgsz;
+      reg canon, size_ok, va_ok;
+      begin
+         pgsz = tte_pgsz(data64);
+         canon = (tag64[63:48] == {16{tag64[47]}}) &&
+                 (tag64[47] == va[47]);
+         size_ok = (pgsz == 3'b000) || (pgsz == 3'b001) ||
+                   (pgsz == 3'b011) || (pgsz == 3'b101);
+         case (pgsz)
+            3'b000: va_ok = (tag64[47:13] == va[47:13]);
+            3'b001: va_ok = (tag64[47:16] == va[47:16]);
+            3'b011: va_ok = (tag64[47:22] == va[47:22]);
+            3'b101: va_ok = (tag64[47:28] == va[47:28]);
+            default: va_ok = 1'b0;
+         endcase
+         ref_hit = data64[63] && size_ok && canon &&
+                   (tag64[12:0] == ctxt) && va_ok;
+      end
+   endfunction
+
+   function [58:0] ref_stlb_tag;
+      input [63:0] data64;
       input [47:0] va;
       input [12:0] ctxt;
       input [2:0]  pid;
       input        real_bit;
-      reg [58:0] tag;
+      reg [2:0] pgsz;
+      reg v27, v21, v15;
+      reg [53:0] t;
+      reg par;
       begin
-         tag = tag64[58:0];
-         ref_hit = tag[26] &&
-                   (tag[58:56] == pid) &&
-                   (tag[55] == real_bit) &&
-                   (tag[53:34] == va[47:28]) &&
-                   (!tag[27] || (tag[33:28] == va[27:22])) &&
-                   (!tag[17] || (tag[23:18] == va[21:16])) &&
-                   (!tag[13] || (tag[16:14] == va[15:13])) &&
-                   (real_bit || (tag[12:0] == ctxt));
+         pgsz = tte_pgsz(data64);
+         v27 = (pgsz == 3'b000) || (pgsz == 3'b001) || (pgsz == 3'b011);
+         v21 = (pgsz == 3'b000) || (pgsz == 3'b001);
+         v15 = (pgsz == 3'b000);
+         t = {va[47:28], va[27:22], v27, data64[63], data64[6],
+              1'b1, va[21:16], v21, va[15:13], v15, ctxt};
+         par = ^{pid, real_bit, t[53:27], t[25], t[23:0]};
+         ref_stlb_tag = {pid, real_bit, par, t};
+      end
+   endfunction
+
+   function [42:0] ref_stlb_data;
+      input [63:0] data64;
+      reg [2:0] pgsz;
+      reg v27, v21, v15;
+      reg [41:0] d;
+      reg par;
+      begin
+         pgsz = tte_pgsz(data64);
+         v27 = (pgsz == 3'b000) || (pgsz == 3'b001) || (pgsz == 3'b011);
+         v21 = (pgsz == 3'b000) || (pgsz == 3'b001);
+         v15 = (pgsz == 3'b000);
+         d = {data64[39:28], data64[27:22], ~v27,
+              data64[21:16], ~v21,
+              data64[15:13], ~v15,
+              data64[63], data64[60], data64[59], data64[6],
+              data64[5], data64[4], data64[3], data64[2], data64[1],
+              3'b000};
+         par = ^d;
+         ref_stlb_data = {par, d};
       end
    endfunction
 
@@ -197,8 +253,7 @@ module t1_tsb_walker_formal (
          f_exp_addr <= 36'd0;
       else if (fstate == S_IDLE && req_valid && req_ready)
          f_exp_addr <= f_base16 +
-                       ({27'd0, (va_index(f_pgsz, req_va) ^
-                                req_ctxt[8:0])} &
+                       ({27'd0, va_index(f_pgsz, req_va)} &
                         {27'd0, f_mask});
    end
 
@@ -221,10 +276,11 @@ module t1_tsb_walker_formal (
          if (p_state == S_MWAIT && p_mem_rvalid) begin
             assert (fstate == S_RSP);
             assert (rsp_valid);
-            assert (rsp_tte_tag == p_mem_tag[58:0]);
-            assert (rsp_tte_data == p_mem_data[42:0]);
-            assert (rsp_hit == ref_hit(p_mem_tag, f_va, f_ctxt,
-                                       f_pid, f_real));
+            assert (rsp_tte_tag == ref_stlb_tag(p_mem_data, f_va,
+                                                 f_ctxt, f_pid, f_real));
+            assert (rsp_tte_data == ref_stlb_data(p_mem_data));
+            assert (rsp_hit == ref_hit(p_mem_tag, p_mem_data, f_va,
+                                       f_ctxt));
          end
          if (p_state == S_MWAIT && !p_mem_rvalid) begin
             assert (fstate == S_MWAIT);

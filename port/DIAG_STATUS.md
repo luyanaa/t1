@@ -7609,3 +7609,136 @@ HONEST LIMITS / UNCHANGED NEXT-ROUND ROUTES:
    - `make -C port soc-sim-memimpl` -> exit 0
      (`/tmp/opencode/r42_soc_sim_memimpl.log`): behavioral and FPGA
      memory-model logs identical; `SOC MEM_IMPL PASS`.
+
+
+=== POST-R43: HARDWARE TSB TLU MISS ASSIST — REAL-CORE SINGLE-OUTSTANDING INTEGRATION ===
+
+1. Implementation (default `TSB_HW_EN=0`; board/default software MMU path unchanged)
+   - `t1_tsb_tlu_unit.v` is instantiated in `sparc.v` and snoops the real
+     TLU MRA write port (`mra_wr_vld/wr_ptr/byte_wen/wdata`) into a 16-entry
+     shadow indexed by `{thread, nzctxt, iside}` storing ps0/ps1 TSB base and
+     6-bit context-config.  This is the software-programmed descriptor
+     source; page size is never derived from the miss VA.  Reset uses the
+     core-wide functional/POR cluster reset `spc_grst_l` so functional/hot
+     reset clears the shadow with the TLU state.
+   - D-side `lsu_tlu_dmmu_miss_g` feeds the unit with E-stage VA pipelined to
+     G, delayed M context, per-thread PID, real bit and thread id; I-side
+     `ifu_tlu_immu_miss_m` feeds it with `ifu_tlu_pc_m`, selected primary
+     context, PID, real bit and thread id.  One miss is outstanding; ps0 is
+     tried then ps1 sequentially; missing/split/unsupported descriptors or a
+     TTE miss complete with fallback for the normal T1 software trap handler.
+   - Added `t1_tsb_pcx_requester.v` (real PCX LOAD PQ/PA packet and CPX
+     RET_LOAD consumption), `t1_tsb_l2_target.v` (L2 64B line read, 16B TTE
+     chunk extraction, UE -> zero response -> walker miss/fallback), and
+     `t1_sctag_arb.v` (channel-0 sctag arbiter IOB FBID 0 / TSB FBID 1).
+     A walker hit fills the real DTLB/ITLB through muxes in
+     `lsu.v`/`sparc_ifu.v` gated by no-software-access; rotating fill slot
+     starts at `0x3f`.  Read-only status MMIO at PA `0xfff0025000` word 0
+     (`0xfff0025000`..`0xfff0025fff` decode in `t1_iob.v`) returns
+     `{miss_count, fallback_count, hit_count, 3'b0, last_desc_ok,
+     last_side, last_fallback, last_hit, busy}`.
+   - Real-core bring-up fixes found during integration:
+     * `t1_tsb_pcx_requester` holds `mem_gnt` through `S_PQ` to survive the
+       cluster `rclk` = `gclk` + 10ps model (a one-gclk-cycle combinational
+       grant was missed by the walker's rclk edge).
+     * `t1_sctag_arb` delays TSB `data_vld_r0`/chunk_id by 3 cycles to align
+       with the r2 data/ECC stage of `t1_l2mem_axi_ch`, and pipelines the
+       source FBID for r2 ECC attribution (IOB keeps its internal 3-cycle
+       dv/chunk alignment).
+     * `bw_r_tlb` captures wr_vld/index on posedge but writes tag/data RAMs
+       on the following negedge from live inputs; LSU/IFU fill muxes hold the
+       fill tag/data selection one cycle past `fill_eff` so the negedge write
+       gets the walker result rather than stale TLU tag/data.  Software
+       write-select gating avoids overlapping a held fill with a software
+       write; IFU soft-busy also covers pending `tlu_itlb_wr_vld_g` /
+       `tlu_itlb_rw_index_vld_g`.
+     * The translation-on SoC test (`soc-tsb-hw`) compiles with
+       `-DRTL_ANY_POR_INIT` in addition to `-DRTL_FF_POR_INIT`: the
+       `dff_s_por0` core flops (`true_hpstate`, trap/PC state, etc.)
+       otherwise start X in Icarus and poison translated fetches.  This
+       models POR/FPGA initial value 0 and does not alter synthesizable RTL.
+   - `soc_tsb_hw.s` integration diag: programs D zero-context ps0 TSB base
+     (`ASI 0x31`) and context config (`ASI 0x33`), preloads a T1 sun4r
+     software TTE at PA `0xf0000080` (index 0x08) mapping VA `0x04410000` ->
+     PA `0xf0002000`, enables translation, and hits VA1 in real core code.
+     The software trap handler polls status MMIO and retries.  Phase 2 loads
+     VA2 `0x04420000` with no TTE, verifies hardware fallback, software TSBM
+     insert (`ASI 0x58/0x5d` slot `0x3e`), retry and data.
+
+2. Verification evidence (unit + formal + real core)
+   - `make -C port tsb-walker-unit tsb-tlu-bridge-unit tsb-tlu-unit-unit
+     tsb-pcx-unit` -> exit 0 (`/tmp/opencode/r44_tsb_units.log`):
+       `TSB WALKER PASS: 1000 random T1 software-TTE probes across all descriptor page sizes match reference MMU; protocol/backpressure OK`
+       `TSB TLU BRIDGE PASS: TLU context-config/TSB base-size descriptor wiring + single outstanding walk + fallback gating`
+       `TSB TLU UNIT PASS: MRA shadow + D/I miss + fill/status handshake`
+       `TSB PCX PASS: PCX PQ/PA requester + L2 target + CPX RET_LOAD OK`
+   - `make -C port tsb-walker-formal` -> exit 0
+     (`/tmp/opencode/r44b_tsb_formal.log`): `DONE (PASS, rc=0)`.
+   - `make -C port soc-tsb-hw` (default SMT4) -> exit 0
+     (`/tmp/opencode/r44b_soc_tsb_hw.log`):
+       `TB: DUMP addr=00f0003000 data=0000000001000112` (last hit status:
+        miss_count=1, fallback=0, hit=1, low 5 bits 0x12)
+       `TB: DUMP addr=00f0003008 data=0000000002010114` (fallback status:
+        miss_count=2, fallback=1, hit=1, low 5 bits 0x14)
+       `TB: DUMP addr=00f0003010 data=0000000000000002` (exactly 2 DMMU traps)
+       `TB: DUMP addr=00f0003018 data=0000000000000001` (exactly 1 software fallback)
+       `SOC DIAG PASS status cyc=7414 word=0000000000000001`
+     Same result with `make -C port soc-tsb-hw SMT=1` -> exit 0
+     (`/tmp/opencode/r44_soc_tsb_hw_smt1.log`: `SOC DIAG PASS status cyc=7414`)
+     and with `make -C port soc-tsb-hw SMT=1 MEM_IMPL=fpga` -> exit 0
+     (`/tmp/opencode/r44b_soc_tsb_hw_fpga.log`): same dumps and PASS.
+   - `make -C port soc-sim` (default TSB_HW_EN=0 regression) -> exit 0
+     (`/tmp/opencode/r44b_soc_sim.log`): `status cyc=8715 tid=0 word=1`,
+     `TB: PASS status cyc=8736 ar=3 aw=2 wbeat=8 wlast=2 rbeat=12 rlast=3 b=2 dram_word=112233aa55667788`,
+     `SOC PASS: boot + UART + timer + DRAM/AXI + IRQ verified`; same run
+     rebuilt and passed `soc-xport` (`XPORT PASS`), `soc-err` (`ERR TEST
+     PASS`), `uart-cdc-unit` (`UART CDC PASS`) and `axi-ecc-policy-unit`
+     (`AXI ECC POLICY PASS`).
+   - `make -C port soc-sim-memimpl` -> exit 0
+     (`/tmp/opencode/r44b_soc_sim_memimpl.log`): behavioral and FPGA
+     memory-model full-SoC logs match; `status cyc=8715 word=1`,
+     `SOC PASS: boot + UART + timer + DRAM/AXI + IRQ verified`,
+     `SOC MEM_IMPL PASS (behavioral and fpga memory models produce
+     identical Boot ROM transaction scoreboard)`.
+   - `make -C port soc-ecc-atomic` (re-run after core RTL changes) -> exit 0
+     (`/tmp/opencode/r44b_soc_ecc_atomic.log`): CE CAS real-core diag PASS
+     (`SOC DIAG PASS status cyc=3333 word=1`), `AW_WATCH count=1
+     expected=1`, `AR_WATCH count=2 expected=2`,
+     `DUMP 0500=1`, `0508=1122334555667788` (raw CAS rd),
+     `0510=0` (ce_count clear), `0518=0123456789abcdef` (final memory).
+   - `make -C port soc-fpga-sim` (board wrapper, TSB_HW_EN default 0) ->
+     exit 0 (`/tmp/opencode/r44b_soc_fpga_sim.log`):
+     `SOC FPGA TOP PASS: cold/hot/post-boot/repeated reset checks +
+     GPIO/UART pin checks passed; final boot LED lit led=110111`
+     (cold boot, 3 during-boot reset phases, 2 post-boot hot resets all
+     re-booted to PASS; log shows `core_edges=26438`).
+   - `make -C port regress-core` -> exit 0
+     (`/tmp/opencode/r44b_regress_core.log`): smoke Icarus+Verilator,
+     4-thread `mt_boot_smoke` (`DIAG PASS: good trap,
+     thread_status=000000000000000f`), `FPU-UNIT PASS: 5 operations`,
+     `L2MEM TB PASS`, ending `REGRESSION PASS (core: smoke x2 simulators +
+     multi-thread diag + FPU unit + L2 model unit)`.
+   - `make -C port soc-lint` -> exit 0
+     (`/tmp/opencode/r44b_soc_lint.log`): `SOC LINT PASS (hierarchy
+     t1_soc_top; proc/opt/check t1_iob, t1_axi_mem)`.
+   - `make -C port regress-cmp` -> exit 0
+     (`/tmp/opencode/r44b_regress_cmp.log`):
+     `[cmp_top_env] CMP-ENV SMOKE END at 20000000 - elaborate+reset+SJM OK`,
+     `CMP-ENV PASS (full chip + DDR + SJM 4/5 + POR)`,
+     `REGRESSION PASS (cmp: full chip + DDR + SJM 4/5 + POR)`.
+
+3. Scope honesty / remaining items
+   - This is the first single-outstanding integration stage: traps are NOT
+     suppressed and the normal T1 software trap handler performs polling and
+     `retry`; hardware auto-retry, trap suppression, explicit core-level ITLB
+     miss diag, ps1-only/unsupported-size core tests, demap/context-change
+     cancel and locked/used victim replacement remain open.
+   - The PCX requester uses real PCX LOAD/CPX RET_LOAD packet formats and the
+     real channel-0 L2/sctag path (FBID 1), but uses bank 0 and a dedicated
+     target/arbiter rather than sharing the core's PCX queue/CPX response
+     mux; per-thread/SMT outstanding state and permissions checks remain open.
+   - No physical board is available: power-up/external UART/GPIO/reset-phase
+     acceptance, real DDR/PHY and payload-loader validation remain
+     hardware-dependent P0 items.  The board wrapper/bitstream was not
+     re-synthesized after this core/SoC RTL change in this pass; default
+     `TSB_HW_EN=0` simulation regression passed as recorded above.
