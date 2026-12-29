@@ -67,13 +67,20 @@
 //     Partial writes are translated to big-endian byte-lane enables;
 //     aligned stx writes behave like ordinary 64-bit register writes.
 //   * Round 37 IRQ / error controller at PA 0xfff0023000: IRQ_STATUS,
-//     IRQ_ENABLE, IRQ_SENT, ERR_STATUS, ERR_MASK, ERR_CLEAR (details at
-//     the declaration below).  Timer pending and UART rx_valid are
-//     level sources; each assertion delivers one CPX hardware-interrupt
-//     packet (INT_RET type 00, thread 0, vectors 16/17/18) when enabled.
-//     Recoverable errors latch in ERR_STATUS and can raise the error
-//     interrupt via ERR_MASK; unrecoverable IOB/AXI fatal conditions
-//     remain explicit fail-stop (soc_fatal) with no auto-reset.
+//     IRQ_ENABLE, IRQ_SENT, ERR_STATUS, ERR_MASK, ERR_CLEAR, IRQ_TARGET
+//     (details at the declaration below).  Timer pending and UART
+//     rx_valid are level sources; each assertion delivers one CPX
+//     hardware-interrupt packet (INT_RET type 00, target IRQ_TARGET
+//     tid (default 0), vectors 16/17/18) when enabled.  Recoverable
+//     errors latch in ERR_STATUS and can raise the error interrupt via
+//     ERR_MASK; unrecoverable IOB/AXI fatal conditions remain explicit
+//     fail-stop (soc_fatal) with no auto-reset.
+//   * Round 39 thread control at PA 0xfff0024000: software can queue
+//     CPX INT_RET reset (type 01), wake/resume (type 11) and nuke/idle
+//     (type 10) packets for threads 0..3.  One packet is emitted per
+//     idle responder cycle (priority reset > wake > nuke > interrupt);
+//     pending bits clear when delivered and a saturating sent counter
+//     plus last-delivered register let firmware observe completion.
 // =====================================================================
 
 module t1_iob (
@@ -518,6 +525,22 @@ module t1_iob (
       end
    endfunction
 
+   // CPX INT_RET thread-control packet (type 01 reset, 10 nuke/idle,
+   // 11 wake/resume).  tid goes in both target fields, cpuid 0, vector 0.
+   function [144:0] thr_pkt;
+      input [1:0] tid;
+      input [1:0] typ;
+      begin
+         thr_pkt           = 145'b0;
+         thr_pkt[144]      = 1'b1;
+         thr_pkt[143:140]  = RET_INT;
+         thr_pkt[135:134]  = tid;
+         thr_pkt[17:16]    = typ;
+         thr_pkt[12:10]    = 3'b000; // cpuid 0
+         thr_pkt[9:8]      = tid;
+      end
+   endfunction
+
    // ----------------------------------------------------------------
    // Queue decode and side-effect decode (all combinational)
    // ----------------------------------------------------------------
@@ -540,7 +563,8 @@ module t1_iob (
                         (dq_addr[39:12] == 28'hFFF0020) ||
                         (dq_addr[39:12] == 28'hFFF0021) ||
                         (dq_addr[39:12] == 28'hFFF0022) ||
-                        (dq_addr[39:12] == 28'hFFF0023);
+                        (dq_addr[39:12] == 28'hFFF0023) ||
+                        (dq_addr[39:12] == 28'hFFF0024);
    // STQ_RQ is a 16B store carried as two 8B PCX packets; PCX P=10 is
    // the first half at the 16B-aligned base, P=01 the second half at +8.
    // P=00 keeps the legacy single 8B store at the given address.
@@ -678,7 +702,7 @@ module t1_iob (
    );
 
    // ----------------------------------------------------------------
-   // Round 37 interrupt / error controller
+   // Round 37 interrupt / error controller + round 39 thread control
    //   MMIO page 0xfff0023000:
    //     word 0 IRQ_STATUS R {err_req, uart_irq, timer_irq}
    //     word 1 IRQ_ENABLE RW [2:0]
@@ -688,17 +712,37 @@ module t1_iob (
    //       4 AXI addr_err, 5 AXI proto_err, 6 IOB fatal, 7 unmapped RED
    //     word 4 ERR_MASK   RW [7:0] -> error interrupt source bit2
    //     word 5 ERR_CLEAR  W1C [7:0]
-   //   Hardware interrupt packet: CPX INT_RET type 00, thread 0, vector
-   //   VEC_TIMER/VEC_UART/VEC_ERROR.  Error status and IRQ status are
-   //   reported even when interrupts are masked; fatal (bit6 / axi fatal)
-   //   is an explicit fail-stop halt request (soc_fatal) with no auto-
-   //   reset while the IOB responder is wedged.
+   //     word 6 IRQ_TARGET RW [1:0] target thread id (default 0)
+   //   Hardware interrupt packet: CPX INT_RET type 00, target
+   //   IRQ_TARGET, vector VEC_TIMER/VEC_UART/VEC_ERROR.  Error status
+   //   and IRQ status are reported even when interrupts are masked;
+   //   fatal (bit6 / axi fatal) is an explicit fail-stop halt request
+   //   (soc_fatal) with no auto-reset while the IOB responder is wedged.
+   //
+   //   MMIO page 0xfff0024000 (round 39 thread control):
+   //     word 0 THREAD_RESET W [3:0] queue reset (type 01), R pending
+   //     word 1 THREAD_WAKE  W [3:0] queue resume/wake (type 11), R pending
+   //     word 2 THREAD_NUKE  W [3:0] queue nuke/idle (type 10), R pending
+   //     word 3 THREAD_PENDING R {nuke[3:0], wake[3:0], reset[3:0]}
+   //     word 4 THREAD_LAST  R {59'b0, last_valid, last_tid[1:0], last_type[1:0]}
+   //     word 5 THREAD_SENT  R [15:0] delivered count (saturating)
+   //   Delivery order reset > wake > nuke > hardware interrupt, one
+   //   packet per idle responder cycle, only after boot reset packet.
    // ----------------------------------------------------------------
    reg [2:0] irq_en;
    reg [2:0] irq_sent;
    reg [7:0] err_status;
    reg [7:0] err_mask;
+   reg [1:0] irq_tid;
    reg       irq_offer_q;
+
+   reg [3:0] thr_rst_pend;
+   reg [3:0] thr_wake_pend;
+   reg [3:0] thr_nuke_pend;
+   reg [15:0] thr_sent_cnt;
+   reg       thr_last_valid;
+   reg [1:0] thr_last_type;
+   reg [1:0] thr_last_tid;
 
    wire        err_irq_req = |(err_status & err_mask);
    wire [2:0]  irq_src     = {err_irq_req, uart_irq, timer_irq};
@@ -711,23 +755,68 @@ module t1_iob (
    wire        irq_page_dq = (dq_addr[39:12] == 28'hFFF0023) &&
                              (dq_addr[11:6] == 6'b0);
    wire        irq_wr      = dq_store && irq_page_dq;
+   wire        thr_page_dq = (dq_addr[39:12] == 28'hFFF0024) &&
+                             (dq_addr[11:6] == 6'b0);
+   wire        thr_wr      = dq_store && thr_page_dq;
    wire        dram_ce_evt = dv3 && dram_secc_err_r2;
    wire        dram_ue_evt = dv3 && dram_mecc_err_r2;
    wire        red_unmapped_ld_evt =
                      deq && !dq_addr_dram && !dq_red_mapped &&
                      ((dq_rq == RQ_LOAD) || (dq_rq == RQ_IMISS));
-   wire        irq_offer = rst_l && boot_done && (rsp_state == R_IDLE) &&
-                           !boot_pend && !deq && irq_any && !irq_offer_q;
-   wire [144:0] irq_pkt  = hwint_pkt(2'd0, irq_vec);
+
+   // Thread command selection: lowest thread id in the highest-priority
+   // nonempty class.  Encoded combinationally from the pending vectors.
+   reg [1:0] tcmd_type;
+   reg [1:0] tcmd_tid;
+   always @* begin
+      tcmd_type = 2'b01;
+      tcmd_tid  = 2'd0;
+      if (|thr_rst_pend) begin
+         tcmd_type = 2'b01;
+         if (thr_rst_pend[0])      tcmd_tid = 2'd0;
+         else if (thr_rst_pend[1]) tcmd_tid = 2'd1;
+         else if (thr_rst_pend[2]) tcmd_tid = 2'd2;
+         else                      tcmd_tid = 2'd3;
+      end else if (|thr_wake_pend) begin
+         tcmd_type = 2'b11;
+         if (thr_wake_pend[0])      tcmd_tid = 2'd0;
+         else if (thr_wake_pend[1]) tcmd_tid = 2'd1;
+         else if (thr_wake_pend[2]) tcmd_tid = 2'd2;
+         else                       tcmd_tid = 2'd3;
+      end else if (|thr_nuke_pend) begin
+         tcmd_type = 2'b10;
+         if (thr_nuke_pend[0])      tcmd_tid = 2'd0;
+         else if (thr_nuke_pend[1]) tcmd_tid = 2'd1;
+         else if (thr_nuke_pend[2]) tcmd_tid = 2'd2;
+         else                       tcmd_tid = 2'd3;
+      end
+   end
+
+   wire tcmd_any = (|thr_rst_pend) | (|thr_wake_pend) | (|thr_nuke_pend);
+   wire tcmd_offer = rst_l && boot_done && (rsp_state == R_IDLE) &&
+                     !boot_pend && !deq && tcmd_any;
+   wire irq_offer = rst_l && boot_done && (rsp_state == R_IDLE) &&
+                    !boot_pend && !deq && irq_any && !irq_offer_q &&
+                    !tcmd_any;
+   wire [144:0] irq_pkt  = hwint_pkt(irq_tid, irq_vec);
+   wire [144:0] tcmd_pkt = thr_pkt(tcmd_tid, tcmd_type);
 
    integer irq_i;
    always @(posedge clk or negedge rst_l) begin
       if (!rst_l) begin
-         irq_en      <= 3'd0;
-         irq_sent    <= 3'd0;
-         err_status  <= 8'd0;
-         err_mask    <= 8'd0;
-         irq_offer_q <= 1'b0;
+         irq_en         <= 3'd0;
+         irq_sent       <= 3'd0;
+         err_status     <= 8'd0;
+         err_mask       <= 8'd0;
+         irq_tid        <= 2'd0;
+         irq_offer_q    <= 1'b0;
+         thr_rst_pend   <= 4'd0;
+         thr_wake_pend  <= 4'd0;
+         thr_nuke_pend  <= 4'd0;
+         thr_sent_cnt   <= 16'd0;
+         thr_last_valid <= 1'b0;
+         thr_last_type  <= 2'd0;
+         thr_last_tid   <= 2'd0;
       end else begin
          irq_offer_q <= irq_offer;
          for (irq_i = 0; irq_i < 3; irq_i = irq_i + 1)
@@ -750,8 +839,32 @@ module t1_iob (
                   if (dq_mmio[6]) err_status[6] <= 1'b0;
                   if (dq_mmio[7]) err_status[7] <= 1'b0;
                end
+               3'd6: irq_tid <= dq_mmio[1:0];
                default: ;
             endcase
+         end
+
+         // Thread command queue writes (after boot reset is retired).
+         if (thr_wr && dq_mmio[71] && boot_done) begin
+            case (dq_addr[5:3])
+               3'd0: thr_rst_pend  <= thr_rst_pend  | dq_mmio[3:0];
+               3'd1: thr_wake_pend <= thr_wake_pend | dq_mmio[3:0];
+               3'd2: thr_nuke_pend <= thr_nuke_pend | dq_mmio[3:0];
+               default: ;
+            endcase
+         end
+         if (tcmd_offer) begin
+            if (tcmd_type == 2'b01)
+               thr_rst_pend[tcmd_tid] <= 1'b0;
+            else if (tcmd_type == 2'b11)
+               thr_wake_pend[tcmd_tid] <= 1'b0;
+            else
+               thr_nuke_pend[tcmd_tid] <= 1'b0;
+            if (thr_sent_cnt != 16'hffff)
+               thr_sent_cnt <= thr_sent_cnt + 16'd1;
+            thr_last_valid <= 1'b1;
+            thr_last_type  <= tcmd_type;
+            thr_last_tid   <= tcmd_tid;
          end
 
          // sticky system-error capture (wins over same-cycle W1C)
@@ -832,6 +945,20 @@ module t1_iob (
             3'd2:    rd_data0 = {61'b0, irq_sent};
             3'd3:    rd_data0 = {56'b0, err_status};
             3'd4:    rd_data0 = {56'b0, err_mask};
+            3'd6:    rd_data0 = {62'b0, irq_tid};
+            default: rd_data0 = 64'b0;
+         endcase
+      end else if ((rd_waddr0_q[39:12] == 28'hFFF0024) &&
+                   (rd_waddr0_q[11:6] == 6'b0)) begin
+         case (rd_waddr0_q[5:3])
+            3'd0:    rd_data0 = {60'b0, thr_rst_pend};
+            3'd1:    rd_data0 = {60'b0, thr_wake_pend};
+            3'd2:    rd_data0 = {60'b0, thr_nuke_pend};
+            3'd3:    rd_data0 = {52'b0, thr_nuke_pend, thr_wake_pend,
+                                 thr_rst_pend};
+            3'd4:    rd_data0 = {59'b0, thr_last_valid, thr_last_tid,
+                                 thr_last_type};
+            3'd5:    rd_data0 = {48'b0, thr_sent_cnt};
             default: rd_data0 = 64'b0;
          endcase
       end
@@ -865,6 +992,20 @@ module t1_iob (
             3'd2:    rd_data1 = {61'b0, irq_sent};
             3'd3:    rd_data1 = {56'b0, err_status};
             3'd4:    rd_data1 = {56'b0, err_mask};
+            3'd6:    rd_data1 = {62'b0, irq_tid};
+            default: rd_data1 = 64'b0;
+         endcase
+      end else if ((rd_waddr1_q[39:12] == 28'hFFF0024) &&
+                   (rd_waddr1_q[11:6] == 6'b0)) begin
+         case (rd_waddr1_q[5:3])
+            3'd0:    rd_data1 = {60'b0, thr_rst_pend};
+            3'd1:    rd_data1 = {60'b0, thr_wake_pend};
+            3'd2:    rd_data1 = {60'b0, thr_nuke_pend};
+            3'd3:    rd_data1 = {52'b0, thr_nuke_pend, thr_wake_pend,
+                                 thr_rst_pend};
+            3'd4:    rd_data1 = {59'b0, thr_last_valid, thr_last_tid,
+                                 thr_last_type};
+            3'd5:    rd_data1 = {48'b0, thr_sent_cnt};
             default: rd_data1 = 64'b0;
          endcase
       end
@@ -915,6 +1056,9 @@ module t1_iob (
       if (boot_pend && (rsp_state == R_IDLE)) begin
          cpx_rdy  = 1'b1;
          cpx_data = rst_pkt(boot_tid);
+      end else if (tcmd_offer) begin
+         cpx_rdy  = 1'b1;
+         cpx_data = tcmd_pkt;
       end else if (irq_offer) begin
          cpx_rdy  = 1'b1;
          cpx_data = irq_pkt;

@@ -111,6 +111,7 @@ ASIC_DIR := $(ROOT)/port/asic
 	fpga-flist fpga-sim fpga-synth fpga-pnr fpga-bitstream fpga fpga-smoke \
 	soc-boot soc-rom soc-sim soc-sim-memimpl soc-xport soc-err soc-diags soc-lint soc-synth \
 	soc-pnr soc-bitstream soc-fpga soc-fpga-sim soc-flist \
+	soc-fw-sim soc-mt-sim \
 	uart-cdc-unit axi-ecc-policy-unit \
 	sram-autodiff \
 	asic-smoke asic-config asic-synth \
@@ -1621,6 +1622,76 @@ soc-fpga-sim: $(BUILD)/tb_soc_fpga_top.vvp
 	@grep -q "SOC FPGA TOP PASS" $(BUILD)/soc_fpga_sim.log || \
 		{ cat $(BUILD)/soc_fpga_sim.log; exit 1; }
 	@cat $(BUILD)/soc_fpga_sim.log
+
+# ---------------------------------------------------------------
+# Round 39: firmware console / boot-handoff + multithread reset/wake
+# ---------------------------------------------------------------
+SOC_CORE_SRCS := $(filter-out port/rtl/t1_boot_rom.v,$(SOC_SRCS))
+
+$(BUILD)/soc_fw/preload.txt: $(ROOT)/port/tb/soc_fw_payload.s \
+		$(ROOT)/port/scripts/soc_fw_build.py \
+		$(ROOT)/port/scripts/soc_fw_payload.ld
+	@mkdir -p $(BUILD)/soc_fw
+	$(PYTHON) $(ROOT)/port/scripts/soc_fw_build.py \
+		$(ROOT)/port/tb/soc_fw_payload.s $(BUILD)/soc_fw
+
+$(BUILD)/tb_soc_fw.vvp: $(BUILD)/core1_rtl.f $(addprefix $(ROOT)/,$(SOC_SRCS)) \
+		$(ROOT)/port/env/axi_sram_model.v $(ROOT)/port/tb/tb_soc_fw.v
+	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s tb_soc_fw $(SIM_DEFS) \
+		-f $(BUILD)/core1_rtl.f \
+		$(SOC_SRCS) port/env/axi_sram_model.v port/tb/tb_soc_fw.v \
+		-o $@
+
+soc-fw-sim: $(BUILD)/tb_soc_fw.vvp $(BUILD)/soc_fw/preload.txt soc-rom
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_soc_fw.vvp \
+		+preload=$(BUILD)/soc_fw/preload.txt \
+		> $(BUILD)/soc_fw_sim.log 2>&1 || \
+		{ cat $(BUILD)/soc_fw_sim.log; exit 1; }
+	@grep -q "T1FW" $(BUILD)/soc_fw_sim.log || \
+		{ cat $(BUILD)/soc_fw_sim.log; exit 1; }
+	@grep -q "help status version boot" $(BUILD)/soc_fw_sim.log || \
+		{ cat $(BUILD)/soc_fw_sim.log; exit 1; }
+	@grep -q "fw v0.1" $(BUILD)/soc_fw_sim.log || \
+		{ cat $(BUILD)/soc_fw_sim.log; exit 1; }
+	@grep -q "unknown" $(BUILD)/soc_fw_sim.log || \
+		{ cat $(BUILD)/soc_fw_sim.log; exit 1; }
+	@grep -q "boot bad" $(BUILD)/soc_fw_sim.log || \
+		{ cat $(BUILD)/soc_fw_sim.log; exit 1; }
+	@grep -q "boot ok" $(BUILD)/soc_fw_sim.log || \
+		{ cat $(BUILD)/soc_fw_sim.log; exit 1; }
+	@grep -q "SOC FW BOOT PASS" $(BUILD)/soc_fw_sim.log || \
+		{ cat $(BUILD)/soc_fw_sim.log; exit 1; }
+	@grep -q "SOC FW PASS" $(BUILD)/soc_fw_sim.log || \
+		{ cat $(BUILD)/soc_fw_sim.log; exit 1; }
+	@tail -4 $(BUILD)/soc_fw_sim.log
+
+$(BUILD)/soc_mt/t1_boot_rom.v: $(ROOT)/port/scripts/soc_mt_boot.s \
+		$(ROOT)/port/scripts/soc_boot.ld $(ROOT)/port/scripts/diag2hex.py \
+		$(ROOT)/port/scripts/soc_romgen.py
+	@mkdir -p $(BUILD)/soc_mt
+	cd $(ROOT) && $(SOC_AS) -Av9b -o $(BUILD)/soc_mt/mt.o port/scripts/soc_mt_boot.s
+	cd $(ROOT) && $(SOC_LD) -T port/scripts/soc_boot.ld \
+		-o $(BUILD)/soc_mt/mt.elf $(BUILD)/soc_mt/mt.o
+	$(PYTHON) $(ROOT)/port/scripts/diag2hex.py $(BUILD)/soc_mt/mt.elf \
+		$(BUILD)/soc_mt/mt.mem > $(BUILD)/soc_mt/diag2hex.log
+	$(PYTHON) $(ROOT)/port/scripts/soc_romgen.py $(BUILD)/soc_mt/mt.mem \
+		$(BUILD)/soc_mt/t1_boot_rom.v
+
+$(BUILD)/tb_soc_mt.vvp: $(BUILD)/core1_rtl.f $(BUILD)/soc_mt/t1_boot_rom.v \
+		$(addprefix $(ROOT)/,$(SOC_CORE_SRCS)) \
+		$(ROOT)/port/env/axi_sram_model.v $(ROOT)/port/tb/tb_soc_mt.v
+	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s tb_soc_mt $(SIM_DEFS) \
+		-f $(BUILD)/core1_rtl.f $(BUILD)/soc_mt/t1_boot_rom.v \
+		$(SOC_CORE_SRCS) port/env/axi_sram_model.v port/tb/tb_soc_mt.v \
+		-o $@
+
+soc-mt-sim: $(BUILD)/tb_soc_mt.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_soc_mt.vvp \
+		> $(BUILD)/soc_mt_sim.log 2>&1 || \
+		{ cat $(BUILD)/soc_mt_sim.log; exit 1; }
+	@grep -q "MT PASS" $(BUILD)/soc_mt_sim.log || \
+		{ cat $(BUILD)/soc_mt_sim.log; exit 1; }
+	@cat $(BUILD)/soc_mt_sim.log
 
 # ---------------------------------------------------------------
 # Stage 3: FPGA flow (nextpnr-himbaechel / Gowin GW5AST-138)

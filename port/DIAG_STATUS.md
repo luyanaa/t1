@@ -6957,3 +6957,117 @@ HONEST LIMITS / FOLLOW-UPS CARRIED:
     router2 algorithm was required because router1 was impractically
     slow on the 366k-arc board netlist after the global-clock routing
     warning (no LUT load remains on soc.gclk in the final netlist).
+
+=== ROUND 39: SPARC firmware console, sun4v-style boot handoff, multithread control (TODO 7.3 round 39) ===
+
+CLOSED this commit: the small SoC Boot ROM now enters a polling UART
+firmware console after its existing self-test, validates a sun4v-style
+boot descriptor and hands off to a DRAM payload, and t1_iob gains
+thread reset/wake/nuke CPX control plus configurable hardware-interrupt
+target thread selection.  The round is validated on the real SMT4 core
+with two worker threads, a targeted timer interrupt, and an end-to-end
+console/payload boot simulation.
+
+BEFORE -> AFTER (HEAD r38 -> this commit):
+  before:
+    - After status PASS the boot ROM halted; there was no console,
+      no boot descriptor/handoff interface, and no executable payload
+      path beyond the fixed self-test.
+    - t1_iob could only emit the initial thread-0 reset packet and
+      fixed hardware interrupts to thread 0; there was no software
+      thread reset/wake/nuke queue or IRQ_TARGET register.
+  after:
+    - port/scripts/soc_boot.s + regenerated port/rtl/t1_boot_rom.v
+      (838 ROM words): after the unchanged self-test (status cyc=8715),
+      the firmware drives a polled UART console with register-packed
+      line input (no stack/DRAM line buffer), CR/LF handling, echo, and
+      commands help/status/version/boot.  Short status strings keep the
+      bit-level simulation runtime practical.
+      * `boot` validates a 64-byte descriptor at PA 0x00f0000000:
+        magic 0x5431534f43310000 ("T1SOC1\0\0"), version=1, entry in
+        [base, base+size), nonzero size, console PA, flags, and XOR
+        checksum of words 0..6; bad descriptors print `boot bad` and
+        return to the prompt.
+      * Valid descriptors print `boot ok` and jump to entry with
+        %o0=descriptor pointer, %o1=memory base, %o2=memory size.
+    - port/scripts/soc_boot.ld now aligns .data/.rodata to 8 bytes so
+      diag2hex/soc_romgen keep packed strings at their linked addresses.
+    - port/rtl/t1_iob.v:
+      * IRQ page word 6 (0xfff0023030) IRQ_TARGET RW [1:0] selects the
+        CPX INT_RET hardware-interrupt target tid (reset 0, preserving
+        round-37 behaviour).
+      * MMIO page 0xfff0024000 THREAD_CTL: word0 THREAD_RESET W [3:0]
+        (CPX INT_RET type 01), word1 THREAD_WAKE type 11 (resume),
+        word2 THREAD_NUKE type 10, word3 pending mask, word4 last
+        delivered {valid,tid,type}, word5 saturating THREAD_SENT count.
+        Commands are queued only after the boot reset retires and are
+        delivered one packet per idle cycle, priority reset > wake >
+        nuke > hardware interrupt; pending bits clear on delivery.
+      * CPUID remains 0 in all generated CPX packets.
+    - port/tb/tb_soc_fw.v + port/tb/soc_fw_payload.s +
+      port/scripts/soc_fw_build.py + soc_fw_payload.ld:
+      drives the UART pins separately with per-byte echo handshake,
+      checks banner/prompt, help/version/unknown responses, bad
+      descriptor rejection (stale DRAM content from the self-test),
+      installs a valid descriptor through the SRAM backdoor, issues
+      `boot`, and requires the preloaded payload to verify the handoff
+      registers and write status word 2.
+    - port/scripts/soc_mt_boot.s + port/tb/tb_soc_mt.v:
+      real SMT4 core self-test: thread 0 queues reset and wake for
+      threads 1 and 2, sets IRQ_TARGET=1, arms the timer interrupt and
+      delays for handler completion; workers write alive/wake status
+      with their TID and halt so idle threads generate no PCX traffic;
+      the targeted timer interrupt wakes thread 1 and its tt 0x60
+      handler clears the source/INRR and writes status 0x301.
+    - port/SOC_FW_BOOT.md documents the console/boot ABI, thread
+      control registers, tests and honest limits.
+
+FINAL VALIDATION EVIDENCE (exact commands / exit status / logs):
+  - make -C port soc-sim -> exit 0 (/tmp/opencode/r39_soc_sim_final2.log):
+      status cyc=8715 tid=0 word=0000000000000001; PASS cyc=8736
+      ar=3 aw=2 wbeat=8 wlast=2 rbeat=12 rlast=3 b=2
+      dram_word=112233aa55667788; SOC PASS: boot + UART + timer +
+      DRAM/AXI + IRQ verified.
+  - make -C port soc-rom -> exit 0 (/tmp/opencode/r39_soc_rom.log):
+      838 ROM words, 1 outside word ignored, diff clean.
+  - make -C port soc-mt-sim -> exit 0 (/tmp/opencode/r39_soc_mt_sim.log):
+      MT: status cyc=3482 tid=1 word=101; cyc=3496 tid=2 word=102;
+      cyc=4364 tid=1 word=201; cyc=4378 tid=2 word=202;
+      cyc=6719 tid=1 word=301; cyc=7246 tid=0 word=1;
+      MT PASS: reset/wake tids 1+2, targeted timer IRQ tid1, tid0 done
+      (cycles=7297).  Re-run after the round-38 IOB read pipeline ->
+      exit 0 (/tmp/opencode/r38pipe_r39_fwmt.log): identical cycles=7297.
+  - make -C port soc-fw-sim -> exit 0 (/tmp/opencode/r39_soc_fw_sim.log):
+      banner/prompt, help/version/unknown, bad descriptor rejection,
+      descriptor handoff jump, payload status=2;
+      SOC FW BOOT PASS + SOC FW PASS (tx=116).  Re-run after the round-38
+      IOB read pipeline -> exit 0
+      (/tmp/opencode/r38pipe_r39_fwmt.log): identical tx=116 pass.
+  - make -C port soc-sim-memimpl -> exit 0 (/tmp/opencode/r39_soc_memimpl.log):
+      behavioral and fpga memory-model logs byte-identical Boot ROM
+      scoreboard (status cyc=8715 / PASS 8736, SOC PASS).
+  - make -C port regress-unit -> exit 0 (/tmp/opencode/r39_regress_unit.log):
+      autodiff 18/18 PASS, fpu/l2mem/proto/dimm/axi-stress/uart-cdc/
+      axi-ecc-policy PASS.
+  - make -C port soc-diags SOC_DIAGS="mem_rw soc_mem_sub soc_atomic_l2"
+      -> exit 0 (/tmp/opencode/r39_soc_diags.log):
+      SOC DIAG PASS [mem_rw] status cyc=1674;
+      [soc_mem_sub] cyc=2790; [soc_atomic_l2] cyc=11509;
+      all word=0000000000000001.
+
+HONEST LIMITS / FOLLOW-UPS CARRIED:
+  - The console is a polled single-byte UART debug console (no RX FIFO,
+    no ANSI/tty semantics); the firmware tests use a per-byte echo
+    handshake because the short simulation BIT_CLKS=8 baud is faster
+    than the polled echo path.  The testbench and firmware are not a
+    Linux tty/console stack.
+  - The boot descriptor/handoff is a small local sun4v-style subset
+    (privileged reset state + trap table + explicit descriptor ABI); it
+    is not a full sun4v hypervisor, does not provide hvapi/machine
+    descriptor/vdev services, and does not boot a Linux kernel image.
+  - Shared FPU backend is still not instantiated in the minimal SoC:
+    FP instructions still reach the FFU/IOB path instead of a real
+    shared fpu; the board image remains FPU-less.  This remains an open
+    P0-3 follow-up.
+  - Multithread reset/wake/nuke and IRQ target are implemented in
+    t1_iob and tested on SMT4; SMT1 board image has only thread 0.

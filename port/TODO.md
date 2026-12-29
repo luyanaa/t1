@@ -783,6 +783,30 @@ E. Round sequence of record (supersedes ad-hoc ordering):
                                                 shared FPU backend remains
                                                 open]
    39  SPARC firmware and Linux boot env     -> sun4v boot interface, console
+                                                [CLOSED r39: polling UART
+                                                console in soc_boot.s after
+                                                selftest (help/status/version/
+                                                boot; register-packed line
+                                                input, 838-word ROM); 64B boot
+                                                descriptor at PA 0xf0000000
+                                                (T1SOC1 magic, version, entry,
+                                                base/size, console, flags, XOR
+                                                checksum) + %o0/%o1/%o2 handoff
+                                                (sun4v-style subset, not full
+                                                hypervisor); t1_iob IRQ_TARGET
+                                                word6 + THREAD_CTL page
+                                                0xfff0024000 reset/wake/nuke
+                                                CPX INT_RET commands + pending/
+                                                last/sent; tb_soc_fw PASS (bad+
+                                                valid descriptor, payload status
+                                                2); tb_soc_mt PASS on SMT4
+                                                (tids 1/2 reset 101/102, wake
+                                                201/202, targeted timer IRQ
+                                                tid1 301, tid0 done, cycles
+                                                7297); soc-sim-memimpl,
+                                                soc-diags and regress-unit
+                                                PASS; shared FPU backend
+                                                remains open]
    Independent: hardware TLB walker          -> reference MMU diff + formal
                                                 properties
    FPU anomaly tracked continuously in parallel.
@@ -843,9 +867,12 @@ F. Post-R32 review corrections (user review 2026-12-28; govern rounds 33-39):
      open here and owned by later rounds: shared FPU backend/FPU requests,
      timer/UART interrupts and multithread reset/wake (R37/R39).
      R37 CLOSED timer/UART hardware interrupts through CPX INT_RET/tt0x60
-     and UART RX CDC.  Still open here: shared FPU backend/FPU requests,
-     multithread reset/wake and interrupt target selection beyond thread0
-     (R39).]
+     and UART RX CDC.
+     R39 CLOSED multithread reset/wake/nuke via THREAD_CTL 0xfff0024000
+     and interrupt target selection via IRQ_TARGET word6, validated by
+     real-core tb_soc_mt (tids 1/2 reset+wake, timer IRQ targeted at tid1).
+     Still open here: shared FPU backend/FPU requests (small SoC has no
+     fpu instance; FPU-less board config).]
 
    - P1 test hardening (R33): tb_soc_top outstanding drain + late-error
      detection + explicit AXI transaction-count assertions.
