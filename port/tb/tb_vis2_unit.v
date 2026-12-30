@@ -1,0 +1,137 @@
+// =====================================================================
+// port/tb/tb_vis2_unit.v - unit vectors for the standalone VIS 2.0
+// integer helper subset (t1_vis2_int.v, lane G0).
+// =====================================================================
+`timescale 1ns/1ps
+
+module tb_vis2_unit;
+
+   reg  [8:0]  opf;
+   reg  [63:0] rs1, rs2;
+   reg  [31:0] gsr_mask;
+   wire [63:0] result;
+   wire        gsr_mask_we;
+   wire [31:0] gsr_mask_next;
+   wire        cc_update, cc_n, cc_z, cc_v, cc_c;
+   wire        supported;
+   integer     errors = 0;
+   integer     checks = 0;
+
+   t1_vis2_int dut (
+      .opf(opf), .rs1(rs1), .rs2(rs2), .gsr_mask(gsr_mask),
+      .result(result), .gsr_mask_we(gsr_mask_we),
+      .gsr_mask_next(gsr_mask_next), .cc_update(cc_update),
+      .cc_n(cc_n), .cc_z(cc_z), .cc_v(cc_v), .cc_c(cc_c),
+      .supported(supported)
+   );
+
+   task chk;
+      input [8*100-1:0] name;
+      input [63:0] got;
+      input [63:0] exp;
+      begin
+         checks = checks + 1;
+         if (got !== exp) begin
+            $display("VIS2 FAIL %0s: got=%h exp=%h (opf=%h rs1=%h rs2=%h)",
+                     name, got, exp, opf, rs1, rs2);
+            errors = errors + 1;
+         end
+      end
+   endtask
+
+   task check_flag;
+      input [8*60-1:0] name;
+      input got;
+      input exp;
+      begin
+         checks = checks + 1;
+         if (got !== exp) begin
+            $display("VIS2 FAIL %0s: got=%b exp=%b (opf=%h)",
+                     name, got, exp, opf);
+            errors = errors + 1;
+         end
+      end
+   endtask
+
+   task edge_case;
+      input [8:0]  op;
+      input [63:0] a, b;
+      input [63:0] exp_same;
+      input        exp_cc;
+      begin
+         opf = op; rs1 = a; rs2 = b; gsr_mask = 32'd0; #1;
+         check_flag("edge supported", supported, 1'b1);
+         chk("edge same-block", result, exp_same);
+         check_flag("edge cc_update", cc_update, exp_cc);
+      end
+   endtask
+
+   initial begin
+      opf = 9'd0; rs1 = 64'd0; rs2 = 64'd0; gsr_mask = 32'd0; #1;
+
+      // All 12 edge variants, same 8-byte block (0x1003 vs 0x1005).
+      edge_case(9'h000, 64'h1003, 64'h1005, 64'h1c, 1'b1);
+      edge_case(9'h001, 64'h1003, 64'h1005, 64'h1c, 1'b0);
+      edge_case(9'h002, 64'h1003, 64'h1005, 64'h38, 1'b1);
+      edge_case(9'h003, 64'h1003, 64'h1005, 64'h38, 1'b0);
+      edge_case(9'h004, 64'h1003, 64'h1005, 64'h6, 1'b1);
+      edge_case(9'h005, 64'h1003, 64'h1005, 64'h6, 1'b0);
+      edge_case(9'h006, 64'h1003, 64'h1005, 64'h6, 1'b1);
+      edge_case(9'h007, 64'h1003, 64'h1005, 64'h6, 1'b0);
+      edge_case(9'h008, 64'h1003, 64'h1005, 64'h3, 1'b1);
+      edge_case(9'h009, 64'h1003, 64'h1005, 64'h3, 1'b0);
+      edge_case(9'h00a, 64'h1003, 64'h1005, 64'h3, 1'b1);
+      edge_case(9'h00b, 64'h1003, 64'h1005, 64'h3, 1'b0);
+
+      // Different 8-byte blocks -> left-mask only.
+      edge_case(9'h000, 64'h1003, 64'h2005, 64'h1f, 1'b1);
+      edge_case(9'h002, 64'h1003, 64'h2005, 64'hf8, 1'b1);
+      edge_case(9'h004, 64'h1003, 64'h2005, 64'h7, 1'b1);
+      edge_case(9'h006, 64'h1003, 64'h2005, 64'he, 1'b1);
+
+      // EDGE8 CC = subcc(0x1003 - 0x1005): N=1 Z=0 V=0 C=1.
+      opf = 9'h000; rs1 = 64'h1003; rs2 = 64'h1005; #1;
+      check_flag("edge cc_n", cc_n, 1'b1);
+      check_flag("edge cc_z", cc_z, 1'b0);
+      check_flag("edge cc_v", cc_v, 1'b0);
+      check_flag("edge cc_c", cc_c, 1'b1);
+
+      // ARRAY8/16/32 with rs2 bit-count clamp (0,1,3,5,6,63).
+      opf = 9'h010; rs1 = 64'h0123456789abcdef;
+      rs2 = 64'd0; #1; chk("array8 bits=0", result, 64'h39cd);
+      rs2 = 64'd1; #1; chk("array8 bits=1", result, 64'h239cd);
+      rs2 = 64'd3; #1; chk("array8 bits=3", result, 64'h2a39cd);
+      rs2 = 64'd5; #1; chk("array8 bits=5", result, 64'h2aa39cd);
+      rs2 = 64'd6; #1; chk("array8 bits>5 clamp", result, 64'h2aa39cd);
+      opf = 9'h012; rs2 = 64'd5; #1;
+      chk("array16 bits=5", result, 64'h554739a);
+      opf = 9'h014; rs2 = 64'd5; #1;
+      chk("array32 bits=5", result, 64'haa8e734);
+
+      // BMASK: rd = rs1+rs2 and GSR.MASK = rd[31:0].
+      opf = 9'h019; rs1 = 64'h1122334455667788;
+      rs2 = 64'h0f0f0f0f0f0f0f0f; #1;
+      chk("bmask sum", result, 64'h2031425364758697);
+      check_flag("bmask gsr_we", gsr_mask_we, 1'b1);
+      chk("bmask gsr_next", {32'd0, gsr_mask_next}, 64'h64758697);
+
+      // BSHUFFLE byte routing from GSR.MASK nibbles.
+      opf = 9'h04c; rs1 = 64'h0011223344556677;
+      rs2 = 64'h8899aabbccddeeff; gsr_mask = 32'h76543210; #1;
+      chk("bshuffle asc", result, 64'h0011223344556677);
+      gsr_mask = 32'hfedcba98; #1;
+      chk("bshuffle desc", result, 64'h8899aabbccddeeff);
+
+      // Unsupported OPF is flagged and produces no writes.
+      opf = 9'h1ff; rs1 = 64'h1; rs2 = 64'h2; gsr_mask = 32'h3; #1;
+      check_flag("unsupported decode", supported, 1'b0);
+      chk("unsupported result zero", result, 64'd0);
+      check_flag("unsupported gsr_we", gsr_mask_we, 1'b0);
+
+      if (errors == 0)
+         $display("VIS2-UNIT PASS: %0d checks (edge8/16/32 all variants, array8/16/32, bmask, bshuffle)", checks);
+      else
+         $display("VIS2-UNIT FAIL: %0d errors (%0d checks)", errors, checks);
+      $finish;
+   end
+endmodule

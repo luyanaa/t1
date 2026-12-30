@@ -113,9 +113,10 @@ ASIC_DIR := $(ROOT)/port/asic
 	soc-tsb-hw soc-tsb-core soc-tsb-smp \
 	soc-pnr soc-timing-signoff soc-bitstream soc-fpga soc-fpga-sim soc-fpga-board-io soc-fpga-gl-reset-sim soc-flist \
 	soc-fw-sim soc-mt-sim \
-	tsb-walker-unit tsb-walker-formal tsb-tlu-bridge-unit \
+	tsb-walker-unit tsb-walker-formal tsb-tlu-bridge-unit tsb-tlu-bridge-formal \
 	tsb-pcx-unit tsb-tlu-unit-unit tsb-ps1-ecc-unit \
 	tsb-tlb-fill-unit tsb-tlb-fill-fpga-unit \
+	l2-geometry-audit vis2-unit \
 	uart-cdc-unit axi-ecc-policy-unit frf-audit \
 	frf-full-unit frf-post-synth-unit \
 	sram-autodiff \
@@ -1508,6 +1509,31 @@ tsb-walker-formal:
 	@grep -q "DONE (PASS" $(BUILD)/tsb_walker_formal.log || \
 		{ cat $(BUILD)/tsb_walker_formal.log; exit 1; }
 	@tail -3 $(BUILD)/tsb_walker_formal.log
+
+tsb-tlu-bridge-formal:
+	cd $(ROOT)/port/formal && \
+		$(OSS_CAD_SUITE)/sby -f t1_tsb_tlu_bridge.sby > $(BUILD)/tsb_tlu_bridge_formal.log 2>&1 || \
+		{ cat $(BUILD)/tsb_tlu_bridge_formal.log; exit 1; }
+	@grep -q "DONE (PASS" $(BUILD)/tsb_tlu_bridge_formal.log || \
+		{ cat $(BUILD)/tsb_tlu_bridge_formal.log; exit 1; }
+	@tail -3 $(BUILD)/tsb_tlu_bridge_formal.log
+
+# ---------------------------------------------------------------
+# Post-P0/P1 enhancement lanes: D geometry audit + G VIS2.0 helper
+# ---------------------------------------------------------------
+l2-geometry-audit:
+	$(PYTHON) $(ROOT)/port/scripts/l2_geometry_audit.py | tee $(BUILD)/l2_geometry_audit.log
+	@grep -q "L2 GEOMETRY AUDIT PASS" $(BUILD)/l2_geometry_audit.log
+
+$(BUILD)/tb_vis2_unit.vvp: $(ROOT)/port/rtl/t1_vis2_int.v $(ROOT)/port/tb/tb_vis2_unit.v
+	$(IVERILOG) -g2005 -s tb_vis2_unit -o $@ \
+		$(ROOT)/port/rtl/t1_vis2_int.v $(ROOT)/port/tb/tb_vis2_unit.v
+vis2-unit: $(BUILD)/tb_vis2_unit.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_vis2_unit.vvp \
+		> $(BUILD)/vis2_unit.log 2>&1 || \
+		{ cat $(BUILD)/vis2_unit.log; exit 1; }
+	@cat $(BUILD)/vis2_unit.log
+	@grep -q "VIS2-UNIT PASS" $(BUILD)/vis2_unit.log
 
 # ---------------------------------------------------------------
 # Round 32: minimal pre-FPGA SoC (boot ROM + UART + timer + DDR seam)

@@ -3626,7 +3626,8 @@ bw_r_tlb  AUTO_TEMPLATE (
 
 wire lsu_dtlb_soft_busy = lsu_dtlb_wr_vld_e | lsu_dtlb_rwindex_vld_e |
                           lsu_dtlb_dmp_vld_e | lsu_dtlb_tag_rd_e |
-                          lsu_dtlb_data_rd_e;
+                          lsu_dtlb_data_rd_e |
+                          ~lsu_dtlb_invalid_all_l_m;
 assign tsb_dtlb_fill_ready = ~lsu_dtlb_soft_busy & ~sehold &
                              ~mem_write_disable & arst_l;
 wire tsb_dtlb_fill_accept = tsb_dtlb_fill_vld & tsb_dtlb_fill_ready;

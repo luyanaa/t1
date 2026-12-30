@@ -208,6 +208,24 @@ the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
   TLB fill, unchanged.  Trap suppression/hardware auto-retry is explicitly
   left for a later integration stage.
 
+* Zero-delay/implementation correctness closeout (C0, round 49):
+  * `lsu.v` `lsu_dtlb_soft_busy` now includes
+    `~lsu_dtlb_invalid_all_l_m` (the D-side analogue of the IFU
+    `~fcl_itlb_invall_f_l` gate), so `tsb_dtlb_fill_ready` cannot be high
+    while the TLB core is holding software invalid-all `sync_reset`.
+  * `t1_tsb_tlu_unit.v` adds a simulation assertion (`ifndef SYNTHESIS`)
+    that an active U_FILL with `fill_ready && !fill_abort` must report
+    exactly one of `fill_commit`/`fill_reject`, never neither or both.
+  * `tb_tsb_tlu_unit.v` adds a fill-ready stall test (busy/fill_vld held
+    without a hit) and a simultaneous D+I miss test (D wins, the I-side
+    thread pending bit persists until its retransmitted miss is accepted,
+    then clears with correct per-thread counters).
+  * New formal harness `port/formal/t1_tsb_tlu_bridge_formal.v` +
+    `t1_tsb_tlu_bridge.sby` (BMC depth 12) proves descriptor-support
+    gating, fallback/no-walk for unsupported descriptors, ready/descriptor
+    handshake exclusivity, one-outstanding protocol state, and that the
+    walker address matches the descriptor captured at request acceptance.
+
 ## Verification
 
 * `tb_tsb_walker.v` (`make -C port tsb-walker-unit`): 1000 random
@@ -294,6 +312,11 @@ the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
   (`make -C port tsb-walker-formal`): SymbiYosys BMC depth 8 proves
   descriptor gating, T1 index/address generation, protocol transitions,
   request/response backpressure, and STLB tag/data conversion.
+* `port/formal/t1_tsb_tlu_bridge_formal.v` + `t1_tsb_tlu_bridge.sby`
+  (`make -C port tsb-tlu-bridge-formal`): SymbiYosys BMC depth 12 proves
+  TLU bridge descriptor-support gating, fallback/no-walk on unsupported
+  descriptors, ready/descriptor handshake exclusivity, protocol state,
+  and accepted-descriptor address consistency.
 * `port/diag/soc_tsb_hw.s` + `make -C port soc-tsb-hw`: real `sparc` core
   SoC integration diag with `TSB_HW_EN=1`: programs TSB descriptors via
   ASI 0x31/0x33, preloads a T1 TTE in DRAM, triggers a real DTLB miss,
@@ -336,6 +359,11 @@ the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
   SMP diagnostic are implemented (R47), but there is still only one global
   outstanding hardware walk; other threads' traps poll/retry until they
   win the walker, and multiple simultaneous hardware walks remain open.
+  C (hardware-walker correctness closeout) is staged: C0 (fill/reset
+  handshake fence, simultaneous D/I pending test, fill assertions and
+  bridge formal) is complete; C1 bounded pending fairness/starvation and
+  trap suppression/auto-retry, and C2 shared core PCX/CPX queue/mux,
+  remain open.
 * Board FPGA configuration defaults `TSB_HW_EN=0`.  The previous R47
   default-seed placed-routed outlier was 15.13 MHz at the 25 MHz
   constraint, but the controlled P0 attribution/sweep (same tool/

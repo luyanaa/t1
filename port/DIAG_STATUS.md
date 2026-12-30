@@ -8209,3 +8209,96 @@ R47 seeds 2-5 sweep):
   the CAS raw-old-value limitation remains.  The R47 board bitstream was
   not revalidated with TSB enabled; P0 analysis uses TSB_HW_EN=0 baseline
   netlists.
+
+=== ROUND 49: Post-P0/P1 enhancement phase start (C hardware walker closeout, D L2 16-way/4MiB design, G VIS2.0 independent lane) ===
+Plan for the three lanes was recorded in `port/TODO.md` section M,
+`port/TSB_WALKER.md`, `port/L2_GEOMETRY_PLAN.md`, and
+`port/VIS2_PLAN.md`.  This pass starts C with concrete correctness
+fences/tests/formal, starts D with a golden-baseline geometry manifest +
+audit + structural design (no baseline RTL replacement), and starts G as
+an independent standalone VIS 2.0 integer helper lane (no shared FPU/FRF
+changes).
+
+C (Hardware Walker correctness closeout, stage C0 completed):
+1. Fill/reset handshake consistency: `design/sys/iop/sparc/lsu/rtl/lsu.v`
+   `lsu_dtlb_soft_busy` now includes `~lsu_dtlb_invalid_all_l_m`, the
+   D-side analogue of IFU `~fcl_itlb_invall_f_l`, so `tsb_dtlb_fill_ready`
+   cannot be high while the TLB core is holding software invalid-all
+   `sync_reset`.
+2. `port/rtl/t1_tsb_tlu_unit.v` adds a simulation-only assertion: when
+   `ustate==U_FILL && !fill_abort && fill_ready`, exactly one of
+   `fill_commit`/`fill_reject` must be asserted; neither or both fail.
+3. `port/tb/tb_tsb_tlu_unit.v` adds:
+   - fill-ready stall check (hold ready low, verify busy/fill_vld stay
+     active and no hit is recorded until acceptance);
+   - simultaneous D+I miss check (D wins, I thread pending bit remains set
+     until the retransmitted I-side miss is accepted, then clears with
+     per-thread miss/hit counters `0x0101`).
+4. New formal harness `port/formal/t1_tsb_tlu_bridge_formal.v` +
+   `port/formal/t1_tsb_tlu_bridge.sby` (SymbiYosys BMC depth 12, new make
+   target `tsb-tlu-bridge-formal`): proves `desc_supported` matches the
+   TSB size/page-size subset, unsupported descriptors never accept/launch
+   a walk and assert `fallback`, `req_ready -> desc_ready`, one-outstanding
+   protocol state (`mem_req`/`rsp_valid` mutually exclusive), and
+   `mem_addr16` equals the descriptor captured at request acceptance under
+   arbitrary descriptor/request/memory/response changes.
+5. Evidence: `make -C port tsb-walker-unit tsb-tlu-bridge-unit
+   tsb-pcx-unit tsb-tlu-unit-unit tsb-ps1-ecc-unit tsb-tlb-fill-unit
+   tsb-tlb-fill-fpga-unit tsb-walker-formal tsb-tlu-bridge-formal` ->
+   exit 0 (`/tmp/opencode/C_tsb_all.log`): all seven TSB units PASS,
+   walker formal PASS, bridge formal PASS.  `make -C port soc-tsb-hw` PASS
+   (`/tmp/opencode/C_soc_tsb_hw.log`: status cyc=7311/final 7412, dumps
+   `3000=0x01000112`, `3008=0x02010114`, `3010=2`, `3018=1`),
+   `make -C port soc-tsb-core` PASS (`/tmp/opencode/C_soc_tsb_core.log`:
+   status cyc=30810/final 30911), and `make -C port soc-lint` PASS
+   (`/tmp/opencode/C_soc_lint.log`).
+   Remaining C stages (recorded, not claimed): C1 bounded pending
+   fairness/starvation closure + trap suppression/auto-retry decision;
+   C2 shared core PCX/CPX queue/mux + multi-walker evaluation.  Single
+   global walker remains.
+
+D (L2 12-way / 3 MiB -> 16-way / 4 MiB structural design, stage D0):
+1. `port/l2_geometry.json` defines verified baseline (`4 banks x 1024
+   sets x 12 ways x 64 B = 3 MiB`) and target (`4 x 1024 x 16 x 64 B =
+   4 MiB`) geometry and derived per-subbank/group widths.
+2. `port/scripts/l2_geometry_audit.py` audits the untouched baseline RTL
+   anchors before any parameterization: 6 behavioral + 6 FPGA L2T
+   2-way subbanks, 12 tag_way ports/wires, `way`/`way_sel` 12-bit widths in
+   `bw_r_l2t`/`scdata_subbank`/`sctag`/`sctag_tagctl`/`sctag_tagdp_ctl`,
+   3 L2D 4-way data slices per scdata subbank, 2 2-way blocks per L2D
+   core (behavioral+FPGA), 4 LRU triad groups, and MBIST 12-way control
+   bits.  `make -C port l2-geometry-audit` PASS (`/tmp/opencode/DG_final.log`):
+   target delta +1 MiB data, +458752 tag bits, 8 tag subbanks/bank,
+   4 data slices/subbank, 16-bit way/LRU/MBIST vectors, 4 x 4-way quads
+   (baseline 4 x 3-way triads); address mapping PA[5:0]/PA[7:6]/PA[17:8]
+   unchanged.
+3. `port/L2_GEOMETRY_PLAN.md` records target module changes, golden
+   baseline preservation, D0-D3 stages (D0 audit; D1 parameterized
+   generator default 12; D2 16-way sim/autodiff + 17-alias eviction diag;
+   D3 SoC/lint/synth/timing signoff), and risks (tag compare/fanout timing,
+   fuse/repair/MBIST mapping, opaque L2D nibble-chain refactor).
+   No baseline RTL or golden image was changed in D0.
+
+G (VIS 2.0 subset independent lane, stage G0 completed):
+1. `port/rtl/t1_vis2_int.v` implements a standalone pure combinational
+   VIS 2.0 integer helper subset: EDGE8/16/32 and N/L/LN mask variants
+   (with same-8B-block `left & right` rule and non-N CC N/Z/V/borrow),
+   ARRAY8/16/32 with 5-bit field clamp, BMASK sum + `GSR.MASK[31:0]`
+   write, BSHUFFLE byte permute from GSR.MASK nibbles, and unsupported-OPF
+   flag.  It has no dependency on the shared FFU/FPU pipeline or FRF and
+   is outside the open FPU-concurrency path.
+2. `port/tb/tb_vis2_unit.v` covers all 12 EDGE opf variants in
+   same/different 8-byte blocks, EDGE CC flags, ARRAY8/16/32 field
+   clamp cases (rs2 0/1/3/5/6/63), BMASK result+mask, BSHUFFLE
+   ascending/descending selections, and unsupported OPF.  `make -C port
+   vis2-unit` PASS: `VIS2-UNIT PASS: 67 checks` (`/tmp/opencode/DG_final.log`,
+   `/tmp/opencode/G_vis2_unit2.log`); Yosys `proc/opt/check -assert` on
+   the helper PASS.
+3. `port/VIS2_PLAN.md` records the G0 subset/reference semantics,
+   validation evidence, G1 decode/GSR/EXU-FFU integration plan and G2
+   core diagnostics, plus explicit independence from FPU concurrency and
+   default R45/R47 images.  PDIST, partitioned multiply/compare/pack/
+   expand remain out of G0.
+   A/B/E enhancement items were not started; B prerequisite (TLB
+   replacement semantics) is now closed by P1-1, while A/E remain queued
+   behind FPGA baseline/AXI backend stability.

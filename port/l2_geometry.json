@@ -1,0 +1,30 @@
+{
+  "baseline": {
+    "name": "t1-l2-12way-3mib",
+    "banks": 4,
+    "sets": 1024,
+    "ways_per_bank": 12,
+    "line_bytes": 64,
+    "tag_bits_per_way": 28,
+    "data_bits_per_way": 156,
+    "l2t_ways_per_subbank": 2,
+    "l2d_ways_per_core": 4,
+    "evict_groups": 4,
+    "ways_per_evict_group": 3,
+    "size_mib": 3
+  },
+  "target": {
+    "name": "t1-l2-16way-4mib",
+    "banks": 4,
+    "sets": 1024,
+    "ways_per_bank": 16,
+    "line_bytes": 64,
+    "tag_bits_per_way": 28,
+    "data_bits_per_way": 156,
+    "l2t_ways_per_subbank": 2,
+    "l2d_ways_per_core": 4,
+    "evict_groups": 4,
+    "ways_per_evict_group": 4,
+    "size_mib": 4
+  }
+}

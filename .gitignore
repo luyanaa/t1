@@ -41,3 +41,4 @@ __pycache__/
 # SymbiYosys temporary work directories
 /port/formal/t1_tsb_walker/
 /port/formal/t1_tsb_walker_prove/
+/port/formal/t1_tsb_tlu_bridge/

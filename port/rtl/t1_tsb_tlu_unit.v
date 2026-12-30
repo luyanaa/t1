@@ -333,6 +333,25 @@ module t1_tsb_tlu_unit #(
    wire fill_commit = side_r ? itlb_fill_commit : dtlb_fill_commit;
    wire fill_reject = side_r ? itlb_fill_reject : dtlb_fill_reject;
 
+`ifndef SYNTHESIS
+   // Fill handshake sanity: while the TLU presents a fill and the target
+   // reports ready (with no cancel), the TLB core must classify it as
+   // either commit or reject.  This catches fill_ready/sync_reset or
+   // software-priority mismatches that would otherwise hang U_FILL.
+   always @(posedge clk) begin
+      if (rst_l && (ustate == U_FILL) && !fill_abort && fill_ready) begin
+         if (!(fill_commit || fill_reject)) begin
+            $display("T1_TSB_TLU_UNIT ASSERTION FAIL: fill_ready without commit/reject");
+            $finish;
+         end
+         if (fill_commit && fill_reject) begin
+            $display("T1_TSB_TLU_UNIT ASSERTION FAIL: fill_commit and fill_reject both high");
+            $finish;
+         end
+      end
+   end
+`endif
+
    function [2:0] sel_pid;
       input [1:0] tid;
       input [2:0] p0, p1, p2, p3;

@@ -1340,3 +1340,49 @@ L. Round 48 P0 timing attribution/signoff separation + P1 follow-ups:
      (long-term per-thread pending/retry fairness unverified), trap
      suppression/auto-retry open, CAS raw-old-value limitation remains,
      no physical-board/DDR/UART/payload/Linux/hypervisor/full-RAS claim.
+
+M. Post-P0/P1 enhancement phase (round 49 start):
+   - Hardware Walker correctness closeout (C) started:
+       * [x] C0 fill/reset handshake fence and verification: `lsu.v`
+         `lsu_dtlb_soft_busy` includes `~lsu_dtlb_invalid_all_l_m`
+         (matches IFU `~fcl_itlb_invall_f_l`), TLU simulation assertion
+         rejects U_FILL ready-without-commit/reject and commit+reject,
+         `tb_tsb_tlu_unit.v` adds fill-ready stall and simultaneous
+         D+I capture/pending tests, and new SymbiYosys
+         `tsb-tlu-bridge-formal` (depth 12) proves descriptor support
+         gating, fallback, ready/descriptor handshake, unsupported
+         descriptor no-walk, and accepted-descriptor address matching.
+       * [ ] C1 bounded fairness/starvation closure for per-thread pending
+         competition plus trap suppression/auto-retry design decision.
+       * [ ] C2 shared core PCX/CPX request/response queue mux and
+         multi-walker evaluation (single global walker remains for now).
+   - L2 12-way / 3 MiB -> 16-way / 4 MiB structural design (D) started:
+       * [x] D0 geometry manifest + audit + design note:
+         `port/l2_geometry.json`, `port/scripts/l2_geometry_audit.py`
+         (`make -C port l2-geometry-audit` PASS), and
+         `port/L2_GEOMETRY_PLAN.md`.  Baseline anchors verified: 4
+         banks x 1024 sets x 12 ways x 64 B = 3 MiB, 6x2-way tag
+         subbanks, 3x4-way data slices, 12-bit way/LRU vectors, 4 triads,
+         MBIST 12-way control; target 4 x 1024 x 16 x 64 B = 4 MiB,
+         8x2-way tag subbanks, 4x4-way data slices, 16-bit vectors,
+         4x4-way quads.  Golden 12-way RTL untouched.
+       * [ ] D1 parameterized `L2_WAYS`/`L2_SETS` generator with default
+         12 reproducing all goldens bit-exact.
+       * [ ] D2 16-way unit/autodiff simulation + 17-alias eviction diag.
+       * [ ] D3 16-way SoC lint/sim/synth/timing-signoff and board
+         candidate decision (keep R45 baseline until then).
+   - VIS 2.0 subset independent lane (G) started:
+       * [x] G0 standalone integer helper `port/rtl/t1_vis2_int.v`:
+         EDGE8/16/32 (+N/L/LN) masks/CC, ARRAY8/16/32, BMASK
+         (GSR.MASK write), BSHUFFLE with GSR.MASK nibbles, unsupported
+         OPF flag; `port/tb/tb_vis2_unit.v` 67 checks PASS
+         (`make -C port vis2-unit`).  Kept independent of the shared
+         FPU pipeline/FPU concurrency anomaly; plan in
+         `port/VIS2_PLAN.md`.
+       * [ ] G1 decode/GSR/EXU-FFU integration + illegal-VIS2 trap and
+         pipeline/retire tests (after G0 signoff; does not block A/B/E).
+       * [ ] G2 full-core VIS2 subset diagnostics and removal of the
+         subset build flag once validated.
+   - [ ] A I$ 4->8 way, B DTLB 64->128 entry, E L2 4->8 bank remain
+     queued per roadmap (B prerequisite replacement semantics closed in
+     P1-1; A/E still wait on FPGA baseline/AXI backend stability).

@@ -254,6 +254,15 @@ module tb_tsb_tlu_unit;
       end
    endtask
 
+   task wait_itlb_fill;
+      integer t;
+      begin
+         t = 0;
+         while (!itlb_fill_vld && t < 200) begin @(posedge clk); t = t + 1; end
+         if (!itlb_fill_vld) fail("itlb_fill_vld timeout");
+      end
+   endtask
+
    task accept_fill;
       begin
          @(negedge clk);
@@ -326,6 +335,12 @@ module tb_tsb_tlu_unit;
       if (itlb_fill_vld) fail("itlb_fill_vld wrongly asserted");
       if (dtlb_fill_tag[26] !== 1'b1) fail("fill tag V not set");
       if (dtlb_fill_data[11] !== 1'b1) fail("fill data V not set");
+      // Hold fill_ready low for a few cycles: the unit must stay busy,
+      // keep fill_vld asserted and not record a hit until acceptance.
+      repeat (3) @(posedge clk);
+      if (!dtlb_fill_vld || tsb_status[0] !== 1'b1 ||
+          tsb_status[1] !== 1'b0)
+         fail("fill stall did not keep busy/fill_vld without hit");
       @(negedge clk);
       dtlb_fill_ready = 1'b1;
       dtlb_fill_commit = 1'b1;
@@ -721,6 +736,64 @@ module tb_tsb_tlu_unit;
       accept_fill();
       if ((tsb_status[63:32] & 32'h000f_0000) !== 32'h0000_0000)
          fail("pending bit set after held-miss capture completed");
+
+      // -----------------------------------------------------------------
+      // Simultaneous D+I miss: D wins, I thread pending is recorded until
+      // the I-side miss is subsequently accepted and completed.
+      // -----------------------------------------------------------------
+      reset_dut();
+      exp_base16 = {27'h0001234, 9'b0};
+      mra_write(4'b0000, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      mra_write(4'b0101, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      @(negedge clk);
+      dmmu_ctxt_m = 13'd0;
+      dmmu_miss_g = 1'b1;
+      dmmu_va_g = va1; dmmu_tid_g = 2'd0; dmmu_real_g = 1'b0;
+      immu_miss_m = 1'b1;
+      immu_va_m = va1; immu_ctxt_m = 13'd0;
+      immu_tid_m = 2'd1; immu_real_m = 1'b0;
+      @(posedge clk);
+      @(negedge clk);
+      dmmu_miss_g = 1'b0;
+      immu_miss_m = 1'b0;
+      if ((tsb_status[63:32] & 32'h000f_0000) !== 32'h0002_0000)
+         fail("simultaneous D/I: thread1 pending bit not set");
+      if ((tsb_status[63:32] & 32'h0000_0f00) !== 32'h0000_0100)
+         fail("simultaneous D/I: D owner not active");
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      respond(tag1, mk_data(40'h00_f000_1000));
+      wait_fill();
+      accept_fill();
+      if (tsb_status[1] !== 1'b1 || tsb_status[3] !== 1'b0)
+         fail("simultaneous D/I: D fill not recorded");
+      if ((tsb_status[63:32] & 32'h000f_0000) !== 32'h0002_0000)
+         fail("simultaneous D/I: pending cleared without I acceptance");
+      // Re-present the I-side miss for thread 1 (entry {tid1,zctxt,I}).
+      @(negedge clk);
+      immu_miss_m = 1'b1;
+      immu_va_m = va1; immu_ctxt_m = 13'd0;
+      immu_tid_m = 2'd1; immu_real_m = 1'b0;
+      @(posedge clk);
+      @(negedge clk);
+      immu_miss_m = 1'b0;
+      exp_base16 = {27'h0001234, 9'b0};
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      respond(tag1, mk_data(40'h00_f000_1800));
+      wait_itlb_fill();
+      if (dtlb_fill_vld) fail("simultaneous D/I: I miss asserted dtlb fill");
+      @(negedge clk);
+      itlb_fill_ready = 1'b1;
+      itlb_fill_commit = 1'b1;
+      @(posedge clk);
+      @(negedge clk);
+      itlb_fill_ready = 1'b0;
+      itlb_fill_commit = 1'b0;
+      repeat (2) @(posedge clk);
+      if ((tsb_status[63:32] & 32'h000f_0000) !== 32'h0000_0000)
+         fail("simultaneous D/I: pending bit not cleared after I acceptance");
+      if (tsb_status[127:96] !== 32'h0000_0101 ||
+          tsb_status[159:128] !== 32'h0000_0101)
+         fail("simultaneous D/I: per-thread miss/hit counters wrong");
 
       if (errors == 0)
          $display("TSB TLU UNIT PASS: MRA shadow + D/I miss + split/ps1 + pgsz fallback + per-thread epoch cancel + fill/status handshake");
