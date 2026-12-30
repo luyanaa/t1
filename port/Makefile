@@ -113,6 +113,7 @@ ASIC_DIR := $(ROOT)/port/asic
 	soc-pnr soc-bitstream soc-fpga soc-fpga-sim soc-fpga-board-io soc-fpga-gl-reset-sim soc-flist \
 	soc-fw-sim soc-mt-sim \
 	tsb-walker-unit tsb-walker-formal tsb-tlu-bridge-unit \
+	tsb-pcx-unit tsb-tlu-unit-unit tsb-ps1-ecc-unit \
 	uart-cdc-unit axi-ecc-policy-unit frf-audit \
 	frf-full-unit frf-post-synth-unit \
 	sram-autodiff \
@@ -731,7 +732,8 @@ regress-legacy: regress-memif-legacy
 regress-unit: fpu-unit l2mem-unit proto-unit dimm-unit \
 		axi-l2mem-unit axi-stress-unit axi-stress-configs sram-autodiff \
 		uart-cdc-unit axi-ecc-policy-unit frf-full-unit frf-post-synth-unit \
-		tsb-walker-unit tsb-tlu-bridge-unit tsb-pcx-unit tsb-tlu-unit-unit
+		tsb-walker-unit tsb-tlu-bridge-unit tsb-pcx-unit tsb-tlu-unit-unit \
+		tsb-ps1-ecc-unit
 	@echo "REGRESSION PASS (unit: fpu+l2mem+proto+dimm+axi-stress+sram-autodiff+uart-cdc+axi-ecc-policy+frf-full+frf-post-synth+tsb+tlu)"
 
 regress-mmu: regress-shoot
@@ -1444,6 +1446,22 @@ tsb-tlu-unit-unit: $(BUILD)/tb_tsb_tlu_unit.vvp
 	@grep -q "TSB TLU UNIT PASS" $(BUILD)/tsb_tlu_unit_unit.log || \
 		{ cat $(BUILD)/tsb_tlu_unit_unit.log; exit 1; }
 	@cat $(BUILD)/tsb_tlu_unit_unit.log
+
+$(BUILD)/tb_tsb_ps1_ecc.vvp: $(ROOT)/port/rtl/t1_tsb_walker.v \
+		$(ROOT)/port/rtl/t1_tsb_tlu_bridge.v $(ROOT)/port/rtl/t1_tsb_tlu_unit.v \
+		$(ROOT)/port/rtl/t1_tsb_pcx_requester.v \
+		$(ROOT)/port/rtl/t1_tsb_l2_target.v $(ROOT)/port/tb/tb_tsb_ps1_ecc.v
+	cd $(ROOT) && $(IVERILOG) -g2005 -s tb_tsb_ps1_ecc -o $@ \
+		port/rtl/t1_tsb_walker.v port/rtl/t1_tsb_tlu_bridge.v \
+		port/rtl/t1_tsb_tlu_unit.v port/rtl/t1_tsb_pcx_requester.v \
+		port/rtl/t1_tsb_l2_target.v port/tb/tb_tsb_ps1_ecc.v
+tsb-ps1-ecc-unit: $(BUILD)/tb_tsb_ps1_ecc.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_tsb_ps1_ecc.vvp \
+		> $(BUILD)/tsb_ps1_ecc_unit.log 2>&1 || \
+		{ cat $(BUILD)/tsb_ps1_ecc_unit.log; exit 1; }
+	@grep -q "TSB PS1 ECC PASS" $(BUILD)/tsb_ps1_ecc_unit.log || \
+		{ cat $(BUILD)/tsb_ps1_ecc_unit.log; exit 1; }
+	@cat $(BUILD)/tsb_ps1_ecc_unit.log
 
 tsb-walker-formal:
 	cd $(ROOT)/port/formal && \

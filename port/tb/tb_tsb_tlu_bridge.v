@@ -363,6 +363,25 @@ module tb_tsb_tlu_bridge;
       wait_desc_ready();
       do_walk(48'h0000_2345_0123, 13'h0011, 3'd2, 1'b0);
 
+      // Reserved context-config page size (512K=010) must be rejected as
+      // unsupported (no silent 8K indexing), then recover once restored.
+      tlu_tsb_rd_ps0_sel = 1'b1;
+      tlu_ctxt_cfg_w2 = 6'b000_010;
+      #1;
+      t = 0;
+      while (desc_supported && t < 20) begin @(posedge clk); #1; t = t + 1; end
+      if (desc_supported) fail("reserved pgsz=010 should be unsupported");
+      @(negedge clk);
+      req_valid = 1'b1;
+      repeat (5) @(posedge clk);
+      if (req_ready !== 1'b0) fail("req_ready high for reserved pgsz");
+      if (fallback !== 1'b1) fail("fallback not asserted for reserved pgsz");
+      @(negedge clk);
+      req_valid = 1'b0;
+      tlu_ctxt_cfg_w2 = 6'b000_000;
+      wait_desc_ready();
+      do_walk(48'h0000_2345_0123, 13'h0011, 3'd2, 1'b0);
+
       busy_change_test();
 
       if (errors == 0)

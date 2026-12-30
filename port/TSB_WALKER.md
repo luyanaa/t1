@@ -19,8 +19,11 @@ hit to the STLB hardware tag/data pair written into the hardware TLB.
   only while idle and no request is offered (`cfg_ready = idle &&
   !req_valid`); writes during a walk are ignored.  `cfg_pgsz` uses the
   T1 page-size subset encoding: `000` = 8 KiB (shift 13), `001` = 64 KiB
-  (shift 16), `011` = 4 MiB (shift 22), `101` = 256 MiB (shift 28); other
-  encodings default to 8 KiB selection for the index.
+  (shift 16), `011` = 4 MiB (shift 22), `101` = 256 MiB (shift 28).
+  Reserved encodings (`010`, `100`, `110`, `111`) are rejected by
+  `t1_tsb_tlu_bridge` as unsupported (`desc_supported=0`), causing the TLU
+  unit to try ps1 and then fall back to the software trap path rather than
+  silently indexing as 8 KiB.
 * Index (T1 TSB pointer formula): low `TSB_IDX_W` bits of
   `va[page_shift + TSB_IDX_W - 1 : page_shift]`, masked by the descriptor
   mask.  The descriptor page size fixes the shift and is never inferred
@@ -107,6 +110,17 @@ the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
   * `t1_tsb_tlu_unit` is reset by the core-wide `spc_grst_l` (POR and
     functional cluster reset) so its MRA descriptor shadow clears with
     the software TSB/context registers on a functional/hot reset.
+* TTE target transaction isolation: `t1_tsb_l2_target.v` clears its
+  per-transaction ECC state (`mecc_r`, `secc_r`, `beats`, line buffer) when
+  a new PCX LOAD is accepted.  A UE on one probe therefore cannot poison a
+  later clean probe; CE flags similarly do not carry over.  The requester
+  zeroes the TTE words only on the UE bit of the current response.
+* Descriptor eligibility and split handshake: `t1_tsb_tlu_unit.v` computes
+  `desc_eligible = ps_valid && cfg_valid && !cur_split &&
+  br_desc_supported` and uses it both for `br_req_valid` and the U_DESC
+  transition.  A split/missing/unsupported descriptor cannot be accepted by
+  the walker while the unit skips it; the testbench asserts every walker
+  request acceptance lands in U_RESP.
 * Software trap compatibility / fallback: this stage does not suppress
   or replace the T1 trap entry.  The hardware walker runs on the real
   miss and fills the TLB on a hit; the normal software trap handler runs
@@ -128,10 +142,22 @@ the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
 * `tb_tsb_tlu_bridge.v` (`make -C port tsb-tlu-bridge-unit`): TLU
   context-config/TSB base-size descriptor muxing, single-outstanding walk,
   descriptor switching while busy, exact generated TSB address and STLB
-  response, and unsupported-size fallback gating.
+  response, unsupported-size fallback gating, and unsupported descriptor
+  page-size (512K=010) rejection/recovery.
+* `tb_tsb_pcx.v` (`make -C port tsb-pcx-unit`): PCX/L2/CPX TTE flow plus
+  consecutive-transaction ECC isolation: UE followed by clean returns
+  normal data, CE does not leak a CE flag, and an RRESP-error beat does not
+  poison the next request.
 * `tb_tsb_tlu_unit.v` (`make -C port tsb-tlu-unit-unit`): MRA write snoop
   shadowing, D and I miss capture, descriptor-to-bridge wiring, TTE memory
-  handshake, fill/status handshake, and fallback/status encoding.
+  handshake, fill/status handshake, split-ps0 -> ps1 selection, unsupported
+  page-size fallback with no memory request, and a walker-request/U_RESP
+  assertion.
+* `tb_tsb_ps1_ecc.v` (`make -C port tsb-ps1-ecc-unit`): full chain
+  `t1_tsb_tlu_unit -> t1_tsb_tlu_bridge/walker -> t1_tsb_pcx_requester ->
+  t1_tsb_l2_target`; ps0 returns UE, requester zeroes it, walker misses,
+  ps1 returns a clean TTE and fills the DTLB with the expected STLB
+  tag/data and status counts.
 * `port/formal/t1_tsb_walker_formal.v` + `t1_tsb_walker.sby`
   (`make -C port tsb-walker-formal`): SymbiYosys BMC depth 8 proves
   descriptor gating, T1 index/address generation, protocol transitions,

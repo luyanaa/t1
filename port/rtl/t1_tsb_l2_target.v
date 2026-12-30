@@ -115,9 +115,19 @@ module t1_tsb_l2_target (
                l2_rd_addr  <= p_addr[39:5];
                l2_rd_req   <= 1'b1;
                pcx_grant_px<= cap_lane_q;
+               // Reinitialize all per-transaction state for this LOAD.
+               // ECC error bits and beat count must not leak from an
+               // earlier TTE read (e.g. A UE followed by a clean B).
+               beats       <= 3'd0;
+               mecc_r      <= 1'b0;
+               secc_r      <= 1'b0;
+               line_buf    <= 512'd0;
                state       <= T_REQ;
             end else begin
                // unsupported PCX type: return an error load response.
+               beats    <= 3'd0;
+               mecc_r   <= 1'b0;
+               secc_r   <= 1'b0;
                cpx_data <= load_pkt(2'b10, 128'd0);
                cpx_rdy  <= 1'b1;
                state    <= T_RSP;

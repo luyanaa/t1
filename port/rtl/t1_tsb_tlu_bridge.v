@@ -14,7 +14,9 @@
 //             For larger TSBs desc_supported=0 and a pending request is
 //             not issued (caller falls back to the software trap path).
 //   * context config page size is used exactly as supplied; it is never
-//     inferred from the miss VA.
+//     inferred from the miss VA.  Reserved encodings outside the T1
+//     subset (8K/64K/4M/256M) make desc_supported=0 so the caller falls
+//     back to the software trap path rather than indexing as 8K.
 //
 // Descriptor updates are propagated only while the walker is idle and a
 // request is held off until the new descriptor has been latched.  The
@@ -75,7 +77,12 @@ module t1_tsb_tlu_bridge #(
    wire [4:0]  t1_index_bits = 5'd9 + {1'b0, tlu_tsb_size};
    wire [31:0] tlu_mask32 = (32'h1 << t1_index_bits) - 32'h1;
    wire [TSB_IDX_W-1:0] tlu_mask = tlu_mask32[TSB_IDX_W-1:0];
-   assign desc_supported = (t1_index_bits <= TSB_IDX_W);
+   // Reject unsupported descriptor page sizes (e.g. 512K=010) as
+   // unsupported so the TLU unit falls back instead of silently using
+   // the 8K index shift.
+   wire tlu_pgsz_ok = (tlu_pgsz == 3'b000) || (tlu_pgsz == 3'b001) ||
+                      (tlu_pgsz == 3'b011) || (tlu_pgsz == 3'b101);
+   assign desc_supported = (t1_index_bits <= TSB_IDX_W) && tlu_pgsz_ok;
 
    // Shadow of the last descriptor accepted by the walker.
    reg [35:0]          loaded_base16;

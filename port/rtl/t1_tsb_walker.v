@@ -15,7 +15,9 @@
 //                000 = 8 KiB (VA shift 13)
 //                001 = 64 KiB (VA shift 16)
 //                011 = 4 MiB (VA shift 22)
-//                101 = 256 MiB (VA shift 28); other encodings default 8K.
+//                101 = 256 MiB (VA shift 28).
+//                Reserved encodings are rejected as unsupported by
+//                t1_tsb_tlu_bridge (integrated TLU path -> fallback).
 // Descriptor writes are accepted only while idle and no request is
 // offered; writes during an outstanding walk are ignored.
 //

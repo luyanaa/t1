@@ -1190,3 +1190,31 @@ J. Post-R43 TSB TLU miss-assist integration (first single-outstanding stage):
      permissions and per-thread/SMT outstanding state; board
      synthesis/P&R/bitstream and physical DDR/PHY/Linux validation are
      not claimed from this simulation-only integration.
+
+K. Post-R43 review P0 fixes (R45):
+   - [x] P0-1 TSB target ECC transaction isolation: `t1_tsb_l2_target.v`
+     now clears `mecc_r`, `secc_r`, `beats` and `line_buf` when a new PCX
+     LOAD is accepted (and on the unsupported-PCX error path), so a UE or
+     CE from one TTE probe cannot leak into the next transaction.
+     `tb_tsb_pcx.v` now runs consecutive UE->clean, CE->clean and
+     RRESP-error->clean transactions; `tb_tsb_ps1_ecc.v` exercises the full
+     chain where ps0 returns UE and ps1 returns a clean TTE and fills.
+   - [x] P0-2 split-descriptor handshake: `t1_tsb_tlu_unit.v` now uses one
+     `desc_eligible = ps_valid && cfg_valid && !cur_split &&
+     br_desc_supported` predicate for both `br_req_valid` and the U_DESC
+     state transition; `tb_tsb_tlu_unit.v` asserts every walker request
+     acceptance lands in U_RESP and tests split-ps0 -> ps1 completion.
+   - [x] Unsupported descriptor page-size rejection: `t1_tsb_tlu_bridge.v`
+     rejects reserved `cfg_pgsz` encodings (512K=010 etc) as
+     `desc_supported=0` so TLU falls back instead of indexing as 8 KiB;
+     bridge and unit tests cover rejection and recovery.
+   - [x] Verification (R45 P0): all five TSB unit targets PASS
+     (`/tmp/opencode/r45_tsb_units.log`), including new
+     `tsb-ps1-ecc-unit`; `tsb-walker-formal` PASS; `soc-tsb-hw` PASS
+     (`/tmp/opencode/r45_soc_tsb_hw.log`, same cycle-7414 status dumps).
+     Directed tests were also confirmed to fail against the pre-fix 5d7ba0e
+     RTL for all three fixed bugs.
+   - [ ] FPGA latest-HEAD resynthesis/P&R comparison (R45/P0 second item)
+     and R46/R47 P1 items (demap/context epoch, victim replacement,
+     core-level ITLB/PS1/large-page/SMP tests, per-thread status) remain
+     next tasks.

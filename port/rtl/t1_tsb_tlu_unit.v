@@ -188,8 +188,13 @@ module t1_tsb_tlu_unit #(
    wire         br_mem_req;
    wire [35:0]  br_mem_addr16;
 
-   wire br_req_valid = (ustate == U_DESC) && ps_valid && cfg_valid &&
-                       br_desc_supported && br_desc_ready;
+   // Request issue and U_DESC state transition must use the exact same
+   // eligibility predicate: split descriptors are skipped before any
+   // walker request can be presented, so a walker acceptance can never
+   // race a ps0->ps1/fallback state change.
+   wire desc_eligible = ps_valid && cfg_valid && !cur_split &&
+                        br_desc_supported;
+   wire br_req_valid = (ustate == U_DESC) && desc_eligible && br_desc_ready;
    wire br_rsp_ready = (ustate == U_RESP);
 
    t1_tsb_tlu_bridge #(.TSB_IDX_W(TSB_IDX_W)) u_bridge (
@@ -310,18 +315,9 @@ module t1_tsb_tlu_unit #(
                ustate <= U_DESC;
             end
          end else if (ustate == U_DESC) begin
-            if (!ps_valid || !cfg_valid || cur_split) begin
-               // Try ps1 after ps0; otherwise fall back to software trap.
-               if (ps_r) begin
-                  ps_r <= 1'b0;
-               end else begin
-                  last_fallback_r <= 1'b1;
-                  fallback_count_r <= fallback_count_r + 8'd1;
-                  busy_r <= 1'b0;
-                  ustate <= U_IDLE;
-               end
-            end else if (!br_desc_supported) begin
-               // Unsupported descriptor size for this ps.
+            if (!desc_eligible) begin
+               // Missing/split descriptor or unsupported size/page size:
+               // try ps1 after ps0, otherwise fall back to software.
                if (ps_r) begin
                   ps_r <= 1'b0;
                end else begin

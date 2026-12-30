@@ -7742,3 +7742,57 @@ HONEST LIMITS / UNCHANGED NEXT-ROUND ROUTES:
      hardware-dependent P0 items.  The board wrapper/bitstream was not
      re-synthesized after this core/SoC RTL change in this pass; default
      `TSB_HW_EN=0` simulation regression passed as recorded above.
+
+
+=== POST-R43 REVIEW P0 FIXES (R45) ===
+
+1. P0-1: TSB L2 target ECC error state leaked across transactions
+   - `t1_tsb_l2_target.v` now clears `beats`, `mecc_r`, `secc_r` and
+     `line_buf` when a new PCX LOAD is accepted (and clears the beat/ECC
+     registers on the unsupported-PCX error path).  A UE/CE from an
+     earlier probe can no longer poison a subsequent clean request.
+   - New directed coverage:
+     * `tb_tsb_pcx.v` (`make -C port tsb-pcx-unit`) runs consecutive
+       transactions: A UE -> B clean returns normal data/zero CPX error;
+       A CE -> B clean returns data with no CE flag carried; A forced-mecc
+       RRESP-error on beat 2 -> B clean returns data with no inherited
+       error.  Pre-fix 5d7ba0e RTL fails 9 checks against this test.
+     * `tb_tsb_ps1_ecc.v` (`make -C port tsb-ps1-ecc-unit`) connects
+       `t1_tsb_tlu_unit -> t1_tsb_tlu_bridge/walker ->
+       t1_tsb_pcx_requester -> t1_tsb_l2_target`; ps0 returns a UE line
+       (requester zeroes it, walker misses), ps1 returns a clean TTE and
+       must fill the DTLB with the expected STLB tag/data and status
+       counters (`hit_count=1`, `fallback_count=0`, `miss_count=1`).
+       Pre-fix 5d7ba0e RTL fails 8 checks against this test.
+2. P0-2: split descriptor request handshake race
+   - `t1_tsb_tlu_unit.v` now defines
+     `desc_eligible = ps_valid && cfg_valid && !cur_split &&
+     br_desc_supported` and uses it for both `br_req_valid` and the U_DESC
+     state transition, so a walker request cannot be accepted while the
+     unit skips a split descriptor to ps1/fallback.
+   - `tb_tsb_tlu_unit.v` adds a monitor asserting every walker
+     `req_valid && req_ready` acceptance is followed by TLU `ustate=U_RESP`,
+     plus a split-ps0 -> ps1 completion scenario (pre-fix RTL fails with
+     `walker request accepted without TLU U_RESP` / missing ps1 fill).
+3. Unsupported descriptor page-size fallback (review P1-3 item)
+   - `t1_tsb_tlu_bridge.v` rejects reserved `cfg_pgsz` encodings
+     (`010`/`100`/`110`/`111`) via `tlu_pgsz_ok`; `desc_supported=0`, no
+     walker descriptor load/request, and TLU falls back instead of using
+     an 8 KiB index.  Bridge unit test covers 512K=010 rejection and
+     recovery; `tb_tsb_tlu_unit.v` covers unit-level no-mem-request
+     fallback.  Pre-fix RTL fails those checks.
+4. Verification evidence (R45 P0)
+   - `make -C port tsb-walker-unit tsb-tlu-bridge-unit tsb-pcx-unit
+     tsb-tlu-unit-unit tsb-ps1-ecc-unit` -> exit 0
+     (`/tmp/opencode/r45_tsb_units.log`), all five PASS lines:
+       `TSB WALKER PASS: 1000 random T1 software-TTE probes across all descriptor page sizes match reference MMU; protocol/backpressure OK`
+       `TSB TLU BRIDGE PASS: TLU context-config/TSB base-size descriptor wiring + single outstanding walk + fallback gating`
+       `TSB PCX PASS: PCX PQ/PA requester + L2 target + CPX RET_LOAD + ECC txn isolation OK`
+       `TSB TLU UNIT PASS: MRA shadow + D/I miss + split/ps1 + pgsz fallback + fill/status handshake`
+       `TSB PS1 ECC PASS: ps0 UE -> ps1 clean hit + fill + no ECC state leak`
+   - `make -C port tsb-walker-formal` -> exit 0
+     (`/tmp/opencode/r45_tsb_formal.log`): `DONE (PASS, rc=0)`.
+   - `make -C port soc-tsb-hw` (default SMT4) -> exit 0
+     (`/tmp/opencode/r45_soc_tsb_hw.log`): same real-core PASS at cycle
+     7414 with dumps `3000=0x01000112`, `3008=0x02010114`, `3010=2`,
+     `3018=1`.
