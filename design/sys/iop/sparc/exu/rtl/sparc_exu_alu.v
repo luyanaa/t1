@@ -42,6 +42,10 @@ module sparc_exu_alu
    ecl_alu_out_sel_sum_e_l, ecl_alu_out_sel_rs3_e_l, 
    ecl_alu_out_sel_shift_e_l, ecl_alu_out_sel_logic_e_l, 
    shft_alu_shift_out_e, ecl_alu_sethi_inst_e, ifu_lsu_casa_e
+`ifdef T1_VIS2_SUBSET
+   , alu_ecl_vis2_xcc_e, alu_ecl_vis2_icc_e,
+   ifu_exu_vis2_int_d, ifu_exu_vis2_opf_d
+`endif
    );
    input rclk;
    input se;
@@ -63,6 +67,12 @@ module sparc_exu_alu
    input [63:0] shft_alu_shift_out_e;// result from shifter
    input        ecl_alu_sethi_inst_e;
    input        ifu_lsu_casa_e;
+`ifdef T1_VIS2_SUBSET
+   output [3:0] alu_ecl_vis2_xcc_e;
+   output [3:0] alu_ecl_vis2_icc_e;
+   input        ifu_exu_vis2_int_d;
+   input [8:0]  ifu_exu_vis2_opf_d;
+`endif
    
    output       so;
    output [63:0] alu_byp_rd_data_e;          // alu result
@@ -98,6 +108,43 @@ module sparc_exu_alu
    wire        ecl_alu_out_sel_shift_e;
    wire        ecl_alu_out_sel_logic_e;
    assign      clk = rclk;
+`ifdef T1_VIS2_SUBSET
+   // VIS 2.0 integer subset: EDGE/ARRAY/BMASK register path.
+   wire        vis2_int_e;
+   wire [8:0]  vis2_opf_e;
+   wire [63:0] vis2_result;
+   wire        vis2_gsr_we;
+   wire [31:0] vis2_gsr_next;
+   wire        vis2_cc_update, vis2_cc_n, vis2_cc_z, vis2_cc_v, vis2_cc_c;
+   wire        vis2_supported;
+   wire [31:0] vis2_diff32;
+   wire        vis2_n32, vis2_z32, vis2_v32, vis2_c32;
+   dff_s_por0 vis2_int_d2e(.din(ifu_exu_vis2_int_d), .clk(clk),
+                           .q(vis2_int_e), .se(se), .si(), .so());
+   dff_s_por0 #(9) vis2_opf_d2e(.din(ifu_exu_vis2_opf_d[8:0]), .clk(clk),
+                                .q(vis2_opf_e[8:0]), .se(se), .si(), .so());
+   t1_vis2_int u_vis2_int (
+      .opf(vis2_opf_e[8:0]),
+      .rs1(byp_alu_rs1_data_e[63:0]),
+      .rs2(byp_alu_rs2_data_e[63:0]),
+      .gsr_mask(32'b0),
+      .result(vis2_result[63:0]),
+      .gsr_mask_we(vis2_gsr_we),
+      .gsr_mask_next(vis2_gsr_next[31:0]),
+      .cc_update(vis2_cc_update),
+      .cc_n(vis2_cc_n), .cc_z(vis2_cc_z),
+      .cc_v(vis2_cc_v), .cc_c(vis2_cc_c),
+      .supported(vis2_supported)
+   );
+   assign vis2_diff32 = byp_alu_rs1_data_e[31:0] - byp_alu_rs2_data_e[31:0];
+   assign vis2_n32 = vis2_diff32[31];
+   assign vis2_z32 = (vis2_diff32 == 32'b0);
+   assign vis2_v32 = (byp_alu_rs1_data_e[31] != byp_alu_rs2_data_e[31]) &&
+                     (byp_alu_rs1_data_e[31] != vis2_diff32[31]);
+   assign vis2_c32 = (byp_alu_rs1_data_e[31:0] < byp_alu_rs2_data_e[31:0]);
+   assign alu_ecl_vis2_xcc_e[3:0] = {vis2_cc_n, vis2_cc_z, vis2_cc_v, vis2_cc_c};
+   assign alu_ecl_vis2_icc_e[3:0] = {vis2_n32, vis2_z32, vis2_v32, vis2_c32};
+`endif
    assign      byp_alu_rs2_data_e[63:0] = ~byp_alu_rs2_data_e_l[63:0];
    assign      ecl_alu_out_sel_sum_e = ~ecl_alu_out_sel_sum_e_l;
    assign      ecl_alu_out_sel_rs3_e = ~ecl_alu_out_sel_rs3_e_l;
@@ -170,6 +217,22 @@ module sparc_exu_alu
 
    
    // Mux for output
+`ifdef T1_VIS2_SUBSET
+   wire [63:0] alu_rd_norm;
+   mux4ds #(64) output_mux(.dout(alu_rd_norm[63:0]),
+                         .in0(adder_out[63:0]),
+                         .in1(byp_alu_rs3_data_e[63:0]),
+                         .in2(shft_alu_shift_out_e[63:0]),
+                         .in3(logic_out[63:0]),
+                         .sel0(ecl_alu_out_sel_sum_e),
+                         .sel1(ecl_alu_out_sel_rs3_e),
+                         .sel2(ecl_alu_out_sel_shift_e),
+                         .sel3(ecl_alu_out_sel_logic_e));
+   dp_mux2es #(64) vis2_out_mux(.dout(alu_byp_rd_data_e[63:0]),
+                               .in0(alu_rd_norm[63:0]),
+                               .in1(vis2_result[63:0]),
+                               .sel(vis2_int_e));
+`else
    mux4ds #(64) output_mux(.dout(alu_byp_rd_data_e[63:0]), 
                          .in0(adder_out[63:0]),
                          .in1(byp_alu_rs3_data_e[63:0]),
@@ -179,6 +242,7 @@ module sparc_exu_alu
                          .sel1(ecl_alu_out_sel_rs3_e),
                          .sel2(ecl_alu_out_sel_shift_e),
                          .sel3(ecl_alu_out_sel_logic_e));
+`endif
 
    // memory address checks
    sparc_exu_alu_16eql chk_mem_addr(.equal(alu_ecl_mem_addr_invalid_e_l),

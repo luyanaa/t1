@@ -8549,3 +8549,63 @@ baselines unchanged; default geometry still 12-way):
   only 12 legacy columns and target full-chip MBIST high-way readback
   is not exercised yet.  Board candidate remains R45 (12-way); do not
   switch default geometry until target timing/board closure.
+
+=== ROUND 55: G1b VIS2.0 subset guarded core integration + pipeline/retire/illegal-VIS2 diagnostics ===
+G lane G1b integration (all RTL behind `ifdef T1_VIS2_SUBSET`; default
+R45 board candidate / R47 functional baselines remain unchanged):
+- IFU `sparc_ifu_dec.v`/`sparc_ifu.v`: `t1_vis2_decode` classifies the
+  17 legal subset OPFs; EDGE/ARRAY/BMASK drive EXU int-class signals
+  (`ifu_exu_vis2_int_d`, `ifu_exu_vis2_setcc_d`,
+  `ifu_exu_vis2_opf_d[8:0]`), integer rd/rs1/rs2-valid and setcc
+  controls (only non-N EDGE), and exclude int-class from FRF dirty
+  marking.  Unsupported OPFs remain plain VIS ops to the FFU
+  illegal-VIS trap.
+- EXU `sparc_exu_alu.v`/`sparc_exu_ecl.v`/`sparc_exu.v`/`sparc.v`:
+  `t1_vis2_int` runs in E stage and overrides ALU result; ECL overrides
+  XCC (64-bit) and ICC (low-32) when `vis2_setcc_e` is active (dual-CC
+  V9 semantics verified with a 64/32 divergent operand pair).
+- FFU `sparc_ffu_ctl_visctl.v`/`sparc_ffu_vis.v`/`sparc_ffu_dp.v`/
+  `sparc_ffu_ctl.v`/`sparc_ffu.v`: legal-VIS list accepts the subset;
+  int-class is `vis_nofrf` and excluded from FRF writeback; BMASK data
+  follows the alignaddr M->W->W2 path into the existing per-thread
+  `gsr[36:5]` storage (no duplicate mask register); BSHUFFLE executes
+  in `sparc_ffu_vis` using GSR.MASK selected for the VIS op's own tid.
+- Build/flow: `VIS2_SUBSET` Makefile knob selects `-DT1_VIS2_SUBSET`
+  and a separate `*-vis2` BUILD_ID; `gen_filelist.py --extra-src`
+  includes `port/rtl/t1_vis2_decode.v`/`t1_vis2_int.v` only when
+  requested; `make -C port vis2-diag` runs the target lane.  Default
+  filelist/defines and R45/R47 images unchanged.
+- Diagnostics:
+  * `port/diag/vis2_subset.s` (4 threads): each thread does its own
+    BMASK -> GSR.MASK -> BSHUFFLE FP-register shuffle with four distinct
+    masks/results; thread 0 also checks EDGE8/EDGE8L/EDGE8N result and
+    CCR (0x99, 0x09 divergent XCC/ICC, 0x99, 0x0f preserved), ARRAY8/16/
+    32, BMASK sum+GSR.MASK, and an annulled delay-slot BMASK (rd and GSR
+    unchanged).
+  * `port/diag/vis2_illegal.s`: unsupported VIS2 OPF `0x00c` must trap
+    via illegal_instruction vector tt=0x10 (`line=fff0000200`) and
+    produce DIAG FAIL, not execute.
+- Evidence:
+  * Default: `make -C port vis2-unit l2-geometry-audit` PASS
+    (`/tmp/opencode/G1b_unit_gate.log`; 579 unit checks + L2 geometry
+    audit); default `core1_rtl.f` SHA-256 unchanged
+    `dd5673231fcf3117def67dbe95db9c82f6f49affe7f0ec6e12cd7503660ce1fe`;
+    default `make -C port icarus` PASS (`/tmp/opencode/G1b_default_icarus.log`);
+    default 4-thread `diag-run mt_boot_smoke.s` PASS
+    (`/tmp/opencode/G1b_default_smoke.log`).
+  * Target: `make -C port vis2-diag` PASS
+    (`/tmp/opencode/G1b_vis2_diag.log`; legal log
+    `port/build/sparc-smt4-fpu1-vis2/vis2/vis2_subset.log` =
+    `DIAG PASS: good trap, thread_status=000000000000000f`; illegal log
+    `.../vis2_illegal.log` = `DIAG FAIL: bad trap,
+    thread_status=0000000f00000001` plus `line=fff0000200`).
+  * Target SMT1: `VIS2_SUBSET=1 SMT=1 icarus` PASS and single-thread
+    legal diag PASS (`/tmp/opencode/G1b_vis2_smt1_*.log`).
+- Honest limits: G1b covers the G0 subset only; full-core evidence uses
+  the `tb_diag` uncached harness, not a target `cmp_top_env`/`soc-sim`
+  lane; a dedicated ECC-rollback injection sequence for the new VIS2
+  path is not added in this pass (shared kill/flush path exercised via
+  annulled-delay-slot BMASK).  G2 (full-core VIS2 subset SoC diagnostics
+  and subset-flag removal) remains open; D3 target timing/PnR closure
+  and C2 remain open; board candidate remains R45 and functional
+  baseline R47.

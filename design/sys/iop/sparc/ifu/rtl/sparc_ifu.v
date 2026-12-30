@@ -71,7 +71,11 @@ module sparc_ifu (/*AUTOARG*/
    ifu_exu_wen_d, ifu_exu_useimm_d, ifu_exu_usecin_d, 
    ifu_exu_use_rsr_e_l, ifu_exu_tv_d, ifu_exu_ttype_vld_m, 
    ifu_exu_tid_s2, ifu_exu_tcc_e, ifu_exu_tagop_d, ifu_exu_shiftop_d, 
-   ifu_exu_sethi_inst_d, ifu_exu_setcc_d, ifu_exu_saved_e, 
+   ifu_exu_sethi_inst_d, ifu_exu_setcc_d,
+`ifdef T1_VIS2_SUBSET
+   ifu_exu_vis2_int_d, ifu_exu_vis2_setcc_d, ifu_exu_vis2_opf_d,
+`endif
+   ifu_exu_saved_e,
    ifu_exu_save_d, ifu_exu_rs3o_vld_d, ifu_exu_rs3e_vld_d, 
    ifu_exu_rs3_s, ifu_exu_rs2_vld_d, ifu_exu_rs2_s, 
    ifu_exu_rs1_vld_d, ifu_exu_rs1_s, ifu_exu_return_d, 
@@ -372,6 +376,11 @@ module sparc_ifu (/*AUTOARG*/
    output               ifu_exu_save_d;         // From dec of sparc_ifu_dec.v
    output               ifu_exu_saved_e;        // From dec of sparc_ifu_dec.v
    output               ifu_exu_setcc_d;        // From dec of sparc_ifu_dec.v
+`ifdef T1_VIS2_SUBSET
+   output               ifu_exu_vis2_int_d;    // From dec of sparc_ifu_dec.v
+   output               ifu_exu_vis2_setcc_d;  // From dec of sparc_ifu_dec.v
+   output [8:0]         ifu_exu_vis2_opf_d;    // From dec of sparc_ifu_dec.v
+`endif
    output               ifu_exu_sethi_inst_d;   // From dec of sparc_ifu_dec.v
    output [2:0]         ifu_exu_shiftop_d;      // From dec of sparc_ifu_dec.v
    output               ifu_exu_tagop_d;        // From dec of sparc_ifu_dec.v
@@ -896,6 +905,11 @@ module sparc_ifu (/*AUTOARG*/
                      .ifu_exu_muldivop_d(ifu_exu_muldivop_d[4:0]),
                      .ifu_exu_wen_d     (ifu_exu_wen_d),
                      .ifu_exu_setcc_d   (ifu_exu_setcc_d),
+`ifdef T1_VIS2_SUBSET
+                     .ifu_exu_vis2_int_d(ifu_exu_vis2_int_d),
+                     .ifu_exu_vis2_setcc_d(ifu_exu_vis2_setcc_d),
+                     .ifu_exu_vis2_opf_d(ifu_exu_vis2_opf_d[8:0]),
+`endif
                      .ifu_exu_rd_ifusr_e(ifu_exu_rd_ifusr_e),
                      .ifu_exu_rd_exusr_e(ifu_exu_rd_exusr_e),
                      .ifu_exu_rd_ffusr_e(ifu_exu_rd_ffusr_e),

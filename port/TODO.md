@@ -1473,9 +1473,33 @@ M. Post-P0/P1 enhancement phase (round 49 start):
          EXU-int register class, BSHUFFLE FP-reg class, GSR mask/CC effect
          flags; `tb_vis2_unit.v` exhaustive 0..511 OPF sweep has 17 legal
          /495 illegal and 579 checks PASS matching `t1_vis2_int.supported`.
-       * [ ] G1b wire decode/GSR/EXU-FFU execution into core pipeline +
-         illegal-VIS2 trap and pipeline/retire tests (after G1a signoff;
-         does not block A/B/E, default images unchanged).
+       * [x] G1b wire decode/GSR/EXU-FFU execution into core pipeline +
+         illegal-VIS2 trap and pipeline/retire tests behind
+         `-DT1_VIS2_SUBSET` only (separate `-vis2` build tree; default
+         R45/R47 images unchanged):
+         * IFU `t1_vis2_decode` classification drives EXU int-class
+           (`vis2_int_d/vis2_setcc_d/vis2_opf_d`) result/CC and integer
+           rd/vld/setcc controls; unsupported OPFs stay on FFU
+           illegal-VIS trap path.
+         * EXU `t1_vis2_int` E-stage result override + ECL 64-bit XCC /
+           low-32 ICC override; FFU legal table accepts the 17 subset
+           OPFs, int-class is no-frf / no-FRF-write, BMASK updates the
+           existing per-thread GSR storage via M->W->W2 data, BSHUFFLE
+           runs in `sparc_ffu_vis` with per-thread GSR.MASK at its own
+           tid.
+         * New 4-thread `port/diag/vis2_subset.s` covers per-thread
+           BMASK->GSR->BSHUFFLE isolation, EDGE8/8L/8N result+CC
+           (XCC/ICC), ARRAY8/16/32, BMASK sum, and annulled delay-slot
+           BMASK; `port/diag/vis2_illegal.s` emits OPF 0x00c and must
+           trap through tt=0x10 vector `fff0000200`.
+         * Evidence: default `make -C port vis2-unit l2-geometry-audit`
+           PASS (579 checks); default core1_rtl.f SHA-256 unchanged
+           `dd567323...0ce1fe`; default `icarus` PASS and 4-thread
+           `mt_boot_smoke` PASS (`/tmp/opencode/G1b_*.log`); target
+           `make -C port vis2-diag` PASS (4-thread legal `thread_status=
+           000000000000000f` + illegal tt=0x10 trap); target SMT1
+           compile + legal diag PASS
+           (`/tmp/opencode/G1b_vis2_smt1_*.log`).
        * [ ] G2 full-core VIS2 subset diagnostics and removal of the
          subset build flag once validated.
    - [ ] A I$ 4->8 way, B DTLB 64->128 entry, E L2 4->8 bank remain

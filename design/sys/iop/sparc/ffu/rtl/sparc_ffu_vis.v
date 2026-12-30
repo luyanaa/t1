@@ -38,6 +38,9 @@ module sparc_ffu_vis(/*AUTOARG*/
    ctl_vis_log_invert_rs2, ctl_vis_log_constant, 
    ctl_vis_log_pass_const, ctl_vis_log_pass_rs1, 
    ctl_vis_log_pass_rs2
+`ifdef T1_VIS2_SUBSET
+   , ctl_vis_sel_vis2, ctl_vis_gsr_mask
+`endif
    );
 
    input [63:0] dp_vis_rs1_data;
@@ -63,6 +66,10 @@ module sparc_ffu_vis(/*AUTOARG*/
    input         ctl_vis_log_pass_const;
    input         ctl_vis_log_pass_rs1;
    input         ctl_vis_log_pass_rs2;
+`ifdef T1_VIS2_SUBSET
+   input         ctl_vis_sel_vis2;
+   input  [31:0] ctl_vis_gsr_mask;
+`endif
 
    output [63:0] vis_dp_rd_data;
 
@@ -82,6 +89,26 @@ module sparc_ffu_vis(/*AUTOARG*/
    wire [63:0]   logic_nand;
    wire [63:0]   logic_rs1;
    wire [63:0]   logic_rs2;
+`ifdef T1_VIS2_SUBSET
+   wire [63:0]   vis2_out;
+   wire          vis2_gsr_we;
+   wire [31:0]   vis2_gsr_next;
+   wire          vis2_cc_update, vis2_cc_n, vis2_cc_z, vis2_cc_v,
+                 vis2_cc_c, vis2_supported;
+   t1_vis2_int u_vis2_int (
+      .opf(9'h04c), // BSHUFFLE
+      .rs1(dp_vis_rs1_data[63:0]),
+      .rs2(dp_vis_rs2_data[63:0]),
+      .gsr_mask(ctl_vis_gsr_mask[31:0]),
+      .result(vis2_out[63:0]),
+      .gsr_mask_we(vis2_gsr_we),
+      .gsr_mask_next(vis2_gsr_next[31:0]),
+      .cc_update(vis2_cc_update),
+      .cc_n(vis2_cc_n), .cc_z(vis2_cc_z),
+      .cc_v(vis2_cc_v), .cc_c(vis2_cc_c),
+      .supported(vis2_supported)
+   );
+`endif
    
    /////////////////////////////////////////////////////////////////
    // Logic for partitioned addition.
@@ -166,6 +193,17 @@ module sparc_ffu_vis(/*AUTOARG*/
    //////////////////////////////////////////////////////////
    // output mux
    //////////////////////////////////////////////////////////
+`ifdef T1_VIS2_SUBSET
+   mux4ds #(64) output_mux(.dout(vis_dp_rd_data[63:0]),
+                           .in0(add_out[63:0]),
+                           .in1(log_out[63:0]),
+                           .in2(align_out[63:0]),
+                           .in3(vis2_out[63:0]),
+                           .sel0(ctl_vis_sel_add),
+                           .sel1(ctl_vis_sel_log),
+                           .sel2(ctl_vis_sel_align),
+                           .sel3(ctl_vis_sel_vis2));
+`else
    mux3ds #(64) output_mux(.dout(vis_dp_rd_data[63:0]),
                            .in0(add_out[63:0]),
                            .in1(log_out[63:0]),
@@ -173,5 +211,6 @@ module sparc_ffu_vis(/*AUTOARG*/
                            .sel0(ctl_vis_sel_add),
                            .sel1(ctl_vis_sel_log),
                            .sel2(ctl_vis_sel_align));
+`endif
    
 endmodule // sparc_ffu_vis

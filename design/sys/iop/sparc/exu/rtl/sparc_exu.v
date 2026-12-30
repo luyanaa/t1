@@ -65,7 +65,11 @@ module sparc_exu (/*AUTOARG*/
    ifu_exu_nceen_e, ifu_exu_muls_d, ifu_exu_muldivop_d, 
    ifu_exu_kill_e, ifu_exu_invert_d, ifu_exu_inst_vld_w, 
    ifu_exu_inst_vld_e, ifu_exu_inj_irferr, ifu_exu_imm_data_d, 
-   ifu_exu_ialign_d, ifu_exu_flushw_e, ifu_exu_enshift_d, 
+   ifu_exu_ialign_d,
+`ifdef T1_VIS2_SUBSET
+   ifu_exu_vis2_int_d, ifu_exu_vis2_setcc_d, ifu_exu_vis2_opf_d,
+`endif
+   ifu_exu_flushw_e, ifu_exu_enshift_d,
    ifu_exu_ecc_mask, ifu_exu_dontmv_regz1_e, ifu_exu_dontmv_regz0_e, 
    ifu_exu_disable_ce_e, ifu_exu_dbrinst_d, ifu_exu_casa_d, 
    ifu_exu_aluop_d, ifu_exu_addr_mask_d, grst_l, ffu_exu_rsr_data_m, 
@@ -97,6 +101,11 @@ module sparc_exu (/*AUTOARG*/
    input                ifu_exu_enshift_d;      // To ecl of sparc_exu_ecl.v
    input                ifu_exu_flushw_e;       // To rml of sparc_exu_rml.v
    input                ifu_exu_ialign_d;       // To ecl of sparc_exu_ecl.v
+`ifdef T1_VIS2_SUBSET
+   input                ifu_exu_vis2_int_d;     // To alu of sparc_exu_alu.v
+   input                ifu_exu_vis2_setcc_d;   // To ecl of sparc_exu_ecl.v
+   input [8:0]          ifu_exu_vis2_opf_d;     // To alu of sparc_exu_alu.v
+`endif
    input [31:0]         ifu_exu_imm_data_d;     // To bypass of sparc_exu_byp.v
    input                ifu_exu_inj_irferr;     // To ecl of sparc_exu_ecl.v
    input                ifu_exu_inst_vld_e;     // To ecl of sparc_exu_ecl.v
@@ -273,6 +282,10 @@ module sparc_exu (/*AUTOARG*/
    wire                 ecc_ecl_rs3_ce;         // From ecc of sparc_exu_ecc.v
    wire                 ecc_ecl_rs3_ue;         // From ecc of sparc_exu_ecc.v
    wire                 ecl_alu_cin_e;          // From ecl of sparc_exu_ecl.v
+`ifdef T1_VIS2_SUBSET
+   wire [3:0]           alu_ecl_vis2_xcc_e;     // From alu of sparc_exu_alu.v
+   wire [3:0]           alu_ecl_vis2_icc_e;     // From alu of sparc_exu_alu.v
+`endif
    wire                 ecl_alu_log_sel_and_e;  // From ecl of sparc_exu_ecl.v
    wire                 ecl_alu_log_sel_move_e; // From ecl of sparc_exu_ecl.v
    wire                 ecl_alu_log_sel_or_e;   // From ecl of sparc_exu_ecl.v
@@ -921,6 +934,11 @@ module sparc_exu (/*AUTOARG*/
                      .alu_ecl_zhigh_e   (alu_ecl_zhigh_e),
                      .alu_ecl_zlow_e    (alu_ecl_zlow_e),
                      .ifu_exu_setcc_d   (ifu_exu_setcc_d),
+`ifdef T1_VIS2_SUBSET
+                     .ifu_exu_vis2_setcc_d(ifu_exu_vis2_setcc_d),
+                     .alu_ecl_vis2_xcc_e(alu_ecl_vis2_xcc_e[3:0]),
+                     .alu_ecl_vis2_icc_e(alu_ecl_vis2_icc_e[3:0]),
+`endif
                      .lsu_exu_dfill_vld_g(lsu_exu_dfill_vld_g),
                      .lsu_exu_rd_m      (lsu_exu_rd_m[4:0]),
                      .lsu_exu_thr_m     (lsu_exu_thr_m[1:0]),
@@ -989,6 +1007,10 @@ module sparc_exu (/*AUTOARG*/
                      .alu_ecl_cout32_e  (alu_ecl_cout32_e),
                      .alu_ecl_cout64_e_l(alu_ecl_cout64_e_l),
                      .alu_ecl_mem_addr_invalid_e_l(alu_ecl_mem_addr_invalid_e_l),
+`ifdef T1_VIS2_SUBSET
+                     .alu_ecl_vis2_xcc_e(alu_ecl_vis2_xcc_e[3:0]),
+                     .alu_ecl_vis2_icc_e(alu_ecl_vis2_icc_e[3:0]),
+`endif
                      // Inputs
                      .rclk              (rclk),
                      .se                (se),
@@ -1006,7 +1028,12 @@ module sparc_exu (/*AUTOARG*/
                      .ecl_alu_out_sel_shift_e_l(ecl_alu_out_sel_shift_e_l),
                      .ecl_alu_out_sel_logic_e_l(ecl_alu_out_sel_logic_e_l),
                      .shft_alu_shift_out_e(shft_alu_shift_out_e[63:0]),
-                     .ecl_alu_sethi_inst_e(ecl_alu_sethi_inst_e));
+                     .ecl_alu_sethi_inst_e(ecl_alu_sethi_inst_e)
+`ifdef T1_VIS2_SUBSET
+                     , .ifu_exu_vis2_int_d(ifu_exu_vis2_int_d)
+                     , .ifu_exu_vis2_opf_d(ifu_exu_vis2_opf_d[8:0])
+`endif
+                     );
    sparc_exu_shft shft(/*AUTOINST*/
                        // Outputs
                        .shft_alu_shift_out_e(shft_alu_shift_out_e[63:0]),

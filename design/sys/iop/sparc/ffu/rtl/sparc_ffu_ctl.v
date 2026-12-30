@@ -48,7 +48,12 @@ module sparc_ffu_ctl (/*AUTOARG*/
    ctl_vis_log_invert_rs1, ctl_vis_log_constant, ctl_vis_cin, 
    ctl_vis_align_odd, ctl_vis_align6, ctl_vis_align4, ctl_vis_align2, 
    ctl_vis_align0, ctl_vis_add32, ctl_dp_wsr_data_w2, ctl_dp_thr_e, 
-   ctl_dp_gsr_wsr_w2, so, ctl_dp_rst_l, ffu_ifu_fpop_done_w2, 
+   ctl_dp_gsr_wsr_w2,
+`ifdef T1_VIS2_SUBSET
+   ctl_dp_gsr_mask_wen_w2, ctl_dp_bmask_data_w2, ctl_dp_vis_thr,
+   ctl_vis_sel_vis2,
+`endif
+   so, ctl_dp_rst_l, ffu_ifu_fpop_done_w2,
    ffu_ifu_cc_vld_w2, ffu_ifu_cc_w2, ffu_ifu_tid_w2, 
    ffu_ifu_stallreq, ffu_ifu_ecc_ce_w2, ffu_ifu_ecc_ue_w2, 
    ffu_ifu_err_reg_w2, ffu_ifu_err_synd_w2, ffu_ifu_fst_ce_w, 
@@ -78,6 +83,9 @@ module sparc_ffu_ctl (/*AUTOARG*/
    ifu_ffu_frs1_d, ifu_ffu_frs2_d, ifu_ffu_frd_d, ifu_ffu_fld_d, 
    ifu_ffu_fst_d, ifu_ffu_ldst_single_d, ifu_ffu_tid_d, 
    ifu_ffu_fcc_num_d, ifu_ffu_mvcnd_m, ifu_ffu_inj_frferr, 
+`ifdef T1_VIS2_SUBSET
+   exu_ffu_bmask_data_m,
+`endif
    ifu_exu_ecc_mask, ifu_ffu_ldfsr_d, ifu_ffu_ldxfsr_d, 
    ifu_ffu_stfsr_d, ifu_ffu_quad_op_e, ifu_tlu_inst_vld_w, 
    lsu_ffu_flush_pipe_w, ifu_tlu_flush_w, lsu_ffu_ack, 
@@ -172,6 +180,13 @@ module sparc_ffu_ctl (/*AUTOARG*/
    output [3:0]         ctl_dp_gsr_wsr_w2;      // From visctl of sparc_ffu_ctl_visctl.v
    output [3:0]         ctl_dp_thr_e;           // From visctl of sparc_ffu_ctl_visctl.v
    output [36:0]        ctl_dp_wsr_data_w2;     // From visctl of sparc_ffu_ctl_visctl.v
+`ifdef T1_VIS2_SUBSET
+   output [3:0]         ctl_dp_gsr_mask_wen_w2; // From visctl
+   output [31:0]        ctl_dp_bmask_data_w2;   // From visctl
+   output [3:0]         ctl_dp_vis_thr;         // From visctl
+   output               ctl_vis_sel_vis2;       // From visctl
+   input [31:0]         exu_ffu_bmask_data_m;   // To visctl
+`endif
    output               ctl_vis_add32;          // From visctl of sparc_ffu_ctl_visctl.v
    output               ctl_vis_align0;         // From visctl of sparc_ffu_ctl_visctl.v
    output               ctl_vis_align2;         // From visctl of sparc_ffu_ctl_visctl.v
@@ -1890,6 +1905,13 @@ module sparc_ffu_ctl (/*AUTOARG*/
                                .ctl_dp_wsr_data_w2(ctl_dp_wsr_data_w2[36:0]),
                                .ctl_dp_gsr_wsr_w2(ctl_dp_gsr_wsr_w2[3:0]),
                                .ctl_dp_thr_e(ctl_dp_thr_e[3:0]),
+`ifdef T1_VIS2_SUBSET
+                               .ctl_dp_gsr_mask_wen_w2(ctl_dp_gsr_mask_wen_w2[3:0]),
+                               .ctl_dp_bmask_data_w2(ctl_dp_bmask_data_w2[31:0]),
+                               .ctl_dp_vis_thr(ctl_dp_vis_thr[3:0]),
+                               .ctl_vis_sel_vis2(ctl_vis_sel_vis2),
+                               .exu_ffu_bmask_data_m(exu_ffu_bmask_data_m[31:0]),
+`endif
                                // Inputs
                                .clk     (clk),
                                .se      (se),

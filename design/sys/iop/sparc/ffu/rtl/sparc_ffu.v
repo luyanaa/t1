@@ -59,6 +59,9 @@ module sparc_ffu (/*AUTOARG*/
    ifu_exu_nceen_e, ifu_exu_ecc_mask, ifu_exu_disable_ce_e, grst_l, 
    exu_ffu_wsr_inst_e, exu_ffu_ist_e, exu_ffu_gsr_scale_m, 
    exu_ffu_gsr_rnd_m, exu_ffu_gsr_mask_m, exu_ffu_gsr_align_m, 
+`ifdef T1_VIS2_SUBSET
+   exu_ffu_bmask_data_m,
+`endif
    cpx_vld, cpx_req, cpx_fpu_data, cpx_fpexc, cpx_fcmp, cpx_fccval, 
    arst_l, mux_drive_disable, mem_write_disable, short_si0,
 //sotheas,8/17/04: eco 6529
@@ -83,6 +86,9 @@ module sparc_ffu (/*AUTOARG*/
    input                cpx_vld;                // To ctl of sparc_ffu_ctl.v
    input [2:0]          exu_ffu_gsr_align_m;    // To ctl of sparc_ffu_ctl.v
    input [31:0]         exu_ffu_gsr_mask_m;     // To ctl of sparc_ffu_ctl.v
+`ifdef T1_VIS2_SUBSET
+   input [31:0]         exu_ffu_bmask_data_m;   // To ctl of sparc_ffu_ctl.v
+`endif
    input [2:0]          exu_ffu_gsr_rnd_m;      // To ctl of sparc_ffu_ctl.v
    input [4:0]          exu_ffu_gsr_scale_m;    // To ctl of sparc_ffu_ctl.v
    input                exu_ffu_ist_e;          // To ctl of sparc_ffu_ctl.v
@@ -212,6 +218,13 @@ module sparc_ffu (/*AUTOARG*/
    wire                 ctl_vis_sel_align;      // From ctl of sparc_ffu_ctl.v
    wire                 ctl_vis_sel_log;        // From ctl of sparc_ffu_ctl.v
    wire                 ctl_vis_subtract;       // From ctl of sparc_ffu_ctl.v
+`ifdef T1_VIS2_SUBSET
+   wire [3:0]           ctl_dp_gsr_mask_wen_w2; // From ctl of sparc_ffu_ctl.v
+   wire [31:0]          ctl_dp_bmask_data_w2;   // From ctl of sparc_ffu_ctl.v
+   wire [3:0]           ctl_dp_vis_thr;         // From ctl of sparc_ffu_ctl.v
+   wire                 ctl_vis_sel_vis2;       // From ctl of sparc_ffu_ctl.v
+   wire [31:0]          dp_ctl_gsr_mask_vis;    // From dp of sparc_ffu_dp.v
+`endif
    wire [4:0]           dp_ctl_fsr_aexc;        // From dp of sparc_ffu_dp.v
    wire [4:0]           dp_ctl_fsr_cexc;        // From dp of sparc_ffu_dp.v
    wire [7:0]           dp_ctl_fsr_fcc;         // From dp of sparc_ffu_dp.v
@@ -274,6 +287,9 @@ module sparc_ffu (/*AUTOARG*/
                    .dp_ctl_ld_fcc       (dp_ctl_ld_fcc[7:0]),
                    .dp_ctl_gsr_mask_e   (dp_ctl_gsr_mask_e[31:0]),
                    .dp_ctl_gsr_scale_e  (dp_ctl_gsr_scale_e[4:0]),
+`ifdef T1_VIS2_SUBSET
+                   .dp_ctl_gsr_mask_vis(dp_ctl_gsr_mask_vis[31:0]),
+`endif
                    .dp_ctl_synd_out_low (dp_ctl_synd_out_low[6:0]),
                    .dp_ctl_synd_out_high(dp_ctl_synd_out_high[6:0]),
                    // Inputs
@@ -313,6 +329,11 @@ module sparc_ffu (/*AUTOARG*/
                    .ctl_dp_fsr_sel_fpu  (ctl_dp_fsr_sel_fpu[3:0]),
                    .ctl_dp_gsr_wsr_w2   (ctl_dp_gsr_wsr_w2[3:0]),
                    .ctl_dp_thr_e        (ctl_dp_thr_e[3:0]),
+`ifdef T1_VIS2_SUBSET
+                   .ctl_dp_gsr_mask_wen_w2(ctl_dp_gsr_mask_wen_w2[3:0]),
+                   .ctl_dp_bmask_data_w2(ctl_dp_bmask_data_w2[31:0]),
+                   .ctl_dp_vis_thr      (ctl_dp_vis_thr[3:0]),
+`endif
                    .ctl_dp_new_rs1      (ctl_dp_new_rs1),
                    .ctl_dp_ecc_sel_frf  (ctl_dp_ecc_sel_frf));
 
@@ -329,6 +350,13 @@ module sparc_ffu (/*AUTOARG*/
                      .ctl_dp_gsr_wsr_w2 (ctl_dp_gsr_wsr_w2[3:0]),
                      .ctl_dp_thr_e      (ctl_dp_thr_e[3:0]),
                      .ctl_dp_wsr_data_w2(ctl_dp_wsr_data_w2[36:0]),
+`ifdef T1_VIS2_SUBSET
+                     .ctl_dp_gsr_mask_wen_w2(ctl_dp_gsr_mask_wen_w2[3:0]),
+                     .ctl_dp_bmask_data_w2(ctl_dp_bmask_data_w2[31:0]),
+                     .ctl_dp_vis_thr    (ctl_dp_vis_thr[3:0]),
+                     .ctl_vis_sel_vis2  (ctl_vis_sel_vis2),
+                     .exu_ffu_bmask_data_m(exu_ffu_bmask_data_m[31:0]),
+`endif
                      .ctl_vis_add32     (ctl_vis_add32),
                      .ctl_vis_align0    (ctl_vis_align0),
                      .ctl_vis_align2    (ctl_vis_align2),
@@ -493,7 +521,12 @@ module sparc_ffu (/*AUTOARG*/
                      .ctl_vis_log_constant(ctl_vis_log_constant),
                      .ctl_vis_log_pass_const(ctl_vis_log_pass_const),
                      .ctl_vis_log_pass_rs1(ctl_vis_log_pass_rs1),
-                     .ctl_vis_log_pass_rs2(ctl_vis_log_pass_rs2));
+                     .ctl_vis_log_pass_rs2(ctl_vis_log_pass_rs2)
+`ifdef T1_VIS2_SUBSET
+                     , .ctl_vis_sel_vis2 (ctl_vis_sel_vis2)
+                     , .ctl_vis_gsr_mask (dp_ctl_gsr_mask_vis[31:0])
+`endif
+                     );
 endmodule // sparc_ffu
 // Local Variables:
 // verilog-library-directories:("." "../../../srams/rtl")

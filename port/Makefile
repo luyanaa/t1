@@ -7,6 +7,14 @@ FPU ?= 1
 # SEPARATE build tree (BUILD_ID gains -c2) so the coherence lane can never
 # perturb the single-core baselines.
 CORES ?= 1
+# G1b VIS 2.0 subset integration knob.  Default 0 preserves the R45/R47
+# baseline images exactly (all VIS2 RTL edits are inside ifdef
+# T1_VIS2_SUBSET); target-specific builds use a separate BUILD_ID and
+# include the port/rtl helper files below.
+VIS2_SUBSET ?= 0
+ifneq ($(filter-out 0 1,$(VIS2_SUBSET)),)
+$(error VIS2_SUBSET must be 0 or 1)
+endif
 # Round 35: memory-core implementation for simulation/synthesis filelists.
 # behavioral = design/sys/iop/srams/rtl/t1mem_*_core.v (simulation
 #              models, default);
@@ -27,7 +35,7 @@ endif
 # (DIMM/IOBDG/L2MEM/EXTRA_*/ENV_SRC/tool version) is covered by the
 # .cmp_env.args fingerprint stamp on the vvp rule: coexistence from the
 # directory, correctness from the stamp.
-BUILD_ID ?= $(TOP)-smt$(SMT)-fpu$(FPU)$(if $(filter 2,$(CORES)),-c2,)$(if $(filter fpga,$(MEM_IMPL)),-memfpga,)
+BUILD_ID ?= $(TOP)-smt$(SMT)-fpu$(FPU)$(if $(filter 2,$(CORES)),-c2,)$(if $(filter fpga,$(MEM_IMPL)),-memfpga,)$(if $(filter 1,$(VIS2_SUBSET)),-vis2,)
 BUILD := $(ROOT)/port/build/$(BUILD_ID)
 
 ifneq ($(filter-out 1 2 4,$(SMT)),)
@@ -52,7 +60,9 @@ endif
 SMT_DEFS := $(if $(filter 1,$(SMT)),-DSPARC_1THREAD,$(if $(filter 2,$(SMT)),-DSPARC_2THREAD,))
 CORES_DEFS := $(if $(filter 2,$(CORES)),-DRTL_SPARC1,)
 FPU_DEFS := $(if $(filter 0,$(FPU)),-DSPARC_NO_FPU,)
-CONFIG_DEFS := $(SMT_DEFS) $(FPU_DEFS) $(CORES_DEFS)
+VIS2_DEFS := $(if $(filter 1,$(VIS2_SUBSET)),-DT1_VIS2_SUBSET,)
+VIS2_SRCS := $(if $(filter 1,$(VIS2_SUBSET)),port/rtl/t1_vis2_decode.v port/rtl/t1_vis2_int.v,)
+CONFIG_DEFS := $(SMT_DEFS) $(FPU_DEFS) $(CORES_DEFS) $(VIS2_DEFS)
 CONFIG_NAMES := $(patsubst -D%,%,$(CONFIG_DEFS))
 # Round 38 full-SoC FPGA image configuration: the board bring-up
 # bitstream uses the real SMT1 physical sizing (letting the 75k-LUT
@@ -117,6 +127,7 @@ ASIC_DIR := $(ROOT)/port/asic
 	tsb-pcx-unit tsb-tlu-unit-unit tsb-ps1-ecc-unit \
 	tsb-tlb-fill-unit tsb-tlb-fill-fpga-unit \
 	l2-geometry-audit l2-16way-unit l2-16way-core-build l2-16way-diag vis2-unit \
+	vis2-diag vis2-diag-target \
 	uart-cdc-unit axi-ecc-policy-unit frf-audit \
 	frf-full-unit frf-post-synth-unit \
 	sram-autodiff \
@@ -171,6 +182,7 @@ $(BUILD)/core1_rtl.f: $(ROOT)/port/scripts/gen_filelist.py \
 		$(ROOT)/port/scripts/flist_common.py \
 		$(wildcard $(ROOT)/port/config/*.config) \
 		$(ROOT)/port/Makefile $(DESIGN_SRCS) \
+		$(addprefix $(ROOT)/,$(VIS2_SRCS)) \
 		$(ROOT)/lib/u1/u1.behV $(ROOT)/lib/m1/m1.behV
 	@mkdir -p $(BUILD)
 	$(PYTHON) $(ROOT)/port/scripts/gen_filelist.py \
@@ -178,6 +190,7 @@ $(BUILD)/core1_rtl.f: $(ROOT)/port/scripts/gen_filelist.py \
 		--top $(TOP) \
 		--mem-impl $(MEM_IMPL) \
 		$(foreach d,$(CONFIG_NAMES),--define $(d)) \
+		$(foreach f,$(VIS2_SRCS),--extra-src $(ROOT)/$(f)) \
 		-o $(BUILD)/core1_rtl.f \
 		--config-v $(BUILD)/config.v \
 		--yosys $(BUILD)/core1_rtl.ys
@@ -1632,6 +1645,41 @@ vis2-unit: $(BUILD)/tb_vis2_unit.vvp
 	@cat $(BUILD)/vis2_unit.log
 	@grep -q "VIS2-UNIT PASS" $(BUILD)/vis2_unit.log
 
+# G1b target-only full-core regression: separate -vis2 build tree, legal
+# VIS2 subset diag (4 threads: per-thread GSR/BSHUFFLE + thread0 EDGE/
+# ARRAY/BMASK/annul) and unsupported-OPF illegal-instruction trap vehicle.
+VIS2_TIMEOUT ?= 300
+vis2-diag:
+	@$(MAKE) -C $(ROOT)/port VIS2_SUBSET=1 SMT=$(SMT) FPU=$(FPU) vis2-diag-target
+
+vis2-diag-target: $(BUILD)/tb_diag.vvp \
+		$(BUILD)/diag/vis2_subset/vis2_subset.mem \
+		$(BUILD)/diag/vis2_illegal/vis2_illegal.mem
+	@mkdir -p $(BUILD)/vis2
+	@echo "== VIS2 subset legal diag: 4-thread GSR/BSHUFFLE + EDGE/ARRAY/BMASK/annul =="
+	@timeout --kill-after=10 $(VIS2_TIMEOUT) $(VVP) $(BUILD)/tb_diag.vvp \
+		+memfile=$(BUILD)/diag/vis2_subset/vis2_subset.mem +threads=4 \
+		> $(BUILD)/vis2/vis2_subset.log 2>&1 || \
+		{ tail -40 $(BUILD)/vis2/vis2_subset.log; echo "VIS2 DIAG FAIL (legal timeout/exit)"; exit 1; }
+	@grep -q "DIAG PASS: good trap, thread_status=000000000000000f" $(BUILD)/vis2/vis2_subset.log || \
+		{ tail -40 $(BUILD)/vis2/vis2_subset.log; echo "VIS2 DIAG FAIL (legal no PASS)"; exit 1; }
+	@if grep -q "DIAG FAIL" $(BUILD)/vis2/vis2_subset.log; then \
+		tail -20 $(BUILD)/vis2/vis2_subset.log; \
+		echo "VIS2 DIAG FAIL (legal bad trap)"; exit 1; fi
+	@echo "== VIS2 subset illegal diag: unsupported OPF 0x00c traps tt=0x10 =="
+	@timeout --kill-after=10 $(VIS2_TIMEOUT) $(VVP) $(BUILD)/tb_diag.vvp \
+		+memfile=$(BUILD)/diag/vis2_illegal/vis2_illegal.mem +threads=1 \
+		> $(BUILD)/vis2/vis2_illegal.log 2>&1 || \
+		{ tail -40 $(BUILD)/vis2/vis2_illegal.log; echo "VIS2 DIAG FAIL (illegal timeout/exit)"; exit 1; }
+	@grep -q "DIAG FAIL: bad trap, thread_status=0000000f00000001" $(BUILD)/vis2/vis2_illegal.log || \
+		{ tail -40 $(BUILD)/vis2/vis2_illegal.log; echo "VIS2 DIAG FAIL (illegal no trap)"; exit 1; }
+	@grep -q "line=fff0000200" $(BUILD)/vis2/vis2_illegal.log || \
+		{ tail -40 $(BUILD)/vis2/vis2_illegal.log; echo "VIS2 DIAG FAIL (illegal wrong vector)"; exit 1; }
+	@if grep -q "DIAG PASS" $(BUILD)/vis2/vis2_illegal.log; then \
+		tail -20 $(BUILD)/vis2/vis2_illegal.log; \
+		echo "VIS2 DIAG FAIL (illegal OPF executed)"; exit 1; fi
+	@echo "VIS2-DIAG PASS (4-thread legal subset + illegal tt=0x10 trap)"
+
 # ---------------------------------------------------------------
 # Round 32: minimal pre-FPGA SoC (boot ROM + UART + timer + DDR seam)
 # ---------------------------------------------------------------
@@ -2376,7 +2424,7 @@ $(ROOT)/port/pli/dispmon.vpi: $(ROOT)/port/pli/dispmon_vpi.c
 # greps for iverilog, plus make -n -o .cmp_env.args to prove no other
 # rebuild edge exists.
 IVERILOG_VER := $(shell $(IVERILOG) -V 2>/dev/null | head -1)
-CMP_ENV_ARGS := top=$(TOP) smt=$(SMT) fpu=$(FPU) cores=$(CORES) \
+CMP_ENV_ARGS := top=$(TOP) smt=$(SMT) fpu=$(FPU) cores=$(CORES)$(if $(filter 1,$(VIS2_SUBSET)), vis2=1,) \
 	dimm=$(DIMM_DEFS) iobdg=$(IOBDG_DEFS) l2mem=$(L2MEM_DEF) \
 	axi=$(AXI_DRAM) axi_defs=$(AXI_MEM_DEFS) \
 	extradefs=$(EXTRA_DEFS) extratop=$(EXTRA_TOP) rtlinc=$(RTL_INC) \

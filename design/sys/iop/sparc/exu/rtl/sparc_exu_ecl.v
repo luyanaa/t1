@@ -125,7 +125,11 @@ module sparc_exu_ecl
    ifu_exu_kill_e, ifu_exu_wen_d, ifu_exu_ialign_d, exu_ifu_regz_e, 
    alu_ecl_add_n64_e, alu_ecl_add_n32_e, alu_ecl_log_n64_e, 
    alu_ecl_log_n32_e, alu_ecl_zhigh_e, alu_ecl_zlow_e, 
-   ifu_exu_setcc_d, lsu_exu_dfill_vld_g, lsu_exu_rd_m, lsu_exu_thr_m, 
+   ifu_exu_setcc_d,
+`ifdef T1_VIS2_SUBSET
+   ifu_exu_vis2_setcc_d, alu_ecl_vis2_xcc_e, alu_ecl_vis2_icc_e,
+`endif
+   lsu_exu_dfill_vld_g, lsu_exu_rd_m, lsu_exu_thr_m,
    lsu_exu_ldxa_m, byp_ecl_rs1_31_e, byp_ecl_rs2_31_e, 
    byp_ecl_rs1_63_e, alu_ecl_cout64_e_l, alu_ecl_cout32_e, 
    alu_ecl_adder_out_63_e, alu_ecl_adder_out_31_e, 
@@ -229,6 +233,11 @@ input                   tlu_exu_cwpccr_update_m;// To ccr of sparc_exu_eclccr.v
    input        alu_ecl_zhigh_e;
    input        alu_ecl_zlow_e;
    input        ifu_exu_setcc_d;
+`ifdef T1_VIS2_SUBSET
+   input        ifu_exu_vis2_setcc_d;
+   input [3:0]  alu_ecl_vis2_xcc_e;
+   input [3:0]  alu_ecl_vis2_icc_e;
+`endif
    input        lsu_exu_dfill_vld_g; // load data is valid
    input [4:0]  lsu_exu_rd_m;  // load destination register
    input [1:0]  lsu_exu_thr_m; // load thread
@@ -534,6 +543,9 @@ input                   tlu_exu_cwpccr_update_m;// To ccr of sparc_exu_eclccr.v
    wire        cc_e_1;
    wire [3:0]  alu_xcc_e; // 64 bit ccs NZVC
    wire [3:0]  alu_icc_e; // 32 bit ccs NZVC
+`ifdef T1_VIS2_SUBSET
+   wire        vis2_setcc_e;
+`endif
    wire        ialign_e;
    wire        ialign_m;
    wire        ifu_exu_tv_e;
@@ -662,6 +674,10 @@ input                   tlu_exu_cwpccr_update_m;// To ccr of sparc_exu_eclccr.v
                   .se(se), .si(), .so());
    dff_s_por0 dff_ialign_d2e(.din(ifu_exu_ialign_d), .clk(clk), .q(ialign_e),
                       .se(se), .si(), .so());
+`ifdef T1_VIS2_SUBSET
+   dff_s_por0 dff_vis2_setcc_d2e(.din(ifu_exu_vis2_setcc_d), .clk(clk),
+                      .q(vis2_setcc_e), .se(se), .si(), .so());
+`endif
    dff_s_por0 dff_ialign_e2m(.din(ialign_e), .clk(clk), .q(ialign_m),
                       .se(se), .si(), .so());
    dff_s_por0 ldxa_dff(.din(lsu_exu_ldxa_m), .clk(clk), .q(ldxa_g), .se(se), .si(), .so());
@@ -789,6 +805,20 @@ input                   tlu_exu_cwpccr_update_m;// To ccr of sparc_exu_eclccr.v
                           byp_ecl_rs2_3_0_e[0] | byp_ecl_rs2_3_0_e[1]) & ifu_exu_tagop_e;
 
    // Set V C ccs assuming they are 0s for logic and shifting
+`ifdef T1_VIS2_SUBSET
+   wire [3:0] alu_xcc_norm_e;
+   wire [3:0] alu_icc_norm_e;
+   assign alu_xcc_norm_e[3] = (sel_sum_e)? alu_ecl_add_n64_e: alu_ecl_log_n64_e;
+   assign alu_xcc_norm_e[2] = alu_ecl_zlow_e & alu_ecl_zhigh_e;
+   assign alu_xcc_norm_e[1:0] = adder_xcc[1:0]; // includes sel_sum
+   assign alu_icc_norm_e[3] = (sel_sum_e)? alu_ecl_add_n32_e: alu_ecl_log_n32_e;
+   assign alu_icc_norm_e[2] = alu_ecl_zlow_e;
+   assign alu_icc_norm_e[1:0] = adder_icc[1:0]; // includes sel_sum
+   assign alu_xcc_e[3:0] = vis2_setcc_e ? alu_ecl_vis2_xcc_e[3:0] :
+                                        alu_xcc_norm_e[3:0];
+   assign alu_icc_e[3:0] = vis2_setcc_e ? alu_ecl_vis2_icc_e[3:0] :
+                                        alu_icc_norm_e[3:0];
+`else
    assign alu_xcc_e[3] = (sel_sum_e)? alu_ecl_add_n64_e: alu_ecl_log_n64_e;
    assign alu_xcc_e[2] = alu_ecl_zlow_e & alu_ecl_zhigh_e;
    assign alu_xcc_e[1:0] = adder_xcc[1:0]; // includes sel_sum
@@ -796,6 +826,7 @@ input                   tlu_exu_cwpccr_update_m;// To ccr of sparc_exu_eclccr.v
    assign alu_icc_e[3] = (sel_sum_e)? alu_ecl_add_n32_e: alu_ecl_log_n32_e;
    assign alu_icc_e[2] = alu_ecl_zlow_e;
    assign alu_icc_e[1:0] = adder_icc[1:0]; // includes sel_sum
+`endif
 
    // Tag overflow exception on TV instruction with icc.v
    assign   tag_overflow_trap_e = ifu_exu_tv_e & adder_icc[1];

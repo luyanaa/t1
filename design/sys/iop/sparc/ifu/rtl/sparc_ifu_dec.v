@@ -34,7 +34,11 @@ module sparc_ifu_dec(/*AUTOARG*/
    ifu_exu_tv_d, ifu_exu_muls_d, ifu_exu_ialign_d, 
    ifu_exu_range_check_jlret_d, ifu_exu_range_check_other_d, 
    ifu_exu_shiftop_d, ifu_exu_muldivop_d, ifu_exu_wen_d, 
-   ifu_exu_setcc_d, ifu_exu_rd_ifusr_e, ifu_exu_rd_exusr_e, 
+   ifu_exu_setcc_d,
+`ifdef T1_VIS2_SUBSET
+   ifu_exu_vis2_int_d, ifu_exu_vis2_setcc_d, ifu_exu_vis2_opf_d,
+`endif
+   ifu_exu_rd_ifusr_e, ifu_exu_rd_exusr_e,
    ifu_exu_rd_ffusr_e, ifu_exu_rs1_vld_d, ifu_exu_rs2_vld_d, 
    ifu_exu_rs3e_vld_d, ifu_exu_rs3o_vld_d, ifu_exu_use_rsr_e_l, 
    ifu_exu_save_d, ifu_exu_restore_d, ifu_exu_return_d, 
@@ -126,6 +130,11 @@ module sparc_ifu_dec(/*AUTOARG*/
    
    output       ifu_exu_wen_d;      // write to rd
    output       ifu_exu_setcc_d;    // b0 - write to icc/xcc
+`ifdef T1_VIS2_SUBSET
+   output       ifu_exu_vis2_int_d;
+   output       ifu_exu_vis2_setcc_d;
+   output [8:0] ifu_exu_vis2_opf_d;
+`endif
 
    output       ifu_exu_rd_ifusr_e,
 		            ifu_exu_rd_exusr_e,
@@ -400,6 +409,14 @@ module sparc_ifu_dec(/*AUTOARG*/
                 int_align_d,
 		            fpop2_d;
    wire         quad_ffuop_d;
+`ifdef T1_VIS2_SUBSET
+   wire         v2_legal, v2_is_edge, v2_is_array, v2_is_bmask,
+                v2_is_bshuffle, v2_uses_int_regs, v2_uses_fp_regs,
+                v2_writes_gsr_mask, v2_reads_gsr_mask, v2_updates_cc,
+                v2_edge_no_cc, v2_edge_little;
+   wire [1:0]   v2_edge_size, v2_array_scale;
+   wire         v2_int_d, v2_upd_cc_d;
+`endif
 
    wire         allfp_d,
 		            any_fpinst_d,
@@ -563,10 +580,39 @@ module sparc_ifu_dec(/*AUTOARG*/
    // Writeback Controls
    //-------------------
    //  write to icc/xcc
+`ifdef T1_VIS2_SUBSET
+   assign ifu_exu_setcc_d = (arith_inst &
+	                     (op3_hi[1] & (~op3[3] | ~op3[1] & ~op3[0]) |
+	                      op3_hi[2] & (~op3[3] & ~op3[2]))) | // tagged op
+                            v2_upd_cc_d;
+`else
    assign ifu_exu_setcc_d = arith_inst & 
 	                     (op3_hi[1] & (~op3[3] | ~op3[1] & ~op3[0]) |
 	                      op3_hi[2] & (~op3[3] & ~op3[2])); // tagged op
+`endif
    //  write to rd
+`ifdef T1_VIS2_SUBSET
+   assign ifu_exu_wen_d = ((~rd_00) & brsethi_inst & sethi_or_nop | // sethi
+	                         (~rd_00) & arith_inst &  // all single cycle insts
+	                         (~op3[5] & ~op3[3]    |     // alu ops
+			                      ~op3[5] & op3_lo[8]  |     // addC
+			                      ~op3[5] & op3_lo[12] |     // subC
+			                      op3_hi[2] &
+			                      (~op3[3] & ~op3_lo[4] |    // shft, tag, ~muls
+			                       // need to kill if rd to invalid reg
+			                       // all vld regs will retn in W stage
+			                       op3_lo[8] & ~rs1_0f | op3_lo[10]  | // rd
+                             op3_lo[9] | // rdhpr
+			                       op3_lo[12] | op3_lo[15])| // mov
+			                      op3_hi[3] &
+			                      (op3_lo[8]  |    // jmpl
+			                       op3_lo[12] |    // save
+			                       op3_lo[13] |    // restore
+                             op3_lo[6] & int_align_d | // vis int align
+                             op3_lo[6] & v2_int_d)     // VIS2 int subset
+			                      )           |
+	                         call_inst);
+`else
    assign ifu_exu_wen_d = ((~rd_00) & brsethi_inst & sethi_or_nop | // sethi
 	                         (~rd_00) & arith_inst &  // all single cycle insts
 	                         (~op3[5] & ~op3[3]    |     // alu ops
@@ -586,6 +632,7 @@ module sparc_ifu_dec(/*AUTOARG*/
                              op3_lo[6] & int_align_d)  // vis int align
 			                      )           |    
 	                         call_inst);
+`endif
    
    //-----------------
    // MUL/DIV Controls
@@ -633,6 +680,32 @@ module sparc_ifu_dec(/*AUTOARG*/
    //-------------------------
    // FP controls
    //-------------------------
+`ifdef T1_VIS2_SUBSET
+   // G1b VIS 2.0 subset decode table (EDGE/ARRAY/BMASK int-EXU path,
+   // BSHUFFLE FP/FFU path).  Unsupported OPFs remain illegal_VIS.
+   t1_vis2_decode u_vis2_decode (
+      .opf(opf[8:0]),
+      .legal(v2_legal),
+      .is_edge(v2_is_edge),
+      .is_array(v2_is_array),
+      .is_bmask(v2_is_bmask),
+      .is_bshuffle(v2_is_bshuffle),
+      .uses_int_regs(v2_uses_int_regs),
+      .uses_fp_regs(v2_uses_fp_regs),
+      .writes_gsr_mask(v2_writes_gsr_mask),
+      .reads_gsr_mask(v2_reads_gsr_mask),
+      .updates_cc(v2_updates_cc),
+      .edge_no_cc(v2_edge_no_cc),
+      .edge_little(v2_edge_little),
+      .edge_size(v2_edge_size),
+      .array_scale(v2_array_scale)
+   );
+   assign v2_int_d = visop_d & (v2_is_edge | v2_is_array | v2_is_bmask);
+   assign v2_upd_cc_d = v2_int_d & v2_updates_cc;
+   assign ifu_exu_vis2_int_d = v2_int_d;
+   assign ifu_exu_vis2_setcc_d = v2_upd_cc_d;
+   assign ifu_exu_vis2_opf_d[8:0] = opf[8:0];
+`endif
 
    // portion of vis that is actually an int instruction
    assign int_align_d = (~opf[8] & ~opf[7] & ~opf[6] & ~opf[5] & 
@@ -703,6 +776,28 @@ module sparc_ifu_dec(/*AUTOARG*/
 
    // FRF dirty bits
    // bit 0 is the msb for double and quad
+`ifdef T1_VIS2_SUBSET
+   assign dec_swl_frf_upper_d = rd[0] & (mem_inst & op3_lo[3] |  // fld
+					                    fpop1_d & (opf[7] | opf[6] & opf[5]) &
+                                         (opf[3] | ~opf[2]) |
+					                    fpop1_d & ~opf[7] & opf[1] & ~opf[0] |
+					                    fpop2_d & opf[1] |
+                              visop_d & ~v2_int_d & ~opf[0]);
+   assign dec_swl_frf_lower_d = ~rd[0] & (mem_inst & op3_lo[3] |  // fld
+					                    fpop1_d & (opf[7] | opf[6] & opf[5]) &
+                                          (opf[3] | ~opf[2]) |
+					                    fpop1_d & ~opf[7] & opf[1] & ~opf[0] |
+					                    fpop2_d & opf[1] |
+                              visop_d & ~v2_int_d & ~opf[0]) |
+				                      (fpop2_d & ~opf[1] |  // all sgl ops wrt lower
+	                             fpop1_d & opf[7] & ~opf[3] & opf[2] |
+                                     //bug 6470 - fdtoi,fstoi,fqtoi
+	                             (fpop1_d & (opf[7:6]==2'b11) & (opf[3:2]==2'b00)) |
+                                     //bug6470 - end
+				                       fpop1_d & ~opf[7] & ~opf[1] & opf[0] |
+                               visop_d & ~v2_int_d & opf[0] |
+				                       mem_inst & op3_lo[0] & op3[5]);
+`else
    assign dec_swl_frf_upper_d = rd[0] & (mem_inst & op3_lo[3] |  // fld
 					                    fpop1_d & (opf[7] | opf[6] & opf[5]) & 
                                          (opf[3] | ~opf[2]) |
@@ -724,6 +819,7 @@ module sparc_ifu_dec(/*AUTOARG*/
 				                       fpop1_d & ~opf[7] & ~opf[1] & opf[0] |
                                visop_d & opf[0] |
 				                       mem_inst & op3_lo[0] & op3[5]);
+`endif
    
    
    //-------------------------
@@ -984,6 +1080,41 @@ module sparc_ifu_dec(/*AUTOARG*/
 	                     ~(op3_hi[3] & dtu_inst_d[22] & ~op3[0] & mem_inst); // CAS
 
    // alternately try: ~ren2_d | ~23 | ~22
+`ifdef T1_VIS2_SUBSET
+   assign rs1_vld_d = (brsethi_inst & op2[1] & op2[0] |
+		                   arith_inst & (~op3[5] |
+				                             op3_hi[2] & ~op3[3] |
+				                             op3_hi[2] & op3_lo[13] |
+				                             op3_hi[2] & op3_lo[15] |
+				                             op3_hi[3] & op3_lo[0]  |
+				                             op3_hi[3] & op3_lo[2]  |
+				                             op3_hi[3] & op3_lo[3]  |
+				                             op3_hi[3] & op3_lo[5] &
+                                     ~opf[4] & ~opf[3] & opf[2] |  // fmovr
+				                             op3_hi[3] & op3_lo[6] & int_align_d |
+				                             op3_hi[3] & op3_lo[6] & v2_int_d  |
+				                             op3_hi[3] & op3[3] & ~op3[2] |
+				                             op3_hi[3] & op3[3] & ~op3[1]) |
+		                   mem_inst & (~op3[5] |
+				                           ~op3[3] |
+				                           op3[4] & op3[3] & op3[2]));
+   assign ifu_exu_rs1_vld_d = rs1_vld_d;
+   assign rs2_vld_d = (arith_inst & (~op3[5] |
+				                             op3_hi[2] & (~op3[3] | op3[2]) |
+				                             op3_hi[3] & op3_lo[0]  |
+				                             op3_hi[3] & op3_lo[2]  |
+				                             op3_hi[3] & op3_lo[3]  |
+				                             op3_hi[3] & op3_lo[6] & int_align_d |
+				                             op3_hi[3] & op3_lo[6] & v2_int_d  |
+				                             op3_hi[3] & op3[3] & ~op3[2] |
+				                             op3_hi[3] & op3[3] & ~op3[1]) &
+		                               ~dtu_inst_d[13] |
+		                   mem_inst & (~op3[5] |
+				                           ~op3[3]) & ~dtu_inst_d[13] |
+		                   mem_inst & op3_hi[3] & (op3_lo[12] |   // cas
+					                                     op3_lo[14]));
+   assign ifu_exu_rs2_vld_d = rs2_vld_d;
+`else
    assign rs1_vld_d = (brsethi_inst & op2[1] & op2[0] |
 		                   arith_inst & (~op3[5] |
 				                             op3_hi[2] & ~op3[3] |
@@ -1018,6 +1149,7 @@ module sparc_ifu_dec(/*AUTOARG*/
 					                                     op3_lo[14]));
 
    assign ifu_exu_rs2_vld_d = rs2_vld_d;
+`endif
 
    assign rs3_vld_d = mem_inst & (~op3[5] & ~op3[3] & op3[2] | // all st
 				                          ~op3[5] & op3[3] & op3[2] | // swp,stx,ldstub

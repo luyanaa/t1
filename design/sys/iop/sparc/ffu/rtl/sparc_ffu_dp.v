@@ -33,7 +33,10 @@ module sparc_ffu_dp (/*AUTOARG*/
    dp_ctl_rs2_sign, dp_ctl_fsr_fcc, dp_ctl_fsr_rnd, dp_ctl_fsr_tem, 
    dp_ctl_fsr_aexc, dp_ctl_fsr_cexc, dp_ctl_ld_fcc, 
    dp_ctl_gsr_mask_e, dp_ctl_gsr_scale_e, dp_ctl_synd_out_low, 
-   dp_ctl_synd_out_high, 
+   dp_ctl_synd_out_high,
+`ifdef T1_VIS2_SUBSET
+   dp_ctl_gsr_mask_vis,
+`endif
    // Inputs
    rclk, se, si, ctl_dp_rst_l, frf_dp_data, cpx_fpu_data, 
    lsu_ffu_ld_data, vis_dp_rd_data, ctl_dp_wsr_data_w2, ctl_dp_sign, 
@@ -47,6 +50,9 @@ module sparc_ffu_dp (/*AUTOARG*/
    ctl_dp_rd_ecc, ctl_dp_fp_thr, ctl_dp_fsr_sel_old, 
    ctl_dp_fsr_sel_ld, ctl_dp_fsr_sel_fpu, ctl_dp_gsr_wsr_w2, 
    ctl_dp_thr_e, ctl_dp_new_rs1, ctl_dp_ecc_sel_frf
+`ifdef T1_VIS2_SUBSET
+   , ctl_dp_gsr_mask_wen_w2, ctl_dp_bmask_data_w2, ctl_dp_vis_thr
+`endif
    ) ;
    // Number of per-thread FP state copies (1/2/4).
    parameter THREADS = `SPARC_SMT;
@@ -98,6 +104,11 @@ module sparc_ffu_dp (/*AUTOARG*/
 
    input [3:0]   ctl_dp_gsr_wsr_w2;
    input [3:0]   ctl_dp_thr_e;
+`ifdef T1_VIS2_SUBSET
+   input [3:0]   ctl_dp_gsr_mask_wen_w2;
+   input [31:0]  ctl_dp_bmask_data_w2;
+   input [3:0]   ctl_dp_vis_thr;
+`endif
    
 
    // rs1 selects
@@ -123,6 +134,9 @@ module sparc_ffu_dp (/*AUTOARG*/
 
    output [31:0] dp_ctl_gsr_mask_e;
    output [4:0]  dp_ctl_gsr_scale_e;
+`ifdef T1_VIS2_SUBSET
+   output [31:0] dp_ctl_gsr_mask_vis;
+`endif
    
    
    output [6:0] dp_ctl_synd_out_low;   // signals for ecc errors
@@ -378,6 +392,16 @@ module sparc_ffu_dp (/*AUTOARG*/
          dffr_s #(37) gsr_reg(
             .din (gsr_nxt[gi][36:0]), .q (gsr[gi][36:0]),
             .rst (reset), .clk (clk), .se(se), .si(), .so());
+`ifdef T1_VIS2_SUBSET
+         mux3ds #(37) gsr_mux(
+            .dout (gsr_nxt[gi][36:0]),
+            .in0  (gsr[gi][36:0]),
+            .in1  (ctl_dp_wsr_data_w2[36:0]),
+            .in2  ({ctl_dp_bmask_data_w2[31:0], gsr[gi][4:0]}),
+            .sel0 (~(ctl_dp_gsr_wsr_w2[gi] | ctl_dp_gsr_mask_wen_w2[gi])),
+            .sel1 (ctl_dp_gsr_wsr_w2[gi]),
+            .sel2 (ctl_dp_gsr_mask_wen_w2[gi] & ~ctl_dp_gsr_wsr_w2[gi]));
+`else
          if (THREADS > 1) begin : gen_gsr_wr
             dp_mux2es #(37) gsr_mux(
                .dout (gsr_nxt[gi][36:0]),
@@ -387,6 +411,7 @@ module sparc_ffu_dp (/*AUTOARG*/
          end else begin : gen_gsr_hold
             assign gsr_nxt[gi][36:0] = gsr[gi][36:0];
          end
+`endif
       end
    endgenerate
 
@@ -409,6 +434,26 @@ module sparc_ffu_dp (/*AUTOARG*/
    
    assign     dp_ctl_gsr_scale_e[4:0] = gsr_e[4:0];
    assign     dp_ctl_gsr_mask_e[31:0] = gsr_e[36:5];
+`ifdef T1_VIS2_SUBSET
+   // BSHUFFLE reads GSR.MASK for the VIS instruction's own thread (the
+   // FFU VIS pipeline holds the op's tid through W3).
+   wire [36:0] gsr_vis;
+   generate
+      if (THREADS == 1) begin : gen_gsr_vis_1t
+         assign gsr_vis[36:0] = gsr[0][36:0];
+      end else begin : gen_gsr_vis_mt
+         reg [36:0] gsr_vis_r;
+         integer gv;
+         always @* begin
+            gsr_vis_r = 37'b0;
+            for (gv = 0; gv < THREADS; gv = gv + 1)
+               if (ctl_dp_vis_thr[gv]) gsr_vis_r = gsr[gv];
+         end
+         assign gsr_vis[36:0] = gsr_vis_r;
+      end
+   endgenerate
+   assign     dp_ctl_gsr_mask_vis[31:0] = gsr_vis[36:5];
+`endif
 
    
    

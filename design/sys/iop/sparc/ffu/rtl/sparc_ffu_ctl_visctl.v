@@ -36,11 +36,18 @@ module sparc_ffu_ctl_visctl (/*AUTOARG*/
    visop_m, visop_w_vld, vis_wen_next, fpu_rnd, 
    ffu_exu_rsr_data_hi_m, ffu_exu_rsr_data_mid_m, 
    ffu_exu_rsr_data_lo_m, ctl_dp_wsr_data_w2, ctl_dp_gsr_wsr_w2, 
-   ctl_dp_thr_e, 
+   ctl_dp_thr_e,
+`ifdef T1_VIS2_SUBSET
+   ctl_dp_gsr_mask_wen_w2, ctl_dp_bmask_data_w2, ctl_dp_vis_thr,
+   ctl_vis_sel_vis2,
+`endif
    // Inputs
    clk, se, reset, opf, tid_w2, tid_e, tid, visop_e, kill_w, 
    ifu_tlu_sraddr_d, exu_ffu_wsr_inst_e, exu_ffu_gsr_align_m, 
-   exu_ffu_gsr_rnd_m, exu_ffu_gsr_mask_m, exu_ffu_gsr_scale_m, 
+   exu_ffu_gsr_rnd_m, exu_ffu_gsr_mask_m, exu_ffu_gsr_scale_m,
+`ifdef T1_VIS2_SUBSET
+   exu_ffu_bmask_data_m,
+`endif
    ifu_ffu_rnd_e, dp_ctl_fsr_rnd, flush_w2, thr_match_mw2, 
    thr_match_ww2, ifu_tlu_inst_vld_w, ue_trap_w3, frs1_e, frs2_e, 
    frd_e, rollback_c3, rollback_rs2_w2, visop, rollback_rs1_w3, 
@@ -113,6 +120,13 @@ module sparc_ffu_ctl_visctl (/*AUTOARG*/
    output [36:0] ctl_dp_wsr_data_w2;
    output [3:0] ctl_dp_gsr_wsr_w2;
    output [3:0] ctl_dp_thr_e;
+`ifdef T1_VIS2_SUBSET
+   output [3:0]  ctl_dp_gsr_mask_wen_w2;
+   output [31:0] ctl_dp_bmask_data_w2;
+   output [3:0]  ctl_dp_vis_thr;
+   output        ctl_vis_sel_vis2;
+   input  [31:0] exu_ffu_bmask_data_m;
+`endif
    
    wire         illegal_rs1_e;
    wire         illegal_rs2_e;
@@ -133,6 +147,16 @@ module sparc_ffu_ctl_visctl (/*AUTOARG*/
    wire        vis_logic;
    wire        siam;
    wire        alignaddr;
+`ifdef T1_VIS2_SUBSET
+   wire        v2_legal, v2_is_edge, v2_is_array, v2_is_bmask,
+                v2_is_bshuffle, v2_uses_int_regs, v2_uses_fp_regs,
+                v2_writes_gsr_mask, v2_reads_gsr_mask, v2_updates_cc,
+                v2_edge_no_cc, v2_edge_little;
+   wire [1:0]  v2_edge_size, v2_array_scale;
+   wire        v2_int;
+   wire [31:0] bmask_data_w, bmask_data_w2;
+   wire        t0_bmask_w2, t1_bmask_w2, t2_bmask_w2, t3_bmask_w2;
+`endif
 
    wire        opf_log_zero;
    wire        opf_log_one;
@@ -249,7 +273,11 @@ module sparc_ffu_ctl_visctl (/*AUTOARG*/
    assign      visop_w3_vld = visop_w3 & ~ue_trap_w3 & ~rollback_rs1_w3;
 
    assign      vis_result = visop_w3_vld;
+`ifdef T1_VIS2_SUBSET
+   assign      vis_wen_next = vis_result & ~siam & ~alignaddr & ~v2_int;
+`else
    assign      vis_wen_next = vis_result & ~siam & ~alignaddr;
+`endif
 
    ////////////////////////////////////
    // Decode opf
@@ -259,16 +287,43 @@ module sparc_ffu_ctl_visctl (/*AUTOARG*/
    assign      vis_logic = ~opf[8] & ~opf[7] & opf[6] & opf[5];
    assign siam = ~opf[8] & opf[7] & ~opf[6] & ~opf[5] & ~opf[4] & ~opf[3] & ~opf[2] & ~opf[1] & opf[0];
    assign alignaddr = ~opf[8] & ~opf[7] & ~opf[6] & ~opf[5] & opf[4] & opf[3] & ~opf[2] & ~opf[0]; //alignaddress
+`ifdef T1_VIS2_SUBSET
+   t1_vis2_decode u_vis2_decode (
+      .opf(opf[8:0]),
+      .legal(v2_legal),
+      .is_edge(v2_is_edge),
+      .is_array(v2_is_array),
+      .is_bmask(v2_is_bmask),
+      .is_bshuffle(v2_is_bshuffle),
+      .uses_int_regs(v2_uses_int_regs),
+      .uses_fp_regs(v2_uses_fp_regs),
+      .writes_gsr_mask(v2_writes_gsr_mask),
+      .reads_gsr_mask(v2_reads_gsr_mask),
+      .updates_cc(v2_updates_cc),
+      .edge_no_cc(v2_edge_no_cc),
+      .edge_little(v2_edge_little),
+      .edge_size(v2_edge_size),
+      .array_scale(v2_array_scale)
+   );
+   assign v2_int = v2_is_edge | v2_is_array | v2_is_bmask;
+   assign illegal_vis_e = (visop_e & ~(add | align | vis_logic | siam | alignaddr | v2_legal) |
+                           illegal_rs1_e | illegal_rs2_e | illegal_siam_e);
+`else
 
    assign illegal_vis_e = (visop_e & ~(add | align | vis_logic | siam | alignaddr) | 
                            illegal_rs1_e | illegal_rs2_e | illegal_siam_e);
+`endif
    assign rs1_check_nonzero_e = visop_e & (siam | (vis_logic & (opf_log_zero | opf_log_one | opf_log_src2 | opf_log_not2)));
    assign rs2_check_nonzero_e = visop_e & vis_logic & (opf_log_zero | opf_log_one | opf_log_src1 | opf_log_not1);
    assign illegal_rs1_e = (frs1_e[4:0] != 5'b00000) & rs1_check_nonzero_e;
    assign illegal_rs2_e = (frs2_e[4:0] != 5'b00000) & rs2_check_nonzero_e;
    assign illegal_siam_e = ((frd_e[4:0] != 5'b00000) | frs2_e[4] | frs2_e[3]) & siam & visop_e;
+`ifdef T1_VIS2_SUBSET
+   assign vis_nofrf_e = visop_e & (siam | alignaddr | opf_log_zero | opf_log_one | v2_int);
+`else
 
    assign vis_nofrf_e = visop_e & (siam | alignaddr | opf_log_zero | opf_log_one);
+`endif
    
    // controls for add
    // Make subtract come out of its own flop for loading purposes (very critical timing)
@@ -328,9 +383,16 @@ module sparc_ffu_ctl_visctl (/*AUTOARG*/
    assign ctl_vis_align_odd = gsr_align_d1[0];
 
    // controls for output mux
+`ifdef T1_VIS2_SUBSET
+   assign ctl_vis_sel_add = add & ~v2_is_bshuffle;
+   assign ctl_vis_sel_align = align & ~v2_is_bshuffle;
+   assign ctl_vis_sel_log = ~(add | align) & ~v2_is_bshuffle;
+   assign ctl_vis_sel_vis2 = v2_is_bshuffle;
+`else
    assign ctl_vis_sel_add = add;
    assign ctl_vis_sel_align = align;
    assign ctl_vis_sel_log = ~(add | align);
+`endif
 
    ///////////////////////////////////////////////////////////
    // GSR.alignaddr_offset, GSR.IM, GSR.IRND
@@ -367,6 +429,16 @@ module sparc_ffu_ctl_visctl (/*AUTOARG*/
    // if alignaddress_little then write the 2's complement
    assign     align_addr_data_w2[2:0] = (opf[1])? (~wgsr_align_offset_w2[2:0] + 3'b001):
                                                   wgsr_align_offset_w2[2:0];
+`ifdef T1_VIS2_SUBSET
+   // BMASK GSR.MASK side-effect data follows the same M->W->W2
+   // alignment as the EXU ALU result used by alignaddr above.
+   dff_s_por0 #(32) bmask_data_m2w(.din(exu_ffu_bmask_data_m[31:0]),
+                                   .clk(clk), .q(bmask_data_w[31:0]),
+                                   .se(se), .si(), .so());
+   dff_s_por0 #(32) bmask_data_m2w2(.din(bmask_data_w[31:0]),
+                                    .clk(clk), .q(bmask_data_w2[31:0]),
+                                    .se(se), .si(), .so());
+`endif
    
    assign     gsr_addr_d = (ifu_tlu_sraddr_d[6:0] == 7'b0010011);
    assign     wgsr_e = exu_ffu_wsr_inst_e & gsr_addr_e;
@@ -396,25 +468,42 @@ module sparc_ffu_ctl_visctl (/*AUTOARG*/
    assign     t0_siam_w2 = thr_fp[0] & siam & visop_w2_vld;
    assign     t0_gsr_wsr_w2 = thr_w2[0] & wgsr_vld_w2;
    assign     t0_alignaddr_w2 = thr_fp[0] & alignaddr & visop_w2_vld;
+`ifdef T1_VIS2_SUBSET
+   assign     t0_bmask_w2 = thr_fp[0] & v2_is_bmask & visop_w2_vld;
+`endif
    assign     t0_rnd_wen_l = ~(t0_gsr_wsr_w2 | t0_siam_w2);
    assign     t0_align_wen_l = ~(t0_gsr_wsr_w2 | t0_alignaddr_w2);
    assign     t1_siam_w2 = thr_fp[1] & siam & visop_w2_vld;
    assign     t1_gsr_wsr_w2 = thr_w2[1] & wgsr_vld_w2;
    assign     t1_alignaddr_w2 = thr_fp[1] & alignaddr & visop_w2_vld;
+`ifdef T1_VIS2_SUBSET
+   assign     t1_bmask_w2 = thr_fp[1] & v2_is_bmask & visop_w2_vld;
+`endif
    assign     t1_rnd_wen_l = ~(t1_gsr_wsr_w2 | t1_siam_w2);
    assign     t1_align_wen_l = ~(t1_gsr_wsr_w2 | t1_alignaddr_w2);
    assign     t2_siam_w2 = thr_fp[2] & siam & visop_w2_vld;
    assign     t2_gsr_wsr_w2 = thr_w2[2] & wgsr_vld_w2;
    assign     t2_alignaddr_w2 = thr_fp[2] & alignaddr & visop_w2_vld;
+`ifdef T1_VIS2_SUBSET
+   assign     t2_bmask_w2 = thr_fp[2] & v2_is_bmask & visop_w2_vld;
+`endif
    assign     t2_rnd_wen_l = ~(t2_gsr_wsr_w2 | t2_siam_w2);
    assign     t2_align_wen_l = ~(t2_gsr_wsr_w2 | t2_alignaddr_w2);
    assign     t3_siam_w2 = thr_fp[3] & siam & visop_w2_vld;
    assign     t3_gsr_wsr_w2 = thr_w2[3] & wgsr_vld_w2;
    assign     t3_alignaddr_w2 = thr_fp[3] & alignaddr & visop_w2_vld;
+`ifdef T1_VIS2_SUBSET
+   assign     t3_bmask_w2 = thr_fp[3] & v2_is_bmask & visop_w2_vld;
+`endif
    assign     t3_rnd_wen_l = ~(t3_gsr_wsr_w2 | t3_siam_w2);
    assign     t3_align_wen_l = ~(t3_gsr_wsr_w2 | t3_alignaddr_w2);
 
    assign     ctl_dp_gsr_wsr_w2[3:0] = {t3_gsr_wsr_w2,t2_gsr_wsr_w2,t1_gsr_wsr_w2,t0_gsr_wsr_w2};
+`ifdef T1_VIS2_SUBSET
+   assign     ctl_dp_gsr_mask_wen_w2[3:0] = {t3_bmask_w2,t2_bmask_w2,t1_bmask_w2,t0_bmask_w2};
+   assign     ctl_dp_bmask_data_w2[31:0] = bmask_data_w2[31:0];
+   assign     ctl_dp_vis_thr[3:0] = thr_fp[3:0];
+`endif
 
    // Storage flops and muxes
    mux3ds #(3) t0_rnd_mux(.dout(t0_gsr_rnd_next[2:0]),

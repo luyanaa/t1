@@ -356,6 +356,11 @@ module sparc #(
    wire                 ifu_exu_save_d;         // From ifu of sparc_ifu.v
    wire                 ifu_exu_saved_e;        // From ifu of sparc_ifu.v
    wire                 ifu_exu_setcc_d;        // From ifu of sparc_ifu.v
+`ifdef T1_VIS2_SUBSET
+   wire                 ifu_exu_vis2_int_d;     // From ifu of sparc_ifu.v
+   wire                 ifu_exu_vis2_setcc_d;   // From ifu of sparc_ifu.v
+   wire [8:0]           ifu_exu_vis2_opf_d;     // From ifu of sparc_ifu.v
+`endif
    wire                 ifu_exu_sethi_inst_d;   // From ifu of sparc_ifu.v
    wire [2:0]           ifu_exu_shiftop_d;      // From ifu of sparc_ifu.v
    wire                 ifu_exu_tagop_d;        // From ifu of sparc_ifu.v
@@ -921,6 +926,11 @@ module sparc #(
                  .ifu_exu_save_d        (ifu_exu_save_d),
                  .ifu_exu_saved_e       (ifu_exu_saved_e),
                  .ifu_exu_setcc_d       (ifu_exu_setcc_d),
+`ifdef T1_VIS2_SUBSET
+                 .ifu_exu_vis2_int_d    (ifu_exu_vis2_int_d),
+                 .ifu_exu_vis2_setcc_d  (ifu_exu_vis2_setcc_d),
+                 .ifu_exu_vis2_opf_d    (ifu_exu_vis2_opf_d[8:0]),
+`endif
                  .ifu_exu_sethi_inst_d  (ifu_exu_sethi_inst_d),
                  .ifu_exu_shiftop_d     (ifu_exu_shiftop_d[2:0]),
                  .ifu_exu_tagop_d       (ifu_exu_tagop_d),
@@ -1267,6 +1277,11 @@ module sparc #(
                  .ifu_exu_save_d        (ifu_exu_save_d),
                  .ifu_exu_saved_e       (ifu_exu_saved_e),
                  .ifu_exu_setcc_d       (ifu_exu_setcc_d),
+`ifdef T1_VIS2_SUBSET
+                 .ifu_exu_vis2_int_d    (ifu_exu_vis2_int_d),
+                 .ifu_exu_vis2_setcc_d  (ifu_exu_vis2_setcc_d),
+                 .ifu_exu_vis2_opf_d    (ifu_exu_vis2_opf_d[8:0]),
+`endif
                  .ifu_exu_sethi_inst_d  (ifu_exu_sethi_inst_d),
                  .ifu_exu_shiftop_d     (ifu_exu_shiftop_d[2:0]),
                  .ifu_exu_tagop_d       (ifu_exu_tagop_d),
@@ -2340,6 +2355,11 @@ module sparc #(
                  .ifu_exu_save_d        (ifu_exu_save_d),
                  .ifu_exu_saved_e       (ifu_exu_saved_e),
                  .ifu_exu_setcc_d       (ifu_exu_setcc_d),
+`ifdef T1_VIS2_SUBSET
+                 .ifu_exu_vis2_int_d    (ifu_exu_vis2_int_d),
+                 .ifu_exu_vis2_setcc_d  (ifu_exu_vis2_setcc_d),
+                 .ifu_exu_vis2_opf_d    (ifu_exu_vis2_opf_d[8:0]),
+`endif
                  .ifu_exu_sethi_inst_d  (ifu_exu_sethi_inst_d),
                  .ifu_exu_shiftop_d     (ifu_exu_shiftop_d[2:0]),
                  .ifu_exu_tagop_d       (ifu_exu_tagop_d),
@@ -2490,6 +2510,11 @@ sparc_exu exu   (
                  .ifu_exu_save_d        (ifu_exu_save_d),
                  .ifu_exu_saved_e       (ifu_exu_saved_e),
                  .ifu_exu_setcc_d       (ifu_exu_setcc_d),
+`ifdef T1_VIS2_SUBSET
+                 .ifu_exu_vis2_int_d    (ifu_exu_vis2_int_d),
+                 .ifu_exu_vis2_setcc_d  (ifu_exu_vis2_setcc_d),
+                 .ifu_exu_vis2_opf_d    (ifu_exu_vis2_opf_d[8:0]),
+`endif
                  .ifu_exu_sethi_inst_d  (ifu_exu_sethi_inst_d),
                  .ifu_exu_shiftop_d     (ifu_exu_shiftop_d[2:0]),
                  .ifu_exu_tagop_d       (ifu_exu_tagop_d),
@@ -3186,6 +3211,9 @@ sparc_exu exu   (
                  .exu_ffu_gsr_mask_m  (exu_tlu_wsr_data_m[63:32]),
                  .exu_ffu_gsr_scale_m (exu_tlu_wsr_data_m[7:3]),
                  .exu_ffu_gsr_align_m (exu_tlu_wsr_data_m[2:0]),
+`ifdef T1_VIS2_SUBSET
+                 .exu_ffu_bmask_data_m (exu_tlu_wsr_data_m[31:0]),
+`endif
                  .exu_ffu_gsr_rnd_m   (exu_tlu_wsr_data_m[27:25]),
                  .ifu_ffu_ldst_single_d   (ifu_ffu_ldst_size_d),
 		             /*AUTOINST*/
@@ -3280,6 +3308,9 @@ sparc_exu exu   (
                  .exu_ffu_gsr_mask_m  (exu_tlu_wsr_data_m[63:32]),
                  .exu_ffu_gsr_scale_m (exu_tlu_wsr_data_m[7:3]),
                  .exu_ffu_gsr_align_m (exu_tlu_wsr_data_m[2:0]),
+`ifdef T1_VIS2_SUBSET
+                 .exu_ffu_bmask_data_m (exu_tlu_wsr_data_m[31:0]),
+`endif
                  .exu_ffu_gsr_rnd_m   (exu_tlu_wsr_data_m[27:25]),
                  .ifu_ffu_ldst_single_d   (ifu_ffu_ldst_size_d),
 		             /*AUTOINST*/

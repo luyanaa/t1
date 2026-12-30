@@ -1,12 +1,12 @@
 # VIS 2.0 subset development lane (G)
 
-Status: **G0 standalone integer helper + G1a decode classification
-implemented and unit-tested** (`port/rtl/t1_vis2_int.v`,
+Status: **G0 helper + G1a decode + G1b guarded core integration
+implemented and validated** (`port/rtl/t1_vis2_int.v`,
 `port/rtl/t1_vis2_decode.v`, `port/tb/tb_vis2_unit.v`,
-`make -C port vis2-unit`).  This lane is deliberately isolated from the
-open FPU-concurrency anomaly and from the baseline SoC images: it adds
-standalone combinational blocks first and does not alter the shared
-EXU/FFU/FRF pipeline.
+`make -C port vis2-unit`, target-only `make -C port vis2-diag`).
+G1b is compiled only with `-DT1_VIS2_SUBSET` in its own `-vis2` build
+tree; the default R45/R47 images remain unchanged.  G2 (full-core subset
+SoC diagnostics and flag removal) is still open.
 
 ## Scope and independence
 
@@ -16,10 +16,10 @@ VIS 2.0 work is split into two layers:
   mask/permute/address-generation subset.  No FPU arithmetic/flags, no
   FRF read/write, no pipeline or thread-state changes, so it cannot move
   the open FPU concurrency failure.
-* **G1+ (next)**: wire the verified helpers into the core decode/execute
-  path with explicit register-file and trap semantics.  G1 is only an
-  integration PR after G0 reference-vector signoff; it is independent of
-  the L2 geometry lane D.
+* **G1b (done, guarded)**: wire the verified helpers into the core
+  decode/execute path with explicit register-file, GSR, CC and trap
+  semantics behind `T1_VIS2_SUBSET`.  It is independent of the L2
+  geometry lane D and does not affect the default build.
 
 ## G0 implemented subset (OPF encoding matches VIS 2.0)
 
@@ -64,29 +64,77 @@ vectors and an exhaustive 0..511 OPF decode sweep: 17 legal OPF values
 matches `t1_vis2_int.supported` and every effect/class flag
 (`VIS2-UNIT PASS: 579 checks ...`, `/tmp/opencode/G1_vis2_decode.log`).
 
-## G1b integration plan (not yet wired)
+## G1b guarded core integration (done)
 
-1. Decode classification in EXU/FFU control (`sparc_exu_*` /
-   `sparc_ffu_ctl_visctl.v`): add VIS 2.0 OPF table alongside existing
-   `add/align/vis_logic/siam/alignaddr`; keep unsupported OPF trapping.
-   EDGE/ARRAY/BMASK use integer/control operands (EXU path, matching the
-   documented T1 EXU BMASK support); BSHUFFLE uses FP register operands
-   and GSR.MASK through the FFU after the FPU anomaly is closed.
-2. GSR.MASK write/read sequencing for BMASK/BSHUFFLE must follow the
-   existing per-thread GSR state update rules (`sparc_ffu_ctl_visctl.v`);
-   do not create a second unsynchronized mask register.
-3. Add pipeline/retire tests (thread-id, flush, ECC/rollback, illegal
-   VIS2 trap) using both the isolated G0 vectors and full-core
-   `tb_diag`/SoC diagnostics.
-4. Only after G1 unit-level pass, enable a VIS2 subset build flag; keep
-   the default R45/R47 images unchanged.
+All G1b RTL is inside `` `ifdef T1_VIS2_SUBSET`` (or its unchanged
+`else` default branch); the target build adds a separate `-vis2`
+BUILD_ID and includes `port/rtl/t1_vis2_decode.v` /
+`port/rtl/t1_vis2_int.v` through `gen_filelist.py --extra-src`.
+
+1. **IFU decode** (`sparc_ifu_dec.v` / `sparc_ifu.v`): instantiates
+   `t1_vis2_decode`; EDGE/ARRAY/BMASK decode as the int-register EXU
+   class (`ifu_exu_vis2_int_d`, `ifu_exu_vis2_setcc_d`,
+   `ifu_exu_vis2_opf_d[8:0]`).  The int class qualifies `wen_d`,
+   `rs1_vld_d`, `rs2_vld_d`, `setcc_d` (only non-N EDGE forms) and is
+   excluded from FRF dirty marking; unsupported VIS2 OPFs remain plain
+   VIS ops routed to the FFU illegal-VIS trap.
+2. **EXU execute** (`sparc_exu_alu.v` / `sparc_exu_ecl.v` /
+   `sparc_exu.v` / `sparc.v`): `t1_vis2_int` runs in E stage and
+   overrides the ALU result mux for EDGE/ARRAY/BMASK.  ECL overrides
+   both XCC (64-bit subtract) and ICC (low-32 subtract) when
+   `vis2_setcc_e` is active, matching V9 dual-CC semantics; regression
+   checks both the non-overflow case and a 64-bit/32-bit divergent case.
+3. **FFU/GSR sequencing** (`sparc_ffu_ctl_visctl.v`, `sparc_ffu_vis.v`,
+   `sparc_ffu_dp.v`, `sparc_ffu_ctl.v`, `sparc_ffu.v`): the VIS legal
+   list accepts the 17 G1 OPFs; int-class VIS ops are `vis_nofrf` and
+   excluded from FRF writeback, while BSHUFFLE remains an FP-register
+   read/write op.  BMASK result data follows the existing alignaddr
+   M->W->W2 alignment and updates the existing per-thread `gsr[36:5]`
+   storage (no duplicate mask register); BSHUFFLE reads `GSR.MASK` for
+   the instruction's own tid through a FFU-DP per-thread mux.
+4. **Pipeline/retire/illegal test** (`port/diag/vis2_subset.s`,
+   `port/diag/vis2_illegal.s`, `port/Makefile` `vis2-diag`):
+   * 4-thread legal diag exercises per-thread BMASK -> GSR.MASK ->
+     BSHUFFLE result isolation (4 distinct masks/results), EDGE8/
+     EDGE8L/EDGE8N result + CCR (including XCC vs ICC divergence),
+     ARRAY8/16/32, BMASK sum + GSR.MASK, and an annulled delay-slot
+     BMASK (no rd/GSR update).
+   * unsupported-OPF vehicle emits OPF `0x00c`; it must trap through
+     vector `tt=0x10` (line `fff0000200`) and produce DIAG FAIL, never
+     execute as a no-op/legal op.
+
+## G1b validation evidence
+
+* Default: `make -C port vis2-unit l2-geometry-audit` PASS
+  (`vis2-unit` 579 checks; L2 baseline geometry audit PASS,
+  `/tmp/opencode/G1b_unit_gate.log`); default `core1_rtl.f` SHA-256
+  remained `dd567323...0ce1fe` before/after; default `make -C port
+  icarus` PASS (`/tmp/opencode/G1b_default_icarus.log`); default
+  `make -C port diag-run DIAG=port/diag/mt_boot_smoke.s THREADS=4`
+  PASS (`/tmp/opencode/G1b_default_smoke.log`).
+* Target: `make -C port vis2-diag` PASS
+  (`/tmp/opencode/G1b_vis2_diag.log`): legal 4-thread log
+  `port/build/sparc-smt4-fpu1-vis2/vis2/vis2_subset.log` shows the four
+  thread-specific scratch results and `DIAG PASS: good trap,
+  thread_status=000000000000000f`; illegal log
+  `.../vis2/vis2_illegal.log` shows `line=fff0000200` (tt 0x10) and
+  `DIAG FAIL: bad trap, thread_status=0000000f00000001`.
+* Target SMT1: `make -C port VIS2_SUBSET=1 SMT=1 icarus` PASS and
+  single-thread legal diag PASS
+  (`/tmp/opencode/G1b_vis2_smt1_compile.log`,
+  `/tmp/opencode/G1b_vis2_smt1_diag.log`).
 
 ## Honest limits
 
-* G0 is a standalone helper module, not an architectural VIS 2.0
-  implementation yet: no core decode integration, no architectural
-  exception/CC writeback validation, and no BSHUFFLE integration into
-  FP/FRF pipelines.
-* `PDIST`, partitioned multiply/compare/pack/expand and other VIS/VIS2
-  operations remain outside G0; they will be scheduled as separate
-  sub-vectors after the mask/permute baseline is wired.
+* G1b covers the G0 subset only (`EDGE`/`ARRAY`/`BMASK`/`BSHUFFLE`);
+  `PDIST`, partitioned multiply/compare/pack/expand and other VIS/VIS2
+  operations remain outside this subset and follow as separate vectors.
+  Unsupported VIS OPFs still trap.
+* Full-core G1b evidence is the `tb_diag` harness (uncached I-fetch),
+  not a target full-SoC `cmp_top_env`/`soc-sim` VIS2 run yet; ECC
+  rollback injection specifically for the new VIS2 path is not added in
+  this pass (the shared FFU kill/flush path is exercised via the
+  annulled-delay-slot BMASK case).
+* G2 (full-core subset diagnostics across SoC harnesses and removal of
+  the subset build flag) remains open; default R45/R47 images are
+  intentionally not switched to VIS2.

@@ -47,6 +47,9 @@ def main():
                     default="behavioral",
                     help="memory-core implementation: behavioral "
                          "t1mem_*_core.v or port/fpga/mem inference models")
+    ap.add_argument("--extra-src", action="append", default=[],
+                    help="extra simulation source file outside design/lib "
+                         "(repeatable; target-lane use only)")
     args = ap.parse_args()
 
     if args.dv_root:
@@ -136,6 +139,12 @@ def main():
             expected_mem.add(base[len("t1mem_"):-len("_core.v")])
             continue
         add(kind, value)
+
+    for extra in args.extra_src:
+        if os.path.isfile(extra):
+            add("file", os.path.abspath(extra))
+        else:
+            raise SystemExit("extra source file not found: %s" % extra)
 
     if args.mem_impl == "fpga":
         memdir = os.path.join(dv_root, "port", "fpga", "mem")
