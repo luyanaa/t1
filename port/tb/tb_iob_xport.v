@@ -16,6 +16,9 @@
 //   * every granted request must produce exactly one matching CPX
 //     completion (RET_LOAD / RET_STACK, tid, pktid) in issue order;
 //   * no extra completion may appear after the expected drain;
+//   * three trailing PCX_VLD=0 probes (including a dropped STORE to the
+//     STATUS MMIO address) are granted but never dispatched/completed
+//     and never pulse status_we;
 //   * the dispatch FIFO must actually reach MAXQ=16 (proving the
 //     credit-full/backpressure path was exercised), and drop_count /
 //     other_count / spec_count must stay zero.
@@ -293,7 +296,7 @@ module tb_iob_xport;
    );
 
    localparam integer NREQ = 240;
-   localparam integer NINV = 2;      // trailing PCX_VLD=0 squashed probes
+   localparam integer NINV = 3;      // trailing PCX_VLD=0 squashed probes
    localparam integer NSEQ = NREQ + NINV;
    localparam integer MAXQ = 16;
 
@@ -310,7 +313,7 @@ module tb_iob_xport;
    reg [1:0]  exp_pid  [0:NREQ-1];
    integer    exp_wr;
 
-   integer    issued, grants, completed;
+   integer    issued, grants, completed, status_pulses;
    integer    drv_out [0:4];
    integer    issued_lane [0:4];
    integer    grants_lane [0:4];
@@ -372,6 +375,7 @@ module tb_iob_xport;
          issued           <= 0;
          grants           <= 0;
          completed        <= 0;
+         status_pulses    <= 0;
          exp_wr           <= 0;
          cycles           <= 0;
          errors           <= 0;
@@ -384,6 +388,15 @@ module tb_iob_xport;
          end
       end else begin
          cycles <= cycles + 1;
+         if (status_we)
+            status_pulses <= status_pulses + 1;
+         // Atomic-pair drop-marker invariant: a grant-only dropped packet
+         // must preserve h_atom/h_atom_first so pair wait never deadlocks.
+         if (dut.rst_l && (dut.h_count != 5'd0) &&
+             dut.h_atom_first[dut.h_head] && !dut.h_atom[dut.h_head]) begin
+            $display("XPORT ERROR: malformed atomic-pair hold encoding at cyc=%0d", cycles);
+            errors = errors + 1;
+         end
 
          // ---- drive PA payload for the request sampled this edge ----
          if (spc_pcx_req_pq != 5'b0 && cur_valid)
@@ -524,18 +537,27 @@ module tb_iob_xport;
                end
             end
          end else if (seq_idx < NSEQ) begin
-            // Two trailing PCX_VLD=0 requests (killed speculative probes):
-            // each must be granted/credit-returned but must NOT dispatch or
-            // emit a CPX completion.
-            if ((seq_idx == NREQ && drv_out[0] < 2) ||
-                (seq_idx == NREQ+1 && drv_out[4] < 2)) begin
+            // Three trailing PCX_VLD=0 requests (killed speculative probes):
+            // granted/credit-returned but never dispatched, no CPX
+            // completion, and the dropped STORE to the status MMIO address
+            // must not trigger the independent status monitor.
+            if (seq_idx == NREQ && drv_out[0] < 2) begin
                pick_ok   = 1'b1;
-               pick_lane = (seq_idx == NREQ) ? 5'b00001 : 5'b10000;
-               pick_rq   = RQ_LOAD;
-               pick_tid  = 2'd0;
-               pick_pid  = 2'd0;
-               pick_sz   = 3'b011;
-               pick_addr = 40'hff_f002_5000 + ((seq_idx - NREQ) * 8);
+               pick_lane = 5'b00001;
+               pick_rq   = RQ_LOAD; pick_tid = 2'd0; pick_pid = 2'd0;
+               pick_sz   = 3'b011; pick_addr = 40'hff_f002_5000;
+               pick_data = 64'h0;
+            end else if (seq_idx == NREQ+1 && drv_out[4] < 2) begin
+               pick_ok   = 1'b1;
+               pick_lane = 5'b10000;
+               pick_rq   = RQ_STORE; pick_tid = 2'd0; pick_pid = 2'd0;
+               pick_sz   = 3'b011; pick_addr = 40'hff_f002_0000;
+               pick_data = 64'h1;
+            end else if (seq_idx == NREQ+2 && drv_out[0] < 2) begin
+               pick_ok   = 1'b1;
+               pick_lane = 5'b00001;
+               pick_rq   = RQ_LOAD; pick_tid = 2'd0; pick_pid = 2'd0;
+               pick_sz   = 3'b011; pick_addr = 40'hff_f002_5010;
                pick_data = 64'h0;
             end
          end
@@ -597,7 +619,8 @@ module tb_iob_xport;
       wait (issued == NSEQ && completed == NREQ && grants == NSEQ);
       // late-packet guard: wait 100 idle cycles and confirm nothing else
       repeat (100) @(posedge clk);
-      if (issued != NSEQ || completed != NREQ || grants != NSEQ) begin
+      if (issued != NSEQ || completed != NREQ || grants != NSEQ ||
+          status_pulses != 0) begin
          $display("XPORT FAIL: count drift issued=%0d grants=%0d completed=%0d",
                   issued, grants, completed);
          $finish;
@@ -619,7 +642,7 @@ module tb_iob_xport;
          errors = errors + 1;
       end
       if (xport_fatal || dut.drop_count != 0 || dut.other_count != 0 ||
-          dut.spec_count != 0) begin
+          dut.spec_count != 0 || status_pulses != 0) begin
          $display("XPORT FAIL: drop=%0d other=%0d spec=%0d",
                   dut.drop_count, dut.other_count, dut.spec_count);
          errors = errors + 1;
@@ -638,8 +661,8 @@ module tb_iob_xport;
                   errors, issued, grants, completed);
          $finish;
       end
-      $display("XPORT PASS: issued=%0d grants=%0d completed=%0d (drop-only=%0d) max_q=%0d max_h=%0d drop=0 other=0 spec=0 stq16b=%h_%h",
-               issued, grants, completed, NINV, max_q_seen, max_h_seen,
+      $display("XPORT PASS: issued=%0d grants=%0d completed=%0d (drop-only=%0d) status_pulses=%0d max_q=%0d max_h=%0d drop=0 other=0 spec=0 stq16b=%h_%h",
+               issued, grants, completed, NINV, status_pulses, max_q_seen, max_h_seen,
                stq_word0, stq_word1);
       $finish;
    end

@@ -26,7 +26,7 @@
 module bw_r_tlb ( /*AUTOARG*/
    // Outputs
    tlb_rd_tte_tag, tlb_rd_tte_data, tlb_pgnum, tlb_pgnum_crit, 
-   tlb_cam_hit, cache_way_hit, cache_hit, so, 
+   tlb_cam_hit, cache_way_hit, cache_hit, hw_fill_commit, hw_fill_reject, so,
    // Inputs
    tlb_cam_vld, tlb_cam_key, tlb_cam_pid,  
    tlb_demap_key, tlb_addr_mask_l, tlb_ctxt, 
@@ -91,6 +91,8 @@ output	[39:10]		tlb_pgnum_crit ;	// bypass or xslated pgnum - critical
 output			tlb_cam_hit ;		// xlation hits in tlb.
 output	[3:0]		cache_way_hit;		// tag comparison results.
 output			cache_hit;		// tag comparison result - 'or' of above.
+output			hw_fill_commit;		// hardware TSB fill committed
+output			hw_fill_reject;		// hardware TSB fill rejected
 
 //output			tlb_writeable ;		// tlb can be written in current cycle.
 
@@ -104,6 +106,8 @@ output			so ;		// scan data out ; unused
       .tlb_cam_hit(tlb_cam_hit),
       .cache_way_hit(cache_way_hit),
       .cache_hit(cache_hit),
+      .hw_fill_commit(hw_fill_commit),
+      .hw_fill_reject(hw_fill_reject),
       .so(so),
       .tlb_cam_vld(tlb_cam_vld),
       .tlb_cam_key(tlb_cam_key),

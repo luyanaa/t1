@@ -50,7 +50,8 @@ module lsu ( /*AUTOARG*/
    lsu_tlu_ldst_va_m, lsu_tlu_l2_dmiss, lsu_tlu_intpkt, 
    lsu_tlu_early_flush_w, lsu_tlu_early_flush2_w, lsu_tlu_dtlb_done, 
    lsu_tlu_dside_ctxt_m, lsu_tlu_dmmu_miss_g, lsu_tlu_dmmu_miss_real_g, tsb_dtlb_fill_ready, 
-   lsu_pctxt_wr_thrd, lsu_sctxt_wr_thrd, lsu_dtlb_soft_evt,
+   tsb_dtlb_fill_commit, tsb_dtlb_fill_reject,
+   lsu_pctxt_wr_thrd, lsu_sctxt_wr_thrd, lsu_pid_wr_thrd, lsu_dtlb_soft_evt,
    lsu_tlu_defr_trp_taken_g, lsu_tlu_dcache_miss_w2, 
    lsu_tlu_daccess_excptn_g, lsu_tlu_cpx_vld, lsu_tlu_cpx_req, 
    lsu_tlu_async_ttype_w2, lsu_tlu_async_ttype_vld_w2, 
@@ -357,8 +358,11 @@ output                  lsu_tlu_defr_trp_taken_g;// From excpctl of lsu_excpctl.
 output                  lsu_tlu_dmmu_miss_g;    // From excpctl of lsu_excpctl.v
 output                  lsu_tlu_dmmu_miss_real_g; // From excpctl of lsu_excpctl.v
 output                  tsb_dtlb_fill_ready;
+output                  tsb_dtlb_fill_commit;
+output                  tsb_dtlb_fill_reject;
 output [3:0]            lsu_pctxt_wr_thrd;
 output [3:0]            lsu_sctxt_wr_thrd;
+output [3:0]            lsu_pid_wr_thrd;
 output                  lsu_dtlb_soft_evt;
 output [12:0]           lsu_tlu_dside_ctxt_m;   // From dctldp of lsu_dctldp.v
 output                  lsu_tlu_dtlb_done;      // From dctl of lsu_dctl.v
@@ -3628,6 +3632,7 @@ assign tsb_dtlb_fill_ready = ~lsu_dtlb_soft_busy & ~sehold &
 wire tsb_dtlb_fill_accept = tsb_dtlb_fill_vld & tsb_dtlb_fill_ready;
 assign lsu_pctxt_wr_thrd = pctxt_state_wr_thrd;
 assign lsu_sctxt_wr_thrd = sctxt_state_wr_thrd;
+assign lsu_pid_wr_thrd = pid_state_wr_en;
 assign lsu_dtlb_soft_evt = lsu_dtlb_wr_vld_e | lsu_dtlb_dmp_vld_e |
                            (lsu_dtlb_rwindex_vld_e &
                             ~(lsu_dtlb_tag_rd_e | lsu_dtlb_data_rd_e));
@@ -3673,6 +3678,8 @@ bw_r_tlb dtlb  (
                 .hw_fill_va             (tsb_dtlb_fill_va[47:13]),
                 .hw_fill_tte_tag        (tsb_dtlb_fill_tag[58:0]),
                 .hw_fill_tte_data       (tsb_dtlb_fill_data[42:0]),
+                .hw_fill_commit         (tsb_dtlb_fill_commit),
+                .hw_fill_reject         (tsb_dtlb_fill_reject),
                 .cache_ptag_w0          ({dtag_rdata_w0_m[28:0], lsu_ldst_va_m[10]}), // Templated
                 .cache_ptag_w1          ({dtag_rdata_w1_m[28:0], lsu_ldst_va_m[10]}), // Templated
                 .cache_ptag_w2          ({dtag_rdata_w2_m[28:0], lsu_ldst_va_m[10]}), // Templated

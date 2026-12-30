@@ -60,6 +60,7 @@ module tb_tsb_ps1_ecc;
    wire [58:0] dtlb_fill_tag, itlb_fill_tag;
    wire [42:0] dtlb_fill_data, itlb_fill_data;
    reg         dtlb_fill_ready = 1'b0, itlb_fill_ready = 1'b0;
+   reg         dtlb_fill_commit = 1'b0, dtlb_fill_reject = 1'b0;
    wire [223:0] tsb_status;
 
    t1_tsb_tlu_unit #(.TSB_IDX_W(IDX_W)) u_unit (
@@ -70,6 +71,7 @@ module tb_tsb_ps1_ecc;
       .mra_ps0_data(mra_ps0_data), .mra_ps1_data(mra_ps1_data),
       .mra_cfg_data(mra_cfg_data),
       .mmu_pctxt_wr(4'd0), .mmu_sctxt_wr(4'd0),
+      .mmu_pid_wr(4'd0), .mmu_rst_evt(4'd0),
       .dtlb_mmu_evt(1'b0), .itlb_mmu_evt(1'b0),
       .dmmu_miss_g(dmmu_miss_g), .dmmu_va_g(dmmu_va_g),
       .dmmu_ctxt_m(dmmu_ctxt_m), .dmmu_real_g(dmmu_real_g),
@@ -83,9 +85,12 @@ module tb_tsb_ps1_ecc;
       .dtlb_fill_vld(dtlb_fill_vld), .dtlb_fill_va(dtlb_fill_va),
       .dtlb_fill_tag(dtlb_fill_tag), .dtlb_fill_data(dtlb_fill_data),
       .dtlb_fill_ready(dtlb_fill_ready),
+      .dtlb_fill_commit(dtlb_fill_commit),
+      .dtlb_fill_reject(dtlb_fill_reject),
       .itlb_fill_vld(itlb_fill_vld), .itlb_fill_va(itlb_fill_va),
       .itlb_fill_tag(itlb_fill_tag), .itlb_fill_data(itlb_fill_data),
       .itlb_fill_ready(itlb_fill_ready),
+      .itlb_fill_commit(1'b0), .itlb_fill_reject(1'b0),
       .tsb_status(tsb_status)
    );
 
@@ -331,9 +336,11 @@ module tb_tsb_ps1_ecc;
       if (dtlb_fill_data !== exp_data) fail("fill data mismatch");
       @(negedge clk);
       dtlb_fill_ready = 1'b1;
+      dtlb_fill_commit = 1'b1;
       @(posedge clk);
       @(negedge clk);
       dtlb_fill_ready = 1'b0;
+      dtlb_fill_commit = 1'b0;
       repeat (3) @(posedge clk);
       if (tsb_status[0] !== 1'b0) fail("status busy did not clear");
       if (tsb_status[1] !== 1'b1) fail("status hit not set");

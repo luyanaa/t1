@@ -55,6 +55,12 @@ module tb_tsb_tlu_unit;
    wire [42:0] dtlb_fill_data, itlb_fill_data;
    reg         dtlb_fill_ready = 1'b0;
    reg         itlb_fill_ready = 1'b0;
+   reg         dtlb_fill_commit = 1'b0;
+   reg         dtlb_fill_reject = 1'b0;
+   reg         itlb_fill_commit = 1'b0;
+   reg         itlb_fill_reject = 1'b0;
+   reg  [3:0]  mmu_pid_wr = 4'd0;
+   reg  [3:0]  mmu_rst_evt = 4'd0;
    wire [223:0] tsb_status;
 
    t1_tsb_tlu_unit #(.TSB_IDX_W(IDX_W)) dut (
@@ -65,6 +71,7 @@ module tb_tsb_tlu_unit;
       .mra_ps0_data(mra_ps0_data), .mra_ps1_data(mra_ps1_data),
       .mra_cfg_data(mra_cfg_data),
       .mmu_pctxt_wr(mmu_pctxt_wr), .mmu_sctxt_wr(mmu_sctxt_wr),
+      .mmu_pid_wr(mmu_pid_wr), .mmu_rst_evt(mmu_rst_evt),
       .dtlb_mmu_evt(dtlb_mmu_evt), .itlb_mmu_evt(itlb_mmu_evt),
       .dmmu_miss_g(dmmu_miss_g), .dmmu_va_g(dmmu_va_g),
       .dmmu_ctxt_m(dmmu_ctxt_m), .dmmu_real_g(dmmu_real_g),
@@ -79,9 +86,13 @@ module tb_tsb_tlu_unit;
       .dtlb_fill_vld(dtlb_fill_vld), .dtlb_fill_va(dtlb_fill_va),
       .dtlb_fill_tag(dtlb_fill_tag), .dtlb_fill_data(dtlb_fill_data),
       .dtlb_fill_ready(dtlb_fill_ready),
+      .dtlb_fill_commit(dtlb_fill_commit),
+      .dtlb_fill_reject(dtlb_fill_reject),
       .itlb_fill_vld(itlb_fill_vld), .itlb_fill_va(itlb_fill_va),
       .itlb_fill_tag(itlb_fill_tag), .itlb_fill_data(itlb_fill_data),
       .itlb_fill_ready(itlb_fill_ready),
+      .itlb_fill_commit(itlb_fill_commit),
+      .itlb_fill_reject(itlb_fill_reject),
       .tsb_status(tsb_status)
    );
 
@@ -203,8 +214,11 @@ module tb_tsb_tlu_unit;
          dmmu_miss_g = 1'b0; immu_miss_m = 1'b0;
          mmu_pctxt_wr = 4'd0; mmu_sctxt_wr = 4'd0;
          dtlb_mmu_evt = 1'b0; itlb_mmu_evt = 1'b0;
+         mmu_pid_wr = 4'd0; mmu_rst_evt = 4'd0;
          mem_gnt = 1'b0; mem_rvalid = 1'b0;
          dtlb_fill_ready = 1'b0; itlb_fill_ready = 1'b0;
+         dtlb_fill_commit = 1'b0; dtlb_fill_reject = 1'b0;
+         itlb_fill_commit = 1'b0; itlb_fill_reject = 1'b0;
          repeat (3) @(posedge clk);
          @(negedge clk);
          rst_l = 1'b1;
@@ -244,9 +258,26 @@ module tb_tsb_tlu_unit;
       begin
          @(negedge clk);
          dtlb_fill_ready = 1'b1;
+         dtlb_fill_commit = 1'b1;
+         dtlb_fill_reject = 1'b0;
          @(posedge clk);
          @(negedge clk);
          dtlb_fill_ready = 1'b0;
+         dtlb_fill_commit = 1'b0;
+         repeat (2) @(posedge clk);
+      end
+   endtask
+
+   task reject_fill;
+      begin
+         @(negedge clk);
+         dtlb_fill_ready = 1'b1;
+         dtlb_fill_commit = 1'b0;
+         dtlb_fill_reject = 1'b1;
+         @(posedge clk);
+         @(negedge clk);
+         dtlb_fill_ready = 1'b0;
+         dtlb_fill_reject = 1'b0;
          repeat (2) @(posedge clk);
       end
    endtask
@@ -297,9 +328,11 @@ module tb_tsb_tlu_unit;
       if (dtlb_fill_data[11] !== 1'b1) fail("fill data V not set");
       @(negedge clk);
       dtlb_fill_ready = 1'b1;
+      dtlb_fill_commit = 1'b1;
       @(posedge clk);
       @(negedge clk);
       dtlb_fill_ready = 1'b0;
+      dtlb_fill_commit = 1'b0;
       repeat (2) @(posedge clk);
       if (tsb_status[0] !== 1'b0) fail("status busy did not clear after hit");
       if (tsb_status[1] !== 1'b1) fail("status hit bit not set");
@@ -343,9 +376,11 @@ module tb_tsb_tlu_unit;
       if (!dtlb_fill_vld) fail("split ps0: ps1 fill not asserted");
       @(negedge clk);
       dtlb_fill_ready = 1'b1;
+      dtlb_fill_commit = 1'b1;
       @(posedge clk);
       @(negedge clk);
       dtlb_fill_ready = 1'b0;
+      dtlb_fill_commit = 1'b0;
       repeat (2) @(posedge clk);
       if (tsb_status[1] !== 1'b1 || tsb_status[2] !== 1'b0)
          fail("split ps0: ps1 did not complete as hit");
@@ -373,9 +408,11 @@ module tb_tsb_tlu_unit;
       if (dtlb_fill_vld) fail("dtlb_fill_vld wrongly asserted");
       @(negedge clk);
       itlb_fill_ready = 1'b1;
+      itlb_fill_commit = 1'b1;
       @(posedge clk);
       @(negedge clk);
       itlb_fill_ready = 1'b0;
+      itlb_fill_commit = 1'b0;
       repeat (2) @(posedge clk);
       if (tsb_status[1] !== 1'b1) fail("I-side hit status not set");
       if (tsb_status[3] !== 1'b1) fail("I-side status side bit not set");
@@ -507,6 +544,7 @@ module tb_tsb_tlu_unit;
       @(negedge clk);
       mmu_sctxt_wr = 4'b0001;
       dtlb_fill_ready = 1'b1;
+      dtlb_fill_commit = 1'b1;
       #1;
       if (dtlb_fill_vld !== 1'b0)
          fail("fill_vld not suppressed on same-cycle context change");
@@ -514,6 +552,7 @@ module tb_tsb_tlu_unit;
       @(negedge clk);
       mmu_sctxt_wr = 4'b0000;
       dtlb_fill_ready = 1'b0;
+      dtlb_fill_commit = 1'b0;
       repeat (4) @(posedge clk);
       if (tsb_status[0] !== 1'b0 || tsb_status[1] !== 1'b0 ||
           tsb_status[2] !== 1'b1 || tsb_status[5] !== 1'b1)
@@ -533,6 +572,155 @@ module tb_tsb_tlu_unit;
       if (tsb_status[1] !== 1'b1 || tsb_status[2] !== 1'b0 ||
           tsb_status[5] !== 1'b0)
          fail("recovery after cancel did not complete as hit");
+
+      // -----------------------------------------------------------------
+      // P1-1 fill_reject: hardware rejection must not count as a hit
+      // -----------------------------------------------------------------
+      reset_dut();
+      exp_base16 = {27'h0001234, 9'b0};
+      mra_write(4'b0000, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      send_dmiss(va1, ctxt1, 2'd0);
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      respond(tag1, mk_data(40'h00_f000_a000));
+      wait_fill();
+      reject_fill();
+      if (tsb_status[0] !== 1'b0 || tsb_status[1] !== 1'b0 ||
+          tsb_status[2] !== 1'b1 || tsb_status[5] !== 1'b0)
+         fail("fill reject did not report fallback without hit/cancel");
+      if (tsb_status[15:8] !== 8'd0) fail("fill reject wrongly incremented hit count");
+      if (tsb_status[23:16] !== 8'd1) fail("fill reject did not increment fallback count");
+      if (tsb_status[31:24] !== 8'd1) fail("fill reject miss count mismatch");
+      if (tsb_status[63:32] !== 32'h0010_1020)
+         fail("fill reject word1 (last_reject/owner/ps) mismatch");
+      if (tsb_status[159:128] !== 32'h0000_0000)
+         fail("fill reject incremented per-thread hit counter");
+      if (tsb_status[191:160] !== 32'h0000_0001)
+         fail("fill reject per-thread fallback counter not 1");
+      if (tsb_status[223:192] !== 32'h0000_0000)
+         fail("fill reject wrongly incremented per-thread cancel counter");
+
+      // -----------------------------------------------------------------
+      // P1-2 PID update and thread-reset events cancel outstanding walks
+      // -----------------------------------------------------------------
+      reset_dut();
+      exp_base16 = {27'h0001234, 9'b0};
+      mra_write(4'b0000, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      send_dmiss(va1, ctxt1, 2'd0);
+      mmu_pid_wr = 4'b0001;
+      @(posedge clk);
+      @(negedge clk);
+      mmu_pid_wr = 4'b0000;
+      repeat (6) @(posedge clk);
+      if (mem_req_seen) fail("PID write cancel still issued TTE memory request");
+      if (tsb_status[0] !== 1'b0 || tsb_status[2] !== 1'b1 ||
+          tsb_status[5] !== 1'b1)
+         fail("PID write cancel status not set");
+      // Recovery after PID update uses the new epoch.
+      send_dmiss(va1, ctxt1, 2'd0);
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      respond(tag1, mk_data(40'h00_f000_b000));
+      wait_fill();
+      accept_fill();
+      if (tsb_status[1] !== 1'b1 || tsb_status[2] !== 1'b0 ||
+          tsb_status[5] !== 1'b0)
+         fail("recovery after PID write cancel did not hit");
+
+      reset_dut();
+      exp_base16 = {27'h0001234, 9'b0};
+      mra_write(4'b0000, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      send_dmiss(va1, ctxt1, 2'd0);
+      mmu_rst_evt = 4'b0001;
+      @(posedge clk);
+      @(negedge clk);
+      mmu_rst_evt = 4'b0000;
+      repeat (6) @(posedge clk);
+      if (mem_req_seen) fail("thread-reset cancel still issued TTE memory request");
+      if (tsb_status[0] !== 1'b0 || tsb_status[2] !== 1'b1 ||
+          tsb_status[5] !== 1'b1)
+         fail("thread-reset cancel status not set");
+
+      // PID update during U_RESP: drain response, suppress fill, cancel.
+      reset_dut();
+      exp_base16 = {27'h0001234, 9'b0};
+      mra_write(4'b0000, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      send_dmiss(va1, ctxt1, 2'd0);
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      @(negedge clk);
+      mmu_pid_wr = 4'b0001;
+      @(posedge clk);
+      @(negedge clk);
+      mmu_pid_wr = 4'b0000;
+      respond(tag1, mk_data(40'h00_f000_f000));
+      repeat (5) @(posedge clk);
+      if (dtlb_fill_vld) fail("PID-canceled U_RESP walk asserted fill");
+      if (tsb_status[0] !== 1'b0 || tsb_status[1] !== 1'b0 ||
+          tsb_status[2] !== 1'b1 || tsb_status[5] !== 1'b1)
+         fail("PID update U_RESP cancel status wrong");
+
+      // -----------------------------------------------------------------
+      // P1-3 per-thread pending bit when miss arrives during another walk
+      // -----------------------------------------------------------------
+      reset_dut();
+      exp_base16 = {27'h0001234, 9'b0};
+      mra_write(4'b0000, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      mra_write(4'b0100, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      send_dmiss(va1, ctxt1, 2'd0);
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      // Thread 1 miss arrives while thread 0 owns the walker.
+      @(negedge clk);
+      dmmu_ctxt_m = 13'd0;
+      @(posedge clk);
+      @(negedge clk);
+      dmmu_miss_g = 1'b1;
+      dmmu_va_g = va1;
+      dmmu_tid_g = 2'd1;
+      dmmu_real_g = 1'b0;
+      @(posedge clk);
+      @(negedge clk);
+      dmmu_miss_g = 1'b0;
+      if ((tsb_status[63:32] & 32'h000f_0000) !== 32'h0002_0000)
+         fail("pending bit for thread 1 not set while thread 0 walks");
+      if ((tsb_status[63:32] & 32'h0000_0101) !== 32'h0000_0101)
+         fail("active owner/busy bits wrong while thread 0 walks");
+      respond(tag1, mk_data(40'h00_f000_c000));
+      wait_fill();
+      accept_fill();
+      if (tsb_status[1] !== 1'b1) fail("thread 0 pending test walk did not hit");
+      if ((tsb_status[63:32] & 32'h000f_0000) !== 32'h0002_0000)
+         fail("pending bit cleared before thread 1 miss was accepted");
+      // Re-present thread 1 miss; it must now be accepted and clear pending.
+      send_dmiss(va1, 13'd0, 2'd1);
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      respond(tag1, mk_data(40'h00_f000_d000));
+      wait_fill();
+      accept_fill();
+      if ((tsb_status[63:32] & 32'h000f_0000) !== 32'h0000_0000)
+         fail("pending bit not cleared when thread 1 accepted");
+      if (tsb_status[127:96] !== 32'h0000_0101 ||
+          tsb_status[159:128] !== 32'h0000_0101)
+         fail("per-thread miss/hit counters wrong after pending resolution");
+
+      // Held miss level must not set a false pending bit after capture.
+      reset_dut();
+      exp_base16 = {27'h0001234, 9'b0};
+      mra_write(4'b0000, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      @(negedge clk);
+      dmmu_ctxt_m = 13'd0;
+      dmmu_miss_g = 1'b1;
+      dmmu_va_g = va1; dmmu_tid_g = 2'd0; dmmu_real_g = 1'b0;
+      @(posedge clk);
+      repeat (3) @(posedge clk);
+      @(negedge clk);
+      dmmu_miss_g = 1'b0;
+      repeat (2) @(posedge clk);
+      if ((tsb_status[63:32] & 32'h000f_0000) !== 32'h0000_0000)
+         fail("held miss level set false pending bit");
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      respond(tag1, mk_data(40'h00_f000_e000));
+      wait_fill();
+      accept_fill();
+      if ((tsb_status[63:32] & 32'h000f_0000) !== 32'h0000_0000)
+         fail("pending bit set after held-miss capture completed");
 
       if (errors == 0)
          $display("TSB TLU UNIT PASS: MRA shadow + D/I miss + split/ps1 + pgsz fallback + per-thread epoch cancel + fill/status handshake");

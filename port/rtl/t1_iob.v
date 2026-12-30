@@ -18,8 +18,8 @@
 //     back-to-back packet pair.  A captured packet with PCX_VLD=0 is a
 //     core-killed speculative probe: it returns its grant/credit in
 //     order but is not enqueued into the dispatch FIFO and emits no CPX
-//     response (encoded in the hold buffer via the otherwise-unused
-//     non-atom atom-first flag).
+//     response (hold-buffer drop marker RQ_DROPPED=5'b11111 in h_rq,
+//     leaving h_atom/h_atom_first intact for atomic pair waiting).
 //   * reset injection: one CPX INT_RET reset packet for thread 0 after
 //     the functional reset releases (not presented while the FSM is
 //     busy; hardware reset packet is retired when driven).
@@ -39,10 +39,10 @@
 //     synthesized 64 KiB boot ROM at PA 0xfff0000000..0xfff000ffff,
 //     UART at 0xfff0021000, timer at 0xfff0022000.  Anything else in
 //     PA[39]=1 reads zero and ignores writes (still acked as a store).
-//   * status sink: a STORE/STQ whose aligned-8 word address is
-//     0xfff0020000 is captured on the PCX fire cycle into the exported
-//     status_we/status_word/status_tid monitor, independent of the
-//     responder FSM, and also receives a normal RET_STACK.
+//   * status sink: a valid (PCX_VLD=1) STORE/STQ whose aligned-8 word
+//     address is 0xfff0020000 is captured on the PCX fire cycle into the
+//     exported status_we/status_word/status_tid monitor, independent of
+//     the responder FSM, and also receives a normal RET_STACK.
 //   * DRAM region (PA[39]=0) uses channel 0 of t1_axi_mem through its
 //     sctag/scbuf ports:
 //       - read: single outstanding read (FBID 0), rd_req pulse, wait
@@ -154,6 +154,7 @@ module t1_iob #(
    localparam [4:0] RQ_SWAP  = 5'b00110;
    localparam [4:0] RQ_STQ   = 5'b00111;
    localparam [4:0] RQ_IMISS = 5'b10000;
+   localparam [4:0] RQ_DROPPED = 5'b11111; // hold-buffer marker for PCX_VLD=0
 
    localparam [3:0] RET_LOAD  = 4'b0000;
    localparam [3:0] RET_IFILL = 4'b0001;
@@ -639,9 +640,9 @@ module t1_iob #(
 
    // Inbound packets with PCX_VLD=0 are killed/squashed speculative probes:
    // still emit their grant/credit return, but do not dispatch or respond.
-   // Drop entries use the unused atom encoding (h_atom=0, h_atom_first=1),
-   // so no extra hold-buffer state bit is needed.
-   wire head_drop = h_atom_first[h_head] && !h_atom[h_head];
+   // The drop marker is carried in the already-present h_rq field, leaving
+   // h_atom/h_atom_first intact so atomic packet pairs still pair correctly.
+   wire head_drop = (h_rq[h_head] == RQ_DROPPED);
    wire move_enq = move && !head_drop;
    wire q_push = move_enq;
    wire q_pop_atom = rst_l && (rsp_state == R_ATOM_WAIT_CAS2) &&
@@ -1157,7 +1158,7 @@ module t1_iob #(
    // Status-sink monitor (independent of responder FSM, keyed off the
    // exact-once transport capture strobe)
    // ----------------------------------------------------------------
-   wire status_hit = rst_l && cap_en_q &&
+   wire status_hit = rst_l && cap_en_q && pcx_data_vld &&
                      ((pcx_rq == RQ_STORE) || (pcx_rq == RQ_STQ)) &&
                      ((pcx_addr[39:3]) == (STATUS_PA[39:3]));
 
@@ -1306,15 +1307,9 @@ module t1_iob #(
          // capture exactly once at the PA cycle
          if (h_push) begin
             h_lane      [h_tail] <= cap_lane_q;
-            if (pcx_data_vld) begin
-               h_atom      [h_tail] <= cap_atom_q;
-               h_atom_first[h_tail] <= cap_atom_first_q;
-            end else begin
-               // PCX_VLD=0: mark for grant-only drop (unused atom encoding)
-               h_atom      [h_tail] <= 1'b0;
-               h_atom_first[h_tail] <= 1'b1;
-            end
-            h_rq        [h_tail] <= pcx_rq;
+            h_atom      [h_tail] <= cap_atom_q;
+            h_atom_first[h_tail] <= cap_atom_first_q;
+            h_rq        [h_tail] <= pcx_data_vld ? pcx_rq : RQ_DROPPED;
             h_tid       [h_tail] <= pcx_tid;
             h_pid       [h_tail] <= pcx_pid;
             h_sz        [h_tail] <= pcx_sz;
@@ -1592,5 +1587,30 @@ module t1_iob #(
          endcase
       end
    end
+
+
+   // Simulation-only atomic-pair / drop-marker invariant checks:
+   // a PCX_VLD=0 grant-only drop must not corrupt h_atom/h_atom_first or
+   // let an atomic first packet move without its matching second packet.
+`ifndef SYNTHESIS
+   always @(posedge clk) begin
+      if (rst_l && (h_count != 5'd0)) begin
+         if (h_atom_first[h_head] && !h_atom[h_head]) begin
+            $display("T1_IOB ASSERTION FAIL: malformed atom-pair hold encoding");
+            $finish;
+         end
+         if ((h_count >= 5'd2) && h_atom[h_head] && h_atom_first[h_head] &&
+             !(h_atom[h_next] && !h_atom_first[h_next])) begin
+            $display("T1_IOB ASSERTION FAIL: atomic first without second partner (drop=%b)",
+                     head_drop);
+            $finish;
+         end
+         if (move && h_atom[h_head] && h_atom_first[h_head] && !atom_pair_ready) begin
+            $display("T1_IOB ASSERTION FAIL: atomic first moved before pair ready");
+            $finish;
+         end
+      end
+   end
+`endif
 
 endmodule

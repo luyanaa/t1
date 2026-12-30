@@ -111,7 +111,7 @@ ASIC_DIR := $(ROOT)/port/asic
 	fpga-flist fpga-sim fpga-synth fpga-pnr fpga-bitstream fpga fpga-smoke \
 	soc-boot soc-rom soc-sim soc-sim-memimpl soc-xport soc-err soc-ecc-atomic soc-diags soc-lint soc-synth \
 	soc-tsb-hw soc-tsb-core soc-tsb-smp \
-	soc-pnr soc-bitstream soc-fpga soc-fpga-sim soc-fpga-board-io soc-fpga-gl-reset-sim soc-flist \
+	soc-pnr soc-timing-signoff soc-bitstream soc-fpga soc-fpga-sim soc-fpga-board-io soc-fpga-gl-reset-sim soc-flist \
 	soc-fw-sim soc-mt-sim \
 	tsb-walker-unit tsb-walker-formal tsb-tlu-bridge-unit \
 	tsb-pcx-unit tsb-tlu-unit-unit tsb-ps1-ecc-unit \
@@ -1765,6 +1765,8 @@ SOC_FPGA_PNR_FLAGS ?= --placer heap --placer-heap-beta 0.5 \
                       --placer-heap-no-ctrl-set --parallel-refine \
                       --freq 50 --timing-allow-fail --router router2 \
                       --placer-heap-cell-placement-timeout 130000
+# Optional explicit P&R seed for attribution/sweeps, e.g. SOC_FPGA_SEED=1.
+SOC_FPGA_SEED ?=
 SOC_FPGA_SRCS  := $(addprefix $(ROOT)/,$(SOC_SRCS)) \
                   $(ROOT)/port/fpga/t1_soc_fpga_top.v \
                   $(ROOT)/port/rtl/t1_boot_rom.v
@@ -1818,11 +1820,20 @@ $(SOC_FPGA_PNR): $(SOC_FPGA_JSON) $(SOC_FPGA_CST) $(SOC_FPGA_SDC)
 		--write $(SOC_FPGA_PNR) \
 		--log $(SOC_FPGA_BUILD)/pnr.log \
 		--threads $(JOBS) $(SOC_FPGA_PNR_FLAGS) \
+		$(if $(SOC_FPGA_SEED),--seed $(SOC_FPGA_SEED)) \
 		--report $(SOC_FPGA_BUILD)/soc_fpga.report.json
 	@test -s $(SOC_FPGA_PNR) || { tail -60 $(SOC_FPGA_BUILD)/pnr.log; exit 1; }
-	@echo "SOC PNR PASS ($(SOC_FPGA_PNR))"
+	@echo "SOC PNR ARTIFACT PASS ($(SOC_FPGA_PNR)); run soc-timing-signoff for timing signoff"
 
+# File-generation check only: P&R runs with --timing-allow-fail so a
+# placed-routed image/report can be produced even when timing fails.
 soc-pnr: $(SOC_FPGA_PNR)
+
+# Separate true timing signoff: fails when any clock in the placed-routed
+# report misses its SDC constraint.  Prints critical-path logic/routing split.
+soc-timing-signoff: $(SOC_FPGA_PNR)
+	$(PYTHON) $(ROOT)/port/scripts/soc_timing_signoff.py \
+		$(SOC_FPGA_BUILD)/soc_fpga.report.json
 
 $(SOC_FPGA_FS): $(SOC_FPGA_PNR)
 	$(GOWIN_PACK) -d $(FPGA_FAMILY) \

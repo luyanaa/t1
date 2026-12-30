@@ -1280,3 +1280,63 @@ K. Post-R43 review P0 fixes (R45):
      trap suppression/auto-retry, shared core PCX/CPX mux, board image
      with `TSB_HW_EN=1`, physical UART/DDR/PHY/reset and payload-loader
      acceptance remain future/hardware-dependent work.
+
+L. Round 48 P0 timing attribution/signoff separation + P1 follow-ups:
+   - [x] P1-1 locked-safe hardware TLB fill: behavioral and FPGA TLB
+     fill selectors choose lowest unlocked entry when all effective-used,
+     reject all-locked fills and locked overlap/duplicate matches, and
+     expose `hw_fill_commit`/`hw_fill_reject`; `t1_tsb_tlu_unit` records
+     a hardware hit only on `fill_commit && fill_ready` and records
+     `last_reject` fallback on `fill_reject && fill_ready`.  Unit tests
+     cover all-used-last-locked, all-locked reject and overlap-locked
+     reject in both TLB models, plus TLU accept/reject separation.
+   - [x] P1-2 PID writes (`lsu_pid_wr_thrd` from `pid_state_wr_en`) and
+     thread-reset/redmode events (`tlu_ifu_rstthr_i2 |
+     tlu_lsu_redmode_rst_d1`) bump TSB epochs and cancel same-thread
+     outstanding walks (U_DESC/U_RESP/U_FILL); unit tests cover U_DESC
+     PID/reset cancel and U_RESP PID cancel with response drain.
+   - [x] P1-3 per-thread pending/accepted state added in status word1
+     `[19:16]` pending mask + `[20]` last_reject (low 16 bits unchanged).
+     Pending is set on a new miss rising edge while the single walker is
+     busy and clears on acceptance; held miss level does not create false
+     pending.  R47 D/I handlers now use owner/pending masks, wait for
+     their own walk/idle before retry, and gate software fill on saved
+     word0 fallback && !cancel; SMP final check requires pending=0.
+     Evidence: soc-tsb-core PASS 30810/30911, soc-tsb-smp PASS
+     52539/52640, soc-tsb-hw PASS 7411/7412, soc-sim PASS 8736.
+   - [x] P1-4 `t1_iob` `status_hit` requires `pcx_data_vld`; drop marker
+     moved to `h_rq=5'b11111` (`RQ_DROPPED`) preserving atomic pair
+     flags; simulation assertions check malformed atom encoding,
+     atomic-first/partner pairing and grant-only drop safety.
+     `tb_iob_xport` now sends three trailing `PCX_VLD=0` probes
+     (including dropped STATUS store) with `drop-only=3`,
+     `status_pulses=0`; `soc-err` and `soc-ecc-atomic` (cyc=3333) pass
+     with atomic assertions active.
+   - [x] `soc-pnr` is explicitly an artifact-generation check
+     (`--timing-allow-fail`, message updated); new
+     `soc-timing-signoff` target runs
+     `port/scripts/soc_timing_signoff.py` on `soc_fpga.report.json`,
+     fails on any achieved<constraint clock and reports total/logic/
+     routing/clk-q/setup delay plus start/end cells.  Makefile adds
+     optional `SOC_FPGA_SEED` for reproducible attribution/sweeps.
+   - [x] P0 attribution/sweep: identical tool/constraints with `--seed 2`
+     gives R45 34.356 MHz PASS, R46 34.206 MHz PASS, R47 36.067 MHz PASS
+     (R45/R46 seed1 reference also PASS at 35.781/35.225 MHz; R47
+     explicit seed2-5 sweep all PASS at 36.067/34.585/35.552/33.989
+     MHz, routing-dominated paths 18.98-20.69ns routing vs ~8.5ns logic
+     on ITLB-ended paths and 12.77ns routing vs 1.03ns logic on the IRF
+     negedge half-cycle seed4 path).  The earlier R47 default-seed 15.13
+     MHz failure (1.66ns logic + 31.11ns routing) is a placement/routing
+     congestion outlier, not a deterministic R46/R47 logic regression.
+     Pin `SOC_FPGA_SEED` for reproducible builds (seed2 recommended);
+     R45 remains the FPGA board candidate baseline and R47 the functional
+     development baseline; no large RTL timing rewrite made; ITLB
+     `tte_data_ram` CAM/write-enable and IRF negedge paths are recorded
+     follow-up optimization candidates if more margin is needed.
+   - [x] P1 verification: all seven TSB unit targets PASS, walker formal
+     PASS, sram-autodiff tlb PASS (7 expected/0 unexpected), soc-lint
+     PASS, regress-core PASS, xport/err/ecc-atomic/tsb-hw/tsb-core/
+     tsb-smp/soc-sim PASS.  Honest limits unchanged: single global walker
+     (long-term per-thread pending/retry fairness unverified), trap
+     suppression/auto-retry open, CAS raw-old-value limitation remains,
+     no physical-board/DDR/UART/payload/Linux/hypervisor/full-RAS claim.

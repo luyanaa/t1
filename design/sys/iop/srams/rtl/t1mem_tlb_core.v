@@ -38,7 +38,8 @@
 module t1mem_tlb_core ( /*AUTOARG*/
    // Outputs
    tlb_rd_tte_tag, tlb_rd_tte_data, tlb_pgnum, tlb_pgnum_crit, 
-   tlb_cam_hit, cache_way_hit, cache_hit, so, 
+   tlb_cam_hit, cache_way_hit, cache_hit, so,
+   hw_fill_commit, hw_fill_reject,
    // Inputs
    tlb_cam_vld, tlb_cam_key, tlb_cam_pid,  
    tlb_demap_key, tlb_addr_mask_l, tlb_ctxt, 
@@ -103,6 +104,8 @@ output	[39:10]		tlb_pgnum_crit ;	// bypass or xslated pgnum - critical
 output			tlb_cam_hit ;		// xlation hits in tlb.
 output	[3:0]		cache_way_hit;		// tag comparison results.
 output			cache_hit;		// tag comparison result - 'or' of above.
+output			hw_fill_commit;		// hardware TSB fill accepted/written
+output			hw_fill_reject;		// hardware TSB fill rejected (locked)
 
 //output			tlb_writeable ;		// tlb can be written in current cycle.
 
@@ -173,6 +176,16 @@ reg	[63:0]		fill_victim_onehot_c;
 reg	[5:0]		fill_victim_idx_c;
 reg			fill_any_match_c;
 reg			fill_all_used_c;
+reg			fill_commit_c;
+reg	[63:0]		fill_comb_match;
+reg	[63:0]		fill_comb_victim;
+reg	[5:0]		fill_comb_idx;
+reg			fill_comb_found;
+reg			fill_comb_any_match;
+reg			fill_comb_locked_overlap;
+reg			fill_comb_do;
+reg			fill_comb_reject;
+reg			fill_comb_commit;
 
 function fill_overlap;
 	input [58:0] tag_i;
@@ -435,7 +448,68 @@ assign	wr_tte_data[42:0] 	= tlb_wr_tte_data[42:0] ;
 // and writes. However, writes are done in the cycle of broadcast, whereas
 // the reads are done a cycle later, as given in the model(incorrect) 
 // They have to be treated uniformly. To make the model work, I've assumed the read/write 
-// are done in the cycle the valids are broadcast. 
+// are done in the cycle the valids are broadcast.
+
+// Hardware TSB fill selection (same T1/locked rules as the FPGA model).
+// Rejection must be visible in the same cycle as hw_fill_vld so the TLU
+// can return to the software trap path instead of recording a hit.
+integer comb_fx;
+always @* begin
+	fill_comb_match = 64'b0;
+	fill_comb_victim = 64'b0;
+	fill_comb_idx = 6'd63;
+	fill_comb_found = 1'b0;
+	fill_comb_any_match = 1'b0;
+	fill_comb_locked_overlap = 1'b0;
+	fill_comb_do = hw_fill_vld & ~tlb_wr_vld & ~tlb_demap &
+	               ~hold & ~rw_disable & rst_soft_l;
+	fill_comb_reject = 1'b0;
+	if (fill_comb_do) begin
+		for (comb_fx = 0; comb_fx < 64; comb_fx = comb_fx + 1) begin
+			fill_comb_match[comb_fx] = tlb_entry_vld[comb_fx] &
+				~fill_overlap(tte_tag_ram[comb_fx], hw_fill_va, hw_fill_tte_tag);
+		end
+		fill_comb_any_match = |fill_comb_match;
+		fill_comb_locked_overlap = |(fill_comb_match & tlb_entry_locked);
+		if (fill_comb_any_match) begin
+			if (fill_comb_locked_overlap) begin
+				fill_comb_reject = 1'b1;
+			end else begin
+				for (comb_fx = 0; comb_fx < 64; comb_fx = comb_fx + 1)
+					if (!fill_comb_found && fill_comb_match[comb_fx]) begin
+						fill_comb_idx = comb_fx[5:0];
+						fill_comb_found = 1'b1;
+					end
+			end
+		end else begin
+			// lowest effective-unused entry (locked valid entries appear used)
+			for (comb_fx = 0; comb_fx < 64; comb_fx = comb_fx + 1)
+				if (!fill_comb_found &&
+				    !((tlb_entry_used[comb_fx] | tlb_entry_locked[comb_fx]) &
+				      tlb_entry_vld[comb_fx])) begin
+					fill_comb_idx = comb_fx[5:0];
+					fill_comb_found = 1'b1;
+				end
+			if (!fill_comb_found) begin
+				// all effective-used: lowest unlocked entry; reject if all locked
+				for (comb_fx = 0; comb_fx < 64; comb_fx = comb_fx + 1)
+					if (!fill_comb_found && !tlb_entry_locked[comb_fx]) begin
+						fill_comb_idx = comb_fx[5:0];
+						fill_comb_found = 1'b1;
+					end
+				if (!fill_comb_found)
+					fill_comb_reject = 1'b1;
+			end
+		end
+		if (!fill_comb_reject)
+			fill_comb_victim[fill_comb_idx] = 1'b1;
+	end
+	fill_comb_commit = fill_comb_do & ~fill_comb_reject;
+end
+
+assign hw_fill_commit = fill_comb_commit;
+assign hw_fill_reject = fill_comb_do & fill_comb_reject;
+
 always @ (posedge clk)
 	begin
 	if (hold)
@@ -474,44 +548,14 @@ always @ (posedge clk)
 		hw_fill_tag_tmp		<= hw_fill_tte_tag ;
 		hw_fill_data_tmp	<= hw_fill_tte_data ;
 
-		// Select the TSB fill match/victim from the pre-negedge state.
-		// T1 replacement uses (used | locked) & valid; an overlapping
-		// valid entry is updated in place (duplicate suppression).  If
-		// no entry matches, choose the lowest unused entry; when all
-		// entries are used, T1's used-bit sweep clears unlocked used
-		// bits and the lowest unlocked slot is chosen.  The all-locked
-		// case falls back to the T1 core's last-entry behaviour.
-		fill_match_c = 64'b0;
-		fill_found = 1'b0;
-		fill_any_match_c = 1'b0;
-		fill_all_used_c = &((tlb_entry_used | tlb_entry_locked) & tlb_entry_vld);
-		if (hw_fill_vld) begin
-			for (fi=0; fi<64; fi=fi+1)
-				fill_match_c[fi] = tlb_entry_vld[fi] &
-					~fill_overlap(tte_tag_ram[fi], hw_fill_va, hw_fill_tte_tag);
-			fill_any_match_c = |fill_match_c;
-		end
-		fill_victim_idx_c = 6'd63;
-		if (fill_any_match_c) begin
-			for (fi=0; fi<64; fi=fi+1)
-				if (!fill_found && fill_match_c[fi]) begin
-					fill_victim_idx_c = fi[5:0];
-					fill_found = 1'b1;
-				end
-		end else begin
-			// T1 replacement priority: lowest entry whose effective
-			// used bit is clear; locked entries appear used.  If all
-			// entries are used, the T1 encoder falls back to slot 63.
-			for (fi=0; fi<64; fi=fi+1)
-				if (!fill_found && !((tlb_entry_used[fi] | tlb_entry_locked[fi]) & tlb_entry_vld[fi])) begin
-					fill_victim_idx_c = fi[5:0];
-					fill_found = 1'b1;
-				end
-			if (!fill_found)
-				fill_victim_idx_c = 6'd63;
-		end
-		fill_victim_onehot_c = 64'b0;
-		fill_victim_onehot_c[fill_victim_idx_c] = 1'b1;
+		// Capture the combinational TSB fill selection/rejection for the
+		// negedge write phase.
+		fill_match_c <= fill_comb_match;
+		fill_victim_idx_c <= fill_comb_idx;
+		fill_victim_onehot_c <= fill_comb_victim;
+		fill_commit_c <= fill_comb_commit;
+		fill_any_match_c <= fill_comb_any_match;
+		fill_all_used_c <= &((tlb_entry_used | tlb_entry_locked) & tlb_entry_vld);
 		end
 
 	end
@@ -552,7 +596,7 @@ reg	[42:0]	tmp_data ;
 
 // Hardware fill yields to any software write/demap, scan hold, tri-state
 // disable, or software invalidation in the same cycle.
-wire fill_do_eff = hw_fill_vld_tmp & ~wr_vld_tmp & ~demap_other_tmp &
+wire fill_do_eff = fill_commit_c & ~wr_vld_tmp & ~demap_other_tmp &
                    ~hold & ~rw_disable & rst_soft_l;
 
 // Currently TLB_TAG and TLB_DATA RAMs are written in the B phase. 

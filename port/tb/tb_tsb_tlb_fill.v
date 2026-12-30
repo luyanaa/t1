@@ -44,13 +44,16 @@ module tb_tsb_tlb_fill;
    wire        d_cam_hit;
    wire [3:0]  d_way_hit;
    wire        d_cache_hit;
+   wire        d_hw_fill_commit, d_hw_fill_reject;
    wire        d_so;
 
    bw_r_tlb dut_d (
       .tlb_rd_tte_tag(d_rd_tag_o), .tlb_rd_tte_data(d_rd_data_o),
       .tlb_pgnum(d_pgnum), .tlb_pgnum_crit(d_pgnum_crit),
       .tlb_cam_hit(d_cam_hit), .cache_way_hit(d_way_hit),
-      .cache_hit(d_cache_hit), .so(d_so),
+      .cache_hit(d_cache_hit),
+      .hw_fill_commit(d_hw_fill_commit),
+      .hw_fill_reject(d_hw_fill_reject), .so(d_so),
       .tlb_cam_vld(d_cam_vld), .tlb_cam_key(d_cam_key),
       .tlb_cam_pid(d_cam_pid), .tlb_demap_key(d_demap_key),
       .tlb_addr_mask_l(1'b1), .tlb_ctxt(d_ctxt),
@@ -78,14 +81,18 @@ module tb_tsb_tlb_fill;
    wire [58:0] i_rd_tag_o;
    wire [42:0] i_rd_data_o;
    wire [39:10] i_pgnum, i_pgnum_crit;
-   wire        i_cam_hit, i_cache_hit, i_so;
+   wire        i_cam_hit, i_cache_hit;
+   wire        i_hw_fill_commit, i_hw_fill_reject;
+   wire        i_so;
    wire [3:0]  i_way_hit;
 
    bw_r_tlb dut_i (
       .tlb_rd_tte_tag(i_rd_tag_o), .tlb_rd_tte_data(i_rd_data_o),
       .tlb_pgnum(i_pgnum), .tlb_pgnum_crit(i_pgnum_crit),
       .tlb_cam_hit(i_cam_hit), .cache_way_hit(i_way_hit),
-      .cache_hit(i_cache_hit), .so(i_so),
+      .cache_hit(i_cache_hit),
+      .hw_fill_commit(i_hw_fill_commit),
+      .hw_fill_reject(i_hw_fill_reject), .so(i_so),
       .tlb_cam_vld(1'b0), .tlb_cam_key(41'd0),
       .tlb_cam_pid(3'd0), .tlb_demap_key(41'd0),
       .tlb_addr_mask_l(1'b1), .tlb_ctxt(13'd0),
@@ -278,7 +285,7 @@ module tb_tsb_tlb_fill;
           dut_d.core.tte_data_ram[1] !== 43'h33333333333)
          fail("DTLB slots disturbed by ITLB fills");
 
-      // ---------------- 2. all-used T1 sweep + locked survival ----------------
+      // ---------------- 2. all-used unlocked fallback + locked survival ----------------
       reset_d;
       for (idx = 0; idx < NENT; idx = idx + 1) begin
          fill_d(35'h000100000 + (idx << 13), 13'd1, 3'd1, 1'b0, 3'b000,
@@ -290,19 +297,30 @@ module tb_tsb_tlb_fill;
       end
       if (!dut_d.core.tlb_entry_locked[2])
          fail("locked entry 2 did not retain L=1");
-      // One more fill with all entries used: T1 encoder falls back to
-      // the last slot; locked entry 2 must survive untouched.
-      fill_d(35'h00f000000, 13'd1, 3'd1, 1'b0, 3'b000, 1'b0, 1'b1, 43'h0deadbeef01);
+      // One more fill with all entries effectively used: choose the lowest
+      // unlocked entry (slot 0); locked entry 2 must survive untouched.
+      clr_d;
+      d_hw_fill_vld = 1'b1; d_hw_fill_va = 35'h00f000000;
+      d_hw_fill_tag = mk_tag(3'd1, 1'b0, 35'h00f000000, 13'd1, 3'b000, 1'b0, 1'b1);
+      d_hw_fill_data = 43'h0deadbeef01;
+      #1;
+      if (d_hw_fill_commit !== 1'b1 || d_hw_fill_reject !== 1'b0)
+         fail("all-used unlocked fallback did not commit");
+      tick;
+      clr_d;
+      if (!dut_d.core.tlb_entry_vld[0] ||
+          dut_d.core.tte_data_ram[0] !== 43'h0deadbeef01)
+         fail("all-used fallback did not choose lowest unlocked slot 0");
       if (!dut_d.core.tlb_entry_vld[LAST] ||
-          dut_d.core.tte_data_ram[LAST] !== 43'h0deadbeef01)
-         fail("all-used T1 fallback did not choose the last slot");
+          dut_d.core.tte_data_ram[LAST] !== (43'h1000 + LAST))
+         fail("unlocked last slot unexpectedly lost during all-used fill");
       if (!dut_d.core.tlb_entry_vld[2] ||
           dut_d.core.tte_data_ram[2] !== (43'h1000 + 2))
          fail("locked entry 2 was evicted/corrupted by replacement");
-      if (dut_d.core.tlb_entry_used[LAST] !== 1'b1)
+      if (dut_d.core.tlb_entry_used[0] !== 1'b1)
          fail("new victim used bit not set");
       // Two idle ticks trigger the T1 used-bit sweep; unlocked used bits
-      // clear, then the next fill chooses lowest unused slot 0.
+      // clear, then the next fill chooses lowest unused slot 0 again.
       tick; tick;
       if (dut_d.core.tlb_entry_used[2] !== 1'b1)
          fail("T1 sweep cleared locked entry 2 used bit");
@@ -405,6 +423,72 @@ module tb_tsb_tlb_fill;
          fail("demap-all evicted locked entry");
       if (dut_d.core.tlb_entry_vld[1])
          fail("demap-all failed to clear unlocked entry");
+
+      // ---------------- 8. all-used with LAST locked: never overwrite lock ----------------
+      reset_d;
+      for (idx = 0; idx < NENT; idx = idx + 1) begin
+         fill_d(35'h000110000 + (idx << 13), 13'd1, 3'd1, 1'b0, 3'b000,
+                (idx == LAST), 1'b1, {10'd0, idx[31:0]} + 43'h2000);
+      end
+      if (!dut_d.core.tlb_entry_vld[LAST] || !dut_d.core.tlb_entry_locked[LAST])
+         fail("last entry was not filled/locked in all-used-last setup");
+      clr_d;
+      d_hw_fill_vld = 1'b1; d_hw_fill_va = 35'h00f200000;
+      d_hw_fill_tag = mk_tag(3'd1, 1'b0, 35'h00f200000, 13'd1, 3'b000, 1'b0, 1'b1);
+      d_hw_fill_data = 43'h0badb0b0001;
+      #1;
+      if (d_hw_fill_commit !== 1'b1 || d_hw_fill_reject !== 1'b0)
+         fail("all-used with last locked should commit an unlocked fallback");
+      tick;
+      clr_d;
+      if (dut_d.core.tte_data_ram[0] !== 43'h0badb0b0001)
+         fail("all-used with last locked did not choose unlocked slot 0");
+      if (!dut_d.core.tlb_entry_vld[LAST] ||
+          !dut_d.core.tlb_entry_locked[LAST] ||
+          dut_d.core.tte_data_ram[LAST] !== (43'h2000 + LAST))
+         fail("all-used replacement overwrote locked last slot");
+
+      // ---------------- 9. all entries locked: reject hardware fill ----------------
+      reset_d;
+      for (idx = 0; idx < NENT; idx = idx + 1) begin
+         fill_d(35'h000120000 + (idx << 13), 13'd1, 3'd1, 1'b0, 3'b000,
+                1'b1, 1'b1, {10'd0, idx[31:0]} + 43'h3000);
+      end
+      for (idx = 0; idx < NENT; idx = idx + 1) begin
+         if (!dut_d.core.tlb_entry_locked[idx])
+            fail("all-locked setup did not lock every entry");
+      end
+      clr_d;
+      d_hw_fill_vld = 1'b1; d_hw_fill_va = 35'h00f300000;
+      d_hw_fill_tag = mk_tag(3'd1, 1'b0, 35'h00f300000, 13'd1, 3'b000, 1'b0, 1'b1);
+      d_hw_fill_data = 43'h0badb0b0002;
+      #1;
+      if (d_hw_fill_commit !== 1'b0 || d_hw_fill_reject !== 1'b1)
+         fail("all-locked TLB did not reject hardware fill");
+      tick;
+      clr_d;
+      if (!dut_d.core.tlb_entry_vld[0] || !dut_d.core.tlb_entry_locked[0] ||
+          dut_d.core.tte_data_ram[0] !== 43'h3000)
+         fail("rejected all-locked fill modified slot 0");
+      if (!dut_d.core.tlb_entry_vld[LAST] || !dut_d.core.tlb_entry_locked[LAST] ||
+          dut_d.core.tte_data_ram[LAST] !== (43'h3000 + LAST))
+         fail("rejected all-locked fill modified last slot");
+
+      // ---------------- 10. overlap against locked entry: reject, preserve lock ----------------
+      reset_d;
+      fill_d(35'h000080000, 13'd5, 3'd3, 1'b0, 3'b000, 1'b1, 1'b1, 43'h0aaaa000010);
+      clr_d;
+      d_hw_fill_vld = 1'b1; d_hw_fill_va = 35'h000080000;
+      d_hw_fill_tag = mk_tag(3'd3, 1'b0, 35'h000080000, 13'd5, 3'b000, 1'b0, 1'b1);
+      d_hw_fill_data = 43'h0cccc000020;
+      #1;
+      if (d_hw_fill_commit !== 1'b0 || d_hw_fill_reject !== 1'b1)
+         fail("overlap fill against locked entry was not rejected");
+      tick;
+      clr_d;
+      if (!dut_d.core.tlb_entry_vld[0] || !dut_d.core.tlb_entry_locked[0] ||
+          dut_d.core.tte_data_ram[0] !== 43'h0aaaa000010)
+         fail("overlap fill against locked entry modified locked entry");
 
       if (errors == 0)
          $display("TSB TLB FILL PASS: T1 replacement/locked/used + separate D/I + duplicate/overlap + software priority + concurrent lookup (%0d entries)",

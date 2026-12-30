@@ -214,13 +214,19 @@ module sparc #(
    wire [58:0]          tsb_dtlb_fill_tag;
    wire [42:0]          tsb_dtlb_fill_data;
    wire                 tsb_dtlb_fill_ready;
+   wire                 tsb_dtlb_fill_commit;
+   wire                 tsb_dtlb_fill_reject;
    wire                 tsb_itlb_fill_vld;
    wire [47:13]         tsb_itlb_fill_va;
    wire [58:0]          tsb_itlb_fill_tag;
    wire [42:0]          tsb_itlb_fill_data;
    wire                 tsb_itlb_fill_ready;
+   wire                 tsb_itlb_fill_commit;
+   wire                 tsb_itlb_fill_reject;
    wire [3:0]           lsu_pctxt_wr_thrd;
    wire [3:0]           lsu_sctxt_wr_thrd;
+   wire [3:0]           lsu_pid_wr_thrd;
+   wire [3:0]           tsb_thr_rst_evt;
    wire                 lsu_dtlb_soft_evt;
    wire                 ifu_itlb_soft_evt;
    wire                 ifu_tlu_immu_real_m;
@@ -1150,6 +1156,8 @@ module sparc #(
                  .tsb_itlb_fill_tag     (tsb_itlb_fill_tag[58:0]),
                  .tsb_itlb_fill_data    (tsb_itlb_fill_data[42:0]),
                  .tsb_itlb_fill_ready   (tsb_itlb_fill_ready),
+                 .tsb_itlb_fill_commit  (tsb_itlb_fill_commit),
+                 .tsb_itlb_fill_reject  (tsb_itlb_fill_reject),
                  .ifu_itlb_soft_evt     (ifu_itlb_soft_evt)
 );
 
@@ -1494,6 +1502,8 @@ module sparc #(
                  .tsb_itlb_fill_tag     (tsb_itlb_fill_tag[58:0]),
                  .tsb_itlb_fill_data    (tsb_itlb_fill_data[42:0]),
                  .tsb_itlb_fill_ready   (tsb_itlb_fill_ready),
+                 .tsb_itlb_fill_commit  (tsb_itlb_fill_commit),
+                 .tsb_itlb_fill_reject  (tsb_itlb_fill_reject),
                  .ifu_itlb_soft_evt     (ifu_itlb_soft_evt)
 );
 
@@ -1850,8 +1860,11 @@ module sparc #(
            .tsb_dtlb_fill_tag           (tsb_dtlb_fill_tag[58:0]),
            .tsb_dtlb_fill_data          (tsb_dtlb_fill_data[42:0]),
            .tsb_dtlb_fill_ready         (tsb_dtlb_fill_ready),
+           .tsb_dtlb_fill_commit        (tsb_dtlb_fill_commit),
+           .tsb_dtlb_fill_reject        (tsb_dtlb_fill_reject),
            .lsu_pctxt_wr_thrd           (lsu_pctxt_wr_thrd[3:0]),
            .lsu_sctxt_wr_thrd           (lsu_sctxt_wr_thrd[3:0]),
+           .lsu_pid_wr_thrd             (lsu_pid_wr_thrd[3:0]),
            .lsu_dtlb_soft_evt           (lsu_dtlb_soft_evt)
 ); 
 
@@ -2205,8 +2218,11 @@ module sparc #(
            .tsb_dtlb_fill_tag           (tsb_dtlb_fill_tag[58:0]),
            .tsb_dtlb_fill_data          (tsb_dtlb_fill_data[42:0]),
            .tsb_dtlb_fill_ready         (tsb_dtlb_fill_ready),
+           .tsb_dtlb_fill_commit        (tsb_dtlb_fill_commit),
+           .tsb_dtlb_fill_reject        (tsb_dtlb_fill_reject),
            .lsu_pctxt_wr_thrd           (lsu_pctxt_wr_thrd[3:0]),
            .lsu_sctxt_wr_thrd           (lsu_sctxt_wr_thrd[3:0]),
+           .lsu_pid_wr_thrd             (lsu_pid_wr_thrd[3:0]),
            .lsu_dtlb_soft_evt           (lsu_dtlb_soft_evt)
 ); 
 
@@ -3486,6 +3502,7 @@ sparc_exu exu   (
    // ----------------------------------------------------------------
    // Hardware TSB miss assist (optional per parameter; default off)
    // ----------------------------------------------------------------
+   assign tsb_thr_rst_evt = tlu_ifu_rstthr_i2 | tlu_lsu_redmode_rst_d1;
    generate
       if (TSB_HW_EN != 0) begin : g_tsb_hw
    // D-side miss VA/thread aligned to G stage, I-side context mux
@@ -3530,6 +3547,8 @@ sparc_exu exu   (
             .mra_cfg_data       (tsb_mra_cfg_data),
             .mmu_pctxt_wr       (lsu_pctxt_wr_thrd[3:0]),
             .mmu_sctxt_wr       (lsu_sctxt_wr_thrd[3:0]),
+            .mmu_pid_wr         (lsu_pid_wr_thrd[3:0]),
+            .mmu_rst_evt        (tsb_thr_rst_evt[3:0]),
             .dtlb_mmu_evt       (tsb_dtlb_mmu_evt),
             .itlb_mmu_evt       (tsb_itlb_mmu_evt),
             .dmmu_miss_g        (lsu_tlu_dmmu_miss_g),
@@ -3557,11 +3576,15 @@ sparc_exu exu   (
             .dtlb_fill_tag      (tsb_dtlb_fill_tag),
             .dtlb_fill_data     (tsb_dtlb_fill_data),
             .dtlb_fill_ready    (tsb_dtlb_fill_ready),
+            .dtlb_fill_commit   (tsb_dtlb_fill_commit),
+            .dtlb_fill_reject   (tsb_dtlb_fill_reject),
             .itlb_fill_vld      (tsb_itlb_fill_vld),
             .itlb_fill_va       (tsb_itlb_fill_va[47:13]),
             .itlb_fill_tag      (tsb_itlb_fill_tag),
             .itlb_fill_data     (tsb_itlb_fill_data),
             .itlb_fill_ready    (tsb_itlb_fill_ready),
+            .itlb_fill_commit   (tsb_itlb_fill_commit),
+            .itlb_fill_reject   (tsb_itlb_fill_reject),
             .tsb_status         (tsb_status_i)
          );
       end else begin : g_no_tsb

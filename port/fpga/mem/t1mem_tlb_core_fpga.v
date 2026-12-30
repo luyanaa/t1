@@ -66,6 +66,7 @@ module t1mem_tlb_core ( /*AUTOARG*/
    // Outputs
    tlb_rd_tte_tag, tlb_rd_tte_data, tlb_pgnum, tlb_pgnum_crit,
    tlb_cam_hit, cache_way_hit, cache_hit, so,
+   hw_fill_commit, hw_fill_reject,
    // Inputs
    tlb_cam_vld, tlb_cam_key, tlb_cam_pid,
    tlb_demap_key, tlb_addr_mask_l, tlb_ctxt,
@@ -125,6 +126,8 @@ output  [39:10] tlb_pgnum_crit ;
 output          tlb_cam_hit ;
 output  [3:0]   cache_way_hit ;
 output          cache_hit ;
+output          hw_fill_commit;
+output          hw_fill_reject;
 output          so ;
 
 // ---------------------------------------------------------------------
@@ -332,6 +335,7 @@ wire fill_all_used_x = &used_fill;
 reg  [TLB_ENTRIES-1:0] fill_match_x, fill_victim_x, fill_clear_x;
 reg  [TLB_IDX_W-1:0]   fill_victim_idx_x;
 reg                    fill_any_match_x, fill_found_x;
+reg                    fill_locked_overlap_x, fill_reject_x;
 integer fx;
 always @* begin
    fill_match_x = {TLB_ENTRIES{1'b0}};
@@ -341,33 +345,52 @@ always @* begin
             ~fill_overlap_bit(tte_tag_ram[fx], hw_fill_va, hw_fill_tte_tag);
    end
    fill_any_match_x = |fill_match_x;
+   fill_locked_overlap_x = |(fill_match_x & tlb_entry_locked);
    fill_victim_idx_x = TLB_ENTRIES - 1;
    fill_found_x = 1'b0;
+   fill_reject_x = 1'b0;
    if (fill_do) begin
       if (fill_any_match_x) begin
-         for (fx = 0; fx < TLB_ENTRIES; fx = fx + 1)
-            if (!fill_found_x && fill_match_x[fx]) begin
-               fill_victim_idx_x = fx[TLB_IDX_W-1:0];
-               fill_found_x = 1'b1;
-            end
+         if (fill_locked_overlap_x) begin
+            // Never overwrite/auto-demap a locked overlapping entry.
+            fill_reject_x = 1'b1;
+         end else begin
+            for (fx = 0; fx < TLB_ENTRIES; fx = fx + 1)
+               if (!fill_found_x && fill_match_x[fx]) begin
+                  fill_victim_idx_x = fx[TLB_IDX_W-1:0];
+                  fill_found_x = 1'b1;
+               end
+         end
       end else begin
          // T1 replacement priority: lowest entry whose effective used
-         // bit is clear; locked entries appear used.  All-used falls
-         // back to the T1 core's last-entry selection.
+         // bit is clear; locked entries appear used.
          for (fx = 0; fx < TLB_ENTRIES; fx = fx + 1)
             if (!fill_found_x && !used_fill[fx]) begin
                fill_victim_idx_x = fx[TLB_IDX_W-1:0];
                fill_found_x = 1'b1;
             end
-         if (!fill_found_x)
-            fill_victim_idx_x = TLB_ENTRIES - 1;
+         if (!fill_found_x) begin
+            // All effective-used: prefer the lowest unlocked entry.  Only
+            // reject when every entry is locked.
+            for (fx = 0; fx < TLB_ENTRIES; fx = fx + 1)
+               if (!fill_found_x && !tlb_entry_locked[fx]) begin
+                  fill_victim_idx_x = fx[TLB_IDX_W-1:0];
+                  fill_found_x = 1'b1;
+               end
+            if (!fill_found_x)
+               fill_reject_x = 1'b1;
+         end
       end
    end
    fill_victim_x = {TLB_ENTRIES{1'b0}};
-   if (fill_do)
+   if (fill_do && !fill_reject_x)
       fill_victim_x[fill_victim_idx_x] = 1'b1;
-   fill_clear_x = fill_match_x & ~fill_victim_x;
+   fill_clear_x = (fill_do && !fill_reject_x) ?
+                  (fill_match_x & ~fill_victim_x) : {TLB_ENTRIES{1'b0}};
 end
+
+assign hw_fill_commit = fill_do && !fill_reject_x;
+assign hw_fill_reject = fill_do && fill_reject_x;
 
 wire       rw_wdline_any = (eff_wr_vld & eff_rw_index_vld) |
                            eff_rd_tag | eff_rd_data;
@@ -523,7 +546,7 @@ always @(posedge rclk) begin : exec_blk
    end
 
    // ---- hardware TSB fill: T1 replacement + overlap auto-demap ----
-   if (fill_do) begin
+   if (fill_do && !fill_reject_x) begin
       tte_tag_ram[fill_victim_idx_x]  <= hw_fill_tte_tag;
       tte_data_ram[fill_victim_idx_x] <= hw_fill_tte_data;
       for (ff = 0; ff < TLB_ENTRIES; ff = ff + 1)

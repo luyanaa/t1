@@ -138,6 +138,7 @@ module sparc_ifu (/*AUTOARG*/
    lsu_ictag_mrgn, lsu_idtlb_mrgn, si0, short_si0, short_si1, 
    tlu_itlb_tte_tag_w2, tlu_itlb_tte_data_w2, 
    tsb_itlb_fill_vld, tsb_itlb_fill_va, tsb_itlb_fill_tag, tsb_itlb_fill_data, tsb_itlb_fill_ready,
+   tsb_itlb_fill_commit, tsb_itlb_fill_reject,
    ifu_itlb_soft_evt,
    tlu_itlb_rw_index_vld_g, tlu_itlb_rw_index_g, tlu_idtlb_dmp_key_g, 
    tlu_itlb_dmp_all_g, lsu_sscan_data, tlu_sscan_data,
@@ -463,6 +464,8 @@ module sparc_ifu (/*AUTOARG*/
    output [1:0]         ifu_tlu_thrid_m;        // From fcl of sparc_ifu_fcl.v
    output               ifu_tlu_immu_real_m;    // From fcl of sparc_ifu_fcl.v
    output               tsb_itlb_fill_ready;
+   output               tsb_itlb_fill_commit;
+   output               tsb_itlb_fill_reject;
    output               ifu_itlb_soft_evt;
    output               ifu_tlu_trap_m;         // From fcl of sparc_ifu_fcl.v
    output [8:0]         ifu_tlu_ttype_m;        // From fcl of sparc_ifu_fcl.v
@@ -1645,6 +1648,8 @@ module sparc_ifu (/*AUTOARG*/
                   .hw_fill_va      (tsb_itlb_fill_va[47:13]),
                   .hw_fill_tte_tag (tsb_itlb_fill_tag[58:0]),
                   .hw_fill_tte_data(tsb_itlb_fill_data[42:0]),
+                  .hw_fill_commit  (tsb_itlb_fill_commit),
+                  .hw_fill_reject  (tsb_itlb_fill_reject),
 
 		              .cache_ptag_w3	({ict_itlb_tag3_f[27:0],   // 1
 					                          fdp_erb_pc_f[`IC_IDX_HI:(`IC_IDX_HI-1)]}),

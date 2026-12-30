@@ -669,23 +669,76 @@ proc_r47_dmmu_miss:
 	add	%g7, 1, %g7
 	stx	%g7, [%g6]
 	membar	#Sync
+	! Save this thread's one-hot ownership/pending mask at scratch+0x48.
+	mov	1, %g7
+	sll	%g7, %g4, %g7
+	stx	%g7, [%g6 + 0x48]
 	setx	0xfffffffff0025000, %g4, %g5
-	set	20000, %g7
-r47_d_poll:
-	ldx	[%g5], %g4
-	andcc	%g4, 1, %g0
-	be	r47_d_done
-	 nop
-	subcc	%g7, 1, %g7
-	bne	r47_d_poll
-	 nop
-r47_d_done:
-	stx	%g4, [%g6 + 0x10]
+	! State 1: this thread owns the active D-side walk -> wait for its
+	! completion without referring to the raw global busy bit.
 	ldx	[%g5 + 8], %g7
-	stx	%g7, [%g6 + 0x18]
-	ldx	[%g5 + 16], %g7
-	stx	%g7, [%g6 + 0x20]
+	srl	%g7, 8, %g7
+	and	%g7, 0xf, %g7
+	ldx	[%g6 + 0x48], %g4
+	cmp	%g7, %g4
+	bne	r47_d_not_own
+	 nop
+	ldx	[%g5 + 8], %g7
+	andcc	%g7, 8, %g0		! owner side: 0=D, 1=I
+	bne	r47_d_not_own
+	 nop
+r47_d_wait_own:
+	ldx	[%g5 + 8], %g7
+	srl	%g7, 8, %g7
+	and	%g7, 0xf, %g7
+	ldx	[%g6 + 0x48], %g4
+	cmp	%g7, %g4
+	be	r47_d_wait_own
+	 nop
+	ba	r47_d_complete
+	 nop
+r47_d_not_own:
+	! State 2: pending bit (word1[19:16]) means the miss was observed
+	! but not accepted (single walker was busy with another thread).
+	ldx	[%g5 + 8], %g7
+	srl	%g7, 16, %g7
+	and	%g7, 0xf, %g7
+	ldx	[%g6 + 0x48], %g4
+	andcc	%g7, %g4, %g0
+	be	r47_d_complete
+	 nop
+	! Wait for the walker to become free (active_owner_mask == 0),
+	! then retry so the miss can be accepted/re-presented.
+r47_d_wait_idle:
+	ldx	[%g5 + 8], %g7
+	srl	%g7, 8, %g7
+	and	%g7, 0xf, %g7
+	andcc	%g7, %g7, %g0
+	bnz	r47_d_wait_idle
+	 nop
+	ba	r47_d_retry
+	 nop
+r47_d_complete:
+	! State 3/4: completion (hit) or software-required fallback/reject.
+	! Save final status words 0/1/2 for diagnostics then apply optional
+	! software fill config on fallback/fallback tests (same as before).
+	ldx	[%g5], %g4
+	stx	%g4, [%g6 + 0x10]
+	ldx	[%g5 + 8], %g4
+	stx	%g4, [%g6 + 0x18]
+	ldx	[%g5 + 16], %g4
+	stx	%g4, [%g6 + 0x20]
 	membar	#Sync
+	! Per-thread status word0 flags: only a non-cancel fallback
+	! (hardware rejected / software-required) may use the software fill
+	! config; hits and context/reset/PID cancels return via retry only.
+	ldx	[%g6 + 0x10], %g7
+	andcc	%g7, 4, %g0		! last_fallback
+	be	r47_d_retry
+	 nop
+	andcc	%g7, 0x20, %g0		! last_cancel
+	bnz	r47_d_retry
+	 nop
 	rd	%asr26, %g4
 	 srl	%g4, 8, %g4
 	and	%g4, 3, %g4
@@ -720,23 +773,63 @@ proc_r47_immu_miss:
 	add	%g7, 1, %g7
 	stx	%g7, [%g6 + 8]
 	membar	#Sync
+	mov	1, %g7
+	sll	%g7, %g4, %g7
+	stx	%g7, [%g6 + 0x48]
 	setx	0xfffffffff0025000, %g4, %g5
-	set	20000, %g7
-r47_i_poll:
-	ldx	[%g5], %g4
-	andcc	%g4, 1, %g0
-	be	r47_i_done
-	 nop
-	subcc	%g7, 1, %g7
-	bne	r47_i_poll
-	 nop
-r47_i_done:
-	stx	%g4, [%g6 + 0x28]
 	ldx	[%g5 + 8], %g7
-	stx	%g7, [%g6 + 0x30]
-	ldx	[%g5 + 16], %g7
-	stx	%g7, [%g6 + 0x38]
+	srl	%g7, 8, %g7
+	and	%g7, 0xf, %g7
+	ldx	[%g6 + 0x48], %g4
+	cmp	%g7, %g4
+	bne	r47_i_not_own
+	 nop
+	ldx	[%g5 + 8], %g7
+	andcc	%g7, 8, %g0		! owner side must be I-side (bit3=1)
+	be	r47_i_not_own
+	 nop
+r47_i_wait_own:
+	ldx	[%g5 + 8], %g7
+	srl	%g7, 8, %g7
+	and	%g7, 0xf, %g7
+	ldx	[%g6 + 0x48], %g4
+	cmp	%g7, %g4
+	be	r47_i_wait_own
+	 nop
+	ba	r47_i_complete
+	 nop
+r47_i_not_own:
+	ldx	[%g5 + 8], %g7
+	srl	%g7, 16, %g7
+	and	%g7, 0xf, %g7
+	ldx	[%g6 + 0x48], %g4
+	andcc	%g7, %g4, %g0
+	be	r47_i_complete
+	 nop
+r47_i_wait_idle:
+	ldx	[%g5 + 8], %g7
+	srl	%g7, 8, %g7
+	and	%g7, 0xf, %g7
+	andcc	%g7, %g7, %g0
+	bnz	r47_i_wait_idle
+	 nop
+	ba	r47_i_retry
+	 nop
+r47_i_complete:
+	ldx	[%g5], %g4
+	stx	%g4, [%g6 + 0x28]
+	ldx	[%g5 + 8], %g4
+	stx	%g4, [%g6 + 0x30]
+	ldx	[%g5 + 16], %g4
+	stx	%g4, [%g6 + 0x38]
 	membar	#Sync
+	ldx	[%g6 + 0x28], %g7
+	andcc	%g7, 4, %g0		! last_fallback
+	be	r47_i_retry
+	 nop
+	andcc	%g7, 0x20, %g0		! last_cancel
+	bnz	r47_i_retry
+	 nop
 	rd	%asr26, %g4
 	 srl	%g4, 8, %g4
 	and	%g4, 3, %g4

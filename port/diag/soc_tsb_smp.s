@@ -322,6 +322,10 @@ wconc3:
 	ldx	[%l0 + 16], %l3
 	CHECK_EQ %l1, 0x08000812, 0x61
 	CHECK_MASK %l2, 0x0ff9, 0x20, 0x62
+	! All per-thread pending bits must have cleared after acceptance.
+	srl	%l2, 16, %l4
+	and	%l4, 0xf, %l4
+	CHECK_EQ %l4, 0, 0x68
 	! last_owner_mask (bits15:12) must equal 1 << owner_tid (bits2:1)
 	srl	%l2, 12, %l4
 	and	%l4, 0xf, %l4

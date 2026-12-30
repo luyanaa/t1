@@ -8015,3 +8015,197 @@ R47/P1 changes (on top of R46 commit 6ca2f5b):
      remain open; CAS raw-old-value limitation remains; no physical-board,
      real DDR/PHY, Linux/hypervisor, external UART/GPIO, reset-button or
      payload-loader acceptance is claimed from simulation-only evidence.
+
+=== ROUND 48: P0 timing attribution/signoff separation + P1 locked fill/PID epoch/pending/PCX_VLD follow-ups ===
+P1-1 locked-aware hardware TLB fill + commit/reject handshake:
+1. Both TLB fill selectors (`design/sys/iop/srams/rtl/t1mem_tlb_core.v`
+   behavioral 64-entry and `port/fpga/mem/t1mem_tlb_core_fpga.v`
+   `FPGA_SYN_16TLB` 16-entry) now implement the same locked-safe rules:
+   effective-used victim priority remains T1 lowest effective-unused
+   (`(used | locked) & valid`); when all entries are effective-used the
+   hardware chooses the lowest unlocked entry instead of unconditionally
+   selecting the last slot; if no unlocked entry exists (all-locked) the
+   fill is rejected.  An overlap/duplicate match against a locked entry
+   rejects the whole fill and preserves the locked entry (no lock-evicting
+   auto-demap).  Both models expose combinational
+   `hw_fill_commit`/`hw_fill_reject`; `bw_r_tlb.v` and the D/I TLB
+   instances (`lsu.v`, `sparc_ifu.v`, `sparc.v`) plumb them to the TLU.
+2. `t1_tsb_tlu_unit.v` separates `fill_ready` from `fill_commit`/
+   `fill_reject`: a hardware hit (and TLB fill success count) is recorded
+   only on `fill_commit && fill_ready`, while
+   `fill_reject && fill_ready` records a software-required fallback with
+   word1 bit 20 `last_reject` and no hit.  This prevents a rejected
+   refill (e.g. all-locked/overlap-locked) from being logged as a success.
+3. `tb_tsb_tlb_fill.v` now covers all-used with LAST locked (must commit
+   lowest unlocked slot 0, preserving locked LAST), all-locked (commit=0,
+   reject=1, no slot modified), and overlap against a locked entry
+   (reject and preserve lock), in both behavioral and FPGA models; the
+   existing all-used test was updated for lowest-unlocked fallback.
+   `tb_tsb_tlu_unit.v` tests `fill_reject && fill_ready` fallback/hit
+   separation and `last_reject`/per-thread counters.
+P1-2 PID and thread-reset events in TSB epochs:
+1. `lsu.v` exports `lsu_pid_wr_thrd = pid_state_wr_en`; `sparc.v`
+   combines `tsb_thr_rst_evt = tlu_ifu_rstthr_i2 |
+   tlu_lsu_redmode_rst_d1` and wires both to `t1_tsb_tlu_unit.v` new
+   `mmu_pid_wr`/`mmu_rst_evt` inputs.
+2. Per-thread/per-side epochs bump on PID writes and thread reset/redmode
+   events and `walk_kill_now`/`fill_abort` include the same-thread events,
+   so an old outstanding TTE response can no longer fill the TLB after a
+   PID update or thread reset (U_DESC aborts before request, U_RESP drains
+   without fill, U_FILL suppresses fill).  `tb_tsb_tlu_unit.v` adds PID
+   update cancellation in U_DESC and U_RESP plus thread-reset cancellation
+   in U_DESC.
+P1-3 per-thread pending/accepted state and handler update:
+1. Status word1 now keeps the R47 low 16 bits and adds `[19:16]`
+   per-thread pending mask and `[20]` `last_reject` (layout:
+   `{11'd0,last_reject,pending[3:0],last_owner[3:0],active_owner[3:0],
+   last_ps[2:0],cancel,side,owner_tid[1:0],busy}`).  A miss seen while the
+   single walker is busy sets that thread's pending bit; acceptance of
+   that thread's miss in U_IDLE clears it.  Pending is set only on a miss
+   rising edge, so a held pipeline miss level after capture does not
+   create a false pending bit (`tb_tsb_tlu_unit.v` adds held-miss and
+   concurrent-pending tests).  Combined with active/last owner masks,
+   per-thread busy/done-toggle and hit/fallback/cancel flags, this
+   distinguishes unaccepted (pending), walking (active owner), completed
+   (toggle/result flags) and software-required (fallback/reject/cancel).
+2. `port/scripts/t1boot_min.s` R47 D/I handlers no longer poll the raw
+   global busy bit: they use the per-thread owner mask and pending mask,
+   wait for their own ownership completion or for the walker to become
+   idle before retrying, and consult the saved per-thread status word0
+   fallback/cancel flags before applying optional software-fill config
+   (only non-cancel hardware fallback triggers software fill; hits and
+   cancels simply retry).  `port/diag/soc_tsb_smp.s` adds a final check
+   that all pending bits are clear.
+3. Live evidence after handler/edge update: `soc-tsb-core` PASS
+   status cyc=30810 final 30911 (`/tmp/opencode/p1_soc_tsb_core4.log`),
+   `soc-tsb-smp` PASS status cyc=52539 final 52640
+   (`/tmp/opencode/p1_soc_tsb_smp4.log`, all pending cleared),
+   `soc-tsb-hw` PASS status cyc=7411/7412 with dumps
+   `3000=0x01000112`, `3008=0x02010114`, `3010=2`, `3018=1`
+   (`/tmp/opencode/p1_soc_tsb_hw2.log`), `soc-sim` PASS status cyc=8715
+   (`/tmp/opencode/p1_soc_sim.log`).
+P1-4 PCX_VLD=0 status side-effect gating + atomic-pair assertions:
+1. `port/rtl/t1_iob.v` `status_hit` now requires `pcx_data_vld`, so a
+   dropped store carrying RQ_STORE/RQ_STQ and the STATUS MMIO address
+   cannot trigger `status_we`.
+2. Drop marker moved from the old atom-flag hack
+   (`h_atom=0,h_atom_first=1`) to existing `h_rq = 5'b11111` (`RQ_DROPPED`),
+   preserving `h_atom`/`h_atom_first` for atomic first/second pairing with
+   no new hold-buffer state flops.  Simulation-only (`ifndef SYNTHESIS`)
+   assertions check malformed atom encoding, atomic-first partner pairing
+   and atomic-first move gating.
+3. `tb_iob_xport.v` now sends three trailing `PCX_VLD=0` probes including
+   a dropped STORE to STATUS_PA and checks `drop-only=3`, `status_pulses=0`
+   and no extra CPX completion (`/tmp/opencode/p1_soc_xport2.log`: issued
+   243/grants 243/completed 240/drop-only 3/status_pulses=0).  `soc-err`
+   PASS (`/tmp/opencode/p1_soc_err.log`) and `soc-ecc-atomic` PASS
+   cyc=3333 (`/tmp/opencode/p1_soc_ecc_atomic.log`) exercise real CAS1/CAS2
+   atomic pairs with the assertions enabled.  `sram-autodiff tlb` PASS
+   (7 expected/0 unexpected, `/tmp/opencode/p1_tlb_autodiff2.log`),
+   `soc-lint` PASS (`/tmp/opencode/p1_soc_lint.log`), all seven TSB unit
+   targets PASS (`/tmp/opencode/p1_tsb_units_all.log`),
+   `regress-core` PASS (`/tmp/opencode/p1_regress_core.log`), and
+   `tsb-walker-formal` PASS (`/tmp/opencode/p1_walker_formal.log`).
+P0 timing attribution and signoff separation (baseline snapshots, same
+Gowin tool version nextpnr-0.11.1-80-g1ac57fb2 / Yosys 0.70+221, same
+tang_mega_138k.cst/sdc; explicit `--seed 2` common attribution plus
+R47 seeds 2-5 sweep):
+- Tool/constraint identity verified by md5 of cst/sdc and same
+  `/opt/oss-cad-suite` binaries; R45/R46 used clean worktree synths,
+  R47 used the committed R47 baseline `26681e2` netlist (TSB_HW_EN=0;
+  baseline synth resources DFF 33,210 / LUT 73,751 / ALU 5,800).
+- Same-seed attribution (`--seed 2`):
+  * R45 seed2: PASS core_clk 34.356 MHz at 25 MHz (margin +9.356), path
+    total 29.107 ns = logic 9.434 + routing 19.407 + clk-q 0.231 +
+    setup 0.035 (113 hops, start
+    `exu.alu.addsub.byp_alu_rs2_data_e_DFF_Q_51` end
+    `ifu.itlb.core.tte_data_ram[9]_DFFRE_Q_27`); placement
+    579.16s+refine 301.23s, Router2 649.89s/54 iters, pre-route est
+    24.54 MHz.
+  * R46 seed2: PASS core_clk 34.206 MHz (margin +9.206), path total
+    29.235 ns = logic 8.595 + routing 20.374 + clk-q 0.231 + setup 0.035
+    (55 hops, start `ifu.fcl.async_rst_i4_DFF_Q_2` end
+    `ifu.itlb.core.tte_data_ram[14]_DFFRE_Q_5`); placement
+    633.89s+refine 288.02s, Router2 667.81s/41 iters, pre-route est
+    24.66 MHz.
+  * R47 seed2: PASS core_clk 36.067 MHz (margin +11.067), path total
+    27.726 ns = logic 8.480 + routing 18.980 + clk-q 0.231 + setup 0.035
+    (39 hops, start `ifu.fcl.ntpc_thisthr_DFFRE_Q` end
+    `ifu.itlb.core.tte_data_ram[9]_DFFRE_Q_17`); placement
+    618.96s+refine 354.76s, Router2 627.04s/22 iters, pre-route est
+    25.27 MHz.
+  * Cross-round seed1 reference (also completed): R45 seed1 PASS
+    35.781 MHz (27.948ns = 9.367 logic + 18.315 routing, 47 hops, start
+    `exu.alu.byp_alu_rcc_data_e_DFF_Q_54`, end
+    `ifu.itlb.core.tte_data_ram[8]_DFFRE_Q_20`, 697.47s/34 iters,
+    pre-route 24.84 MHz); R46 seed1 PASS 35.225 MHz (28.389ns = 8.316 +
+    19.807, 39 hops, start `ifu.fcl.async_rst_i4_DFF_Q_2`, end
+    `ifu.itlb.core.tte_data_ram[7]_DFFRE_Q_32`, 963.71s/36 iters,
+    pre-route 27.45 MHz).
+- R47 placement-seed sweep (same netlist/flags/constraints, explicit
+  `--seed 2..5`, all PASS at 25 MHz; complete reports/logs in
+  `/tmp/opencode/p0_r47_seed{2,3,4,5}/`; R45/R46 seed2 reports/logs in
+  `/tmp/opencode/p0_r45_seed2/`, `/tmp/opencode/p0_r46_seed2/`, and
+  R45/R46 seed1 copies in `/tmp/opencode/p0_r45_{pnr.log,report.json}`,
+  `/tmp/opencode/p0_r46_{pnr.log,report.json}`):
+  * seed2: 36.067 MHz; 39 hops, total 27.726ns (logic 8.480, routing
+    18.980, clk-q 0.231, setup 0.035); start IFU `ntpc_thisthr` end
+    ITLB `tte_data_ram[9]`; Router2 627.04s/22 iters.
+  * seed3: 34.585 MHz; 43 hops, total 28.914ns (logic 8.458, routing
+    20.190, clk-q 0.231, setup 0.035); start EXU `byp_alu_rcc_data_e`
+    end ITLB `tte_data_ram[14]`; Router2 602.58s/28 iters.
+  * seed4: 35.552 MHz; negedge->posedge 7 hops, total 14.064ns (logic
+    1.031, routing 12.768, clk-q 0.231, setup 0.034); start IRF
+    `u_wr1_data_neg.g_ff[31].u_ff` end IRF `globals_w.0.10`; Router2
+    570.16s/47 iters.
+  * seed5: 33.989 MHz; 45 hops, total 29.421ns (logic 8.468, routing
+    20.687, clk-q 0.231, setup 0.035); start EXU `byp_alu_rcc_data_e`
+    end ITLB `tte_data_ram[12]`; Router2 664.01s/34 iters.
+  * All four seed runs are in the same 34-36 MHz band as R45/R46
+    (33.989-36.067 MHz, spread ~2.1 MHz), and the two worst paths are
+    routing-dominated (18.98-20.69ns routing vs 8.46-8.48ns logic for the
+    ITLB-ended paths; IRF seed4 is a short half-cycle path 12.77ns
+    routing / 1.03ns logic).  The previously recorded R47 default-seed
+    P&R outlier (15.13 MHz, 33.037ns path = 1.664ns logic + 31.108ns
+    routing, 854 Router2 iters) shares the IRF negedge path family but
+    is dominated by extreme routing latency/congestion; it was not
+    reproduced across seeds2-5.  An explicit R47 seed1 run was started
+    but not completed (early overuse still ~5e2 at iter19); the sweep
+    uses the four completed explicit seeds 2-5.  Conclusion: under
+    identical tool/constraints/seed=2 R47 (36.07 MHz) does not show a
+    deterministic timing regression vs R45 (34.36 MHz) / R46 (34.21 MHz);
+    the prior 15.13 MHz result is placement-seed/placement-quality
+    sensitive, not evidence of an RTL logic-depth regression.  Recurring
+    structural endpoints (ITLB `tte_data_ram` CAM/compare/write-enable
+    path across R45/R46/R47 and the IRF negedge half-cycle write path for
+    seed4) are recorded as the stable optimization candidates if more
+    margin is later needed; no large RTL timing rewrite is made here.
+    For reproducible board builds pin `SOC_FPGA_SEED` (e.g. 2); R45
+    remains the FPGA board candidate baseline and R47 remains the
+    functional development baseline.
+- Signoff separation:
+  * `soc-pnr` remains a file-generation check (`--timing-allow-fail`);
+    its completion message is now explicitly `SOC PNR ARTIFACT PASS ...
+    run soc-timing-signoff for timing signoff`.  `SOC_FPGA_SEED` was
+    added to Makefile for repeatable seed-controlled runs.
+  * New `port/scripts/soc_timing_signoff.py` reads
+    `soc_fpga.report.json`, fails (exit 1) if any clock has
+    achieved < constraint, and prints per-clock margin plus critical
+    path start/end cells and total/logic/routing/clk-q/setup delay split
+    (optional `--json-out`).  New Make target
+    `soc-timing-signoff` depends on `$(SOC_FPGA_PNR)` and runs it.
+  * Evidence: running the new script on the old R47 default report
+    (`port/build/sparc-smt1-fpu1/soc_fpga/soc_fpga.report.json`) returns
+    exit 1 with `core_clk 15.135 < 25.000 MHz`; the same script returns
+    exit 0 PASS on R45/R46 seed1+seed2 and R47 seed2/3/4/5 reports
+    (`/tmp/opencode/p0_summary_*.json`).  The bitstream target still
+    depends on `soc-fpga` artifact generation, while timing acceptance
+    now requires `soc-timing-signoff`.
+- Honest limits: no physical-board/DDR/PHY/UART/payload/Linux/
+  hypervisor/full-RAS signoff is claimed from simulation; the TSB unit
+  remains single-global-walker with per-thread pending/owner status
+  (long-term per-thread retry fairness still unverified); trap
+  suppression/auto-retry and shared core PCX/CPX queue/mux remain open;
+  the CAS raw-old-value limitation remains.  The R47 board bitstream was
+  not revalidated with TSB enabled; P0 analysis uses TSB_HW_EN=0 baseline
+  netlists.

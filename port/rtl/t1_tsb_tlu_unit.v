@@ -43,6 +43,8 @@ module t1_tsb_tlu_unit #(
    // Per-thread MMU state-change / demap / software TLB events
    input  [3:0]          mmu_pctxt_wr,
    input  [3:0]          mmu_sctxt_wr,
+   input  [3:0]          mmu_pid_wr,
+   input  [3:0]          mmu_rst_evt,
    input                 dtlb_mmu_evt,
    input                 itlb_mmu_evt,
 
@@ -78,6 +80,8 @@ module t1_tsb_tlu_unit #(
    output [58:0]         dtlb_fill_tag,
    output [42:0]         dtlb_fill_data,
    input                 dtlb_fill_ready,
+   input                 dtlb_fill_commit,
+   input                 dtlb_fill_reject,
 
    // ITLB hardware fill
    output                itlb_fill_vld,
@@ -85,6 +89,8 @@ module t1_tsb_tlu_unit #(
    output [58:0]         itlb_fill_tag,
    output [42:0]         itlb_fill_data,
    input                 itlb_fill_ready,
+   input                 itlb_fill_commit,
+   input                 itlb_fill_reject,
 
    // status/debug for software wait registers (read-only MMIO, 7 words)
    output [223:0]        tsb_status
@@ -138,6 +144,7 @@ module t1_tsb_tlu_unit #(
    reg        last_cancel_r;
    reg        last_side_r;
    reg        last_desc_ok_r;
+   reg        last_reject_r;
    reg [2:0]  last_ps_r;
    reg [7:0]  hit_count_r;
    reg [7:0]  fallback_count_r;
@@ -155,7 +162,10 @@ module t1_tsb_tlu_unit #(
    reg [3:0]  thr_side;
    reg [3:0]  thr_valid;
    reg [3:0]  thr_done_tog;
+   reg [3:0]  thr_pending;
    reg        owner_valid_r;
+   reg        dmmu_miss_q;
+   reg        immu_miss_q;
    integer    si;
 
    integer i;
@@ -246,10 +256,14 @@ module t1_tsb_tlu_unit #(
          for (ep_i = 0; ep_i < 4; ep_i = ep_i + 1) begin
             epoch_d[ep_i] <= epoch_d[ep_i] +
                              {7'd0, ctx_wr_evt[ep_i]} +
+                             {7'd0, mmu_pid_wr[ep_i]} +
+                             {7'd0, mmu_rst_evt[ep_i]} +
                              {7'd0, dtlb_mmu_evt} +
                              {7'd0, desc_inc_d[ep_i]};
             epoch_i[ep_i] <= epoch_i[ep_i] +
                              {7'd0, ctx_wr_evt[ep_i]} +
+                             {7'd0, mmu_pid_wr[ep_i]} +
+                             {7'd0, mmu_rst_evt[ep_i]} +
                              {7'd0, itlb_mmu_evt} +
                              {7'd0, desc_inc_i[ep_i]};
          end
@@ -262,9 +276,16 @@ module t1_tsb_tlu_unit #(
    wire       walk_ctx_evt  = ctx_wr_evt[tid_r];
    wire       walk_desc_evt = mra_desc_we && (mra_wr_ptr[0] == side_r) &&
                               (mra_wr_ptr[3:2] == tid_r);
+   wire       walk_pid_evt  = mmu_pid_wr[tid_r];
+   wire       walk_rst_evt  = mmu_rst_evt[tid_r];
    wire       walk_kill_now = walk_epoch_mismatch | walk_side_evt |
-                              walk_ctx_evt | walk_desc_evt;
+                              walk_ctx_evt | walk_desc_evt |
+                              walk_pid_evt | walk_rst_evt;
    wire       fill_abort = (ustate == U_FILL) && (cancel_r | walk_kill_now);
+   // Rising-edge miss detection keeps a held pipeline miss level from
+   // setting a false "unaccepted" pending bit after the first capture.
+   wire       dmmu_miss_rise = dmmu_miss_g & ~dmmu_miss_q;
+   wire       immu_miss_rise = immu_miss_m & ~immu_miss_q;
 
    t1_tsb_tlu_bridge #(.TSB_IDX_W(TSB_IDX_W)) u_bridge (
       .clk                 (clk),
@@ -308,7 +329,9 @@ module t1_tsb_tlu_unit #(
    assign itlb_fill_tag  = fill_tag_r;
    assign itlb_fill_data = fill_data_r;
 
-   wire fill_ready = side_r ? itlb_fill_ready : dtlb_fill_ready;
+   wire fill_ready  = side_r ? itlb_fill_ready  : dtlb_fill_ready;
+   wire fill_commit = side_r ? itlb_fill_commit : dtlb_fill_commit;
+   wire fill_reject = side_r ? itlb_fill_reject : dtlb_fill_reject;
 
    function [2:0] sel_pid;
       input [1:0] tid;
@@ -344,6 +367,7 @@ module t1_tsb_tlu_unit #(
          last_cancel_r <= 1'b0;
          last_side_r <= 1'b0;
          last_desc_ok_r <= 1'b0;
+         last_reject_r <= 1'b0;
          last_ps_r <= 3'd0;
          hit_count_r <= 8'd0;
          fallback_count_r <= 8'd0;
@@ -361,8 +385,13 @@ module t1_tsb_tlu_unit #(
          thr_side <= 4'd0;
          thr_valid <= 4'd0;
          thr_done_tog <= 4'd0;
+         thr_pending <= 4'd0;
          owner_valid_r <= 1'b0;
+         dmmu_miss_q <= 1'b0;
+         immu_miss_q <= 1'b0;
       end else begin
+         dmmu_miss_q <= dmmu_miss_g;
+         immu_miss_q <= immu_miss_m;
          // Capture a new miss only when no walk is outstanding.
          if (ustate == U_IDLE) begin
             busy_r <= 1'b0;
@@ -372,6 +401,7 @@ module t1_tsb_tlu_unit #(
                last_hit_r <= 1'b0;
                last_fallback_r <= 1'b0;
                last_cancel_r <= 1'b0;
+               last_reject_r <= 1'b0;
                miss_count_r <= miss_count_r + 8'd1;
                owner_valid_r <= 1'b1;
                ps_r <= 1'b1;
@@ -386,6 +416,7 @@ module t1_tsb_tlu_unit #(
                   real_r  <= dmmu_real_g;
                   entry_r <= {dmmu_tid_g, (d_ctxt_q != 13'd0), 1'b0};
                   walk_epoch_r <= epoch_d[dmmu_tid_g];
+                  thr_pending[dmmu_tid_g] <= 1'b0;
                   miss_cnt_t[dmmu_tid_g] <= miss_cnt_t[dmmu_tid_g] + 8'd1;
                   thr_valid[dmmu_tid_g] <= 1'b1;
                   thr_hit[dmmu_tid_g] <= 1'b0;
@@ -404,6 +435,7 @@ module t1_tsb_tlu_unit #(
                   real_r  <= immu_real_m;
                   entry_r <= {immu_tid_m, (immu_ctxt_m != 13'd0), 1'b1};
                   walk_epoch_r <= epoch_i[immu_tid_m];
+                  thr_pending[immu_tid_m] <= 1'b0;
                   miss_cnt_t[immu_tid_m] <= miss_cnt_t[immu_tid_m] + 8'd1;
                   thr_valid[immu_tid_m] <= 1'b1;
                   thr_hit[immu_tid_m] <= 1'b0;
@@ -415,6 +447,8 @@ module t1_tsb_tlu_unit #(
                last_side_r <= dmmu_miss_g ? 1'b0 : 1'b1;
                last_desc_ok_r <= 1'b0;
                last_ps_r <= 3'd0;
+               if (dmmu_miss_g && immu_miss_m)
+                  thr_pending[immu_tid_m] <= 1'b1;
                ustate <= U_DESC;
             end
          end else if (ustate == U_DESC) begin
@@ -423,6 +457,7 @@ module t1_tsb_tlu_unit #(
                // abandon and let the software trap path handle the miss.
                last_fallback_r <= 1'b1;
                last_cancel_r <= 1'b1;
+               last_reject_r <= 1'b0;
                fallback_count_r <= fallback_count_r + 8'd1;
                fallback_cnt_t[tid_r] <= fallback_cnt_t[tid_r] + 8'd1;
                cancel_cnt_t[tid_r] <= cancel_cnt_t[tid_r] + 8'd1;
@@ -441,6 +476,7 @@ module t1_tsb_tlu_unit #(
                end else begin
                   last_fallback_r <= 1'b1;
                   last_cancel_r <= 1'b0;
+                  last_reject_r <= 1'b0;
                   fallback_count_r <= fallback_count_r + 8'd1;
                   fallback_cnt_t[tid_r] <= fallback_cnt_t[tid_r] + 8'd1;
                   thr_fallback[tid_r] <= 1'b1;
@@ -466,6 +502,7 @@ module t1_tsb_tlu_unit #(
                if (walk_kill_now || cancel_r) begin
                   last_fallback_r <= 1'b1;
                   last_cancel_r <= 1'b1;
+                  last_reject_r <= 1'b0;
                   fallback_count_r <= fallback_count_r + 8'd1;
                   fallback_cnt_t[tid_r] <= fallback_cnt_t[tid_r] + 8'd1;
                   cancel_cnt_t[tid_r] <= cancel_cnt_t[tid_r] + 8'd1;
@@ -486,6 +523,7 @@ module t1_tsb_tlu_unit #(
                end else begin
                   last_fallback_r <= 1'b1;
                   last_cancel_r <= 1'b0;
+                  last_reject_r <= 1'b0;
                   fallback_count_r <= fallback_count_r + 8'd1;
                   fallback_cnt_t[tid_r] <= fallback_cnt_t[tid_r] + 8'd1;
                   thr_fallback[tid_r] <= 1'b1;
@@ -501,6 +539,7 @@ module t1_tsb_tlu_unit #(
             if (fill_abort) begin
                last_fallback_r <= 1'b1;
                last_cancel_r <= 1'b1;
+               last_reject_r <= 1'b0;
                fallback_count_r <= fallback_count_r + 8'd1;
                fallback_cnt_t[tid_r] <= fallback_cnt_t[tid_r] + 8'd1;
                cancel_cnt_t[tid_r] <= cancel_cnt_t[tid_r] + 8'd1;
@@ -511,9 +550,24 @@ module t1_tsb_tlu_unit #(
                thr_done_tog[tid_r] <= ~thr_done_tog[tid_r];
                busy_r <= 1'b0;
                ustate <= U_IDLE;
-            end else if (fill_ready) begin
+            end else if (fill_reject && fill_ready) begin
+               last_hit_r <= 1'b0;
+               last_fallback_r <= 1'b1;
+               last_cancel_r <= 1'b0;
+               last_reject_r <= 1'b1;
+               fallback_count_r <= fallback_count_r + 8'd1;
+               fallback_cnt_t[tid_r] <= fallback_cnt_t[tid_r] + 8'd1;
+               thr_fallback[tid_r] <= 1'b1;
+               thr_hit[tid_r] <= 1'b0;
+               thr_cancel[tid_r] <= 1'b0;
+               thr_side[tid_r] <= side_r;
+               thr_done_tog[tid_r] <= ~thr_done_tog[tid_r];
+               busy_r <= 1'b0;
+               ustate <= U_IDLE;
+            end else if (fill_commit && fill_ready) begin
                last_hit_r <= 1'b1;
                last_cancel_r <= 1'b0;
+               last_reject_r <= 1'b0;
                if (hit_count_r != 8'hff)
                   hit_count_r <= hit_count_r + 8'd1;
                if (hit_cnt_t[tid_r] != 8'hff)
@@ -528,6 +582,15 @@ module t1_tsb_tlu_unit #(
             end
          end
       end
+      // Track per-thread misses observed while the single walker is busy;
+      // pending clears when that thread's miss is accepted in U_IDLE.
+      // Only a new miss rising edge counts, not a held pipeline miss level.
+      if (ustate != U_IDLE) begin
+         if (dmmu_miss_rise)
+            thr_pending[dmmu_tid_g] <= 1'b1;
+         if (immu_miss_rise)
+            thr_pending[immu_tid_m] <= 1'b1;
+      end
    end
 
    wire [31:0] status_word0 = {miss_count_r, fallback_count_r, hit_count_r,
@@ -536,7 +599,8 @@ module t1_tsb_tlu_unit #(
                                busy_r};
    wire [3:0] active_owner_mask = busy_r ? (4'b0001 << tid_r) : 4'b0000;
    wire [3:0] last_owner_mask = owner_valid_r ? (4'b0001 << tid_r) : 4'b0000;
-   wire [31:0] status_word1 = {16'd0, last_owner_mask, active_owner_mask,
+   wire [31:0] status_word1 = {11'd0, last_reject_r, thr_pending,
+                               last_owner_mask, active_owner_mask,
                                last_ps_r, cancel_r, side_r, tid_r, busy_r};
    wire [7:0] thr_flags0 = {thr_valid[0], thr_done_tog[0],
                             (busy_r && (tid_r == 2'd0)), thr_side[0],
