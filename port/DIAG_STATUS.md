@@ -7796,3 +7796,42 @@ HONEST LIMITS / UNCHANGED NEXT-ROUND ROUTES:
      (`/tmp/opencode/r45_soc_tsb_hw.log`): same real-core PASS at cycle
      7414 with dumps `3000=0x01000112`, `3008=0x02010114`, `3010=2`,
      `3018=1`.
+5. TSB_HW_EN=0 resource preservation (R45/P0 second item)
+   - First latest-HEAD Gowin synthesis (`/tmp/opencode/r45_soc_synth.log`,
+     working tree at `dd701e8`) showed +206 LUT / +530 DFFRE vs the R42
+     baseline (`73,576` LUT1-4 / `33,206` DFF family).  Root cause was not
+     the TSB walker itself (Yosys pruned `t1_tsb_tlu_unit` and target/
+     requester), but the unconditional `t1_sctag_arb` in `t1_soc_top.v`:
+     its variable FBID (`rd_req_id = iob ? 0 : 1`) kept `rd_buf[1]` (512
+     DFF) alive inside `t1_axi_mem` even with TSB disabled.
+   - Fix (commit `ace6747`): gate `t1_sctag_arb` under
+     `TSB_HW_EN != 0`; in the `TSB_HW_EN=0` generate branch wire IOB
+     directly to channel-0 sctag with the original constant FBID 0.  The
+     default SoC path is bit-for-bit the pre-TSB connection again.
+   - Functional re-check after the bypass: `make -C port soc-sim` PASS
+     (`/tmp/opencode/r45b_soc_sim.log`: `status cyc=8715`, `SOC PASS`),
+     `make -C port soc-tsb-hw` PASS (`/tmp/opencode/r45b_soc_tsb_hw.log`:
+     `SOC DIAG PASS status cyc=7414`, same dumps).
+   - Latest-HEAD Gowin synthesis after bypass (`make -C port soc-synth`,
+     `/tmp/opencode/r45c_soc_synth.log`): PASS; LUT1-4 = 73,609
+     (121 LUT1 + 8,391 LUT2 + 32,400 LUT3 + 32,697 LUT4; +33 / +0.045%
+     vs R42 73,576, a small Yosys mapping perturbation distributed across
+     untouched blocks), ALU 5,807 (vs 5,809), DFF family = 33,206
+     (exact match: 8,722 DFF + 2 DFFN + 684 DFFNE + 23,657 DFFRE +
+     141 DFFSE), RAM16SDP4 223 and SDPX9B 123 (both unchanged), top
+     cells 116,448.  The previous +206 LUT / +530 DFFRE regression is
+     gone; the board wrapper/resource baseline is restored.
+   - Latest-HEAD Gowin P&R (`make -C port soc-pnr`, `/tmp/opencode/r45c_soc_pnr.log`,
+     `port/build/sparc-smt1-fpu1/soc_fpga/pnr.log`): PASS.  HeAP 453.16 s
+     (strict legalisation inside), refine 281.70 s, Router2 642.21 s / 32
+     iterations, overused=0 overuse=0 archfail=0, 0 warnings/errors, 1
+     BUFG.  Packed utilisation: 90,341 cells (vs R42 90,309), LUT4 81,585
+     / 138,240 (59%), ALU 6,192 / 103,680, DFF 34,990 / 138,240 (exact
+     match), IOB 16 / 324, RAM16SDP4 223 / 17,280, BSRAM 123 / 340.
+     Post-route setup: `core_clk` 34.46 MHz (PASS at 25.00 MHz; -1.19 MHz
+     / -3.3% vs R42 35.65 MHz, same pass margin), input `clk_IBUF_I_O`
+     1044.93 MHz (PASS at 50.00 MHz); no nextpnr hold/min warnings
+     (0 warnings/errors).
+   - `make -C port soc-bitstream` -> exit 0
+     (`/tmp/opencode/r45c_soc_bitstream.log`): `t1_soc.fs` = 40,459,957
+     bytes (gowin_pack GW5AST-138C).

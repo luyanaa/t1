@@ -1214,7 +1214,21 @@ K. Post-R43 review P0 fixes (R45):
      (`/tmp/opencode/r45_soc_tsb_hw.log`, same cycle-7414 status dumps).
      Directed tests were also confirmed to fail against the pre-fix 5d7ba0e
      RTL for all three fixed bugs.
-   - [ ] FPGA latest-HEAD resynthesis/P&R comparison (R45/P0 second item)
-     and R46/R47 P1 items (demap/context epoch, victim replacement,
+   - [x] TSB_HW_EN=0 resource preservation fix: first latest-HEAD synth
+     showed +206 LUT / +530 DFFRE because the unconditional sctag arbiter
+     kept `t1_axi_mem`'s `rd_buf[1]` alive via a variable FBID.  Commit
+     `ace6747` gates `t1_sctag_arb` under `TSB_HW_EN != 0` and restores
+     the direct IOB -> channel-0 wiring with constant FBID 0 when off;
+     `soc-sim` and `soc-tsb-hw` re-pass on the bypass build.
+   - [x] Latest-HEAD Gowin resynthesis PASS after bypass
+     (`/tmp/opencode/r45c_soc_synth.log`): DFF family 33,206 exact,
+     RAM16SDP4 223 / SDPX9B 123 exact, LUT1-4 73,609 vs R42 73,576
+     (+33 / +0.045% mapping perturbation), ALU 5,807 vs 5,809.
+   - [x] Latest-HEAD Gowin P&R PASS (`/tmp/opencode/r45c_soc_pnr.log`):
+     90,341 cells vs R42 90,309, LUT4 81,585, ALU 6,192, DFF 34,990
+     exact, Router2 32 iters overused=0, 0 warnings/errors; `core_clk`
+     34.46 MHz PASS at 25 MHz (R42 35.65), input 1044.93 MHz PASS at
+     50 MHz; `soc-bitstream` PASS (`t1_soc.fs` 40,459,957 bytes).
+   - [ ] R46/R47 P1 items (demap/context epoch, victim replacement,
      core-level ITLB/PS1/large-page/SMP tests, per-thread status) remain
      next tasks.
