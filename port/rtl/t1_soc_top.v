@@ -359,54 +359,80 @@ module t1_soc_top #(
    // ----------------------------------------------------------------
    // exported AXI4 boundary (channel 1 sctag inputs tied off)
    // ----------------------------------------------------------------
-   t1_sctag_arb u_sctag_arb (
-      .clk                    (gclk),
-      .rst_l                  (cmp_grst_l),
-      .iob_dram_addr          (iob_sctag_dram_addr),
-      .iob_dram_rd_req        (iob_sctag_dram_rd_req),
-      .iob_dram_rd_req_id     (iob_sctag_dram_rd_req_id),
-      .iob_dram_rd_dummy_req  (iob_sctag_dram_rd_dummy_req),
-      .iob_dram_wr_req        (iob_sctag_dram_wr_req),
-      .iob_scbuf_data_vld_r5  (iob_scbuf_dram_data_vld_r5),
-      .iob_scbuf_wr_data_r5   (iob_scbuf_dram_wr_data_r5),
-      .iob_dram_rd_ack        (iob_dram_rd_ack),
-      .iob_dram_wr_ack        (iob_dram_wr_ack),
-      .iob_data_vld_r0        (iob_dram_data_vld_r0),
-      .iob_chunk_id_r0        (iob_dram_chunk_id_r0),
-      .iob_rd_req_id_r0       (iob_dram_rd_req_id_r0),
-      .iob_data_r2            (iob_dram_data_r2),
-      .iob_data_corr_r2       (iob_dram_data_corr_r2),
-      .iob_ecc_r2             (iob_dram_ecc_r2),
-      .iob_mecc_err_r2        (iob_dram_mecc_err_r2),
-      .iob_secc_err_r2        (iob_dram_secc_err_r2),
-      .tsb_dram_addr          (tsb_l2_rd_addr),
-      .tsb_dram_rd_req        (tsb_l2_rd_req),
-      .tsb_dram_rd_gnt        (tsb_l2_rd_gnt),
-      .tsb_dram_rd_ack        (tsb_l2_rd_ack),
-      .tsb_data_vld_r0        (tsb_l2_data_vld),
-      .tsb_chunk_id_r0        (tsb_l2_chunk_id),
-      .tsb_data_r2            (),
-      .tsb_data_corr_r2       (tsb_l2_data_corr),
-      .tsb_mecc_err_r2        (tsb_l2_mecc),
-      .tsb_secc_err_r2        (tsb_l2_secc),
-      .dram_addr              (sctag0_dram_addr),
-      .dram_rd_req            (sctag0_dram_rd_req),
-      .dram_rd_req_id         (sctag0_dram_rd_req_id),
-      .dram_rd_dummy_req      (sctag0_dram_rd_dummy_req),
-      .dram_wr_req            (sctag0_dram_wr_req),
-      .scbuf_data_vld_r5      (scbuf0_dram_data_vld_r5),
-      .scbuf_wr_data_r5       (scbuf0_dram_wr_data_r5),
-      .dram_rd_ack            (dram_sctag0_rd_ack),
-      .dram_wr_ack            (dram_sctag0_wr_ack),
-      .dram_data_vld_r0       (dram_sctag0_data_vld_r0),
-      .dram_chunk_id_r0       (dram_sctag0_chunk_id_r0),
-      .dram_rd_req_id_r0      (dram_sctag0_rd_req_id_r0),
-      .dram_data_r2           (dram_scbuf0_data_r2),
-      .dram_data_corr_r2      (dram_scbuf0_data_corr_r2),
-      .dram_ecc_r2            (dram_scbuf0_ecc_r2),
-      .dram_mecc_err_r2       (dram_sctag0_mecc_err_r2),
-      .dram_secc_err_r2       (dram_sctag0_secc_err_r2)
-   );
+   generate
+      if (TSB_HW_EN != 0) begin : g_tsb_sctag
+      t1_sctag_arb u_sctag_arb (
+         .clk                    (gclk),
+         .rst_l                  (cmp_grst_l),
+         .iob_dram_addr          (iob_sctag_dram_addr),
+         .iob_dram_rd_req        (iob_sctag_dram_rd_req),
+         .iob_dram_rd_req_id     (iob_sctag_dram_rd_req_id),
+         .iob_dram_rd_dummy_req  (iob_sctag_dram_rd_dummy_req),
+         .iob_dram_wr_req        (iob_sctag_dram_wr_req),
+         .iob_scbuf_data_vld_r5  (iob_scbuf_dram_data_vld_r5),
+         .iob_scbuf_wr_data_r5   (iob_scbuf_dram_wr_data_r5),
+         .iob_dram_rd_ack        (iob_dram_rd_ack),
+         .iob_dram_wr_ack        (iob_dram_wr_ack),
+         .iob_data_vld_r0        (iob_dram_data_vld_r0),
+         .iob_chunk_id_r0        (iob_dram_chunk_id_r0),
+         .iob_rd_req_id_r0       (iob_dram_rd_req_id_r0),
+         .iob_data_r2            (iob_dram_data_r2),
+         .iob_data_corr_r2       (iob_dram_data_corr_r2),
+         .iob_ecc_r2             (iob_dram_ecc_r2),
+         .iob_mecc_err_r2        (iob_dram_mecc_err_r2),
+         .iob_secc_err_r2        (iob_dram_secc_err_r2),
+         .tsb_dram_addr          (tsb_l2_rd_addr),
+         .tsb_dram_rd_req        (tsb_l2_rd_req),
+         .tsb_dram_rd_gnt        (tsb_l2_rd_gnt),
+         .tsb_dram_rd_ack        (tsb_l2_rd_ack),
+         .tsb_data_vld_r0        (tsb_l2_data_vld),
+         .tsb_chunk_id_r0        (tsb_l2_chunk_id),
+         .tsb_data_r2            (),
+         .tsb_data_corr_r2       (tsb_l2_data_corr),
+         .tsb_mecc_err_r2        (tsb_l2_mecc),
+         .tsb_secc_err_r2        (tsb_l2_secc),
+         .dram_addr              (sctag0_dram_addr),
+         .dram_rd_req            (sctag0_dram_rd_req),
+         .dram_rd_req_id         (sctag0_dram_rd_req_id),
+         .dram_rd_dummy_req      (sctag0_dram_rd_dummy_req),
+         .dram_wr_req            (sctag0_dram_wr_req),
+         .scbuf_data_vld_r5      (scbuf0_dram_data_vld_r5),
+         .scbuf_wr_data_r5       (scbuf0_dram_wr_data_r5),
+         .dram_rd_ack            (dram_sctag0_rd_ack),
+         .dram_wr_ack            (dram_sctag0_wr_ack),
+         .dram_data_vld_r0       (dram_sctag0_data_vld_r0),
+         .dram_chunk_id_r0       (dram_sctag0_chunk_id_r0),
+         .dram_rd_req_id_r0      (dram_sctag0_rd_req_id_r0),
+         .dram_data_r2           (dram_scbuf0_data_r2),
+         .dram_data_corr_r2      (dram_scbuf0_data_corr_r2),
+         .dram_ecc_r2            (dram_scbuf0_ecc_r2),
+         .dram_mecc_err_r2       (dram_sctag0_mecc_err_r2),
+         .dram_secc_err_r2       (dram_sctag0_secc_err_r2)
+      );
+
+      end else begin : g_no_tsb_sctag
+         // TSB hardware assist disabled: preserve the original direct
+         // IOB -> channel-0 sctag wiring (constant FBID 0) so the board
+         // image keeps the pre-TSB resource/timing baseline.
+         assign sctag0_dram_addr          = iob_sctag_dram_addr;
+         assign sctag0_dram_rd_req        = iob_sctag_dram_rd_req;
+         assign sctag0_dram_rd_req_id     = iob_sctag_dram_rd_req_id;
+         assign sctag0_dram_rd_dummy_req  = iob_sctag_dram_rd_dummy_req;
+         assign sctag0_dram_wr_req        = iob_sctag_dram_wr_req;
+         assign scbuf0_dram_data_vld_r5   = iob_scbuf_dram_data_vld_r5;
+         assign scbuf0_dram_wr_data_r5    = iob_scbuf_dram_wr_data_r5;
+         assign iob_dram_rd_ack           = dram_sctag0_rd_ack;
+         assign iob_dram_wr_ack           = dram_sctag0_wr_ack;
+         assign iob_dram_data_vld_r0      = dram_sctag0_data_vld_r0;
+         assign iob_dram_chunk_id_r0      = dram_sctag0_chunk_id_r0;
+         assign iob_dram_rd_req_id_r0     = dram_sctag0_rd_req_id_r0;
+         assign iob_dram_data_r2          = dram_scbuf0_data_r2;
+         assign iob_dram_data_corr_r2     = dram_scbuf0_data_corr_r2;
+         assign iob_dram_ecc_r2           = dram_scbuf0_ecc_r2;
+         assign iob_dram_mecc_err_r2      = dram_sctag0_mecc_err_r2;
+         assign iob_dram_secc_err_r2      = dram_sctag0_secc_err_r2;
+      end
+   endgenerate
 
    t1_axi_mem #(.ECC_POLICY(ECC_POLICY)) u_axi_mem (
       .clk                       (gclk),

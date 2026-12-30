@@ -97,6 +97,10 @@ the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
     The arbiter delays the TSB valid/chunk by the same three cycles and
     also pipelines the source FBID so r2 ECC flags are attributed to the
     correct client (IOB already pipelines its own copy internally).
+    The arbiter is instantiated only under `TSB_HW_EN != 0`; with
+    `TSB_HW_EN=0` `t1_soc_top.v` keeps the original direct IOB ->
+    channel-0 sctag wiring with constant FBID 0 so the board image does
+    not pay for the variable-FBID L2 read slot.
   * `bw_r_tlb` captures `wr_vld`/index at the rising edge but writes the
     tag/data RAMs at the following falling edge using the live tag/data
     inputs.  The LSU/IFU fill muxes hold the fill tag/data selection one
