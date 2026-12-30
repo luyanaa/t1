@@ -8403,3 +8403,41 @@ D1b macro migration (D lane):
   (`/tmp/opencode/D1b_soc_tsb_hw.log`); `make -C port l2-geometry-audit
   vis2-unit tsb-tlu-unit-unit` (`/tmp/opencode/D1b_units.log`).  R45 board
   candidate and R47 functional baselines remain unchanged.
+
+=== ROUND 52: D2a model-level 16-way L2 l2t/l2d unit gate (default 12 goldens unchanged) ===
+D2a 16-way L2 memory-model gate:
+- Under ``ifdef L2_GEOM_PRESET_TARGET`` both
+  `design/sys/iop/srams/rtl/t1mem_l2t_core.v` and
+  `port/fpga/mem/t1mem_l2t_core_fpga.v` now instantiate `subbankcd` and
+  `subbankef`, expose `tag_way12..15`, decode `fuse_l2t_rid[5:2]`
+  12..15 into `red_reg_q_cd/ef`, and enable `wr_en_subbank[7:6]`.  The
+  fuse-repair selection was factored to equivalent pair if/else logic
+  and the behavioral one-hot verification is geometry-width generic.
+  `design/sys/iop/srams/rtl/bw_r_l2t.v` exposes the four target tag
+  ports under the same guard.  The default 12-way branch is unchanged.
+- New `port/tb/t1mem/tb_t1mem_l2t_16way.v` self-checks all 16 ways at
+  two sets (one-hot way_sel/way_sel_1, all 16 registered tag outputs,
+  miss, both wrdata buses, BIST write on ef/way15, paired way14, and
+  fuse register selection for all 16 subbank IDs).  Both behavioral and
+  FPGA models PASS (`L2T 16WAY PASS` in
+  `/tmp/opencode/D2_l2_16way_unit.log`).
+- `port/tb/t1mem/tb_t1mem_l2d.v` now includes the generated geometry
+  header and derives its high-nibble way selects from `L2_WAY_HI`; the
+  target 16-bit behavioral run is byte-identical to the committed
+  12-way `l2d.golden` and the target FPGA run matches `spec_l2d.txt`
+  (11 expected/0 unexpected diffs).  `make -C port l2-16way-unit`
+  reports `L2 16-WAY UNIT PASS`.
+- `port/scripts/l2_geometry_audit.py` strips target-only
+  ``ifdef L2_GEOM_PRESET_TARGET`` blocks before counting baseline
+  anchors; `make -C port l2-geometry-audit` PASS including target-header
+  elaboration of l2t/l2d cores.
+- Regression evidence (all PASS): full
+  `bash port/fpga/mem/run_autodiff.sh` 18/18
+  (`/tmp/opencode/D2_autodiff_all.log`); `make -C port l2-geometry-audit
+  l2-16way-unit vis2-unit tsb-tlu-unit-unit`
+  (`/tmp/opencode/D2_units.log`); `make -C port soc-lint soc-tsb-core
+  soc-tsb-hw` (`/tmp/opencode/D2_soc_regress.log`, cycles 30911/7412).
+  Honest limit: this closes the memory-model/way-slice unit gate only;
+  full 16-way `scdata` 4-slice / 8-bit fuse wren, `sctag` 16 tag wires /
+  LRU quads / 16-entry MBIST / decode cases and the full-core 17-alias
+  eviction diagnostic remain D2b/D3.  R45/R47 baseline images unchanged.

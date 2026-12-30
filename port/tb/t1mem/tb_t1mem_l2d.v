@@ -1,3 +1,4 @@
+`include "t1_l2_geometry.vh"
 `timescale 1ns/1ps
 // Golden behavior harness for bw_r_l2d (unmodified RTL).
 // Structural wrapper around two bw_r_l2d_32k instances (mem_0, mem_1) and
@@ -32,7 +33,7 @@ module tb_t1mem_l2d;
   reg [155:0] scdata_scbuf_decc_bot, scdata_scbuf_decc_top;
   reg        se, sehold, si;
   reg [9:0]  set;
-  reg [11:0] way_sel;
+  reg [`L2_WAY_HI:0] way_sel;
   reg [3:0]  word_en;
   reg        wr_en;
 
@@ -49,6 +50,15 @@ module tb_t1mem_l2d;
   localparam [9:0] S22 = 10'd22;
   localparam [9:0] S23 = 10'd23;
   localparam [9:0] S26 = 10'd26;
+  // The 4-way l2d core consumes the high nibble of way_sel.  Keep the
+  // logical way names identical across the 12-way and 16-way headers.
+  localparam [`L2_WAY_HI:0] ONE_WAY = {{(`L2_WAY_HI){1'b0}}, 1'b1};
+  localparam [`L2_WAY_HI:0] WS_W0   = ONE_WAY << (`L2_WAY_HI - 3);
+  localparam [`L2_WAY_HI:0] WS_W1   = ONE_WAY << (`L2_WAY_HI - 2);
+  localparam [`L2_WAY_HI:0] WS_W2   = ONE_WAY << (`L2_WAY_HI - 1);
+  localparam [`L2_WAY_HI:0] WS_W3   = ONE_WAY << `L2_WAY_HI;
+  localparam [`L2_WAY_HI:0] WS_ALL4 = WS_W0 | WS_W1 | WS_W2 | WS_W3;
+  localparam [`L2_WAY_HI:0] WS_LOW  = WS_W0 - ONE_WAY;
 
   bw_r_l2d dut (
     .arst_l(arst_l),
@@ -133,7 +143,7 @@ module tb_t1mem_l2d;
 
   task setwr;
     input [9:0]   ad;
-    input [11:0]  ws;
+    input [`L2_WAY_HI:0] ws;
     input [3:0]   wen;
     input [155:0] dat;
     begin
@@ -149,7 +159,7 @@ module tb_t1mem_l2d;
 
   task setrd;
     input [9:0]  ad;
-    input [11:0] ws;
+    input [`L2_WAY_HI:0] ws;
     begin
       clr;
       wr_en = 0;
@@ -163,7 +173,7 @@ module tb_t1mem_l2d;
   task wr_once;
     input [8*36-1:0] tag;
     input [9:0]      ad;
-    input [11:0]     ws;
+    input [`L2_WAY_HI:0] ws;
     input [3:0]      wen;
     input [155:0]    dat;
     begin
@@ -179,7 +189,7 @@ module tb_t1mem_l2d;
   task rd_show;
     input [8*36-1:0] tag;
     input [9:0]      ad;
-    input [11:0]     ws;
+    input [`L2_WAY_HI:0] ws;
     input [31:0]     extra;
     begin
       setrd(ad, ws);
@@ -230,7 +240,7 @@ module tb_t1mem_l2d;
     clr; tick; show("INIT_T2_SETTLED", 0);
 
     // ---- 1. POR zero readback of an unwritten set
-    rd_show("POR_UNWRITTEN_SET100_ZERO", 10'd100, 12'h100, 0);
+    rd_show("POR_UNWRITTEN_SET100_ZERO", 10'd100, WS_W0, 0);
 
     // ---- 2. Bulk fill sets 0..15 in ALL 4 arrays via dual-way write
     // (way_sel=F00 sets both ways of both mems; arrays start zero).
@@ -239,60 +249,60 @@ module tb_t1mem_l2d;
       PAT[77:39]   = 39'h020000000 + (s + 1);
       PAT[116:78]  = 39'h030000000 + (s + 1);
       PAT[155:117] = 39'h040000000 + (s + 1);
-      setwr(s, 12'hF00, 4'b1111, PAT);
+      setwr(s, WS_ALL4, 4'b1111, PAT);
       tick;
       clr;
       tick;
     end
     digest_show("BULK_FILL_SETS0_15_ALLWAYS", 0);
-    rd_show("BULK_RD_SET5_W0", 10'd5, 12'h100, 0);
-    rd_show("BULK_RD_SET5_W2", 10'd5, 12'h400, 0);
-    rd_show("BULK_RD_SET15_W1", 10'd15, 12'h200, 0);
+    rd_show("BULK_RD_SET5_W0", 10'd5, WS_W0, 0);
+    rd_show("BULK_RD_SET5_W2", 10'd5, WS_W2, 0);
+    rd_show("BULK_RD_SET15_W1", 10'd15, WS_W1, 0);
 
     // lower way_sel bits [7:0] are ignored (no access)
-    setwr(10'd3, 12'h0FF, 4'b1111, D1);
+    setwr(10'd3, WS_LOW, 4'b1111, D1);
     tick; clr; tick;
     // set3 should still hold its bulk pattern, not D1
-    rd_show("WAYSEL_LOWBITS_IGNORED_SET3", 10'd3, 12'h100, 0);
+    rd_show("WAYSEL_LOWBITS_IGNORED_SET3", 10'd3, WS_W0, 0);
 
     // ---- 3. Per-way independence: distinct data in the 4 arrays at S20
-    setwr(S20, 12'h100, 4'b1111, D1); tick; clr; tick;
-    setwr(S20, 12'h200, 4'b1111, D2); tick; clr; tick;
-    setwr(S20, 12'h400, 4'b1111, D3); tick; clr; tick;
-    setwr(S20, 12'h800, 4'b1111, D4); tick; clr; tick;
+    setwr(S20, WS_W0, 4'b1111, D1); tick; clr; tick;
+    setwr(S20, WS_W1, 4'b1111, D2); tick; clr; tick;
+    setwr(S20, WS_W2, 4'b1111, D3); tick; clr; tick;
+    setwr(S20, WS_W3, 4'b1111, D4); tick; clr; tick;
     digest_show("WAY_INDEP_S20_DIGEST", 0);
-    rd_show("WAY_INDEP_M0W0", S20, 12'h100, 0);
-    rd_show("WAY_INDEP_M0W1", S20, 12'h200, 0);
-    rd_show("WAY_INDEP_M1W0", S20, 12'h400, 0);
-    rd_show("WAY_INDEP_M1W1", S20, 12'h800, 0);
+    rd_show("WAY_INDEP_M0W0", S20, WS_W0, 0);
+    rd_show("WAY_INDEP_M0W1", S20, WS_W1, 0);
+    rd_show("WAY_INDEP_M1W0", S20, WS_W2, 0);
+    rd_show("WAY_INDEP_M1W1", S20, WS_W3, 0);
 
     // ---- 4. Word write masks on S20 mem0 way0 (currently D1)
-    setwr(S20, 12'h100, 4'b0001, D2); tick; clr; tick;
-    rd_show("MASK_WEN_0001_TO_M0W0", S20, 12'h100, 0);
-    setwr(S20, 12'h100, 4'b1010, D3); tick; clr; tick;
-    rd_show("MASK_WEN_1010_TO_M0W0", S20, 12'h100, 0);
-    setwr(S20, 12'h100, 4'b0000, D2); tick; clr; tick;
-    rd_show("MASK_WEN_0000_NOCHANGE", S20, 12'h100, 0);
+    setwr(S20, WS_W0, 4'b0001, D2); tick; clr; tick;
+    rd_show("MASK_WEN_0001_TO_M0W0", S20, WS_W0, 0);
+    setwr(S20, WS_W0, 4'b1010, D3); tick; clr; tick;
+    rd_show("MASK_WEN_1010_TO_M0W0", S20, WS_W0, 0);
+    setwr(S20, WS_W0, 4'b0000, D2); tick; clr; tick;
+    rd_show("MASK_WEN_0000_NOCHANGE", S20, WS_W0, 0);
     // word enable index check: word0=[38:0] ... word3=[155:117]
 
     // ---- 5. Dual-way (way_sel=bits0+1) RMW behavior on S21/S22
     // S21: w0=D1, w1=D2; dual-way full write D3 -> both become D3
-    setwr(S21, 12'h100, 4'b1111, D1); tick; clr; tick;
-    setwr(S21, 12'h200, 4'b1111, D2); tick; clr; tick;
-    setwr(S21, 12'h300, 4'b1111, D3); tick; clr; tick;
-    rd_show("DUALWAY_FULL_W0", S21, 12'h100, 0);
-    rd_show("DUALWAY_FULL_W1", S21, 12'h200, 0);
+    setwr(S21, WS_W0, 4'b1111, D1); tick; clr; tick;
+    setwr(S21, WS_W1, 4'b1111, D2); tick; clr; tick;
+    setwr(S21, WS_W0 | WS_W1, 4'b1111, D3); tick; clr; tick;
+    rd_show("DUALWAY_FULL_W0", S21, WS_W0, 0);
+    rd_show("DUALWAY_FULL_W1", S21, WS_W1, 0);
     // S22: w0=D1, w1=D2; dual-way word0-only write D3 -> tmp base is way0
     // (D1), merged word0=D3 word0, then BOTH ways get that merged word.
-    setwr(S22, 12'h100, 4'b1111, D1); tick; clr; tick;
-    setwr(S22, 12'h200, 4'b1111, D2); tick; clr; tick;
-    setwr(S22, 12'h300, 4'b0001, D3); tick; clr; tick;
-    rd_show("DUALWAY_PARTIAL_W0", S22, 12'h100, 0);
-    rd_show("DUALWAY_PARTIAL_W1", S22, 12'h200, 0);
+    setwr(S22, WS_W0, 4'b1111, D1); tick; clr; tick;
+    setwr(S22, WS_W1, 4'b1111, D2); tick; clr; tick;
+    setwr(S22, WS_W0 | WS_W1, 4'b0001, D3); tick; clr; tick;
+    rd_show("DUALWAY_PARTIAL_W0", S22, WS_W0, 0);
+    rd_show("DUALWAY_PARTIAL_W1", S22, WS_W1, 0);
 
     // ---- 6. Read pipeline: active read cycle X, next cycle data, then 0
-    setwr(S23, 12'h100, 4'b1111, D1); tick; clr; tick;
-    setrd(S23, 12'h100);
+    setwr(S23, WS_W0, 4'b1111, D1); tick; clr; tick;
+    setrd(S23, WS_W0);
     #5 rclk = 1'b1; #1;
     show("RD_PIPE_HI_ACTIVE_READ_X", 0);
     #4 rclk = 1'b0; cycle = cycle + 1; #1;
@@ -304,7 +314,7 @@ module tb_t1mem_l2d;
     show("RD_PIPE_T3_ZERO", 0);
 
     // ---- 7. Write data/control captured at posedge; live changes ignored
-    setwr(S23, 12'h100, 4'b1111, D2);
+    setwr(S23, WS_W0, 4'b1111, D2);
     #5 rclk = 1'b1; #1;
     $display("@%0d WR_CAP_HI arr23w0_o0=%h o3=%h",
              cycle, dut.core.mem_0.way0_decc[S23][38:0],
@@ -317,21 +327,21 @@ module tb_t1mem_l2d;
              dut.core.mem_0.way0_decc[10'd24][38:0]);
     #4 rclk = 1'b0; cycle = cycle + 1; #1;
     clr; tick;
-    rd_show("WR_CAPTURED_D2_AT_S23", S23, 12'h100, 0);
-    rd_show("WR_S24_UNCHANGED", 10'd24, 12'h100, 0);
+    rd_show("WR_CAPTURED_D2_AT_S23", S23, WS_W0, 0);
+    rd_show("WR_S24_UNCHANGED", 10'd24, WS_W0, 0);
 
     // ---- 8. stop_1_cyc also kills the next REQUEST (including reads):
     // back-to-back col_offset=1 read requests: first active (X), second killed
     // so its cycle shows the first read's keep_rd_out data.
     clr; tick; // settle stop_1_cyc=0
-    setrd(S23, 12'h100); tick;
+    setrd(S23, WS_W0); tick;
     show("RD_A_ACTIVE_CYCLE_X", 0);
-    setrd(S20, 12'h100); tick;       // killed by stop_1_cyc from read A
+    setrd(S20, WS_W0); tick;       // killed by stop_1_cyc from read A
     show("RD_B_KILLED_SHOWS_KEEP_A_DATA", 0);
     clr; tick;
     show("RD_B_KILLED_NEXT_ZERO", 0);
     // Now issue read S20 after stop cleared: active X, then data, then zero.
-    setrd(S20, 12'h100); tick;
+    setrd(S20, WS_W0); tick;
     show("RD_S20_ACTIVE_X", 0);
     clr; tick;
     show("RD_S20_DATA", 0);
@@ -343,52 +353,52 @@ module tb_t1mem_l2d;
     show("EXT_DECC_READ_IN_OR", 0);
     // simultaneous read mem0 way0 (S20=D1) and mem1 way0 (S20=D3)
     clr; decc_read_in = 0;
-    setrd(S20, 12'h500); tick;
+    setrd(S20, WS_W0 | WS_W2); tick;
     show("WIRED_RO_BOTH_ACTIVE_X", 0);
     clr; tick;
     show("WIRED_RO_BOTH_DATA_OR", 0);
 
     // ---- 10. mem_write_disable forces col_offset 0 (no access at all)
-    setwr(10'd25, 12'h100, 4'b1111, D1); tick; clr; tick;
+    setwr(10'd25, WS_W0, 4'b1111, D1); tick; clr; tick;
     mem_write_disable = 1;
-    setwr(10'd25, 12'h100, 4'b1111, D2); tick; clr; tick;
+    setwr(10'd25, WS_W0, 4'b1111, D2); tick; clr; tick;
     // read attempt also gated: output zero (not read data)
-    setrd(10'd25, 12'h100); tick; clr; tick;
+    setrd(10'd25, WS_W0); tick; clr; tick;
     show("MEM_WR_DISABLE_READ_ZERO", 0);
     mem_write_disable = 0;
-    rd_show("MEM_WR_DISABLE_WR_SUPPRESSED_D1", 10'd25, 12'h100, 0);
+    rd_show("MEM_WR_DISABLE_WR_SUPPRESSED_D1", 10'd25, WS_W0, 0);
 
     // ---- 11. stop_1_cyc: consecutive col_offset=1 writes kill second
     clr; tick;
-    setwr(10'd30, 12'h100, 4'b1111, D30); tick;
-    setwr(10'd31, 12'h100, 4'b1111, D31); tick;
-    setwr(10'd32, 12'h100, 4'b1111, D32); tick;
+    setwr(10'd30, WS_W0, 4'b1111, D30); tick;
+    setwr(10'd31, WS_W0, 4'b1111, D31); tick;
+    setwr(10'd32, WS_W0, 4'b1111, D32); tick;
     clr; tick;
-    rd_show("STOP1CYC_SET30_WRITTEN", 10'd30, 12'h100, 0);
-    rd_show("STOP1CYC_SET31_KILLED_ZERO", 10'd31, 12'h100, 0);
-    rd_show("STOP1CYC_SET32_WRITTEN", 10'd32, 12'h100, 0);
+    rd_show("STOP1CYC_SET30_WRITTEN", 10'd30, WS_W0, 0);
+    rd_show("STOP1CYC_SET31_KILLED_ZERO", 10'd31, WS_W0, 0);
+    rd_show("STOP1CYC_SET32_WRITTEN", 10'd32, WS_W0, 0);
 
     // ---- 12. sehold: controls held, live decc_in still captured
-    setwr(S26, 12'h100, 4'b1111, D1); tick; clr; tick;
-    setwr(S26, 12'h100, 4'b0001, D2); tick; // writes D2 word0 over D1
+    setwr(S26, WS_W0, 4'b1111, D1); tick; clr; tick;
+    setwr(S26, WS_W0, 4'b0001, D2); tick; // writes D2 word0 over D1
     // Now hold captured controls (wr_en=1,set=26,way=0x100,word_en=0001).
     // First held tick is the stop_1_cyc kill cycle (clears stop); second held
     // tick executes with held controls and live decc_in (captured each posedge).
     sehold = 1;
     wr_en = 1; col_offset = 1;
-    set = 10'd27; way_sel = 12'h0F0; word_en = 4'b1111;
+    set = 10'd27; way_sel = (WS_LOW & 8'hF0); word_en = 4'b1111;
     decc_in = D3;
     tick;
     show("SEHOLD_HELD_T1_STOP_KILL", 0);
     tick;
     show("SEHOLD_HELD_T2_EXEC_OUT_ZERO", 0);
     clr; sehold = 0; tick;
-    rd_show("SEHOLD_HELD_SET26_WORD0_LIVE_D3", S26, 12'h100, 0);
-    rd_show("SEHOLD_SET27_UNCHANGED", 10'd27, 12'h100, 0);
+    rd_show("SEHOLD_HELD_SET26_WORD0_LIVE_D3", S26, WS_W0, 0);
+    rd_show("SEHOLD_SET27_UNCHANGED", 10'd27, WS_W0, 0);
 
     // ---- 13. arst_l does not reset data arrays; fuse output path
     arst_l = 0; #1;
-    rd_show("ARST_LOW_ARRAY_PRESERVED", S26, 12'h100, 0);
+    rd_show("ARST_LOW_ARRAY_PRESERVED", S26, WS_W0, 0);
     // clear m_red_reg5 and transfer to s_red_reg5 via fuse_clk2 (mem_0 bit4)
     fuse_l2d_rid = 3'b000;
     fuse_l2d_wren = 6'b010000;

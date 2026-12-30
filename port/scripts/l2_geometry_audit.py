@@ -31,9 +31,28 @@ def strip_comments(text):
     return re.sub(r"//[^\n]*", "", text)
 
 
+def strip_target_blocks(text):
+    """Remove target-only RTL guarded by `ifdef L2_GEOM_PRESET_TARGET so
+    baseline geometry anchors count only the default 12-way branch."""
+    out = []
+    skip = 0
+    for line in text.splitlines(True):
+        if re.match(r"\s*`ifdef\s+L2_GEOM_PRESET_TARGET\b", line):
+            skip += 1
+            continue
+        if skip:
+            if re.match(r"\s*`(ifdef|ifndef)\b", line):
+                skip += 1
+            elif re.match(r"\s*`endif\b", line):
+                skip -= 1
+            continue
+        out.append(line)
+    return "".join(out)
+
+
 def read_src(rel):
     with open(os.path.join(ROOT, rel)) as f:
-        return strip_comments(f.read())
+        return strip_target_blocks(strip_comments(f.read()))
 
 
 def require(name, got, exp, errors):

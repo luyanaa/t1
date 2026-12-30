@@ -1402,9 +1402,25 @@ M. Post-P0/P1 enhancement phase (round 49 start):
          `vis2-unit` 579 and `tsb-tlu-unit-unit` PASS.  Explicit 6→8
          subbank / 3→4 data-slice / 4-way LRU / MBIST-case structural
          expansion remains D2.
-       * [ ] D2 16-way unit/autodiff simulation + 17-alias eviction diag.
-       * [ ] D3 16-way SoC lint/sim/synth/timing-signoff and board
-         candidate decision (keep R45 baseline until then).
+       * [x] D2a model-level 16-way l2t/l2d unit gate:
+         ``ifdef L2_GEOM_PRESET_TARGET`` adds behavioral+FPGA l2t
+         subbankcd/ef, tag_way12..15, rid[5:2] 12..15 fuse select and
+         `wr_en_subbank[7:6]`; `bw_r_l2t` exposes target-only tag ports;
+         new `tb_t1mem_l2t_16way.v` checks all 16 one-hot ways, both
+         wrdata buses, BIST way 15, paired way 14 and fuse IDs 0..15;
+         `tb_t1mem_l2d.v` is geometry-header driven and its target 16-bit
+         behavioral log is byte-identical to the 12-way golden while the
+         target FPGA diff matches the l2d spec (11 expected/0 unexpected).
+         `make -C port l2-16way-unit` and `l2-geometry-audit` PASS;
+         full 18/18 `run_autodiff.sh` PASS, `soc-lint` PASS,
+         `soc-tsb-core` 30911 and `soc-tsb-hw` 7412 cycles PASS.  Audit
+         strips target-only blocks for baseline anchors.
+       * [ ] D2b/D3 full 16-way structural SoC integration + 17-alias
+         eviction diagnostic: 4-slice `scdata_subbank` and 8-bit
+         `fuse_l2d_wren` routing, 16 `tag_way` wires / LRU quads /
+         16-entry MBIST / decode cases on the `sctag` side, target per-bank
+         build, `soc-sim`/slint/synth/timing signoff and board candidate
+         decision (keep R45 baseline until then).
    - VIS 2.0 subset independent lane (G) started:
        * [x] G0 standalone integer helper `port/rtl/t1_vis2_int.v`:
          EDGE8/16/32 (+N/L/LN) masks/CC, ARRAY8/16/32, BMASK

@@ -116,7 +116,7 @@ ASIC_DIR := $(ROOT)/port/asic
 	tsb-walker-unit tsb-walker-formal tsb-tlu-bridge-unit tsb-tlu-bridge-formal \
 	tsb-pcx-unit tsb-tlu-unit-unit tsb-ps1-ecc-unit \
 	tsb-tlb-fill-unit tsb-tlb-fill-fpga-unit \
-	l2-geometry-audit vis2-unit \
+	l2-geometry-audit l2-16way-unit vis2-unit \
 	uart-cdc-unit axi-ecc-policy-unit frf-audit \
 	frf-full-unit frf-post-synth-unit \
 	sram-autodiff \
@@ -1541,6 +1541,58 @@ l2-geometry-audit:
 	@cat $(BUILD)/l2_geometry_audit.log
 	@grep -q "L2 GEOMETRY AUDIT PASS" $(BUILD)/l2_geometry_audit.log
 	@grep -q "L2 16-way elaboration PASS" $(BUILD)/l2_geometry_audit.log
+
+l2-16way-unit:
+	@{ \
+		mkdir -p $(BUILD)/l2_16way; \
+		$(PYTHON) $(ROOT)/port/scripts/gen_l2_geometry.py --preset target \
+			-o $(BUILD)/l2_16way/t1_l2_geometry.vh || exit 1; \
+		$(IVERILOG) -g2005 -DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT \
+			-I $(BUILD)/l2_16way -I $(ROOT)/design/sys/iop/include \
+			-s tb_t1mem_l2t_16way -o $(BUILD)/l2_16way/tb_l2t16_beh.vvp \
+			$(ROOT)/port/tb/t1mem/tb_t1mem_l2t_16way.v \
+			$(ROOT)/design/sys/iop/srams/rtl/bw_r_l2t.v \
+			$(ROOT)/design/sys/iop/srams/rtl/t1mem_l2t_core.v || exit 1; \
+		$(VVP) $(BUILD)/l2_16way/tb_l2t16_beh.vvp \
+			> $(BUILD)/l2_16way/l2t16_beh.log 2>&1 || exit 1; \
+		$(IVERILOG) -g2005 -DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT \
+			-I $(BUILD)/l2_16way -I $(ROOT)/design/sys/iop/include \
+			-s tb_t1mem_l2t_16way -o $(BUILD)/l2_16way/tb_l2t16_fpga.vvp \
+			$(ROOT)/port/tb/t1mem/tb_t1mem_l2t_16way.v \
+			$(ROOT)/design/sys/iop/srams/rtl/bw_r_l2t.v \
+			$(ROOT)/port/fpga/mem/t1mem_l2t_core_fpga.v || exit 1; \
+		$(VVP) $(BUILD)/l2_16way/tb_l2t16_fpga.vvp \
+			> $(BUILD)/l2_16way/l2t16_fpga.log 2>&1 || exit 1; \
+		grep -q "L2T 16WAY PASS" $(BUILD)/l2_16way/l2t16_beh.log || exit 1; \
+		grep -q "L2T 16WAY PASS" $(BUILD)/l2_16way/l2t16_fpga.log || exit 1; \
+		$(IVERILOG) -g2005 -DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT \
+			-I $(BUILD)/l2_16way -I $(ROOT)/design/sys/iop/include \
+			-s tb_t1mem_l2d -o $(BUILD)/l2_16way/tb_l2d16_ref.vvp \
+			$(ROOT)/port/tb/t1mem/tb_t1mem_l2d.v \
+			$(ROOT)/design/sys/iop/srams/rtl/bw_r_l2d.v \
+			$(ROOT)/design/sys/iop/srams/rtl/t1mem_l2d_core.v || exit 1; \
+		$(VVP) $(BUILD)/l2_16way/tb_l2d16_ref.vvp \
+			> $(BUILD)/l2_16way/l2d16_ref.log 2>&1 || exit 1; \
+		$(IVERILOG) -g2005 -DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT \
+			-I $(BUILD)/l2_16way -I $(ROOT)/design/sys/iop/include \
+			-s tb_t1mem_l2d -o $(BUILD)/l2_16way/tb_l2d16_fpga.vvp \
+			$(ROOT)/port/tb/t1mem/tb_t1mem_l2d.v \
+			$(ROOT)/design/sys/iop/srams/rtl/bw_r_l2d.v \
+			$(ROOT)/port/fpga/mem/t1mem_l2d_core_fpga.v || exit 1; \
+		$(VVP) $(BUILD)/l2_16way/tb_l2d16_fpga.vvp \
+			> $(BUILD)/l2_16way/l2d16_fpga.log 2>&1 || exit 1; \
+		cmp -s $(ROOT)/port/tb/t1mem/golden/l2d.golden \
+			$(BUILD)/l2_16way/l2d16_ref.log || exit 1; \
+		$(PYTHON) $(ROOT)/port/fpga/mem/autodiff_cmp.py \
+			$(BUILD)/l2_16way/l2d16_ref.log \
+			$(BUILD)/l2_16way/l2d16_fpga.log \
+			$(ROOT)/port/fpga/mem/spec_l2d.txt l2d \
+			> $(BUILD)/l2_16way/l2d16.diff.log 2>&1 || exit 1; \
+		echo "L2 16-WAY UNIT PASS (l2t 16 ways/8 subbanks behavioral+FPGA; l2d 16-bit ref==12 golden, FPGA spec PASS)"; \
+	} > $(BUILD)/l2_16way_unit.log 2>&1 || \
+		{ cat $(BUILD)/l2_16way_unit.log; exit 1; }
+	@cat $(BUILD)/l2_16way_unit.log
+	@grep -q "L2 16-WAY UNIT PASS" $(BUILD)/l2_16way_unit.log
 
 $(BUILD)/tb_vis2_unit.vvp: $(ROOT)/port/rtl/t1_vis2_int.v \
 		$(ROOT)/port/rtl/t1_vis2_decode.v $(ROOT)/port/tb/tb_vis2_unit.v

@@ -1,23 +1,23 @@
 `include "t1_l2_geometry.vh"
 // ========== Copyright Header Begin ==========================================
-// 
+//
 // OpenSPARC T1 Processor File: bw_r_l2t.v
 // Copyright (c) 2006 Sun Microsystems, Inc.  All Rights Reserved.
 // DO NOT ALTER OR REMOVE COPYRIGHT NOTICES.
-// 
+//
 // The above named program is free software; you can redistribute it and/or
 // modify it under the terms of the GNU General Public
 // License version 2 as published by the Free Software Foundation.
-// 
-// The above named program is distributed in the hope that it will be 
+//
+// The above named program is distributed in the hope that it will be
 // useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
 // General Public License for more details.
-// 
+//
 // You should have received a copy of the GNU General Public
 // License along with this work; if not, write to the Free Software
 // Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-// 
+//
 // ========== Copyright Header End ============================================
 ////////////////////////////////////////////////////////////////////////
 // Local header file includes / local define
@@ -33,14 +33,17 @@
 // branches kept as-is (DEFINE_0IN/FPGA_SYN* absent in this file).
 module t1mem_l2t_core( /*AUTOARG*/
    // Outputs
-   so, l2t_fuse_repair_value, l2t_fuse_repair_en, way_sel, way_sel_1, 
-   tag_way0, tag_way1, tag_way2, tag_way3, tag_way4, tag_way5, 
-   tag_way6, tag_way7, tag_way8, tag_way9, tag_way10, tag_way11, 
+   so, l2t_fuse_repair_value, l2t_fuse_repair_en, way_sel, way_sel_1,
+   tag_way0, tag_way1, tag_way2, tag_way3, tag_way4, tag_way5,
+   tag_way6, tag_way7, tag_way8, tag_way9, tag_way10, tag_way11,
+`ifdef L2_GEOM_PRESET_TARGET
+   tag_way12, tag_way13, tag_way14, tag_way15,
+`endif
    // Inputs
-   index, bist_index, rd_en, bist_rd_en, way, bist_way, wr_en, 
-   bist_wr_en, wrdata0, bist_wrdata0, wrdata1, bist_wrdata1, 
-   lkup_tag_d1, rclk, fuse_l2t_wren, fuse_l2t_rid, 
-   fuse_l2t_repair_value, fuse_l2t_repair_en, efc_sctag_fuse_clk1, 
+   index, bist_index, rd_en, bist_rd_en, way, bist_way, wr_en,
+   bist_wr_en, wrdata0, bist_wrdata0, wrdata1, bist_wrdata1,
+   lkup_tag_d1, rclk, fuse_l2t_wren, fuse_l2t_rid,
+   fuse_l2t_repair_value, fuse_l2t_repair_en, efc_sctag_fuse_clk1,
    rst_tri_en, si, se, arst_l, sehold
    );
 
@@ -73,7 +76,7 @@ input		rclk;
 
 input          fuse_l2t_wren;          //redundancy reg wr enable, qualified
 input [5:0]    fuse_l2t_rid;           //redundancy register id <5:2> == subbank, <1:0> determines row/col red.
-input [6:0]    fuse_l2t_repair_value;  //data in for redundancy register  
+input [6:0]    fuse_l2t_repair_value;  //data in for redundancy register
 input [1:0]    fuse_l2t_repair_en;     //enable bits to turn on redundancy
 input	       efc_sctag_fuse_clk1;
 
@@ -104,6 +107,12 @@ output	[27:0] tag_way8;
 output	[27:0] tag_way9;
 output	[27:0] tag_way10;
 output	[27:0] tag_way11;
+`ifdef L2_GEOM_PRESET_TARGET
+output	[27:0] tag_way12;
+output	[27:0] tag_way13;
+output	[27:0] tag_way14;
+output	[27:0] tag_way15;
+`endif
 
 reg	[27:0]	wrdata0_d1_l, wrdata1_d1_l ;
 wire	[`L2_WAY_HI:0]	gbl_red_bank_id;
@@ -115,6 +124,8 @@ wire	[6:0]	red_reg_q_01, red_reg_q_23;
 wire	[1:0]	red_reg_enq_ab, red_reg_enq_89, red_reg_enq_67, red_reg_enq_45 ;
 wire	[1:0]	red_reg_enq_01, red_reg_enq_23;
 wire	[`L2_TAG_SUBBANKS-1:0]	wr_en_subbank;
+wire	[6:0]	red_reg_q_cd, red_reg_q_ef;
+wire	[1:0]	red_reg_enq_cd, red_reg_enq_ef;
 wire	[27:0]	tag_wrdata0_px2, tag_wrdata1_px2 ;
 
 assign  tag_wrdata0_px2 = ( bist_wr_en ) ?  { bist_wrdata0[3:0],
@@ -133,26 +144,13 @@ always	@(posedge rclk) begin
 `else
 //----- PURELY FOR VERIFICATION -----------------------
 	if(wr_en) begin
-		case(way)
-			12'b000000000001: ;
-			12'b000000000010: ;
-			12'b000000000100: ;
-			12'b000000001000: ;
-			12'b000000010000: ;
-			12'b000000100000: ;
-			12'b000001000000: ;
-			12'b000010000000: ;
-			12'b000100000000: ;
-			12'b001000000000: ;
-			12'b010000000000: ;
-			12'b100000000000: ;
-			default:
+		if (!(|way) || |(way & (way - {{(`L2_WAYS-1){1'b0}},1'b1}))) begin
 			`ifdef MODELSIM
 				$display("L2_TAG_ERR"," way select error %h ", way[`L2_WAY_HI:0]);
 			`else
 				$display("ERROR: L2_TAG_ERR:  way select error %h " , way[`L2_WAY_HI:0]);
-			`endif	
-		endcase
+			`endif
+		end
 	end // of if
 //----- PURELY FOR VERIFICATION -----------------------
 `endif
@@ -172,6 +170,12 @@ assign gbl_red_bank_id[8] = ( fuse_l2t_rid[5:2] == 4'd8) ;
 assign gbl_red_bank_id[9] = ( fuse_l2t_rid[5:2] == 4'd9) ;
 assign gbl_red_bank_id[10] = ( fuse_l2t_rid[5:2] == 4'd10) ;
 assign gbl_red_bank_id[11] = ( fuse_l2t_rid[5:2] == 4'd11) ;
+`ifdef L2_GEOM_PRESET_TARGET
+assign gbl_red_bank_id[12] = ( fuse_l2t_rid[5:2] == 4'd12) ;
+assign gbl_red_bank_id[13] = ( fuse_l2t_rid[5:2] == 4'd13) ;
+assign gbl_red_bank_id[14] = ( fuse_l2t_rid[5:2] == 4'd14) ;
+assign gbl_red_bank_id[15] = ( fuse_l2t_rid[5:2] == 4'd15) ;
+`endif
 
 
 //assign	wr_en_subbank[0] = fuse_l2t_wren & ( |(gbl_red_bank_id[1:0]) );
@@ -189,77 +193,42 @@ assign  wr_en_subbank[2] = fuse_l2t_wren;
 assign  wr_en_subbank[3] = fuse_l2t_wren;
 assign  wr_en_subbank[4] = fuse_l2t_wren;
 assign  wr_en_subbank[5] = fuse_l2t_wren;
+`ifdef L2_GEOM_PRESET_TARGET
+assign  wr_en_subbank[6] = fuse_l2t_wren;
+assign  wr_en_subbank[7] = fuse_l2t_wren;
+`endif
 // JC modified begin
 
 
 
-always  @(/*AUTOSENSE*/gbl_red_bank_id or red_reg_enq_01
-          or red_reg_enq_23 or red_reg_enq_45 or red_reg_enq_67
-          or red_reg_enq_89 or red_reg_enq_ab or red_reg_q_01
-          or red_reg_q_23 or red_reg_q_45 or red_reg_q_67
-          or red_reg_q_89 or red_reg_q_ab)begin
-
-  	case(gbl_red_bank_id)
-
-	12'b000000000001: begin
-		{ l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
-		{ red_reg_enq_01[1:0], red_reg_q_01[6:0] } 	 ;
-	end
-	12'b000000000010: begin
-		{ l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
-		{ red_reg_enq_01[1:0], red_reg_q_01[6:0] } 	 ;
-	end
-	12'b000000000100: begin
-		{ l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
-		{ red_reg_enq_23[1:0], red_reg_q_23[6:0] } 	 ;
-	end
-	12'b000000001000: begin
-		{ l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
-		{ red_reg_enq_23[1:0], red_reg_q_23[6:0] } 	 ;
-	end
-	12'b000000010000: begin
-		{ l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
-		{ red_reg_enq_45[1:0], red_reg_q_45[6:0] } 	 ;
-	end
-	12'b000000100000: begin
-		{ l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
-		{ red_reg_enq_45[1:0], red_reg_q_45[6:0] } 	 ;
-	end
-	12'b000001000000: begin
-		{ l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
-		{ red_reg_enq_67[1:0], red_reg_q_67[6:0] } 	 ;
-	end
-	12'b000010000000: begin
-		{ l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
-		{ red_reg_enq_67[1:0], red_reg_q_67[6:0] } 	 ;
-	end
-	12'b000100000000: begin
-		{ l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
-		{ red_reg_enq_89[1:0], red_reg_q_89[6:0] } 	 ;
-	end
-	12'b001000000000: begin
-		{ l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
-		{ red_reg_enq_89[1:0], red_reg_q_89[6:0] } 	 ;
-	end
-	12'b010000000000: begin
-		{ l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
-		{ red_reg_enq_ab[1:0], red_reg_q_ab[6:0] } 	 ;
-	end
-	12'b100000000000: begin
-		{ l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
-		{ red_reg_enq_ab[1:0], red_reg_q_ab[6:0] } 	 ;
-	end
-
-        default: begin
-// JC added begin
-// remove implicit latch.
-                { l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} = 9'b0;
-// JCadded end
-
-		 end
-
-	endcase
-
+always @(*) begin
+  {l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} = 9'b0;
+  if (gbl_red_bank_id[0] | gbl_red_bank_id[1])
+    {l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
+      {red_reg_enq_01[1:0], red_reg_q_01[6:0]};
+  else if (gbl_red_bank_id[2] | gbl_red_bank_id[3])
+    {l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
+      {red_reg_enq_23[1:0], red_reg_q_23[6:0]};
+  else if (gbl_red_bank_id[4] | gbl_red_bank_id[5])
+    {l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
+      {red_reg_enq_45[1:0], red_reg_q_45[6:0]};
+  else if (gbl_red_bank_id[6] | gbl_red_bank_id[7])
+    {l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
+      {red_reg_enq_67[1:0], red_reg_q_67[6:0]};
+  else if (gbl_red_bank_id[8] | gbl_red_bank_id[9])
+    {l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
+      {red_reg_enq_89[1:0], red_reg_q_89[6:0]};
+  else if (gbl_red_bank_id[10] | gbl_red_bank_id[11])
+    {l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
+      {red_reg_enq_ab[1:0], red_reg_q_ab[6:0]};
+`ifdef L2_GEOM_PRESET_TARGET
+  else if (gbl_red_bank_id[12] | gbl_red_bank_id[13])
+    {l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
+      {red_reg_enq_cd[1:0], red_reg_q_cd[6:0]};
+  else if (gbl_red_bank_id[14] | gbl_red_bank_id[15])
+    {l2t_fuse_repair_en[1:0], l2t_fuse_repair_value[6:0]} =
+      {red_reg_enq_ef[1:0], red_reg_q_ef[6:0]};
+`endif
 end
 
 /* bw_r_l2t_subbank 	AUTO_TEMPLATE	 (
@@ -645,7 +614,76 @@ end
                                   .fclk1(efc_sctag_fuse_clk1),   // Templated
                                   .gbl_red_bank_id_top(gbl_red_bank_id[10]), // Templated
                                   .gbl_red_bank_id_bottom(gbl_red_bank_id[11]), // Templated
-                                  .gbl_red_wr_en(wr_en_subbank[5])); // Templated
+                                  .gbl_red_wr_en(wr_en_subbank[5]));
+`ifdef L2_GEOM_PRESET_TARGET
+ bw_r_l2t_subbank 	subbankcd(/*AUTOINST*/
+                              // Outputs
+                              .sout     (),
+                              .wayselect0(way_sel[12]),
+                              .wayselect1(way_sel[13]),
+                              .tag_way0 (tag_way12[27:0]),
+                              .tag_way1 (tag_way13[27:0]),
+                              .red_reg_q_array2(red_reg_q_cd[6:0]),
+                              .red_reg_enq_array2(red_reg_enq_cd[1:0]),
+                              // Inputs
+                              .index    (index[9:0]),
+                              .bist_index(bist_index[9:0]),
+                              .wr_en    (wr_en),
+                              .bist_wr_en(bist_wr_en),
+                              .rd_en    (rd_en),
+                              .bist_rd_en(bist_rd_en),
+                              .way      (way[13:12]),
+                              .bist_way (bist_way[13:12]),
+                              .wd_b_l   (wrdata0_d1_l[27:0]),
+                              .lkuptag  (lkup_tag_d1[27:1]),
+                              .rclk     (rclk),
+                              .sehold   (sehold),
+                              .se       (se),
+                              .sin      (),
+                              .rst_tri_en(rst_tri_en),
+                              .arst_l   (arst_l),
+                              .gbl_red_rid(fuse_l2t_rid[1:0]),
+                              .gbl_red_reg_en(fuse_l2t_repair_en[1:0]),
+                              .gbl_red_reg_d(fuse_l2t_repair_value[6:0]),
+                              .fclk1    (efc_sctag_fuse_clk1),
+                              .gbl_red_bank_id_top(gbl_red_bank_id[12]),
+                              .gbl_red_bank_id_bottom(gbl_red_bank_id[13]),
+                              .gbl_red_wr_en(wr_en_subbank[6]));
+ bw_r_l2t_subbank 	subbankef(/*AUTOINST*/
+                              // Outputs
+                              .sout     (),
+                              .wayselect0(way_sel[14]),
+                              .wayselect1(way_sel[15]),
+                              .tag_way0 (tag_way14[27:0]),
+                              .tag_way1 (tag_way15[27:0]),
+                              .red_reg_q_array2(red_reg_q_ef[6:0]),
+                              .red_reg_enq_array2(red_reg_enq_ef[1:0]),
+                              // Inputs
+                              .index    (index[9:0]),
+                              .bist_index(bist_index[9:0]),
+                              .wr_en    (wr_en),
+                              .bist_wr_en(bist_wr_en),
+                              .rd_en    (rd_en),
+                              .bist_rd_en(bist_rd_en),
+                              .way      (way[15:14]),
+                              .bist_way (bist_way[15:14]),
+                              .wd_b_l   (wrdata1_d1_l[27:0]),
+                              .lkuptag  (lkup_tag_d1[27:1]),
+                              .rclk     (rclk),
+                              .sehold   (sehold),
+                              .se       (se),
+                              .sin      (),
+                              .rst_tri_en(rst_tri_en),
+                              .arst_l   (arst_l),
+                              .gbl_red_rid(fuse_l2t_rid[1:0]),
+                              .gbl_red_reg_en(fuse_l2t_repair_en[1:0]),
+                              .gbl_red_reg_d(fuse_l2t_repair_value[6:0]),
+                              .fclk1    (efc_sctag_fuse_clk1),
+                              .gbl_red_bank_id_top(gbl_red_bank_id[14]),
+                              .gbl_red_bank_id_bottom(gbl_red_bank_id[15]),
+                              .gbl_red_wr_en(wr_en_subbank[7]));
+`endif
+ // Templated
 
 
 endmodule
@@ -656,12 +694,12 @@ endmodule
 
 module	bw_r_l2t_subbank(/*AUTOARG*/
    // Outputs
-   sout, wayselect0, wayselect1, tag_way0, tag_way1, 
-   red_reg_q_array2, red_reg_enq_array2, 
+   sout, wayselect0, wayselect1, tag_way0, tag_way1,
+   red_reg_q_array2, red_reg_enq_array2,
    // Inputs
-   index, bist_index, wr_en, bist_wr_en, rd_en, bist_rd_en, way, 
-   bist_way, wd_b_l, lkuptag, rclk, sehold, se, sin, rst_tri_en, 
-   arst_l, gbl_red_rid, gbl_red_reg_en, gbl_red_reg_d, fclk1, 
+   index, bist_index, wr_en, bist_wr_en, rd_en, bist_rd_en, way,
+   bist_way, wd_b_l, lkuptag, rclk, sehold, se, sin, rst_tri_en,
+   arst_l, gbl_red_rid, gbl_red_reg_en, gbl_red_reg_d, fclk1,
    gbl_red_bank_id_top, gbl_red_bank_id_bottom, gbl_red_wr_en
    );
 
@@ -727,13 +765,13 @@ output	[1:0]	red_reg_enq_array2;
 // !!! Taken out ssclk !!!
 
 // !!! Registering all tag outputs including wayselect as it is how implemented in design !!!
-wire		temp_wayselect0; //Registering wayselect signal 
+wire		temp_wayselect0; //Registering wayselect signal
 wire		temp_wayselect1; //Registering wayselect signal
 
 reg		wayselect0; // Registering wayselect signal
 reg		wayselect1; // Registering wayselect signal
 
-reg	[27:0]	temp_tag_way0 ; // Registering tag read out data 
+reg	[27:0]	temp_tag_way0 ; // Registering tag read out data
 `ifdef RTL_L2_POR_INIT
 // Simulation-only POR clear of the registered tag-read outputs, same reason
 // as the arrays above: without it the first L2 access sees X in the way
@@ -750,7 +788,7 @@ end
 reg	[27:0]	temp_tag_way1 ; // Registering tag read out data
 // !!! Registering all tag outputs including wayselect as it is how implemented in design !!!
 
-reg	[9:0]	index_d1; 
+reg	[9:0]	index_d1;
 reg	[1:0]	way_d1;
 reg		wren_d1, rden_d1 ;
 reg             [27:0]  way0[1023:0] ;
@@ -815,7 +853,7 @@ always	@(posedge fclk1 or arst_l ) begin
 		rid_subbank1_reg2 = 9'b0 ;
 		rid_subbank1_reg3 = 9'b0 ;
 	end
-	
+
 	 else if(gbl_red_wr_en) begin
                 case(red_reg)
 
@@ -886,7 +924,7 @@ always	@(posedge rclk) begin
 		( bist_wr_en | bist_rd_en ) ? bist_way : way ;
 	wren_d1 <= 	( sehold)? wren_d1 :
 		( bist_wr_en | wr_en ) ;
-	rden_d1 <= 	( sehold)? rden_d1 :  
+	rden_d1 <= 	( sehold)? rden_d1 :
 		( bist_rd_en | rd_en );
 
 end
@@ -901,12 +939,12 @@ end
 // !!! Flopping output signals !!!
 
 ////////////////////////////////
-// COMPARE OPERATION 
+// COMPARE OPERATION
 ////////////////////////////////
 
 // !!! Also, we are gating wayselect with rd_en so, in other cycles (write or no op)
 // all wayselect signals are miss. !!!
- 
+
 assign	temp_wayselect0 = (rden_d1) ? ( lkuptag == temp_tag_way0[27:1] ) : 0 ;
 assign	temp_wayselect1 = (rden_d1) ? ( lkuptag == temp_tag_way1[27:1] ) : 0 ;
 
@@ -921,9 +959,9 @@ always	@( /*AUTOSENSE*/ /*memory or*/ index_d1 or rden_d1
 	if(wren_d1==1'bx) begin
 		`ifdef MODELSIM
 		       $display("L2_TAG_ERR"," wr en error %b ", wren_d1);
-		`else	   
+		`else
                $display("ERROR: L2_TAG_ERR:  wr en error %b " , wren_d1);
-		`endif	   
+		`endif
         end
 `endif
 
@@ -936,9 +974,9 @@ always	@( /*AUTOSENSE*/ /*memory or*/ index_d1 or rden_d1
          if(index_d1==10'bx) begin
 		`ifdef MODELSIM
                 $display("L2_TAG_ERR"," index error %h ", index_d1[9:0]);
-		`else		
+		`else
                 $display("ERROR: L2_TAG_ERR:  index error %h " , index_d1[9:0]);
-		`endif		
+		`endif
          end
 //----- PURELY FOR VERIFICATION -----------------------
 `endif
@@ -964,7 +1002,7 @@ always	@( /*AUTOSENSE*/ /*memory or*/ index_d1 or rden_d1
 end
 
 ////////////////////////////////
-// WRITE OPERATION 
+// WRITE OPERATION
 ////////////////////////////////
 always	@(negedge rclk ) begin
         if( wren_d1 & ~rst_tri_en) begin
@@ -973,15 +1011,15 @@ always	@(negedge rclk ) begin
 `else
 //----- PURELY FOR VERIFICATION -----------------------
           if(index_d1==10'bx) begin
-		`ifdef MODELSIM  
+		`ifdef MODELSIM
                 $display("L2_TAG_ERR"," index error %h ", index_d1[9:0]);
 		`else
                 $display("ERROR: L2_TAG_ERR:  index error %h " , index_d1[9:0]);
-		`endif		
+		`endif
           end
 //----- PURELY FOR VERIFICATION -----------------------
 `endif
-	       
+
 // !!! When Tag is in write or no-op cycles, all output will be "0" since SAs are precharged !!!
 
                 temp_tag_way0 = 0;
@@ -995,7 +1033,7 @@ always	@(negedge rclk ) begin
                                 way1[index_d1] = ~wd_b_l;
 			  end
 
-		default: ; 
+		default: ;
                 endcase
    	 end
 end
