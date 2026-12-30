@@ -1,10 +1,10 @@
 # L2 12-way / 3 MiB → 16-way / 4 MiB structural design (start)
 
-Status: **design started, golden 12-way baseline intentionally preserved**.
+Status: **D0/D1a complete (12-way geometry generator + default header), golden 12-way baseline preserved**.
 This document is the lane-D structural design note and the source-anchor
-manifest behind `port/scripts/l2_geometry_audit.py`.  No baseline RTL is
-replaced in this pass; the audit proves the current anchors before a
-parameterized generator is introduced.
+manifest behind `port/scripts/l2_geometry_audit.py` / `gen_l2_geometry.py`.
+No baseline RTL geometry is replaced yet; D1a generates and validates the
+12-way default header while D1b RTL way-width macro migration is next.
 
 ## 1. Baseline and target geometry
 
@@ -127,11 +127,24 @@ parameterization work, so the 12-way golden baseline cannot drift silently.
 
 1. **Stage D0 (this pass)**: manifest + audit script + this design note;
    no RTL change.  Gate: `python3 port/scripts/l2_geometry_audit.py` PASS.
-2. **Stage D1 (parameterized generator)**: introduce
-   `L2_WAYS`/`L2_SETS` macros with default 12; mechanically generate
-   way-loop/port widths for tag subbanks, data slices, LRU groups and
-   MBIST; keep all 12-way goldens bit-identical.  Gate:
-   `sram-autodiff` 18/18 unchanged and `l2-geometry-audit` PASS.
+2. **Stage D1 (parameterized generator / default 12-way config)**:
+   * D1a (done this pass): `port/scripts/gen_l2_geometry.py` reads
+     `port/l2_geometry.json` and emits `port/rtl/t1_l2_geometry.vh`
+     (default `baseline` 12-way presets: `L2_WAYS=12`, `L2_TAG_SUBBANKS=6`,
+     `L2_DATA_SLICES=3`, `L2_LRU_GROUPS=4`, `L2_LRU_GROUP_WAYS=3`,
+     `L2_SIZE_BYTES=3145728`) and an on-demand target 16-way header
+     (`L2_WAYS=16`, 8 tag subbanks, 4 data slices, 4x4 LRU groups).
+     `--check` proves the committed baseline header is byte-identical to
+     generator output; `l2_geometry_audit.py` checks header macros against
+     the manifest; `l2-geometry-audit` runs both passes.  The existing
+     12-way behavioral/FPGA L2T/L2D goldens remain bit-identical:
+     `bash port/fpga/mem/run_autodiff.sh l2t l2d` PASS (2/2 types).
+   * D1b (next): migrate the way-width/subbank/slice instantiation loops in
+     `t1mem_l2t_core`, `scdata_subbank`, `sctag*` and MBIST to consume the
+     generated `L2_*` macros under default 12, keeping all goldens
+     bit-identical before enabling the 16-way header in D2.  Gate:
+     `sram-autodiff` 18/18 unchanged, `l2-geometry-audit` PASS, and a
+     `L2_WAYS=16` elaboration check.
 3. **Stage D2 (16-way simulation)**: build `L2_WAYS=16` behavioral + FPGA
    models; extend `tb_t1mem_l2t`/`tb_t1mem_l2d` to 16 ways; run
    unit/autodiff tests and a 17-alias eviction diagnostic.  Gate:

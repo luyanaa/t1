@@ -1352,8 +1352,17 @@ M. Post-P0/P1 enhancement phase (round 49 start):
          `tsb-tlu-bridge-formal` (depth 12) proves descriptor support
          gating, fallback, ready/descriptor handshake, unsupported
          descriptor no-walk, and accepted-descriptor address matching.
-       * [ ] C1 bounded fairness/starvation closure for per-thread pending
-         competition plus trap suppression/auto-retry design decision.
+       * [x] C1 bounded fairness/starvation closure contract and stress:
+         `tb_tsb_tlu_unit.v` adds a 4-thread D-side contention case
+         (threads 1..3 miss while thread 0 walks; pending mask 0xE stays
+         sticky across unrelated completion and each thread's acceptance
+         clears only its own bit; all four complete within <=4 accepted
+         walks; per-thread miss/hit counters 0x01010101; output
+         `TSB PENDING FAIR PASS`).  Decision: hardware keeps sticky
+         per-thread pending bits and software trap retry stays
+         authoritative; OS-independent hard fairness is not claimed, and
+         trap suppression/hardware auto-retry is explicitly deferred
+         (not added here) because it changes trap architecture.
        * [ ] C2 shared core PCX/CPX request/response queue mux and
          multi-walker evaluation (single global walker remains for now).
    - L2 12-way / 3 MiB -> 16-way / 4 MiB structural design (D) started:
@@ -1366,8 +1375,19 @@ M. Post-P0/P1 enhancement phase (round 49 start):
          MBIST 12-way control; target 4 x 1024 x 16 x 64 B = 4 MiB,
          8x2-way tag subbanks, 4x4-way data slices, 16-bit vectors,
          4x4-way quads.  Golden 12-way RTL untouched.
-       * [ ] D1 parameterized `L2_WAYS`/`L2_SETS` generator with default
-         12 reproducing all goldens bit-exact.
+       * [x] D1a geometry-config generator behind default 12-way preset:
+         `port/scripts/gen_l2_geometry.py` emits the committed default
+         `port/rtl/t1_l2_geometry.vh` (`L2_WAYS=12`, 6 tag subbanks, 3
+         data slices, 4x3 LRU, 3 MiB), verifies `--check` byte-exactness,
+         and emits a target 16-way header (`L2_WAYS=16`, 8 subbanks, 4
+         data slices, 4x4 LRU, 4 MiB); `l2-geometry-audit` validates
+         header macros + RTL anchors, and `run_autodiff.sh` 12-way
+         goldens remain bit-identical (l2t 25 expected/0 unexpected, l2d
+         11/0, full 18/18 PASS).  No baseline RTL geometry was replaced
+         yet.
+       * [ ] D1b migrate hard-coded way widths/subanks/data slices/sctag/
+         MBIST to consume generated `L2_*` macros under default 12,
+         preserving all goldens bit-exact before enabling 16-way D2.
        * [ ] D2 16-way unit/autodiff simulation + 17-alias eviction diag.
        * [ ] D3 16-way SoC lint/sim/synth/timing-signoff and board
          candidate decision (keep R45 baseline until then).
@@ -1379,8 +1399,14 @@ M. Post-P0/P1 enhancement phase (round 49 start):
          (`make -C port vis2-unit`).  Kept independent of the shared
          FPU pipeline/FPU concurrency anomaly; plan in
          `port/VIS2_PLAN.md`.
-       * [ ] G1 decode/GSR/EXU-FFU integration + illegal-VIS2 trap and
-         pipeline/retire tests (after G0 signoff; does not block A/B/E).
+       * [x] G1a standalone decode classification module
+         `port/rtl/t1_vis2_decode.v` for the G0 subset: EDGE/ARRAY/BMASK
+         EXU-int register class, BSHUFFLE FP-reg class, GSR mask/CC effect
+         flags; `tb_vis2_unit.v` exhaustive 0..511 OPF sweep has 17 legal
+         /495 illegal and 579 checks PASS matching `t1_vis2_int.supported`.
+       * [ ] G1b wire decode/GSR/EXU-FFU execution into core pipeline +
+         illegal-VIS2 trap and pipeline/retire tests (after G1a signoff;
+         does not block A/B/E, default images unchanged).
        * [ ] G2 full-core VIS2 subset diagnostics and removal of the
          subset build flag once validated.
    - [ ] A I$ 4->8 way, B DTLB 64->128 entry, E L2 4->8 bank remain

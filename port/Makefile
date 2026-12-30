@@ -1522,12 +1522,22 @@ tsb-tlu-bridge-formal:
 # Post-P0/P1 enhancement lanes: D geometry audit + G VIS2.0 helper
 # ---------------------------------------------------------------
 l2-geometry-audit:
-	$(PYTHON) $(ROOT)/port/scripts/l2_geometry_audit.py | tee $(BUILD)/l2_geometry_audit.log
+	@{ \
+		$(PYTHON) $(ROOT)/port/scripts/gen_l2_geometry.py --preset baseline --check || exit 1; \
+		$(PYTHON) $(ROOT)/port/scripts/gen_l2_geometry.py --preset target \
+			-o $(BUILD)/t1_l2_geometry_16way.vh || exit 1; \
+		grep -q '`define L2_WAYS 16' $(BUILD)/t1_l2_geometry_16way.vh || exit 1; \
+		$(PYTHON) $(ROOT)/port/scripts/l2_geometry_audit.py || exit 1; \
+	} > $(BUILD)/l2_geometry_audit.log 2>&1 || \
+		{ cat $(BUILD)/l2_geometry_audit.log; exit 1; }
+	@cat $(BUILD)/l2_geometry_audit.log
 	@grep -q "L2 GEOMETRY AUDIT PASS" $(BUILD)/l2_geometry_audit.log
 
-$(BUILD)/tb_vis2_unit.vvp: $(ROOT)/port/rtl/t1_vis2_int.v $(ROOT)/port/tb/tb_vis2_unit.v
+$(BUILD)/tb_vis2_unit.vvp: $(ROOT)/port/rtl/t1_vis2_int.v \
+		$(ROOT)/port/rtl/t1_vis2_decode.v $(ROOT)/port/tb/tb_vis2_unit.v
 	$(IVERILOG) -g2005 -s tb_vis2_unit -o $@ \
-		$(ROOT)/port/rtl/t1_vis2_int.v $(ROOT)/port/tb/tb_vis2_unit.v
+		$(ROOT)/port/rtl/t1_vis2_int.v $(ROOT)/port/rtl/t1_vis2_decode.v \
+		$(ROOT)/port/tb/tb_vis2_unit.v
 vis2-unit: $(BUILD)/tb_vis2_unit.vvp
 	cd $(ROOT) && $(VVP) $(BUILD)/tb_vis2_unit.vvp \
 		> $(BUILD)/vis2_unit.log 2>&1 || \

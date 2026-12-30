@@ -68,6 +68,35 @@ def main():
     require("target capacity (MiB)", t_size, t["size_mib"], errors)
     require("target ways", t["ways_per_bank"], 16, errors)
 
+    print("L2 geometry generated default header:")
+    hdr = os.path.join(ROOT, "port/rtl/t1_l2_geometry.vh")
+    try:
+        with open(hdr) as f:
+            htxt = f.read()
+    except OSError:
+        htxt = ""
+    def hv(name):
+        m = re.search(r"`define\s+" + re.escape(name) + r"\s+(\S+)", htxt)
+        if not m:
+            return None
+        v = m.group(1)
+        return int(v) if re.match(r"^[0-9]+$", v) else v
+    require("header L2_BANKS", hv("L2_BANKS"), b["banks"], errors)
+    require("header L2_SETS", hv("L2_SETS"), b["sets"], errors)
+    require("header L2_WAYS (default 12)", hv("L2_WAYS"),
+            b["ways_per_bank"], errors)
+    require("header L2_TAG_SUBBANKS",
+            hv("L2_TAG_SUBBANKS"),
+            b["ways_per_bank"] // b["l2t_ways_per_subbank"], errors)
+    require("header L2_DATA_SLICES",
+            hv("L2_DATA_SLICES"),
+            b["ways_per_bank"] // b["l2d_ways_per_core"], errors)
+    require("header L2_LRU_GROUP_WAYS", hv("L2_LRU_GROUP_WAYS"),
+            b["ways_per_evict_group"], errors)
+    require("header L2_SIZE_BYTES", hv("L2_SIZE_BYTES"),
+            b["banks"] * b["sets"] * b["ways_per_bank"] * b["line_bytes"],
+            errors)
+
     print("L2 geometry baseline anchors:")
     l2t_beh = read_src("design/sys/iop/srams/rtl/t1mem_l2t_core.v")
     l2t_fpga = read_src("port/fpga/mem/t1mem_l2t_core_fpga.v")

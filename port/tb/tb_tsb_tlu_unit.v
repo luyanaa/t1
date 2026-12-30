@@ -245,6 +245,23 @@ module tb_tsb_tlu_unit;
       end
    endtask
 
+   // One-cycle miss pulse used to mark a pending thread while busy; no
+   // wait for acceptance (the walker is expected to be busy).
+   task pulse_dmiss_while_busy;
+      input [1:0] tid;
+      begin
+         @(negedge clk);
+         dmmu_miss_g = 1'b1;
+         dmmu_va_g = va1;
+         dmmu_tid_g = tid;
+         dmmu_real_g = 1'b0;
+         @(posedge clk);
+         @(negedge clk);
+         dmmu_miss_g = 1'b0;
+         @(posedge clk);
+      end
+   endtask
+
    task wait_fill;
       integer t;
       begin
@@ -794,6 +811,59 @@ module tb_tsb_tlu_unit;
       if (tsb_status[127:96] !== 32'h0000_0101 ||
           tsb_status[159:128] !== 32'h0000_0101)
          fail("simultaneous D/I: per-thread miss/hit counters wrong");
+
+      // -----------------------------------------------------------------
+      // C1 bounded pending fairness: 4-thread D-side contention.  Thread 0
+      // owns the initial walk; threads 1..3 miss while it is busy and must
+      // stay pending (no loss) until serviced in a bounded fair order.
+      // -----------------------------------------------------------------
+      reset_dut();
+      exp_base16 = {27'h0001234, 9'b0};
+      mra_write(4'b0000, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      mra_write(4'b0100, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      mra_write(4'b1000, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      mra_write(4'b1100, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      send_dmiss(va1, ctxt1, 2'd0);
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      pulse_dmiss_while_busy(2'd1);
+      pulse_dmiss_while_busy(2'd2);
+      pulse_dmiss_while_busy(2'd3);
+      if ((tsb_status[63:32] & 32'h000f_0000) !== 32'h000e_0000)
+         fail("C1 fairness: pending mask lost a thread while busy");
+      respond(tag1, mk_data(40'h00_f000_2000));
+      wait_fill();
+      accept_fill();
+      if ((tsb_status[63:32] & 32'h000f_0000) !== 32'h000e_0000)
+         fail("C1 fairness: pending mask changed after unrelated completion");
+      // Fair retry schedule: each pending thread is re-presented once in
+      // bounded order 1,2,3; each acceptance must clear only its own bit.
+      send_dmiss(va1, ctxt1, 2'd1);
+      if ((tsb_status[63:32] & 32'h000f_0000) !== 32'h000c_0000)
+         fail("C1 fairness: thread1 acceptance did not clear only its pending");
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      respond(tag1, mk_data(40'h00_f000_2400));
+      wait_fill();
+      accept_fill();
+      send_dmiss(va1, ctxt1, 2'd2);
+      if ((tsb_status[63:32] & 32'h000f_0000) !== 32'h0008_0000)
+         fail("C1 fairness: thread2 acceptance did not clear only its pending");
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      respond(tag1, mk_data(40'h00_f000_2800));
+      wait_fill();
+      accept_fill();
+      send_dmiss(va1, ctxt1, 2'd3);
+      if ((tsb_status[63:32] & 32'h000f_0000) !== 32'h0000_0000)
+         fail("C1 fairness: thread3 acceptance did not clear pending");
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      respond(tag1, mk_data(40'h00_f000_2c00));
+      wait_fill();
+      accept_fill();
+      if (tsb_status[127:96] !== 32'h0101_0101 ||
+          tsb_status[159:128] !== 32'h0101_0101 ||
+          tsb_status[191:160] !== 32'h0000_0000 ||
+          tsb_status[223:192] !== 32'h0000_0000)
+         fail("C1 fairness: per-thread miss/hit/fallback/cancel counters wrong");
+      $display("TSB PENDING FAIR PASS: 4-thread pending service bounded<=4 completions, no pending loss");
 
       if (errors == 0)
          $display("TSB TLU UNIT PASS: MRA shadow + D/I miss + split/ps1 + pgsz fallback + per-thread epoch cancel + fill/status handshake");

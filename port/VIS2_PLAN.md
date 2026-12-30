@@ -1,10 +1,11 @@
 # VIS 2.0 subset development lane (G)
 
-Status: **G0 standalone integer helper implemented and unit-tested**
-(`port/rtl/t1_vis2_int.v`, `port/tb/tb_vis2_unit.v`,
+Status: **G0 standalone integer helper + G1a decode classification
+implemented and unit-tested** (`port/rtl/t1_vis2_int.v`,
+`port/rtl/t1_vis2_decode.v`, `port/tb/tb_vis2_unit.v`,
 `make -C port vis2-unit`).  This lane is deliberately isolated from the
-open FPU-concurrency anomaly and from the baseline SoC images: it adds a
-standalone combinational block first and does not alter the shared
+open FPU-concurrency anomaly and from the baseline SoC images: it adds
+standalone combinational blocks first and does not alter the shared
 EXU/FFU/FRF pipeline.
 
 ## Scope and independence
@@ -50,7 +51,20 @@ ARRAY8/16/32 with rs2 clamp (0,1,3,5,6,63), BMASK sum + GSR mask write,
 BSHUFFLE ascending/descending lane selection, CC update on non-N vs N
 EDGE, and unsupported-OPF flags (`/tmp/opencode/DG_checks.log`).
 
-## G1 integration plan (not yet wired)
+## G1a decode module (done)
+
+`port/rtl/t1_vis2_decode.v` is the standalone G1a decode table for the G0
+subset.  It classifies every OPF into the EDGE/ARRAY/BMASK/BSHUFFLE
+classes and emits register-file/GSR/CC side-effect flags:
+EDGE/ARRAY/BMASK use integer registers (EXU path), BSHUFFLE uses FP
+registers; BMASK writes `GSR.MASK`, BSHUFFLE reads `GSR.MASK`, non-N EDGE
+forms update CC.  `make -C port vis2-unit` now runs both the G0 helper
+vectors and an exhaustive 0..511 OPF decode sweep: 17 legal OPF values
+(12 EDGE + 3 ARRAY + BMASK + BSHUFFLE), 495 illegal, decode legality
+matches `t1_vis2_int.supported` and every effect/class flag
+(`VIS2-UNIT PASS: 579 checks ...`, `/tmp/opencode/G1_vis2_decode.log`).
+
+## G1b integration plan (not yet wired)
 
 1. Decode classification in EXU/FFU control (`sparc_exu_*` /
    `sparc_ffu_ctl_visctl.v`): add VIS 2.0 OPF table alongside existing

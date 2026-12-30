@@ -361,9 +361,13 @@ the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
   win the walker, and multiple simultaneous hardware walks remain open.
   C (hardware-walker correctness closeout) is staged: C0 (fill/reset
   handshake fence, simultaneous D/I pending test, fill assertions and
-  bridge formal) is complete; C1 bounded pending fairness/starvation and
-  trap suppression/auto-retry, and C2 shared core PCX/CPX queue/mux,
-  remain open.
+  bridge formal) is complete; C1 adds a 4-thread pending service stress
+  test and records the fairness contract (sticky per-thread pending bits;
+  a fair trap-retry scheduler services each thread within <= 4 accepted
+  walk completions; hardware/OS-independent hard fairness is not claimed
+  and trap suppression/auto-retry is explicitly deferred, keeping the
+  software trap handler authoritative); C2 shared core PCX/CPX queue/mux
+  remains open.
 * Board FPGA configuration defaults `TSB_HW_EN=0`.  The previous R47
   default-seed placed-routed outlier was 15.13 MHz at the 25 MHz
   constraint, but the controlled P0 attribution/sweep (same tool/

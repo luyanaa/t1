@@ -8302,3 +8302,68 @@ G (VIS 2.0 subset independent lane, stage G0 completed):
    A/B/E enhancement items were not started; B prerequisite (TLB
    replacement semantics) is now closed by P1-1, while A/E remain queued
    behind FPGA baseline/AXI backend stability.
+
+=== ROUND 50: Enhancement lanes advanced (D1a L2 geometry config generator, C1 pending fairness closure, G1a VIS2 decode table) ===
+C1 bounded pending fairness/starvation closure (C):
+- Decision/contract recorded in `port/TODO.md` and `port/TSB_WALKER.md`:
+  hardware keeps sticky per-thread pending bits and the software trap
+  retry handler remains authoritative; a fair retry scheduler services
+  every pending thread in bounded completions.  Hardware/OS-independent
+  hard fairness is not claimed, and trap suppression/hardware
+  auto-retry is explicitly deferred (no trap architecture change in
+  this pass).
+- `port/tb/tb_tsb_tlu_unit.v` adds a 4-thread D-side contention test:
+  thread 0 owns the initial walk; threads 1..3 miss while busy; pending
+  mask 0xE stays intact across unrelated completion; re-presenting each
+  pending thread clears only its own bit; all four threads complete in
+  <=4 accepted walks with per-thread miss/hit counters `0x01010101` and
+  zero fallback/cancel.  Evidence: `make -C port tsb-tlu-unit-unit`
+  output includes `TSB PENDING FAIR PASS: 4-thread pending service
+  bounded<=4 completions, no pending loss` and the full TLU pass line
+  (`/tmp/opencode/D1C1G1_final.log`, `/tmp/opencode/C1_pending_fair.log`).
+  C2 (shared core PCX/CPX queue/mux + multi-walker evaluation) remains
+  open; single global walker remains.
+
+D1a L2 geometry generation behind default 12-way baseline:
+- New `port/scripts/gen_l2_geometry.py` reads `port/l2_geometry.json`
+  and renders compile-time geometry macros from the manifest.
+  `--preset baseline` (default) generates/checks the committed
+  `port/rtl/t1_l2_geometry.vh`: `L2_BANKS=4`, `L2_SETS=1024`,
+  `L2_WAYS=12`, `L2_TAG_SUBBANKS=6`, `L2_DATA_SLICES=3`,
+  `L2_LRU_GROUPS=4`, `L2_LRU_GROUP_WAYS=3`, `L2_SIZE_BYTES=3145728`.
+  `--check` proves the committed header is byte-identical to generator
+  output.  `--preset target` emits the 16-way header
+  (`L2_WAYS=16`, 8 tag subbanks, 4 data slices, 4x4 LRU groups,
+  4194304 bytes) without changing baseline RTL.
+- `port/scripts/l2_geometry_audit.py` now also validates the committed
+  default header macros against the manifest; `make -C port
+  l2-geometry-audit` generates the target header into the build tree
+  and passes (`L2 GEOMETRY HEADER PASS`, `L2 GEOMETRY AUDIT PASS`,
+  `/tmp/opencode/D1_audit.log`, `/tmp/opencode/D1C1G1_final.log`).
+- 12-way golden preservation evidence:
+  `bash port/fpga/mem/run_autodiff.sh l2t l2d` -> `l2t auto-diff: PASS
+  (25 expected diffs, 0 unexpected)` and `l2d auto-diff: PASS
+  (11 expected diffs, 0 unexpected)`, `autodiff overall: PASS (2/2
+  types compared)` (`/tmp/opencode/D1_autodiff_l2.log`); full suite
+  `bash port/fpga/mem/run_autodiff.sh` -> `autodiff overall: PASS
+  (18/18 types compared)` (`/tmp/opencode/D1_autodiff_all.log`).  No
+  baseline RTL was replaced; D1b (migrating hard-coded way
+  widths/subanks/slices/sctag/MBIST to consume the generated `L2_*`
+  macros while keeping default 12 bit-exact) remains next before D2.
+
+G1a VIS 2.0 decode classification (independent lane):
+- New `port/rtl/t1_vis2_decode.v` implements the standalone decode table
+  for the G0 subset: EDGE8/16/32 (+N/L/LN), ARRAY8/16/32, BMASK,
+  BSHUFFLE; outputs legal/class flags, integer vs FP register class
+  (EXU for EDGE/ARRAY/BMASK; FP for BSHUFFLE), GSR.MASK write/read
+  enables, CC update/no-CC/endian/size/array-scale flags.
+- `port/tb/tb_vis2_unit.v` now instantiates both `t1_vis2_int` and
+  `t1_vis2_decode` and sweeps all 512 OPF values: 17 legal (12 EDGE +
+  3 ARRAY + BMASK + BSHUFFLE), 495 illegal; legality matches
+  `t1_vis2_int.supported` and every class/effect flag is checked.
+  `make -C port vis2-unit` -> `VIS2-UNIT PASS: 579 checks (edge8/16/32
+  all variants, array8/16/32, bmask, bshuffle, 512-OPF decode table)`
+  (`/tmp/opencode/D1C1G1_final.log`); Yosys `proc/opt/check -assert`
+  on `t1_vis2_decode` PASS (`/tmp/opencode/G1_vis2_decode_yosys.log`).
+  G1b core EXU/FFU/GSR pipeline wiring + illegal-VIS2 trap and
+  pipeline/retire tests remain next; default R45/R47 images untouched.
