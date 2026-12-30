@@ -7,6 +7,7 @@
 `define L2_BANKS 4
 `define L2_SETS 1024
 `define L2_WAYS 12
+`define L2_WAY_HI 11
 `define L2_WAY_IDX_W 4
 `define L2_LINE_BYTES 64
 `define L2_TAG_BITS 28
@@ -16,6 +17,9 @@
 `define L2_DATA_SLICES 3
 `define L2_LRU_GROUPS 4
 `define L2_LRU_GROUP_WAYS 3
+`define L2_LRU_GROUP_HI 2
+`define L2_MBIST_WAY_LO 17
+`define L2_MBIST_CTRL_HI 28
 `define L2_SIZE_BYTES 3145728
 `define L2_SIZE_MIB 3
 `endif

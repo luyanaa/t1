@@ -1,3 +1,4 @@
+`include "t1_l2_geometry.vh"
 // ========== Copyright Header Begin ==========================================
 // 
 // OpenSPARC T1 Processor File: scdata.v
@@ -64,7 +65,7 @@ module scdata (/*AUTOARG*/
    input		sctag_scdata_rd_wr_c2;	// To rep of scdata_rep.v
    input [9:0]		sctag_scdata_set_c2;	// To rep of scdata_rep.v
    input [77:0]		sctag_scdata_stdecc_c2;	// To rep of scdata_rep.v
-   input [11:0]		sctag_scdata_way_sel_c2;// To rep of scdata_rep.v
+   input [`L2_WAY_HI:0]		sctag_scdata_way_sel_c2;// To rep of scdata_rep.v
    input [15:0]		sctag_scdata_word_en_c2;// To rep of scdata_rep.v
    // End of automatics
 
@@ -94,10 +95,10 @@ module scdata (/*AUTOARG*/
    wire [9:0]		cache_set_c3_1;		// From ctr of scdata_ctr_io.v
    wire [9:0]		cache_set_c3_2;		// From ctr of scdata_ctr_io.v
    wire [9:0]		cache_set_c3_3;		// From ctr of scdata_ctr_io.v
-   wire [11:0]		cache_way_sel_c3_0;	// From ctr of scdata_ctr_io.v
-   wire [11:0]		cache_way_sel_c3_1;	// From ctr of scdata_ctr_io.v
-   wire [11:0]		cache_way_sel_c3_2;	// From ctr of scdata_ctr_io.v
-   wire [11:0]		cache_way_sel_c3_3;	// From ctr of scdata_ctr_io.v
+   wire [`L2_WAY_HI:0]		cache_way_sel_c3_0;	// From ctr of scdata_ctr_io.v
+   wire [`L2_WAY_HI:0]		cache_way_sel_c3_1;	// From ctr of scdata_ctr_io.v
+   wire [`L2_WAY_HI:0]		cache_way_sel_c3_2;	// From ctr of scdata_ctr_io.v
+   wire [`L2_WAY_HI:0]		cache_way_sel_c3_3;	// From ctr of scdata_ctr_io.v
    wire [15:0]		cache_word_en_c3;	// From ctr of scdata_ctr_io.v
    wire			cache_wr_en_c3_0;	// From ctr of scdata_ctr_io.v
    wire			cache_wr_en_c3_1;	// From ctr of scdata_ctr_io.v
@@ -125,7 +126,7 @@ module scdata (/*AUTOARG*/
    wire			sctag_scdata_rd_wr_c2_buf;// From rep of scdata_rep.v
    wire [9:0]		sctag_scdata_set_c2_buf;// From rep of scdata_rep.v
    wire [77:0]		sctag_scdata_stdecc_c2_buf;// From rep of scdata_rep.v
-   wire [11:0]		sctag_scdata_way_sel_c2_buf;// From rep of scdata_rep.v
+   wire [`L2_WAY_HI:0]		sctag_scdata_way_sel_c2_buf;// From rep of scdata_rep.v
    wire [15:0]		sctag_scdata_word_en_c2_buf;// From rep of scdata_rep.v
    wire			so_ctr_io;		// From ctr of scdata_ctr_io.v
    wire			so_periph_io;		// From periph_io of scdata_periph_io.v
@@ -187,7 +188,7 @@ test_stub_scan tstub
 		  .sctag_scdata_rd_wr_c2_buf(sctag_scdata_rd_wr_c2_buf),
 		  .sctag_scdata_set_c2_buf(sctag_scdata_set_c2_buf[9:0]),
 		  .sctag_scdata_stdecc_c2_buf(sctag_scdata_stdecc_c2_buf[77:0]),
-		  .sctag_scdata_way_sel_c2_buf(sctag_scdata_way_sel_c2_buf[11:0]),
+		  .sctag_scdata_way_sel_c2_buf(sctag_scdata_way_sel_c2_buf[`L2_WAY_HI:0]),
 		  .sctag_scdata_word_en_c2_buf(sctag_scdata_word_en_c2_buf[15:0]),
 		  .scdata_sctag_decc_c6	(scdata_sctag_decc_c6[155:0]),
 		  // Inputs
@@ -197,7 +198,7 @@ test_stub_scan tstub
 		  .sctag_scdata_rd_wr_c2(sctag_scdata_rd_wr_c2),
 		  .sctag_scdata_set_c2	(sctag_scdata_set_c2[9:0]),
 		  .sctag_scdata_stdecc_c2(sctag_scdata_stdecc_c2[77:0]),
-		  .sctag_scdata_way_sel_c2(sctag_scdata_way_sel_c2[11:0]),
+		  .sctag_scdata_way_sel_c2(sctag_scdata_way_sel_c2[`L2_WAY_HI:0]),
 		  .sctag_scdata_word_en_c2(sctag_scdata_word_en_c2[15:0]),
 		  .scdata_sctag_decc_c6_ctr(scdata_sctag_decc_c6_ctr[155:0]));
 		  
@@ -215,20 +216,20 @@ test_stub_scan tstub
 		     .cache_decc_in_c3	(cache_decc_in_c3[623:0]),
 		     .cache_col_offset_c3(cache_col_offset_c3[3:0]),
 		     .cache_word_en_c3	(cache_word_en_c3[15:0]),
-		     .cache_way_sel_c3_0(cache_way_sel_c3_0[11:0]),
+		     .cache_way_sel_c3_0(cache_way_sel_c3_0[`L2_WAY_HI:0]),
 		     .cache_set_c3_0	(cache_set_c3_0[9:0]),
 		     .cache_wr_en_c3_0	(cache_wr_en_c3_0),
-		     .cache_way_sel_c3_1(cache_way_sel_c3_1[11:0]),
+		     .cache_way_sel_c3_1(cache_way_sel_c3_1[`L2_WAY_HI:0]),
 		     .cache_set_c3_1	(cache_set_c3_1[9:0]),
 		     .cache_wr_en_c3_1	(cache_wr_en_c3_1),
-		     .cache_way_sel_c3_2(cache_way_sel_c3_2[11:0]),
+		     .cache_way_sel_c3_2(cache_way_sel_c3_2[`L2_WAY_HI:0]),
 		     .cache_set_c3_2	(cache_set_c3_2[9:0]),
 		     .cache_wr_en_c3_2	(cache_wr_en_c3_2),
-		     .cache_way_sel_c3_3(cache_way_sel_c3_3[11:0]),
+		     .cache_way_sel_c3_3(cache_way_sel_c3_3[`L2_WAY_HI:0]),
 		     .cache_set_c3_3	(cache_set_c3_3[9:0]),
 		     .cache_wr_en_c3_3	(cache_wr_en_c3_3),
 		     // Inputs
-		     .sctag_scdata_way_sel_c2_buf(sctag_scdata_way_sel_c2_buf[11:0]),
+		     .sctag_scdata_way_sel_c2_buf(sctag_scdata_way_sel_c2_buf[`L2_WAY_HI:0]),
 		     .sctag_scdata_rd_wr_c2_buf(sctag_scdata_rd_wr_c2_buf),
 		     .sctag_scdata_set_c2_buf(sctag_scdata_set_c2_buf[9:0]),
 		     .sctag_scdata_col_offset_c2_buf(sctag_scdata_col_offset_c2_buf[3:0]),
@@ -287,7 +288,7 @@ test_stub_scan tstub
     .col_offset	(cache_col_offset_c3[@]),
     .decc_in	(cache_decc_in_c3[@"(+ 155 (* 156 @))":@"(* 156 @)"]),
     .set	(cache_set_c3_@[9:0]),
-    .way_sel	(cache_way_sel_c3_@[11:0]),
+    .way_sel	(cache_way_sel_c3_@[`L2_WAY_HI:0]),
     .word_en	(cache_word_en_c3[@"(+ 3 (* @ 4))":@"(* @ 4)"]),
     .wr_en	(cache_wr_en_c3_@),
     .fuse_l2d_wren (fuse_red_subbank@_dshift[5:0]),
@@ -318,7 +319,7 @@ test_stub_scan tstub
 			     .decc_out	(cache_decc_out_c5[155:0]), // Templated
 			     .l2d_fuse_data_out(red_fuse_data_0), // Templated
 			     // Inputs
-			     .way_sel	(cache_way_sel_c3_0[11:0]), // Templated
+			     .way_sel	(cache_way_sel_c3_0[`L2_WAY_HI:0]), // Templated
 			     .arst_l	(arst_l),
 			     .col_offset(cache_col_offset_c3[0]), // Templated
 			     .decc_in	(cache_decc_in_c3[155:0]), // Templated
@@ -356,7 +357,7 @@ test_stub_scan tstub
 			     .decc_out	(cache_decc_out_c5[311:156]), // Templated
 			     .l2d_fuse_data_out(red_fuse_data_1), // Templated
 			     // Inputs
-			     .way_sel	(cache_way_sel_c3_1[11:0]), // Templated
+			     .way_sel	(cache_way_sel_c3_1[`L2_WAY_HI:0]), // Templated
 			     .arst_l	(arst_l),
 			     .col_offset(cache_col_offset_c3[1]), // Templated
 			     .decc_in	(cache_decc_in_c3[311:156]), // Templated
@@ -394,7 +395,7 @@ test_stub_scan tstub
 			     // Outputs
 			     .decc_out	(cache_decc_out_c5[467:312]), // Templated
 			     // Inputs
-			     .way_sel	(cache_way_sel_c3_2[11:0]), // Templated
+			     .way_sel	(cache_way_sel_c3_2[`L2_WAY_HI:0]), // Templated
 			     .arst_l	(arst_l),
 			     .col_offset(cache_col_offset_c3[2]), // Templated
 			     .decc_in	(cache_decc_in_c3[467:312]), // Templated
@@ -432,7 +433,7 @@ test_stub_scan tstub
 			     .decc_out	(cache_decc_out_c5[623:468]), // Templated
 			     .l2d_fuse_data_out(red_fuse_data_3), // Templated
 			     // Inputs
-			     .way_sel	(cache_way_sel_c3_3[11:0]), // Templated
+			     .way_sel	(cache_way_sel_c3_3[`L2_WAY_HI:0]), // Templated
 			     .arst_l	(arst_l),
 			     .col_offset(cache_col_offset_c3[3]), // Templated
 			     .decc_in	(cache_decc_in_c3[623:468]), // Templated
@@ -501,7 +502,7 @@ test_stub_scan tstub
    reg [9:0] 		cache_set_c4;
    reg [3:0]		cache_col_offset_c4;
    reg [15:0] 		cache_word_en_c4;
-   reg [11:0] 		cache_way_sel_c4;
+   reg [`L2_WAY_HI:0] 		cache_way_sel_c4;
    reg [3:0] 		col_offset_c3;
    
    always @(posedge rclk) begin
@@ -557,9 +558,9 @@ test_stub_scan tstub
 	     12'b100000000000: ;
 	     default:
 		`ifdef MODELSIM
-		 	$display("L2_DATA_ERR"," way select error %h ", sctag_scdata_way_sel_c2[11:0]);
+		 	$display("L2_DATA_ERR"," way select error %h ", sctag_scdata_way_sel_c2[`L2_WAY_HI:0]);
 		`else	
-		 	$display("ERROR: L2_DATA_ERR:  way select error %h " , sctag_scdata_way_sel_c2[11:0]); 
+		 	$display("ERROR: L2_DATA_ERR:  way select error %h " , sctag_scdata_way_sel_c2[`L2_WAY_HI:0]);
 		`endif	
 	   endcase
 	end // if (arst_l & grst_l)

@@ -1,3 +1,4 @@
+`include "t1_l2_geometry.vh"
 // ========== Copyright Header Begin ==========================================
 // 
 // OpenSPARC T1 Processor File: bw_r_l2d.v
@@ -65,7 +66,7 @@ module t1mem_l2d_core (/*AUTOARG*/
    input		sehold;			// To bot_rep of bw_r_l2d_rep_bot.v
    input [9:0]		set;			// To bot_rep of bw_r_l2d_rep_bot.v
    input		si;			// To bot_rep of bw_r_l2d_rep_bot.v
-   input [11:0]		way_sel;		// To bot_rep of bw_r_l2d_rep_bot.v
+   input [`L2_WAY_HI:0]		way_sel;		// To bot_rep of bw_r_l2d_rep_bot.v
    input [3:0]		word_en;		// To bot_rep of bw_r_l2d_rep_bot.v
    input		wr_en;			// To bot_rep of bw_r_l2d_rep_bot.v
    // End of automatics
@@ -93,7 +94,7 @@ module t1mem_l2d_core (/*AUTOARG*/
    output [155:0]	scdata_scbuf_decc_top_buf;// From top_rep of bw_r_l2d_rep_top.v
    output [9:0]		set_buf;		// From top_rep of bw_r_l2d_rep_top.v
    output		so;			// From mem_0 of bw_r_l2d_32k.v
-   output [11:0]	way_sel_buf;		// From top_rep of bw_r_l2d_rep_top.v
+   output [`L2_WAY_HI:0]	way_sel_buf;		// From top_rep of bw_r_l2d_rep_top.v
    output [3:0]		word_en_buf;		// From top_rep of bw_r_l2d_rep_top.v
    output		wr_en_buf;		// From top_rep of bw_r_l2d_rep_top.v
    // End of automatics
@@ -112,7 +113,7 @@ module t1mem_l2d_core (/*AUTOARG*/
    wire [155:0]		sbdt_l;			// From bot_rep of bw_r_l2d_rep_bot.v
    wire [9:0]		set_l;			// From bot_rep of bw_r_l2d_rep_bot.v
    wire			si_buf;			// From bot_rep of bw_r_l2d_rep_bot.v
-   wire [11:0]		way_sel_l;		// From bot_rep of bw_r_l2d_rep_bot.v
+   wire [`L2_WAY_HI:0]		way_sel_l;		// From bot_rep of bw_r_l2d_rep_bot.v
    wire [3:0]		word_en_l;		// From bot_rep of bw_r_l2d_rep_bot.v
    wire			wr_en_l;		// From bot_rep of bw_r_l2d_rep_bot.v
    // End of automatics
@@ -134,7 +135,7 @@ module t1mem_l2d_core (/*AUTOARG*/
 			      .col_offset_l(col_offset_l),
 			      .set_l	(set_l[9:0]),
 			      .wr_en_l	(wr_en_l),
-			      .way_sel_l(way_sel_l[11:0]),
+			      .way_sel_l(way_sel_l[`L2_WAY_HI:0]),
 			      .decc_in_l(decc_in_l[155:0]),
 			      .scbuf_scdata_fbdecc_top_buf(scbuf_scdata_fbdecc_top_buf[155:0]),
 			      .scbuf_scdata_fbdecc_bot_buf(scbuf_scdata_fbdecc_bot_buf[155:0]),
@@ -157,7 +158,7 @@ module t1mem_l2d_core (/*AUTOARG*/
 			      .col_offset(col_offset),
 			      .set	(set[9:0]),
 			      .wr_en	(wr_en),
-			      .way_sel	(way_sel[11:0]),
+			      .way_sel	(way_sel[`L2_WAY_HI:0]),
 			      .decc_in	(decc_in[155:0]),
 			      .fbdt_l	(fbdt_l[155:0]),
 			      .fbdb_l	(fbdb_l[155:0]),
@@ -174,7 +175,7 @@ module t1mem_l2d_core (/*AUTOARG*/
 			      .col_offset_buf(col_offset_buf),
 			      .set_buf	(set_buf[9:0]),
 			      .wr_en_buf(wr_en_buf),
-			      .way_sel_buf(way_sel_buf[11:0]),
+			      .way_sel_buf(way_sel_buf[`L2_WAY_HI:0]),
 			      .decc_in_buf(decc_in_buf[155:0]),
 			      .fbdt_l	(fbdt_l[155:0]),
 			      .fbdb_l	(fbdb_l[155:0]),
@@ -185,7 +186,7 @@ module t1mem_l2d_core (/*AUTOARG*/
 			      .col_offset_l(col_offset_l),
 			      .set_l	(set_l[9:0]),
 			      .wr_en_l	(wr_en_l),
-			      .way_sel_l(way_sel_l[11:0]),
+			      .way_sel_l(way_sel_l[`L2_WAY_HI:0]),
 			      .decc_in_l(decc_in_l[155:0]),
 			      .scbuf_scdata_fbdecc_top(scbuf_scdata_fbdecc_top[155:0]),
 			      .scbuf_scdata_fbdecc_bot(scbuf_scdata_fbdecc_bot[155:0]),
@@ -226,7 +227,7 @@ module t1mem_l2d_core (/*AUTOARG*/
 		      .decc_in_l	(decc_in_l[155:0]),
 		      .decc_read_in	(decc_read_in[155:0]),
 		      .word_en_l	(word_en_l[3:0]),
-		      .way_sel_l	(way_sel_l[9:8]),	 // Templated
+		      .way_sel_l	(way_sel_l[`L2_WAY_HI-2:`L2_WAY_HI-3]),	 // Templated
 		      .set_l		(set_l[9:0]),
 		      .col_offset_l	(col_offset_l),
 		      .wr_en_l		(wr_en_l),
@@ -254,7 +255,7 @@ module t1mem_l2d_core (/*AUTOARG*/
 		       // Inputs
 		       .decc_in_l	(decc_in_l[155:0]),
 		       .word_en_l	(word_en_l[3:0]),
-		       .way_sel_l	(way_sel_l[11:10]),	 // Templated
+		       .way_sel_l	(way_sel_l[`L2_WAY_HI:`L2_WAY_HI-1]),	 // Templated
 		       .set_l		(set_l[9:0]),
 		       .col_offset_l	(col_offset_l),
 		       .wr_en_l		(wr_en_l),
@@ -688,7 +689,7 @@ module bw_r_l2d_rep_bot (/*AUTOARG*/
    input 	   col_offset;
    input [9:0] 	   set;
    input 	   wr_en;
-   input [11:0]	   way_sel;
+   input [`L2_WAY_HI:0]	   way_sel;
    input [155:0]   decc_in;
    input [155:0]   fbdt_l;
    input [155:0]   fbdb_l;
@@ -711,7 +712,7 @@ module bw_r_l2d_rep_bot (/*AUTOARG*/
    output 	   col_offset_l;
    output [9:0]    set_l;
    output 	   wr_en_l;
-   output [11:0]   way_sel_l;
+   output [`L2_WAY_HI:0]   way_sel_l;
    output [155:0]  decc_in_l;
    output [155:0]  scbuf_scdata_fbdecc_top_buf;
    output [155:0]  scbuf_scdata_fbdecc_bot_buf;
@@ -790,7 +791,7 @@ module bw_r_l2d_rep_top (/*AUTOARG*/
    input 	   col_offset_l;
    input [9:0] 	   set_l;
    input 	   wr_en_l;
-   input [11:0]    way_sel_l;
+   input [`L2_WAY_HI:0]    way_sel_l;
    input [155:0]   decc_in_l;
    input [155:0]   scbuf_scdata_fbdecc_top;
    input [155:0]   scbuf_scdata_fbdecc_bot;
@@ -801,7 +802,7 @@ module bw_r_l2d_rep_top (/*AUTOARG*/
    output 	   col_offset_buf;
    output [9:0]    set_buf;
    output 	   wr_en_buf;
-   output [11:0]   way_sel_buf;
+   output [`L2_WAY_HI:0]   way_sel_buf;
    output [155:0]  decc_in_buf;
    output [155:0]  fbdt_l;
    output [155:0]  fbdb_l;
@@ -815,7 +816,7 @@ module bw_r_l2d_rep_top (/*AUTOARG*/
    assign col_offset_buf = ~col_offset_l;
    assign set_buf[9:0] = ~set_l[9:0];
    assign wr_en_buf = ~wr_en_l;
-   assign way_sel_buf[11:0] = ~way_sel_l[11:0];
+   assign way_sel_buf[`L2_WAY_HI:0] = ~way_sel_l[`L2_WAY_HI:0];
    assign decc_in_buf[155:0] = ~decc_in_l[155:0];
    assign fbdt_l[155:0] = ~scbuf_scdata_fbdecc_top[155:0];
    assign fbdb_l[155:0] = ~scbuf_scdata_fbdecc_bot[155:0];

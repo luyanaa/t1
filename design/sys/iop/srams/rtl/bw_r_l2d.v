@@ -1,3 +1,4 @@
+`include "t1_l2_geometry.vh"
 // ========== Copyright Header Begin ==========================================
 // 
 // OpenSPARC T1 Processor File: bw_r_l2d.v
@@ -63,7 +64,7 @@ module bw_r_l2d (/*AUTOARG*/
    input		sehold;			// To bot_rep of bw_r_l2d_rep_bot.v
    input [9:0]		set;			// To bot_rep of bw_r_l2d_rep_bot.v
    input		si;			// To bot_rep of bw_r_l2d_rep_bot.v
-   input [11:0]		way_sel;		// To bot_rep of bw_r_l2d_rep_bot.v
+   input [`L2_WAY_HI:0]		way_sel;		// To bot_rep of bw_r_l2d_rep_bot.v
    input [3:0]		word_en;		// To bot_rep of bw_r_l2d_rep_bot.v
    input		wr_en;			// To bot_rep of bw_r_l2d_rep_bot.v
    // End of automatics
@@ -91,7 +92,7 @@ module bw_r_l2d (/*AUTOARG*/
    output [155:0]	scdata_scbuf_decc_top_buf;// From top_rep of bw_r_l2d_rep_top.v
    output [9:0]		set_buf;		// From top_rep of bw_r_l2d_rep_top.v
    output		so;			// From mem_0 of bw_r_l2d_32k.v
-   output [11:0]	way_sel_buf;		// From top_rep of bw_r_l2d_rep_top.v
+   output [`L2_WAY_HI:0]	way_sel_buf;		// From top_rep of bw_r_l2d_rep_top.v
    output [3:0]		word_en_buf;		// From top_rep of bw_r_l2d_rep_top.v
    output		wr_en_buf;		// From top_rep of bw_r_l2d_rep_top.v
    // End of automatics

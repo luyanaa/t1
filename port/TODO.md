@@ -1377,7 +1377,8 @@ M. Post-P0/P1 enhancement phase (round 49 start):
          4x4-way quads.  Golden 12-way RTL untouched.
        * [x] D1a geometry-config generator behind default 12-way preset:
          `port/scripts/gen_l2_geometry.py` emits the committed default
-         `port/rtl/t1_l2_geometry.vh` (`L2_WAYS=12`, 6 tag subbanks, 3
+         `design/sys/iop/include/t1_l2_geometry.vh` (relocated from
+         `port/rtl` in D1b; `L2_WAYS=12`, 6 tag subbanks, 3
          data slices, 4x3 LRU, 3 MiB), verifies `--check` byte-exactness,
          and emits a target 16-way header (`L2_WAYS=16`, 8 subbanks, 4
          data slices, 4x4 LRU, 4 MiB); `l2-geometry-audit` validates
@@ -1385,9 +1386,22 @@ M. Post-P0/P1 enhancement phase (round 49 start):
          goldens remain bit-identical (l2t 25 expected/0 unexpected, l2d
          11/0, full 18/18 PASS).  No baseline RTL geometry was replaced
          yet.
-       * [ ] D1b migrate hard-coded way widths/subanks/data slices/sctag/
-         MBIST to consume generated `L2_*` macros under default 12,
-         preserving all goldens bit-exact before enabling 16-way D2.
+       * [x] D1b generated-macro RTL migration under default 12-way:
+         header relocated to `design/sys/iop/include/t1_l2_geometry.vh`
+         (generator adds `L2_WAY_HI`, `L2_LRU_GROUP_HI`,
+         `L2_MBIST_WAY_LO`, `L2_MBIST_CTRL_HI`; audit resolves literal and
+         macro bounds).  Migrated `t1mem_l2t_core`/`t1mem_l2d_core`/FPGA
+         wrappers, `bw_r_l2t`/`bw_r_l2d`, `scdata*` way vectors and masks,
+         `sctag*` way vectors/LRU group widths and rotation, and MBIST
+         way/control widths.  Golden-visible explicit subbank/slice
+         instance names preserved.  Evidence: `make -C port
+         l2-geometry-audit` PASS including 16-way-header elaboration of
+         l2t/l2d cores; full `bash port/fpga/mem/run_autodiff.sh` 18/18
+         PASS (l2t/l2d unchanged); `make -C port soc-lint` PASS;
+         `soc-tsb-core` 30911-cycle and `soc-tsb-hw` 7412-cycle PASS;
+         `vis2-unit` 579 and `tsb-tlu-unit-unit` PASS.  Explicit 6→8
+         subbank / 3→4 data-slice / 4-way LRU / MBIST-case structural
+         expansion remains D2.
        * [ ] D2 16-way unit/autodiff simulation + 17-alias eviction diag.
        * [ ] D3 16-way SoC lint/sim/synth/timing-signoff and board
          candidate decision (keep R45 baseline until then).

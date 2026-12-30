@@ -1,3 +1,4 @@
+`include "t1_l2_geometry.vh"
 // ========== Copyright Header Begin ==========================================
 // 
 // OpenSPARC T1 Processor File: sctag_arbctl.v
@@ -455,7 +456,7 @@ output	arbctl_tecc_c2; // POST_3.0 PIN
  output		sel_way_px2;  // selects go to arbaddr to wr data muxes
  output		diag_or_tecc_write_px2 ;  // selects go to arbaddr to wr data muxes
  output		arbctl_tag_rd_px2; // to tag for reads.
- output [11:0]	arbctl_tag_way_px2; // tag write way.
+ output [`L2_WAY_HI:0]	arbctl_tag_way_px2; // tag write way.
  output	mux1_mbsel_px1;
  output		wr8_inst_no_ctrue_c1; // POST_3.4
 

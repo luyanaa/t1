@@ -1524,14 +1524,23 @@ tsb-tlu-bridge-formal:
 l2-geometry-audit:
 	@{ \
 		$(PYTHON) $(ROOT)/port/scripts/gen_l2_geometry.py --preset baseline --check || exit 1; \
+		mkdir -p $(BUILD)/l2_16way; \
 		$(PYTHON) $(ROOT)/port/scripts/gen_l2_geometry.py --preset target \
-			-o $(BUILD)/t1_l2_geometry_16way.vh || exit 1; \
-		grep -q '`define L2_WAYS 16' $(BUILD)/t1_l2_geometry_16way.vh || exit 1; \
+			-o $(BUILD)/l2_16way/t1_l2_geometry.vh || exit 1; \
+		grep -q '`define L2_WAYS 16' $(BUILD)/l2_16way/t1_l2_geometry.vh || exit 1; \
 		$(PYTHON) $(ROOT)/port/scripts/l2_geometry_audit.py || exit 1; \
+		$(IVERILOG) -g2005 -I $(BUILD)/l2_16way -I $(ROOT)/design/sys/iop/include \
+			-s t1mem_l2t_core -o $(BUILD)/l2_16way/t1mem_l2t_core.vvp \
+			$(ROOT)/design/sys/iop/srams/rtl/t1mem_l2t_core.v || exit 1; \
+		$(IVERILOG) -g2005 -I $(BUILD)/l2_16way -I $(ROOT)/design/sys/iop/include \
+			-s t1mem_l2d_core -o $(BUILD)/l2_16way/t1mem_l2d_core.vvp \
+			$(ROOT)/design/sys/iop/srams/rtl/t1mem_l2d_core.v || exit 1; \
+		echo "L2 16-way elaboration PASS (t1mem_l2t_core, t1mem_l2d_core)"; \
 	} > $(BUILD)/l2_geometry_audit.log 2>&1 || \
 		{ cat $(BUILD)/l2_geometry_audit.log; exit 1; }
 	@cat $(BUILD)/l2_geometry_audit.log
 	@grep -q "L2 GEOMETRY AUDIT PASS" $(BUILD)/l2_geometry_audit.log
+	@grep -q "L2 16-way elaboration PASS" $(BUILD)/l2_geometry_audit.log
 
 $(BUILD)/tb_vis2_unit.vvp: $(ROOT)/port/rtl/t1_vis2_int.v \
 		$(ROOT)/port/rtl/t1_vis2_decode.v $(ROOT)/port/tb/tb_vis2_unit.v

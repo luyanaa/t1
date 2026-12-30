@@ -1,3 +1,4 @@
+`include "t1_l2_geometry.vh"
 // ========== Copyright Header Begin ==========================================
 // 
 // OpenSPARC T1 Processor File: scdata_ctr_io.v
@@ -35,7 +36,7 @@ module scdata_ctr_io(/*AUTOARG*/
    sctag_scdata_stdecc_c2_buf, cache_decc_out_c5, rclk, se, si
    );
 
-   input [11:0]    sctag_scdata_way_sel_c2_buf; // way select
+   input [`L2_WAY_HI:0]    sctag_scdata_way_sel_c2_buf; // way select
    input 	   sctag_scdata_rd_wr_c2_buf; // Rd/WRbar 
    input [9:0] 	   sctag_scdata_set_c2_buf; //  index 
    input [3:0] 	   sctag_scdata_col_offset_c2_buf; // 16B column that is accessed
@@ -54,23 +55,23 @@ module scdata_ctr_io(/*AUTOARG*/
    output [3:0]    cache_col_offset_c3;
    output [15:0]   cache_word_en_c3;
 
-   output [11:0]   cache_way_sel_c3_0;
+   output [`L2_WAY_HI:0]   cache_way_sel_c3_0;
    output [9:0]    cache_set_c3_0;
    output 	   cache_wr_en_c3_0;
    
-   output [11:0]   cache_way_sel_c3_1;
+   output [`L2_WAY_HI:0]   cache_way_sel_c3_1;
    output [9:0]    cache_set_c3_1;
    output 	   cache_wr_en_c3_1;
    
-   output [11:0]   cache_way_sel_c3_2;
+   output [`L2_WAY_HI:0]   cache_way_sel_c3_2;
    output [9:0]    cache_set_c3_2;
    output 	   cache_wr_en_c3_2;
    
-   output [11:0]   cache_way_sel_c3_3;
+   output [`L2_WAY_HI:0]   cache_way_sel_c3_3;
    output [9:0]    cache_set_c3_3;
    output 	   cache_wr_en_c3_3;
    
-   wire [11:0] 	   cache_way_sel_c3;
+   wire [`L2_WAY_HI:0] 	   cache_way_sel_c3;
    wire [9:0] 	   cache_set_c3;
    wire 	   cache_wr_en_c3;
 
@@ -89,8 +90,8 @@ module scdata_ctr_io(/*AUTOARG*/
 
 
    // way selects
-   dff_s_por0 #(12)   ff_cache_way_sel_c3 (.q(cache_way_sel_c3[11:0]),
-				    .din(sctag_scdata_way_sel_c2_buf[11:0]),
+   dff_s_por0 #(`L2_WAYS)   ff_cache_way_sel_c3 (.q(cache_way_sel_c3[`L2_WAY_HI:0]),
+				    .din(sctag_scdata_way_sel_c2_buf[`L2_WAY_HI:0]),
 				    .clk(rclk), .se(se), .si(), .so());
 
    assign 	   cache_way_sel_c3_0 = cache_way_sel_c3;

@@ -17,7 +17,7 @@ status=0
 for name in rf32x108 rf16x160 rf16x128d rf32x80 rf32x152b cm16x40 cm16x40b \
             rf16x32 idct icd dcd scm dcm l2t l2d tlb irf frf scrub; do
   extra=""
-  inc=""
+  inc="-I $INCLUDE"
   wrap="$RTL/bw_r_${name}.v"
   case "$name" in
     scrub)
@@ -38,7 +38,6 @@ for name in rf32x108 rf16x160 rf16x128d rf32x80 rf32x152b cm16x40 cm16x40b \
       ;;
     icd)
       extra="$RTL/t1mem_icd_core.v $COMMON/swrvr_clib.v $COMMON/swrvr_dlib.v"
-      inc="-I $INCLUDE"
       ;;
     dcd)
       extra="$RTL/t1mem_dcd_core.v $ROOT/design/sys/iop/sparc/lsu/rtl/lsu_dc_parity_gen.v"
@@ -57,7 +56,6 @@ for name in rf32x108 rf16x160 rf16x128d rf32x80 rf32x152b cm16x40 cm16x40b \
       ;;
     tlb)
       extra="$RTL/t1mem_tlb_core.v"
-      inc="-I $INCLUDE"
       ;;
     irf|frf)
       extra="$RTL/t1mem_${name}_core.v $COMMON/swrvr_clib.v $COMMON/swrvr_dlib.v"

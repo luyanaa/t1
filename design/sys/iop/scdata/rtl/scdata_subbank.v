@@ -1,3 +1,4 @@
+`include "t1_l2_geometry.vh"
 // ========== Copyright Header Begin ==========================================
 // 
 // OpenSPARC T1 Processor File: scdata_subbank.v
@@ -33,7 +34,7 @@ module scdata_subbank(/*AUTOARG*/
    decc_in, col_offset, arst_l, way_sel, si
    );
 
-   input [11:0]		way_sel;		// To block_1 of bw_r_l2d.v, ...
+   input [`L2_WAY_HI:0]		way_sel;		// To block_1 of bw_r_l2d.v, ...
    input 		si;
    /*AUTOINPUT*/
    // Beginning of automatic inputs (from unused autoinst inputs)
@@ -72,8 +73,8 @@ module scdata_subbank(/*AUTOARG*/
    output [155:0]	scdata_scbuf_decc_c6_top_buf;// From data_array_0 of bw_r_l2d.v
    // End of automatics
 
-   wire [11:0] 		way_sel_buf_1;		// From data_array_1 of bw_r_l2d.v
-   wire [11:0] 		way_sel_buf_2;		// From data_array_2 of bw_r_l2d.v
+   wire [`L2_WAY_HI:0] 		way_sel_buf_1;		// From data_array_1 of bw_r_l2d.v
+   wire [`L2_WAY_HI:0] 		way_sel_buf_2;		// From data_array_2 of bw_r_l2d.v
    wire [5:0]		fuse_l2d_wren_buf_1;	// From data_array_1 of bw_r_l2d.v
    wire [5:0]		fuse_l2d_wren_buf_2;	// From data_array_2 of bw_r_l2d.v
    /*AUTOWIRE*/
@@ -135,7 +136,7 @@ module scdata_subbank(/*AUTOARG*/
     .set_buf(set_buf_@[9:0]),
     .col_offset_buf(col_offset_buf_@),
     .wr_en_buf(wr_en_buf_@),
-    .way_sel_buf(way_sel_buf_@[11:0]),
+    .way_sel_buf(way_sel_buf_@[`L2_WAY_HI:0]),
     .decc_out(decc_out_@[155:0]),
     .mem_write_disable(mem_write_disable_buf_@"(+ @ 1)"),
     
@@ -180,7 +181,7 @@ module scdata_subbank(/*AUTOARG*/
 			  .scbuf_scdata_fbdecc_top(scbuf_scdata_fbdecc_top[155:0]),
 			  .scbuf_scdata_fbdecc_bot(scbuf_scdata_fbdecc_bot[155:0]),
 			  .decc_read_in(156'b0),
-			  .way_sel({way_sel_buf_1[7:0],4'b0}),
+			  .way_sel({way_sel_buf_1[`L2_WAYS-5:0],4'b0}),
 			  .fuse_l2d_wren({fuse_l2d_wren_buf_1[3:0],2'b0}),
 			  // Outputs
 			  .scdata_scbuf_decc_top_buf(scdata_scbuf_decc_c6_top_buf[155:0]),
@@ -231,7 +232,7 @@ module scdata_subbank(/*AUTOARG*/
    
    bw_r_l2d  data_array_1(
 			  // Inputs
-			  .way_sel({way_sel_buf_2[7:0],4'b0}),
+			  .way_sel({way_sel_buf_2[`L2_WAYS-5:0],4'b0}),
 			  .fuse_l2d_wren({fuse_l2d_wren_buf_2[3:0],2'b0}),
 			  /*AUTOINST*/
 			  // Outputs
@@ -255,7 +256,7 @@ module scdata_subbank(/*AUTOARG*/
 			  .scdata_scbuf_decc_top_buf(scdata_scbuf_decc_top_buf_1[155:0]), // Templated
 			  .set_buf	(set_buf_1[9:0]),	 // Templated
 			  .so		(scan_out_1),		 // Templated
-			  .way_sel_buf	(way_sel_buf_1[11:0]),	 // Templated
+			  .way_sel_buf	(way_sel_buf_1[`L2_WAY_HI:0]),	 // Templated
 			  .word_en_buf	(word_en_buf_1[3:0]),	 // Templated
 			  .wr_en_buf	(wr_en_buf_1),		 // Templated
 			  // Inputs
@@ -285,7 +286,7 @@ module scdata_subbank(/*AUTOARG*/
    bw_r_l2d  data_array_2(
 			  // Inputs
 			  .word_en(word_en[3:0]),
-			  .way_sel(way_sel[11:0]),
+			  .way_sel(way_sel[`L2_WAY_HI:0]),
 			  .set(set[9:0]),
 			  .col_offset(col_offset),
 			  .wr_en(wr_en),
@@ -327,7 +328,7 @@ module scdata_subbank(/*AUTOARG*/
 			  .scdata_scbuf_decc_top_buf(scdata_scbuf_decc_top_buf_2[155:0]), // Templated
 			  .set_buf	(set_buf_2[9:0]),	 // Templated
 			  .so		(scan_out_2),		 // Templated
-			  .way_sel_buf	(way_sel_buf_2[11:0]),	 // Templated
+			  .way_sel_buf	(way_sel_buf_2[`L2_WAY_HI:0]),	 // Templated
 			  .word_en_buf	(word_en_buf_2[3:0]),	 // Templated
 			  .wr_en_buf	(wr_en_buf_2),		 // Templated
 			  // Inputs

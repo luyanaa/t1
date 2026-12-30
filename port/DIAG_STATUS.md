@@ -8328,7 +8328,8 @@ D1a L2 geometry generation behind default 12-way baseline:
 - New `port/scripts/gen_l2_geometry.py` reads `port/l2_geometry.json`
   and renders compile-time geometry macros from the manifest.
   `--preset baseline` (default) generates/checks the committed
-  `port/rtl/t1_l2_geometry.vh`: `L2_BANKS=4`, `L2_SETS=1024`,
+  `design/sys/iop/include/t1_l2_geometry.vh` (relocated from
+  `port/rtl` in Round 51): `L2_BANKS=4`, `L2_SETS=1024`,
   `L2_WAYS=12`, `L2_TAG_SUBBANKS=6`, `L2_DATA_SLICES=3`,
   `L2_LRU_GROUPS=4`, `L2_LRU_GROUP_WAYS=3`, `L2_SIZE_BYTES=3145728`.
   `--check` proves the committed header is byte-identical to generator
@@ -8367,3 +8368,38 @@ G1a VIS 2.0 decode classification (independent lane):
   on `t1_vis2_decode` PASS (`/tmp/opencode/G1_vis2_decode_yosys.log`).
   G1b core EXU/FFU/GSR pipeline wiring + illegal-VIS2 trap and
   pipeline/retire tests remain next; default R45/R47 images untouched.
+
+=== ROUND 51: D1b generated L2 geometry macro migration (default 12-way bit-exact) ===
+D1b macro migration (D lane):
+- Relocated the committed generated default header to
+  `design/sys/iop/include/t1_l2_geometry.vh` so the existing core and
+  memory include path resolves `t1_l2_geometry.vh` everywhere; updated
+  `port/scripts/gen_l2_geometry.py`, `port/scripts/l2_geometry_audit.py`,
+  `port/fpga/mem/run_autodiff.sh`, and `port/tb/t1mem/run_golden.sh`.
+  Generator now also emits `L2_WAY_HI`, `L2_LRU_GROUP_HI`,
+  `L2_MBIST_WAY_LO`, and `L2_MBIST_CTRL_HI`; audit accepts literal or
+  generated-macro bounds.
+- Migrated way vectors, masks, ports, and control widths in
+  `design/sys/iop/srams/rtl/{bw_r_l2t,t1mem_l2t_core,bw_r_l2d,
+  t1mem_l2d_core}` (plus `port/fpga/mem` FPGA models),
+  `design/sys/iop/scdata/rtl/scdata*.v`, and
+  `design/sys/iop/sctag/rtl/sctag*.v` to consume generated `L2_*` macros.
+  LRU triad state/mux widths, rotation and group slices use
+  `L2_LRU_GROUP_*`; MBIST control/way fields use `L2_MBIST_*`.  Explicit
+  golden-visible subbank/data-slice instance names and 12-way behavior
+  are unchanged; 6→8 subbanks, 3→4 data slices, 4-way LRU, fuse/MBIST
+  case tables remain D2.
+- Added a target-header elaboration gate to `make -C port
+  l2-geometry-audit`: generates the 16-way header into the build tree and
+  elaborates `t1mem_l2t_core` and `t1mem_l2d_core`.  Evidence:
+  `/tmp/opencode/D1b_audit.log` (`L2 GEOMETRY AUDIT PASS`, `L2 16-way
+  elaboration PASS`).
+- Regression evidence (all PASS): full
+  `bash port/fpga/mem/run_autodiff.sh` -> 18/18 types compared with l2t
+  25/0 and l2d 11/0 expected/unexpected diffs unchanged
+  (`/tmp/opencode/D1b_autodiff_all.log`); `make -C port soc-lint`
+  (`/tmp/opencode/D1b_lint.log`); `soc-tsb-core` status 30911 cycles
+  (`/tmp/opencode/D1b_soc_tsb_core.log`); `soc-tsb-hw` status 7412 cycles
+  (`/tmp/opencode/D1b_soc_tsb_hw.log`); `make -C port l2-geometry-audit
+  vis2-unit tsb-tlu-unit-unit` (`/tmp/opencode/D1b_units.log`).  R45 board
+  candidate and R47 functional baselines remain unchanged.

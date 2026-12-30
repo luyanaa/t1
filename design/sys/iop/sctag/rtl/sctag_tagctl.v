@@ -1,3 +1,4 @@
+`include "t1_l2_geometry.vh"
 // ========== Copyright Header Begin ==========================================
 // 
 // OpenSPARC T1 Processor File: sctag_tagctl.v
@@ -79,7 +80,7 @@ module sctag_tagctl( /*AUTOARG*/
    rclk, si, se, error_nceen, error_ceen, tagdp_mbctl_par_err_c3
    );
 
-output	[11:0]	tagctl_hit_way_vld_c3; // to vuad dp qualified with mbctl already
+output	[`L2_WAY_HI:0]	tagctl_hit_way_vld_c3; // to vuad dp qualified with mbctl already
 output		tagctl_st_to_data_array_c3; // to vuad dp for dirty bit setting.
 output		tagctl_hit_l2orfb_c3;
 
@@ -99,7 +100,7 @@ output	[15:0]	scbuf_fbwr_wen_r2;
 output		scbuf_fbd_stdatasel_c3;
 
 // to scdata
-output	[11:0]	scdata_way_sel_c2;
+output	[`L2_WAY_HI:0]	scdata_way_sel_c2;
 output	[3:0]	scdata_col_offset_c2;
 //output		scdata_hold_c3; 	// REMOVED POST_4.0
 output		scdata_rd_wr_c2;	
@@ -156,10 +157,10 @@ output		tagctl_jbi_req_en_c6; // NEW_PIN
 
 output	so;
 
-input	[11:0]	tag_way_sel_c2; // from the tag
+input	[`L2_WAY_HI:0]	tag_way_sel_c2; // from the tag
 
-input	[11:0]	vuad_dp_valid_c2; // from vuad dp
-input	[11:0]	lru_way_sel_c3; // from vuad dp
+input	[`L2_WAY_HI:0]	vuad_dp_valid_c2; // from vuad dp
+input	[`L2_WAY_HI:0]	lru_way_sel_c3; // from vuad dp
 
 input		tagdp_tagctl_par_err_c3 ; // from tagdp.
 
@@ -265,10 +266,10 @@ wire	[2:0]	tagctl_jbi_req_state_in, tagctl_jbi_req_state;
 
 wire	[3:0]	mux1_way_sel_c1, mux2_way_sel_c1, mux3_way_sel_c1;
 wire		data_array_acc_active_c1, qual_way_sel_c1;
-wire	[11:0]	dec_way_sel_c1;
+wire	[`L2_WAY_HI:0]	dec_way_sel_c1;
 
 wire	evict_unqual_vld_c3;
-wire	[11:0]	mux4_way_sel_c1, hit_way_vld_c2, temp_way_sel_c2;
+wire	[`L2_WAY_HI:0]	mux4_way_sel_c1, hit_way_vld_c2, temp_way_sel_c2;
 
 wire	[3:0]	encoded_lru_way_c3;
 wire	tagctl_hit_c2;
@@ -297,7 +298,7 @@ wire	scrub_fsm_reset, scrub_fsm_en ;
 wire	[3:0]	scrub_fsm_cnt, scrub_fsm_cnt_plus1 ;
 wire	scrub_addr_reset, scrub_addr_en ;
 wire	[6:0]	scrub_addr_cnt_plus1, scrub_addr_cnt ;
-wire	[11:0]	dec_scrub_addr_way;
+wire	[`L2_WAY_HI:0]	dec_scrub_addr_way;
 wire	scrub_way_vld_c2,scrub_way_vld_c3;
 wire	scrub_way_vld_c4,scrub_way_vld_c5;
 wire	scrub_way_vld_c6,scrub_way_vld_c7;
@@ -410,10 +411,10 @@ wire		dbb_rst_l;
 wire	uerr_ack_tmp_c3,cerr_ack_tmp_c3;
 wire	vld_mbf_miss_c2;
 wire	st_to_data_array_c2;
-wire	[11:0]	way_sel_unqual_c2_n;
+wire	[`L2_WAY_HI:0]	way_sel_unqual_c2_n;
 wire	vld_mbf_miss_c2_n;
 wire	prev_rd_wr_c2_1;
-wire	[11:0]	tagctl_hit_way_vld_c2;
+wire	[`L2_WAY_HI:0]	tagctl_hit_way_vld_c2;
 
 wire	rdma_inst_c2;
 wire	tecc_c3;
@@ -556,14 +557,14 @@ assign	sel_c3_hit_way = ( arbctl_imiss_vld_c2
 			~l2_bypass_mode_on_d1 ;
 
 // Use a mux flop to reduce setup.
-mux2ds  #(12) mux_mu4_way_sel_c1   (.dout (mux4_way_sel_c1[11:0]), // bist/diag/fill/scrub OR imiss
-                               	.in0(dec_way_sel_c1[11:0]), // bist/diag/fill/scrub way decoded
-				.in1(hit_way_vld_c2[11:0]), // hit way C2 
+mux2ds  #(`L2_WAYS) mux_mu4_way_sel_c1   (.dout (mux4_way_sel_c1[`L2_WAY_HI:0]), // bist/diag/fill/scrub OR imiss
+                               	.in0(dec_way_sel_c1[`L2_WAY_HI:0]), // bist/diag/fill/scrub way decoded
+				.in1(hit_way_vld_c2[`L2_WAY_HI:0]), // hit way C2
                                	.sel0(~sel_c3_hit_way), 
 				.sel1(sel_c3_hit_way));// imiss or rdma rd vld in C2.
 
-dff_s_por0     #(12)  ff_temp_way_sel_c2    (.din(mux4_way_sel_c1[11:0]), .clk(rclk),
-               .q(temp_way_sel_c2[11:0]), .se(se), .si(), .so());
+dff_s_por0     #(`L2_WAYS)  ff_temp_way_sel_c2    (.din(mux4_way_sel_c1[`L2_WAY_HI:0]), .clk(rclk),
+               .q(temp_way_sel_c2[`L2_WAY_HI:0]), .se(se), .si(), .so());
 
 
 /////////////////////////////////////////////////////////////////
@@ -599,7 +600,7 @@ assign	tagctl_rdma_gate_off_c2 = ( rdma_reg_vld &
 
 
 assign	hit_way_vld_c2 = tag_way_sel_c2 & vuad_dp_valid_c2 & 
-				{12{arbctl_waysel_inst_vld_c2 & 
+				{`L2_WAYS{arbctl_waysel_inst_vld_c2 &
 				~tagctl_rdma_gate_off_c2 &
 				arbctl_waysel_gate_c2  }} ; 
 
@@ -607,22 +608,22 @@ assign	hit_way_vld_c2 = tag_way_sel_c2 & vuad_dp_valid_c2 &
 assign	vld_mbf_miss_c2 = ~mbctl_tagctl_hit_unqual_c2 & arbctl_waysel_inst_vld_c2;
 
 assign	tagctl_hit_way_vld_c2 = hit_way_vld_c2  &
-			{12{vld_mbf_miss_c2}}; 
+			{`L2_WAYS{vld_mbf_miss_c2}};
 
-dff_s_por0     #(12)  ff_tagctl_hit_way_vld_c3    (.din(tagctl_hit_way_vld_c2[11:0]), .clk(rclk),
-               .q(tagctl_hit_way_vld_c3[11:0]), .se(se), .si(), .so());
+dff_s_por0     #(`L2_WAYS)  ff_tagctl_hit_way_vld_c3    (.din(tagctl_hit_way_vld_c2[`L2_WAY_HI:0]), .clk(rclk),
+               .q(tagctl_hit_way_vld_c3[`L2_WAY_HI:0]), .se(se), .si(), .so());
 
 
 assign	way_sel_unqual_c2_n = ~(temp_way_sel_c2 |  
 		//  way for a bist/diag/fill/scrub OR imiss 2nd packet.
- 		( hit_way_vld_c2 & {12{~l2_bypass_mode_on_d1 & ~ld64_inst_c2 }} )|  
+ 		( hit_way_vld_c2 & {`L2_WAYS{~l2_bypass_mode_on_d1 & ~ld64_inst_c2 }} )|
 		// C2 instruction hit way 
-		(lru_way_sel_c3 & {12{evict_unqual_vld_c3 &
+		(lru_way_sel_c3 & {`L2_WAYS{evict_unqual_vld_c3 &
 		~tagdp_tagctl_par_err_c3 }})) ;
 
 assign	vld_mbf_miss_c2_n = mbctl_tagctl_hit_unqual_c2 & arbctl_waysel_inst_vld_c2 ;
 
-assign	scdata_way_sel_c2 = ~(way_sel_unqual_c2_n | {12{vld_mbf_miss_c2_n}}) ; 
+assign	scdata_way_sel_c2 = ~(way_sel_unqual_c2_n | {`L2_WAYS{vld_mbf_miss_c2_n}}) ;
 			// C2 way select is turned off if the instruction in C2 is a
 			// mbf hit.
 

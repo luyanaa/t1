@@ -1,10 +1,11 @@
 # L2 12-way / 3 MiB → 16-way / 4 MiB structural design (start)
 
-Status: **D0/D1a complete (12-way geometry generator + default header), golden 12-way baseline preserved**.
+Status: **D0/D1b complete (generated 12-way header + RTL way/LRU/MBIST macro migration), golden 12-way baseline preserved**.
 This document is the lane-D structural design note and the source-anchor
 manifest behind `port/scripts/l2_geometry_audit.py` / `gen_l2_geometry.py`.
-No baseline RTL geometry is replaced yet; D1a generates and validates the
-12-way default header while D1b RTL way-width macro migration is next.
+The committed default header lives at `design/sys/iop/include/t1_l2_geometry.vh`
+and the 12-way RTL consumes its `L2_*` macros; enabling the 16-way
+subbank/slice/LRU structure is Stage D2.
 
 ## 1. Baseline and target geometry
 
@@ -26,30 +27,33 @@ the DRAM/L2 window size and TTE page-size encodings do not change.
 
 ## 2. Current source anchors (verified by audit script)
 
-`python3 port/scripts/l2_geometry_audit.py` currently reports:
+`python3 port/scripts/l2_geometry_audit.py` reports (literal widths or
+`L2_*` macro bounds both resolve to the same baseline anchors):
 
 * Tag (per `sctag` instance / bank):
   * `design/sys/iop/srams/rtl/t1mem_l2t_core.v`:
     `6 × bw_r_l2t_subbank` (2 ways each = 12), `tag_way0..11` (28b),
-    `way`/`bist_way`/`way_sel` `[11:0]`, fuse/repair
-    `red_reg_q_01..ab` (6 pairs), `fuse_l2t_rid[5:0]`
-    (`rid[5:2]` currently decoded to `gbl_red_bank_id[11:0]`).
+    `way`/`bist_way`/`way_sel` ``[`L2_WAY_HI:0]`` (12 bits baseline),
+    fuse/repair `red_reg_q_01..ab` (6 pairs), `fuse_l2t_rid[5:0]`
+    (`rid[5:2]` currently decoded to `gbl_red_bank_id[`L2_WAY_HI:0]`).
   * `port/fpga/mem/t1mem_l2t_core_fpga.v`: same 6-subbank,
     12-way interface; `bw_r_l2t_subbank` owns the 2-way tag arrays.
-  * `design/sys/iop/srams/rtl/bw_r_l2t.v`: wrapper width `[11:0]`
-    `way`/`way_sel`, `tag_way0..11`.
+  * `design/sys/iop/srams/rtl/bw_r_l2t.v`: wrapper width
+    ``[`L2_WAY_HI:0]`` `way`/`way_sel`, `tag_way0..11`.
   * `design/sys/iop/sctag/rtl/sctag.v`: `bw_r_l2t` instance,
     `tag_way0..11`, `tag_way_sel_c2[11:0]`, `lru_way_sel_c3[11:0]`.
   * `sctag_tagdp.v`, `sctag_tagdp_ctl.v`, `sctag_tagctl.v`,
-    `sctag_tagctlrep.v`, `sctag_vuaddp_ctl.v`, `sctag_ua_dp.v`:
-    12-bit one-hot way vectors everywhere.
-  * `sctag_tagdp_ctl.v`: round-robin eviction is 4 triads of 3 ways
-    (`lru_state[3:0]` group state + `lru_state_triad0..3[2:0]`).
-  * `sctag_mbist.v`: 12-way FSM/control field (`new_control_in[28:17]`).
+    `sctag_tagctlrep.v`, `sctag_vuaddp_ctl.v`, `sctag_ua_dp.v`,
+    `sctag_vd_dp.v`: one-hot way vectors use ``[`L2_WAY_HI:0]``.
+  * `sctag_tagdp_ctl.v`: round-robin eviction is 4 groups of
+    ``L2_LRU_GROUP_WAYS`` ways (3-way triads baseline;
+    `lru_state_triad0..3[`L2_LRU_GROUP_HI:0]`).
+  * `sctag_mbist.v`: way/control widths use `L2_MBIST_CTRL_HI`,
+    `L2_MBIST_WAY_LO`, and `L2_WAY_HI` (`new_control_in[28:17]` baseline).
 * Data (per `scdata` subbank / bank):
   * `design/sys/iop/scdata/rtl/scdata_subbank.v`: 3 ×
-    `bw_r_l2d data_array_0..2`, each 4 ways = 12; the 12-bit
-    `way_sel` vector is nibble-shifted through the three instances
+    `bw_r_l2d data_array_0..2`, each 4 ways = 12; the
+    ``[`L2_WAY_HI:0]`` `way_sel` vector is nibble-shifted through the three instances
     (`data_array_2` consumes ways 8–11, `data_array_1` ways 4–7,
     `data_array_0` ways 0–3).
   * `design/sys/iop/srams/rtl/t1mem_l2d_core.v` and
@@ -129,7 +133,7 @@ parameterization work, so the 12-way golden baseline cannot drift silently.
    no RTL change.  Gate: `python3 port/scripts/l2_geometry_audit.py` PASS.
 2. **Stage D1 (parameterized generator / default 12-way config)**:
    * D1a (done this pass): `port/scripts/gen_l2_geometry.py` reads
-     `port/l2_geometry.json` and emits `port/rtl/t1_l2_geometry.vh`
+     `port/l2_geometry.json` and emits `design/sys/iop/include/t1_l2_geometry.vh`
      (default `baseline` 12-way presets: `L2_WAYS=12`, `L2_TAG_SUBBANKS=6`,
      `L2_DATA_SLICES=3`, `L2_LRU_GROUPS=4`, `L2_LRU_GROUP_WAYS=3`,
      `L2_SIZE_BYTES=3145728`) and an on-demand target 16-way header
@@ -139,16 +143,34 @@ parameterization work, so the 12-way golden baseline cannot drift silently.
      the manifest; `l2-geometry-audit` runs both passes.  The existing
      12-way behavioral/FPGA L2T/L2D goldens remain bit-identical:
      `bash port/fpga/mem/run_autodiff.sh l2t l2d` PASS (2/2 types).
-   * D1b (next): migrate the way-width/subbank/slice instantiation loops in
-     `t1mem_l2t_core`, `scdata_subbank`, `sctag*` and MBIST to consume the
-     generated `L2_*` macros under default 12, keeping all goldens
-     bit-identical before enabling the 16-way header in D2.  Gate:
-     `sram-autodiff` 18/18 unchanged, `l2-geometry-audit` PASS, and a
-     `L2_WAYS=16` elaboration check.
+   * D1a header path note (D1b): the committed baseline header was moved
+     from `port/rtl/t1_l2_geometry.vh` to
+     `design/sys/iop/include/t1_l2_geometry.vh` so all core and memory
+     builds find it through the existing include directory; generator
+     `--check`, audit, autodiff/golden harnesses, and build scripts point
+     at the new path.
+   * D1b (done): migrated L2 way vectors, per-bank way masks, tag/data
+     ports, `sctag`/`scdata` interfaces, LRU triad state widths/rotation/
+     group slices, and MBIST control/way widths to generated `L2_*`
+     macros under the default 12-way header.  Added `L2_WAY_HI`,
+     `L2_LRU_GROUP_HI`, `L2_MBIST_WAY_LO`, and `L2_MBIST_CTRL_HI`
+     generator macros.  `l2_geometry_audit.py` accepts both literal and
+     generated-macro vector bounds.  Gate evidence: `make -C port
+     l2-geometry-audit` PASS including 16-way-header elaboration of
+     `t1mem_l2t_core`/`t1mem_l2d_core`; `bash port/fpga/mem/
+     run_autodiff.sh` 18/18 PASS with l2t/l2d goldens bit-identical;
+     `make -C port soc-lint` PASS; `soc-tsb-core` (30911 cycles) and
+     `soc-tsb-hw` (7412 cycles) PASS.  Explicit 12-way subbank/slice
+     instance names remain golden-compatible; the 6→8 subbank and 3→4
+     slice structural expansion is Stage D2.
 3. **Stage D2 (16-way simulation)**: build `L2_WAYS=16` behavioral + FPGA
-   models; extend `tb_t1mem_l2t`/`tb_t1mem_l2d` to 16 ways; run
-   unit/autodiff tests and a 17-alias eviction diagnostic.  Gate:
-   tag/data array compare bit-exact and `sram-autodiff` 16-way PASS.
+   models.  D1b widened the vectors/control widths only; D2 still must
+   expand 6→8 tag subbanks, 3→4 data slices, 4-way LRU/eviction decode,
+   fuse/repair and MBIST 12-entry cases, and hard-coded one-hot cases
+   (including `t1mem_l2t_core`/`scdata.v`) to 16 ways.  Extend
+   `tb_t1mem_l2t`/`tb_t1mem_l2d` to 16 ways; run unit/autodiff tests and a
+   17-alias eviction diagnostic.  Gate: tag/data array compare bit-exact
+   and `sram-autodiff` 16-way PASS.
 4. **Stage D3 (SoC closure)**: integrate per-bank 16-way into `sctag` /
    `scdata`, run `soc-sim` (12-way baseline) and 16-way build, then
    `soc-lint`/`soc-synth` and timing signoff.  Do not change the default

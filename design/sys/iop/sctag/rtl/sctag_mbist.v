@@ -1,3 +1,4 @@
+`include "t1_l2_geometry.vh"
 // ========== Copyright Header Begin ==========================================
 // 
 // OpenSPARC T1 Processor File: sctag_mbist.v
@@ -67,7 +68,7 @@ module sctag_mbist(/*AUTOARG*/
    output[3:0]        mbist_l2data_word;
    output[9:0]        mbist_l2tag_index;
    output[3:0]        mbist_l2tag_way;
-   output	[11:0]	mbist_l2tag_dec_way ; // new output
+   output	[`L2_WAY_HI:0]	mbist_l2tag_dec_way ; // new output
    output[9:0]        mbist_l2vuad_index;
    output             mbist_l2vuad_vd;
    output[7:0]        mbist_write_data;
@@ -124,8 +125,8 @@ module sctag_mbist(/*AUTOARG*/
   wire [7:0] userdata_out;      
   wire [15:0] useradd_in;       
   wire [15:0] useradd_out;      
-  wire [28:0] control_in;       
-  wire [28:0] control_out;      
+  wire [`L2_MBIST_CTRL_HI:0] control_in;
+  wire [`L2_MBIST_CTRL_HI:0] control_out;
   wire msb;     
   wire [1:0] array_sel; 
   wire [1:0] data_control;      
@@ -138,7 +139,7 @@ module sctag_mbist(/*AUTOARG*/
   wire l2vuad_sel;      
   wire [1:0] read_write_control;        
   wire four_cycle_march;        
-  wire [28:0] qual_control_out; 
+  wire [`L2_MBIST_CTRL_HI:0] qual_control_out;
   wire [17:0] array_address;    
   wire upaddress_march; 
   wire array_write;     
@@ -204,8 +205,8 @@ module sctag_mbist(/*AUTOARG*/
   wire [17:0] fail_add_reg_out; 
   wire [38:0] fail_data_reg_in; 
   wire [38:0] fail_data_reg_out;        
-  wire [28:0] fail_control_reg_in;      
-  wire [28:0] fail_control_reg_out;     
+  wire [`L2_MBIST_CTRL_HI:0] fail_control_reg_in;
+  wire [`L2_MBIST_CTRL_HI:0] fail_control_reg_out;
 
 
    wire             mbist_l2data_read_in;
@@ -227,7 +228,7 @@ wire	[3:0]	dec_lo_way_sel_c1;
 wire	[2:0]	 dec_hi_way_sel_c1 ;
 wire	mbist_arb_l2d_en_in;
 wire	mbist_arb_l2d_write_in;
-  wire	[28:0]	 new_control_in ;
+  wire	[`L2_MBIST_CTRL_HI:0]	 new_control_in ;
   wire	[16:0]	qual_control_out_plus1;
   wire	way_up_overflow, way_down_overflow ;
   wire		increment_count;
@@ -347,11 +348,11 @@ wire	beyond_last_fail_d1;
 // /////////////////////////////////////////////////////////////////////////////
 
 
-   dff_s_por0 #(29) control_reg  (
+   dff_s_por0 #(`L2_MBIST_CTRL_HI+1) control_reg  (
 		.se(se), .si(), .so(),
                       .clk   ( rclk                        ),
-                      .din   ( control_in[28:0]           ),
-                      .q     ( control_out[28:0]          ));
+                      .din   ( control_in[`L2_MBIST_CTRL_HI:0]           ),
+                      .q     ( control_out[`L2_MBIST_CTRL_HI:0]          ));
 
 
   assign   address_lsb               =     l2data_sel                        ?    control_out[0]:   1'b1;
@@ -369,7 +370,7 @@ wire	beyond_last_fail_d1;
   assign   march_element[2:0]        =     control_out[22:20];
   assign   read_write_control[1:0]   =     four_cycle_march   ?   control_out[2:1]:   {1'b1, control_out[1]};
 
-  assign   qual_control_out[28:0]    =     {msb, array_sel[1:0], data_control[1:0], address_mix, march_element[2:0], 
+  assign   qual_control_out[`L2_MBIST_CTRL_HI:0]    =     {msb, array_sel[1:0], data_control[1:0], address_mix, march_element[2:0],
                                             address[17:1], read_write_control[1:0], address[0]};
 
   // Create a 4 state machine.
@@ -391,7 +392,7 @@ wire	beyond_last_fail_d1;
 
   assign   way_up_overflow = ~l2vuad_sel & ( full_12_to_0 &
 				upaddress_march & 
-			      ( control_out[16:13] == 4'd11) )  ; // up-up ( same march element ) transition.
+			      ( control_out[16:13] == 4'd`L2_WAY_HI) )  ; // up-up ( same march element ) transition.
 
   assign   way_down_overflow = ~l2vuad_sel &
 			(( 	((march_element[2:0] == 3'h2 ) | 
@@ -418,13 +419,13 @@ wire	beyond_last_fail_d1;
   assign   new_control_in[16:13] = ( way_down_overflow ) ? 4'd4 : 
 				   ( way_up_overflow ) ? 4'd0 : qual_control_out_plus1[16:13] ;
 
-  assign   new_control_in[28:17] =  (increment_count) ? (qual_control_out[28:17] + 12'b1):
-							qual_control_out[28:17]  ;
+  assign   new_control_in[`L2_MBIST_CTRL_HI:`L2_MBIST_WAY_LO] =  (increment_count) ? (qual_control_out[`L2_MBIST_CTRL_HI:`L2_MBIST_WAY_LO] + {{(`L2_WAYS-1){1'b0}},1'b1}):
+							qual_control_out[`L2_MBIST_CTRL_HI:`L2_MBIST_WAY_LO]  ;
 
 
-  assign   control_in[28:0]          =     reset_engine        ?   29 'b0:
-                                          ~run                 ?   qual_control_out[28:0]:
-								   new_control_in[28:0] ;
+  assign   control_in[`L2_MBIST_CTRL_HI:0]          =     reset_engine        ?   {(`L2_MBIST_CTRL_HI+1){1'b0}}:
+                                          ~run                 ?   qual_control_out[`L2_MBIST_CTRL_HI:0]:
+								   new_control_in[`L2_MBIST_CTRL_HI:0] ;
 
 
   assign   array_address[17:1]       =     upaddress_march     ?   address[17:1]:    ~address[17:1];
@@ -978,19 +979,19 @@ assign  mbist_l2tag_dec_way[11] = dec_hi_way_sel_c1[2] &
 
 
 
-  dff_s_por0 #(29) fail_control_reg(
+  dff_s_por0 #(`L2_MBIST_CTRL_HI+1) fail_control_reg(
 		.se(se), .si(), .so(),
                    .clk      ( rclk                         ),
-                   .din      ( fail_control_reg_in[28:0]   ),
-                   .q        ( fail_control_reg_out[28:0]  ));
+                   .din      ( fail_control_reg_in[`L2_MBIST_CTRL_HI:0]   ),
+                   .q        ( fail_control_reg_out[`L2_MBIST_CTRL_HI:0]  ));
 
 
-  assign fail_control_reg_in[28:0]     = (reset_engine && !mbist_stop_on_next_fail)    ?   29'b0:
-                                          qual_fail                                    ?   qual_control_out[28:0]:
-                                                                                           fail_control_reg_out[28:0];
+  assign fail_control_reg_in[`L2_MBIST_CTRL_HI:0]     = (reset_engine && !mbist_stop_on_next_fail)    ?   {(`L2_MBIST_CTRL_HI+1){1'b0}}:
+                                          qual_fail                                    ?   qual_control_out[`L2_MBIST_CTRL_HI:0]:
+                                                                                           fail_control_reg_out[`L2_MBIST_CTRL_HI:0];
 
 
-  assign  beyond_last_fail  =  ( qual_control_out[28:0]    >=    fail_control_reg_out[28:0]);
+  assign  beyond_last_fail  =  ( qual_control_out[`L2_MBIST_CTRL_HI:0]    >=    fail_control_reg_out[`L2_MBIST_CTRL_HI:0]);
 
   dff_s_por0 #(1) ff_beyond_last_fail_d1 (
 		.se(se), .si(), .so(),

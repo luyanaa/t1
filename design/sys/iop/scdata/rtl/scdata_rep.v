@@ -1,3 +1,4 @@
+`include "t1_l2_geometry.vh"
 // ========== Copyright Header Begin ==========================================
 // 
 // OpenSPARC T1 Processor File: scdata_rep.v
@@ -38,7 +39,7 @@ module scdata_rep(/*AUTOARG*/
    input		sctag_scdata_rd_wr_c2;   
    input [9:0] 		sctag_scdata_set_c2;
    input [77:0] 	sctag_scdata_stdecc_c2;
-   input [11:0] 	sctag_scdata_way_sel_c2;
+   input [`L2_WAY_HI:0] 	sctag_scdata_way_sel_c2;
    input [15:0] 	sctag_scdata_word_en_c2;
    input [155:0]	scdata_sctag_decc_c6_ctr;
    
@@ -48,7 +49,7 @@ module scdata_rep(/*AUTOARG*/
    output		sctag_scdata_rd_wr_c2_buf;   
    output [9:0] 	sctag_scdata_set_c2_buf;
    output [77:0] 	sctag_scdata_stdecc_c2_buf;
-   output [11:0] 	sctag_scdata_way_sel_c2_buf;
+   output [`L2_WAY_HI:0] 	sctag_scdata_way_sel_c2_buf;
    output [15:0] 	sctag_scdata_word_en_c2_buf;
    output [155:0]	scdata_sctag_decc_c6;   
 

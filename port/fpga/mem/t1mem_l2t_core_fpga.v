@@ -1,3 +1,4 @@
+`include "t1_l2_geometry.vh"
 // ========== Copyright Header Begin ==========================================
 //
 // OpenSPARC T1 Processor File: t1mem_l2t_core_fpga.v
@@ -105,8 +106,8 @@ input	[9:0]	bist_index ; // BIST INPUT
 input		rd_en ;  // enable from arbctl is speculatively asserted.
 input		bist_rd_en ; // BIST INPUT
 
-input	[11:0]	way; // way for a fill/tag write
-input	[11:0]	bist_way;// BIST INPUT
+input	[`L2_WAY_HI:0]	way; // way for a fill/tag write
+input	[`L2_WAY_HI:0]	bist_way;// BIST INPUT
 
 input	 	wr_en; // on a fill in px2 or a diag/tecc write.
 input		bist_wr_en ; // BIST INPUT
@@ -135,8 +136,8 @@ input		sehold;
 output  [6:0]    l2t_fuse_repair_value;
 output  [1:0]    l2t_fuse_repair_en;
 
-output	[11:0]	way_sel; // compare outputs
-output	[11:0]	way_sel_1; // compare outputs
+output	[`L2_WAY_HI:0]	way_sel; // compare outputs
+output	[`L2_WAY_HI:0]	way_sel_1; // compare outputs
 
 output	[27:0] tag_way0;
 output	[27:0] tag_way1;
@@ -152,7 +153,7 @@ output	[27:0] tag_way10;
 output	[27:0] tag_way11;
 
 reg	[27:0]	wrdata0_d1_l, wrdata1_d1_l ;
-wire	[11:0]	gbl_red_bank_id;
+wire	[`L2_WAY_HI:0]	gbl_red_bank_id;
 reg	[6:0]	l2t_fuse_repair_value;
 reg	[1:0]	l2t_fuse_repair_en;
 
@@ -160,7 +161,7 @@ wire	[6:0]	red_reg_q_ab, red_reg_q_89, red_reg_q_67, red_reg_q_45 ;
 wire	[6:0]	red_reg_q_01, red_reg_q_23;
 wire	[1:0]	red_reg_enq_ab, red_reg_enq_89, red_reg_enq_67, red_reg_enq_45 ;
 wire	[1:0]	red_reg_enq_01, red_reg_enq_23;
-wire	[5:0]	wr_en_subbank;
+wire	[`L2_TAG_SUBBANKS-1:0]	wr_en_subbank;
 wire	[27:0]	tag_wrdata0_px2, tag_wrdata1_px2 ;
 
 // FPGA configuration-initialized pipeline data registers (never arrays).

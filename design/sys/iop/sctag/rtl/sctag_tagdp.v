@@ -1,3 +1,4 @@
+`include "t1_l2_geometry.vh"
 // ========== Copyright Header Begin ==========================================
 // 
 // OpenSPARC T1 Processor File: sctag_tagdp.v
@@ -84,8 +85,8 @@ output	[`TAG_WIDTH-1:1] lkup_tag_c1; // to tag.
 input	[9:0]	arbdp_tag_idx_px2;
 input	[9:0]	mbist_l2t_index;
 
-input	[11:0]	arbctl_tag_way_px2;
-input	[11:0]	mbist_l2t_dec_way;
+input	[`L2_WAY_HI:0]	arbctl_tag_way_px2;
+input	[`L2_WAY_HI:0]	mbist_l2t_dec_way;
 
 input		arbctl_tag_rd_px2;
 input		mbist_l2t_read;
@@ -99,8 +100,8 @@ input	[7:0]	mbist_write_data;
 output   [9:0]   arbdp_tag_idx_px2_buf;
 output   [9:0]   mbist_l2t_index_buf;
 
-output   [11:0]  arbctl_tag_way_px2_buf;
-output   [11:0]  mbist_l2t_dec_way_buf;        
+output   [`L2_WAY_HI:0]  arbctl_tag_way_px2_buf;
+output   [`L2_WAY_HI:0]  mbist_l2t_dec_way_buf;
 
 output           arbctl_tag_rd_px2_buf;
 output           mbist_l2t_read_buf;
@@ -275,7 +276,7 @@ dff_s_por0  #(1)  ff_addr11_c4  (.din(lkup_addr_c3[11]), .clk(rclk),
 // wr 
 
 assign	 arbdp_tag_idx_px2_buf[9:0]	= arbdp_tag_idx_px2[9:0] ;
-assign	arbctl_tag_way_px2_buf[11:0]	= arbctl_tag_way_px2[11:0] ;
+assign	arbctl_tag_way_px2_buf[`L2_WAY_HI:0]	= arbctl_tag_way_px2[`L2_WAY_HI:0] ;
 
 assign	arbctl_tag_rd_px2_buf	= 	arbctl_tag_rd_px2;
 assign	arbctl_tag_wr_px2_buf	= 	arbctl_tag_wr_px2;
@@ -286,7 +287,7 @@ assign	arbctl_tag_wr_px2_buf	= 	arbctl_tag_wr_px2;
 // rd 
 // wr 
 assign	 mbist_l2t_index_buf[9:0]	=  mbist_l2t_index[9:0] ;
-assign	 mbist_l2t_dec_way_buf[11:0]    = mbist_l2t_dec_way[11:0] ;
+assign	 mbist_l2t_dec_way_buf[`L2_WAY_HI:0]    = mbist_l2t_dec_way[`L2_WAY_HI:0] ;
 assign	 mbist_l2t_read_buf		= mbist_l2t_read;
 assign	mbist_l2t_write_buf		= mbist_l2t_write;
 

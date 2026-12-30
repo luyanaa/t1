@@ -44,9 +44,16 @@ def require(name, got, exp, errors):
         errors.append("%s: got %r expected %r" % (name, got, exp))
 
 
-def max_way_width(text, signal):
+def max_way_width(text, signal, macros=None):
+    """Largest declared width of signal, accepting literal or generated-macro
+    vector bounds (e.g. ``[11:0]`` or ``[`L2_WAY_HI:0]``)."""
     widths = re.findall(r"\[(\d+):0\]\s*" + re.escape(signal) + r"\b", text)
-    return max((int(w) + 1 for w in widths), default=0)
+    vals = [int(w) + 1 for w in widths]
+    macro_names = re.findall(
+        r"\[`(\w+):0\]\s*" + re.escape(signal) + r"\b", text)
+    values = macros or {}
+    vals += [values[m] for m in macro_names if m in values]
+    return max(vals, default=0)
 
 
 def main():
@@ -69,7 +76,7 @@ def main():
     require("target ways", t["ways_per_bank"], 16, errors)
 
     print("L2 geometry generated default header:")
-    hdr = os.path.join(ROOT, "port/rtl/t1_l2_geometry.vh")
+    hdr = os.path.join(ROOT, "design/sys/iop/include/t1_l2_geometry.vh")
     try:
         with open(hdr) as f:
             htxt = f.read()
@@ -93,6 +100,13 @@ def main():
             b["ways_per_bank"] // b["l2d_ways_per_core"], errors)
     require("header L2_LRU_GROUP_WAYS", hv("L2_LRU_GROUP_WAYS"),
             b["ways_per_evict_group"], errors)
+    require("header L2_WAY_HI", hv("L2_WAY_HI"),
+            b["ways_per_bank"] - 1, errors)
+    require("header L2_LRU_GROUP_HI", hv("L2_LRU_GROUP_HI"),
+            b["ways_per_evict_group"] - 1, errors)
+    require("header L2_MBIST_WAY_LO", hv("L2_MBIST_WAY_LO"), 17, errors)
+    require("header L2_MBIST_CTRL_HI", hv("L2_MBIST_CTRL_HI"),
+            17 + b["ways_per_bank"] - 1, errors)
     require("header L2_SIZE_BYTES", hv("L2_SIZE_BYTES"),
             b["banks"] * b["sets"] * b["ways_per_bank"] * b["line_bytes"],
             errors)
@@ -113,6 +127,7 @@ def main():
     exp_data_slices = b["ways_per_bank"] // b["l2d_ways_per_core"]
     exp_tag_ways = b["ways_per_bank"]
     exp_data_cores = b["ways_per_bank"] // b["l2d_ways_per_core"]
+    way_macros = {"L2_WAY_HI": b["ways_per_bank"]}
 
     l2t_sb_beh = len(re.findall(r"\bbw_r_l2t_subbank\s+\w+\s*\(",
                                 l2t_beh))
@@ -126,16 +141,16 @@ def main():
     tag_ports = set(re.findall(r"\btag_way(\d+)\b", bw_l2t))
     require("bw_r_l2t tag_way ports", len(tag_ports), exp_tag_ways, errors)
     require("bw_r_l2t way input width",
-            max_way_width(bw_l2t, "way"), b["ways_per_bank"], errors)
+            max_way_width(bw_l2t, "way", way_macros), b["ways_per_bank"], errors)
     require("bw_r_l2t way_sel width",
-            max_way_width(bw_l2t, "way_sel"), b["ways_per_bank"], errors)
+            max_way_width(bw_l2t, "way_sel", way_macros), b["ways_per_bank"], errors)
 
     data_slices = len(re.findall(r"\bbw_r_l2d\s+data_array_\d+\s*\(",
                                  scsub))
     require("scdata_subbank l2d data slices (3x4 ways)",
             data_slices, exp_data_slices, errors)
     require("scdata_subbank way_sel width",
-            max_way_width(scsub, "way_sel"), b["ways_per_bank"], errors)
+            max_way_width(scsub, "way_sel", way_macros), b["ways_per_bank"], errors)
 
     l2d_mem_beh = len(re.findall(r"\bbw_r_l2d_32k\s+mem_\d+\s*\(",
                                  l2d_beh))
@@ -150,21 +165,24 @@ def main():
     tag_way_wires = set(re.findall(r"\btag_way(\d+)_tag_c2\b", sctag))
     require("sctag tag_way wires", len(tag_way_wires), exp_tag_ways, errors)
     require("sctag scdata way_sel width",
-            max_way_width(sctag, "sctag_scdata_way_sel_c2"),
+            max_way_width(sctag, "sctag_scdata_way_sel_c2", way_macros),
             b["ways_per_bank"], errors)
     require("tagctl way_sel width",
-            max_way_width(tagctl, "scdata_way_sel_c2"),
+            max_way_width(tagctl, "scdata_way_sel_c2", way_macros),
             b["ways_per_bank"], errors)
     require("tagdp lru_way_sel width",
-            max_way_width(tagdp_ctl, "lru_way_sel_c3"),
+            max_way_width(tagdp_ctl, "lru_way_sel_c3", way_macros),
             b["ways_per_bank"], errors)
 
     lru_groups = len(set(re.findall(r"\blru_state_triad(\d+)\b", tagdp_ctl)))
     require("tagdp eviction groups (4 triads baseline)",
             lru_groups, b["evict_groups"], errors)
-    require("mbist 12-way control bits present",
-            1 if "12-way" in mbist or "new_control_in[28:17]" in mbist else 0,
-            1, errors)
+    mbist_macro_ok = int(
+        "new_control_in[`L2_MBIST_CTRL_HI:`L2_MBIST_WAY_LO]" in mbist and
+        "`L2_WAY_HI" in mbist and
+        "`L2_MBIST_CTRL_HI+1" in mbist)
+    require("mbist way/control widths parameterized",
+            mbist_macro_ok, 1, errors)
 
     print("Target 16-way structural delta:")
     print("  banks/sets/line unchanged: %d banks x %d sets x %d B" %

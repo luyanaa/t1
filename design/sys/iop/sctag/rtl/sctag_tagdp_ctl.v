@@ -1,3 +1,4 @@
+`include "t1_l2_geometry.vh"
 // ========== Copyright Header Begin ==========================================
 // 
 // OpenSPARC T1 Processor File: sctag_tagdp_ctl.v
@@ -53,11 +54,11 @@ module sctag_tagdp_ctl( /*AUTOARG*/
 
 
 
-input	[11:0]	vuad_dp_valid_c2; 
-input	[11:0]	tag_parity_c2; // from tagdp.needs to be mapped 
+input	[`L2_WAY_HI:0]	vuad_dp_valid_c2;
+input	[`L2_WAY_HI:0]	tag_parity_c2; // from tagdp.needs to be mapped
 			       // @ the top level.
 
-input	[11:0]	tag_way_sel_c2; // This can be a delayed version of the way selects.POST_3.0
+input	[`L2_WAY_HI:0]	tag_way_sel_c2; // This can be a delayed version of the way selects.POST_3.0
 input		vuad_tagdp_sel_c2_d1; //POST_3.0
 
 // Adding all the mux control logic for tagdp and tagl_dp into 
@@ -68,10 +69,10 @@ input           bist_enable_px; // from tagbist
 
 
                                  // calculations.
-output  [2:0]   triad0_muxsel_c3;
-output  [2:0]   triad1_muxsel_c3;
-output  [2:0]   triad2_muxsel_c3;
-output  [2:0]   triad3_muxsel_c3;
+output  [`L2_LRU_GROUP_HI:0]   triad0_muxsel_c3;
+output  [`L2_LRU_GROUP_HI:0]   triad1_muxsel_c3;
+output  [`L2_LRU_GROUP_HI:0]   triad2_muxsel_c3;
+output  [`L2_LRU_GROUP_HI:0]   triad3_muxsel_c3;
 output  [3:0]   tag_quad_muxsel_c3 ; // to tagdp
 
 input   [3:0]   arbdp_diag_wr_way_c2 ; // Wr or read way for tag Diagnostic Accesses.
@@ -124,10 +125,10 @@ output		tag_error_c8; // to fbctl and csr.
 
 output		so;
 
-input   [11:0]   vuad_dp_used_c2 ;
-input   [11:0]   vuad_dp_alloc_c2 ;
+input   [`L2_WAY_HI:0]   vuad_dp_used_c2 ;
+input   [`L2_WAY_HI:0]   vuad_dp_alloc_c2 ;
 
-output  [11:0]   lru_way_sel_c3;
+output  [`L2_WAY_HI:0]   lru_way_sel_c3;
 
 // to tagdp
 // All outputs are xmitted in C2 and used in C3.
@@ -150,10 +151,10 @@ wire	tagdp_par_err_c4, tagdp_par_err_c5;
 wire	tag_error_c6, tag_error_c7 ;
 
 
-wire   [2:0]   lru_triad0_muxsel_c2 ;
-wire   [2:0]   lru_triad1_muxsel_c2 ;
-wire   [2:0]   lru_triad2_muxsel_c2 ;
-wire   [2:0]   lru_triad3_muxsel_c2 ;
+wire   [`L2_LRU_GROUP_HI:0]   lru_triad0_muxsel_c2 ;
+wire   [`L2_LRU_GROUP_HI:0]   lru_triad1_muxsel_c2 ;
+wire   [`L2_LRU_GROUP_HI:0]   lru_triad2_muxsel_c2 ;
+wire   [`L2_LRU_GROUP_HI:0]   lru_triad3_muxsel_c2 ;
 
 
 wire    [3:0]   diag_wr_way_c3;
@@ -170,18 +171,18 @@ wire            bist_enable_c2;
 wire   [3:0]   lru_quad_muxsel_c2;
 wire	[3:0]	lru_quad_muxsel_c3;
 
-wire    [2:0]   tag_triad0_muxsel_c2 ;
-wire    [2:0]   tag_triad1_muxsel_c2 ;
-wire    [2:0]   tag_triad2_muxsel_c2 ;
-wire    [2:0]   tag_triad3_muxsel_c2 ;
+wire    [`L2_LRU_GROUP_HI:0]   tag_triad0_muxsel_c2 ;
+wire    [`L2_LRU_GROUP_HI:0]   tag_triad1_muxsel_c2 ;
+wire    [`L2_LRU_GROUP_HI:0]   tag_triad2_muxsel_c2 ;
+wire    [`L2_LRU_GROUP_HI:0]   tag_triad3_muxsel_c2 ;
 
-wire    [2:0] dir_triad0_way_c2, dir_triad1_way_c2 ;
-wire    [2:0] dir_triad2_way_c2, dir_triad3_way_c2 ;
+wire    [`L2_LRU_GROUP_HI:0] dir_triad0_way_c2, dir_triad1_way_c2 ;
+wire    [`L2_LRU_GROUP_HI:0] dir_triad2_way_c2, dir_triad3_way_c2 ;
 
-wire    [2:0]   tag_triad0_muxsel_c3;
-wire    [2:0]   tag_triad1_muxsel_c3;
-wire    [2:0]   tag_triad2_muxsel_c3;
-wire    [2:0]   tag_triad3_muxsel_c3;
+wire    [`L2_LRU_GROUP_HI:0]   tag_triad0_muxsel_c3;
+wire    [`L2_LRU_GROUP_HI:0]   tag_triad1_muxsel_c3;
+wire    [`L2_LRU_GROUP_HI:0]   tag_triad2_muxsel_c3;
+wire    [`L2_LRU_GROUP_HI:0]   tag_triad3_muxsel_c3;
 
 
 wire    [3:0]   dir_quad_way_c2;
@@ -198,10 +199,10 @@ wire    l2_dir_map_on_d1;
 wire    sel_dir_way_c2; // pick way indicated by addr<21:18>
 
 	
-wire	[2:0] muxsel_triad0_way_c2 ;
-wire	[2:0] muxsel_triad1_way_c2 ;
-wire	[2:0] muxsel_triad2_way_c2 ;
-wire	[2:0] muxsel_triad3_way_c2 ;
+wire	[`L2_LRU_GROUP_HI:0] muxsel_triad0_way_c2 ;
+wire	[`L2_LRU_GROUP_HI:0] muxsel_triad1_way_c2 ;
+wire	[`L2_LRU_GROUP_HI:0] muxsel_triad2_way_c2 ;
+wire	[`L2_LRU_GROUP_HI:0] muxsel_triad3_way_c2 ;
 wire	nondep_tagdp_par_err_c3;
 wire	evict_vld_c3_1, evict_vld_c3_2;
 wire	evict_c3_1;
@@ -210,8 +211,8 @@ wire	evict_c3_1;
 wire    dbb_rst_l;
 wire	par_err_c3_2;
 
-wire	[11:0]	lru_way_sel_c3_1;
-wire	[11:0]	valid_c3;
+wire	[`L2_WAY_HI:0]	lru_way_sel_c3_1;
+wire	[`L2_WAY_HI:0]	valid_c3;
 
 
 // ----------------------\/ POST 4.2 repeater addition \/-------------------------
@@ -508,14 +509,14 @@ assign	muxsel_triad3_way_c2[2] = ~( dir_triad3_way_c2[1] |
 /////////
 
 // Use a mux flop for the following to reduce the setup on lru_triad0_muxsel_c2
-mux2ds #(3) mux_tag_triad0_muxsel_c2 ( .dout (tag_triad0_muxsel_c2[2:0]),
-              			.in0(muxsel_triad0_way_c2[2:0]), 
-				.in1(lru_triad0_muxsel_c2[2:0]),
+mux2ds #(`L2_LRU_GROUP_WAYS) mux_tag_triad0_muxsel_c2 ( .dout (tag_triad0_muxsel_c2[`L2_LRU_GROUP_HI:0]),
+              			.in0(muxsel_triad0_way_c2[`L2_LRU_GROUP_HI:0]),
+				.in1(lru_triad0_muxsel_c2[`L2_LRU_GROUP_HI:0]),
               			.sel0(use_dec_sel_c2), 
 				.sel1(~use_dec_sel_c2));
 
-dff_s_por0  #(3)  ff_tag_triad0_muxsel_c2  (.din(tag_triad0_muxsel_c2[2:0]), .clk(rclk),
-                       .q(tag_triad0_muxsel_c3[2:0]), .se(se), .si(), .so());
+dff_s_por0  #(`L2_LRU_GROUP_WAYS)  ff_tag_triad0_muxsel_c2  (.din(tag_triad0_muxsel_c2[`L2_LRU_GROUP_HI:0]), .clk(rclk),
+                       .q(tag_triad0_muxsel_c3[`L2_LRU_GROUP_HI:0]), .se(se), .si(), .so());
 
 // rst_tri_en required for mux ex
 assign	triad0_muxsel_c3[2:1] = tag_triad0_muxsel_c3[2:1] & ~{2{rst_tri_en}} ;
@@ -527,14 +528,14 @@ assign	triad0_muxsel_c3[0] = tag_triad0_muxsel_c3[0]  |  rst_tri_en ;
 /////////
 
 // Use a mux flop for the following to reduce the setup on lru_triad1_muxsel_c2
-mux2ds #(3) mux_tag_triad1_muxsel_c2 ( .dout (tag_triad1_muxsel_c2[2:0]),
-                                .in0(muxsel_triad1_way_c2[2:0]),
-                                .in1(lru_triad1_muxsel_c2[2:0]),
+mux2ds #(`L2_LRU_GROUP_WAYS) mux_tag_triad1_muxsel_c2 ( .dout (tag_triad1_muxsel_c2[`L2_LRU_GROUP_HI:0]),
+                                .in0(muxsel_triad1_way_c2[`L2_LRU_GROUP_HI:0]),
+                                .in1(lru_triad1_muxsel_c2[`L2_LRU_GROUP_HI:0]),
                                 .sel0(use_dec_sel_c2),
                                 .sel1(~use_dec_sel_c2));
 
-dff_s_por0  #(3)  ff_tag_triad1_muxsel_c2  (.din(tag_triad1_muxsel_c2[2:0]), .clk(rclk),
-                       .q(tag_triad1_muxsel_c3[2:0]), .se(se), .si(), .so());
+dff_s_por0  #(`L2_LRU_GROUP_WAYS)  ff_tag_triad1_muxsel_c2  (.din(tag_triad1_muxsel_c2[`L2_LRU_GROUP_HI:0]), .clk(rclk),
+                       .q(tag_triad1_muxsel_c3[`L2_LRU_GROUP_HI:0]), .se(se), .si(), .so());
 
 // rst_tri_en required for mux ex
 assign  triad1_muxsel_c3[2:1] = tag_triad1_muxsel_c3[2:1] & ~{2{rst_tri_en}} ;
@@ -547,14 +548,14 @@ assign  triad1_muxsel_c3[0] = tag_triad1_muxsel_c3[0]  |  rst_tri_en ;
 /////////
 
 // Use a mux flop for the following to reduce the setup on lru_triad2_muxsel_c2
-mux2ds #(3) mux_tag_triad2_muxsel_c2 ( .dout (tag_triad2_muxsel_c2[2:0]),
-                                .in0(muxsel_triad2_way_c2[2:0]),
-                                .in1(lru_triad2_muxsel_c2[2:0]),
+mux2ds #(`L2_LRU_GROUP_WAYS) mux_tag_triad2_muxsel_c2 ( .dout (tag_triad2_muxsel_c2[`L2_LRU_GROUP_HI:0]),
+                                .in0(muxsel_triad2_way_c2[`L2_LRU_GROUP_HI:0]),
+                                .in1(lru_triad2_muxsel_c2[`L2_LRU_GROUP_HI:0]),
                                 .sel0(use_dec_sel_c2),
                                 .sel1(~use_dec_sel_c2));
 
-dff_s_por0  #(3)  ff_tag_triad2_muxsel_c2  (.din(tag_triad2_muxsel_c2[2:0]), .clk(rclk),
-                       .q(tag_triad2_muxsel_c3[2:0]), .se(se), .si(), .so());
+dff_s_por0  #(`L2_LRU_GROUP_WAYS)  ff_tag_triad2_muxsel_c2  (.din(tag_triad2_muxsel_c2[`L2_LRU_GROUP_HI:0]), .clk(rclk),
+                       .q(tag_triad2_muxsel_c3[`L2_LRU_GROUP_HI:0]), .se(se), .si(), .so());
 
 // rst_tri_en required for mux ex
 assign  triad2_muxsel_c3[2:1] = tag_triad2_muxsel_c3[2:1] & ~{2{rst_tri_en}} ;
@@ -567,14 +568,14 @@ assign  triad2_muxsel_c3[0] = tag_triad2_muxsel_c3[0]  |  rst_tri_en ;
 /////////
 
 // Use a mux flop for the following to reduce the setup on lru_triad3_muxsel_c2
-mux2ds #(3) mux_tag_triad3_muxsel_c2 ( .dout (tag_triad3_muxsel_c2[2:0]),
-                                .in0(muxsel_triad3_way_c2[2:0]),
-                                .in1(lru_triad3_muxsel_c2[2:0]),
+mux2ds #(`L2_LRU_GROUP_WAYS) mux_tag_triad3_muxsel_c2 ( .dout (tag_triad3_muxsel_c2[`L2_LRU_GROUP_HI:0]),
+                                .in0(muxsel_triad3_way_c2[`L2_LRU_GROUP_HI:0]),
+                                .in1(lru_triad3_muxsel_c2[`L2_LRU_GROUP_HI:0]),
                                 .sel0(use_dec_sel_c2),
                                 .sel1(~use_dec_sel_c2));
 
-dff_s_por0  #(3)  ff_tag_triad3_muxsel_c2  (.din(tag_triad3_muxsel_c2[2:0]), .clk(rclk),
-                       .q(tag_triad3_muxsel_c3[2:0]), .se(se), .si(), .so());
+dff_s_por0  #(`L2_LRU_GROUP_WAYS)  ff_tag_triad3_muxsel_c2  (.din(tag_triad3_muxsel_c2[`L2_LRU_GROUP_HI:0]), .clk(rclk),
+                       .q(tag_triad3_muxsel_c3[`L2_LRU_GROUP_HI:0]), .se(se), .si(), .so());
 
 // rst_tri_en required for mux ex
 assign  triad3_muxsel_c3[2:1] = tag_triad3_muxsel_c3[2:1] & ~{2{rst_tri_en}} ;
@@ -632,27 +633,27 @@ assign	tag_quad_muxsel_c3[3] = (( dir_quad_way_c3[3]  & use_dec_sel_c3 )
 
 wire		lshift_lru_triad0;
 wire		no_lshift_lru_triad0;
-wire	[2:0]	lru_state_lshift_triad0;
-wire	[2:0]	lru_state_triad0 ;
-wire	[2:0]	lru_state_triad0_p ;
+wire	[`L2_LRU_GROUP_HI:0]	lru_state_lshift_triad0;
+wire	[`L2_LRU_GROUP_HI:0]	lru_state_triad0 ;
+wire	[`L2_LRU_GROUP_HI:0]	lru_state_triad0_p ;
 
 wire            lshift_lru_triad1;
 wire            no_lshift_lru_triad1;
-wire    [2:0]   lru_state_lshift_triad1;
-wire    [2:0]   lru_state_triad1 ;
-wire    [2:0]   lru_state_triad1_p ;
+wire    [`L2_LRU_GROUP_HI:0]   lru_state_lshift_triad1;
+wire    [`L2_LRU_GROUP_HI:0]   lru_state_triad1 ;
+wire    [`L2_LRU_GROUP_HI:0]   lru_state_triad1_p ;
 
 wire            lshift_lru_triad2;
 wire            no_lshift_lru_triad2;
-wire    [2:0]   lru_state_lshift_triad2;
-wire    [2:0]   lru_state_triad2 ;
-wire    [2:0]   lru_state_triad2_p ;
+wire    [`L2_LRU_GROUP_HI:0]   lru_state_lshift_triad2;
+wire    [`L2_LRU_GROUP_HI:0]   lru_state_triad2 ;
+wire    [`L2_LRU_GROUP_HI:0]   lru_state_triad2_p ;
 
 wire            lshift_lru_triad3;
 wire            no_lshift_lru_triad3;
-wire    [2:0]   lru_state_lshift_triad3;
-wire    [2:0]   lru_state_triad3 ;
-wire    [2:0]   lru_state_triad3_p ;
+wire    [`L2_LRU_GROUP_HI:0]   lru_state_lshift_triad3;
+wire    [`L2_LRU_GROUP_HI:0]   lru_state_triad3 ;
+wire    [`L2_LRU_GROUP_HI:0]   lru_state_triad3_p ;
 
 wire		pick_triad0;
 wire		pick_triad1;
@@ -660,8 +661,8 @@ wire		pick_triad2;
 wire		pick_triad3;
 
 
-wire	[11:0]	vec_unvuad_dp_used_c2;
-wire	[11:0]	vec_unvuad_dp_alloc_c2;
+wire	[`L2_WAY_HI:0]	vec_unvuad_dp_used_c2;
+wire	[`L2_WAY_HI:0]	vec_unvuad_dp_alloc_c2;
 wire	sel_unvuad_dp_used_c2;
 
 //wire	vuad_dp_way_avail_c2;
@@ -677,36 +678,36 @@ wire	vec_unused9to11_c2;
 
 wire	[3:0]	used_lru_quad_c2;
 
-wire	[2:0]	used_lru_triad0_c2;
-wire	[2:0]	used_lru_triad1_c2;
-wire	[2:0]	used_lru_triad2_c2;
-wire	[2:0]	used_lru_triad3_c2;
+wire	[`L2_LRU_GROUP_HI:0]	used_lru_triad0_c2;
+wire	[`L2_LRU_GROUP_HI:0]	used_lru_triad1_c2;
+wire	[`L2_LRU_GROUP_HI:0]	used_lru_triad2_c2;
+wire	[`L2_LRU_GROUP_HI:0]	used_lru_triad3_c2;
 
 wire	[3:0]	alloc_lru_quad_c2;
 
-wire	[2:0]	alloc_lru_triad0_c2;
-wire	[2:0]	alloc_lru_triad1_c2;
-wire	[2:0]	alloc_lru_triad2_c2;
-wire	[2:0]	alloc_lru_triad3_c2;
+wire	[`L2_LRU_GROUP_HI:0]	alloc_lru_triad0_c2;
+wire	[`L2_LRU_GROUP_HI:0]	alloc_lru_triad1_c2;
+wire	[`L2_LRU_GROUP_HI:0]	alloc_lru_triad2_c2;
+wire	[`L2_LRU_GROUP_HI:0]	alloc_lru_triad3_c2;
 
-wire	[2:0]	used_triad0_tagsel_c2;
-wire	[2:0]	alloc_triad0_tagsel_c2;
-wire	[2:0]	lru_triad0_tagsel_c2;
-wire	[2:0]	used_triad1_tagsel_c2;
-wire	[2:0]	alloc_triad1_tagsel_c2;
-wire	[2:0]	lru_triad1_tagsel_c2;
-wire	[2:0]	used_triad2_tagsel_c2;
-wire	[2:0]	alloc_triad2_tagsel_c2;
-wire	[2:0]	lru_triad2_tagsel_c2;
-wire	[2:0]	used_triad3_tagsel_c2;
-wire	[2:0]	alloc_triad3_tagsel_c2;
-wire	[2:0]	lru_triad3_tagsel_c2;
+wire	[`L2_LRU_GROUP_HI:0]	used_triad0_tagsel_c2;
+wire	[`L2_LRU_GROUP_HI:0]	alloc_triad0_tagsel_c2;
+wire	[`L2_LRU_GROUP_HI:0]	lru_triad0_tagsel_c2;
+wire	[`L2_LRU_GROUP_HI:0]	used_triad1_tagsel_c2;
+wire	[`L2_LRU_GROUP_HI:0]	alloc_triad1_tagsel_c2;
+wire	[`L2_LRU_GROUP_HI:0]	lru_triad1_tagsel_c2;
+wire	[`L2_LRU_GROUP_HI:0]	used_triad2_tagsel_c2;
+wire	[`L2_LRU_GROUP_HI:0]	alloc_triad2_tagsel_c2;
+wire	[`L2_LRU_GROUP_HI:0]	lru_triad2_tagsel_c2;
+wire	[`L2_LRU_GROUP_HI:0]	used_triad3_tagsel_c2;
+wire	[`L2_LRU_GROUP_HI:0]	alloc_triad3_tagsel_c2;
+wire	[`L2_LRU_GROUP_HI:0]	lru_triad3_tagsel_c2;
 
 wire	[3:0]	used_quad_sel_c2;
 wire	[3:0]	alloc_quad_sel_c2;
 wire	[3:0]	lru_quad_sel_c2;
 
-wire	[11:0]	lru_way_sel_c2;
+wire	[`L2_WAY_HI:0]	lru_way_sel_c2;
 
 wire		lshift_lru;
 wire		no_lshift_lru;
@@ -717,11 +718,11 @@ wire	[3:0]	lru_state;
 wire		init_lru_state;
 wire	[3:0]	dec_lo_dir_way_c2;
 wire	[3:0]	dec_hi_dir_way_c2;
-wire	[11:0]	dec_dir_way_c2;
-wire	[11:0]	evict_way_sel_c2;
+wire	[`L2_WAY_HI:0]	dec_dir_way_c2;
+wire	[`L2_WAY_HI:0]	evict_way_sel_c2;
 
-wire	[11:0]	spec_alloc_c2, spec_alloc_c3;
-wire	[11:0]	mod_alloc_c2;
+wire	[`L2_WAY_HI:0]	spec_alloc_c2, spec_alloc_c3;
+wire	[`L2_WAY_HI:0]	mod_alloc_c2;
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -784,20 +785,20 @@ dff_s_por0    #(4)   ff_lru_state   (.din(lru_state_p[3:0]),
 // Triad0 ANCHOR
 assign  lshift_lru_triad0 = evict_c3_1 & pick_triad0 & ~init_lru_state;
 assign  no_lshift_lru_triad0 = ~( evict_c3_1 &  pick_triad0 )  & ~init_lru_state   ;
-assign  lru_state_lshift_triad0 = { lru_state_triad0[1:0], lru_state_triad0[2] } ;
+assign  lru_state_lshift_triad0 = { lru_state_triad0[`L2_LRU_GROUP_HI-1:0], lru_state_triad0[`L2_LRU_GROUP_HI] } ;
 
-mux3ds  #(3) mux_lru_st_triad0   (.dout (lru_state_triad0_p[2:0]),
-                            .in0(3'b001),
-                            .in1(lru_state_lshift_triad0[2:0]),
-                            .in2(lru_state_triad0[2:0]),
+mux3ds  #(`L2_LRU_GROUP_WAYS) mux_lru_st_triad0   (.dout (lru_state_triad0_p[`L2_LRU_GROUP_HI:0]),
+                            .in0({{(`L2_LRU_GROUP_WAYS-1){1'b0}},1'b1}),
+                            .in1(lru_state_lshift_triad0[`L2_LRU_GROUP_HI:0]),
+                            .in2(lru_state_triad0[`L2_LRU_GROUP_HI:0]),
                             .sel0(init_lru_state),
                             .sel1(lshift_lru_triad0),
                             .sel2(no_lshift_lru_triad0));
 
 
-dff_s_por0    #(3)   ff_lru_state_triad0   (.din(lru_state_triad0_p[2:0]),
+dff_s_por0    #(`L2_LRU_GROUP_WAYS)   ff_lru_state_triad0   (.din(lru_state_triad0_p[`L2_LRU_GROUP_HI:0]),
                                .clk(rclk),
-                               .q(lru_state_triad0[2:0]),
+                               .q(lru_state_triad0[`L2_LRU_GROUP_HI:0]),
                                .se(se),
                                .si(),
                                .so());
@@ -806,20 +807,20 @@ dff_s_por0    #(3)   ff_lru_state_triad0   (.din(lru_state_triad0_p[2:0]),
 // Triad1 ANCHOR
 assign  lshift_lru_triad1 = evict_c3_1 & pick_triad1 & ~init_lru_state;
 assign  no_lshift_lru_triad1 = ~( evict_c3_1 &  pick_triad1 )  & ~init_lru_state   ;
-assign  lru_state_lshift_triad1 = { lru_state_triad1[1:0], lru_state_triad1[2] } ;
+assign  lru_state_lshift_triad1 = { lru_state_triad1[`L2_LRU_GROUP_HI-1:0], lru_state_triad1[`L2_LRU_GROUP_HI] } ;
 
-mux3ds  #(3) mux_lru_st_triad1   (.dout (lru_state_triad1_p[2:0]),
-                            .in0(3'b001),
-                            .in1(lru_state_lshift_triad1[2:0]),
-                            .in2(lru_state_triad1[2:0]),
+mux3ds  #(`L2_LRU_GROUP_WAYS) mux_lru_st_triad1   (.dout (lru_state_triad1_p[`L2_LRU_GROUP_HI:0]),
+                            .in0({{(`L2_LRU_GROUP_WAYS-1){1'b0}},1'b1}),
+                            .in1(lru_state_lshift_triad1[`L2_LRU_GROUP_HI:0]),
+                            .in2(lru_state_triad1[`L2_LRU_GROUP_HI:0]),
                             .sel0(init_lru_state),
                             .sel1(lshift_lru_triad1),
                             .sel2(no_lshift_lru_triad1));
 
 
-dff_s_por0    #(3)   ff_lru_state_triad1   (.din(lru_state_triad1_p[2:0]),
+dff_s_por0    #(`L2_LRU_GROUP_WAYS)   ff_lru_state_triad1   (.din(lru_state_triad1_p[`L2_LRU_GROUP_HI:0]),
                                .clk(rclk),
-                               .q(lru_state_triad1[2:0]),
+                               .q(lru_state_triad1[`L2_LRU_GROUP_HI:0]),
                                .se(se),
                                .si(),
                                .so());
@@ -827,20 +828,20 @@ dff_s_por0    #(3)   ff_lru_state_triad1   (.din(lru_state_triad1_p[2:0]),
 // Triad2 ANCHOR
 assign  lshift_lru_triad2 = evict_c3_1 & pick_triad2 & ~init_lru_state;
 assign  no_lshift_lru_triad2 = ~( evict_c3_1 &  pick_triad2 )  & ~init_lru_state   ;
-assign  lru_state_lshift_triad2 = { lru_state_triad2[1:0], lru_state_triad2[2] } ;
+assign  lru_state_lshift_triad2 = { lru_state_triad2[`L2_LRU_GROUP_HI-1:0], lru_state_triad2[`L2_LRU_GROUP_HI] } ;
 
-mux3ds  #(3) mux_lru_st_triad2   (.dout (lru_state_triad2_p[2:0]),
-                            .in0(3'b001),
-                            .in1(lru_state_lshift_triad2[2:0]),
-                            .in2(lru_state_triad2[2:0]),
+mux3ds  #(`L2_LRU_GROUP_WAYS) mux_lru_st_triad2   (.dout (lru_state_triad2_p[`L2_LRU_GROUP_HI:0]),
+                            .in0({{(`L2_LRU_GROUP_WAYS-1){1'b0}},1'b1}),
+                            .in1(lru_state_lshift_triad2[`L2_LRU_GROUP_HI:0]),
+                            .in2(lru_state_triad2[`L2_LRU_GROUP_HI:0]),
                             .sel0(init_lru_state),
                             .sel1(lshift_lru_triad2),
                             .sel2(no_lshift_lru_triad2));
 
 
-dff_s_por0    #(3)   ff_lru_state_triad2   (.din(lru_state_triad2_p[2:0]),
+dff_s_por0    #(`L2_LRU_GROUP_WAYS)   ff_lru_state_triad2   (.din(lru_state_triad2_p[`L2_LRU_GROUP_HI:0]),
                                .clk(rclk),
-                               .q(lru_state_triad2[2:0]),
+                               .q(lru_state_triad2[`L2_LRU_GROUP_HI:0]),
                                .se(se),
                                .si(),
                                .so());
@@ -849,20 +850,20 @@ dff_s_por0    #(3)   ff_lru_state_triad2   (.din(lru_state_triad2_p[2:0]),
 // Triad2 ANCHOR
 assign  lshift_lru_triad3 = evict_c3_1 & pick_triad3 & ~init_lru_state;
 assign  no_lshift_lru_triad3 = ~( evict_c3_1 &  pick_triad3 )  & ~init_lru_state   ;
-assign  lru_state_lshift_triad3 = { lru_state_triad3[1:0], lru_state_triad3[2] } ;
+assign  lru_state_lshift_triad3 = { lru_state_triad3[`L2_LRU_GROUP_HI-1:0], lru_state_triad3[`L2_LRU_GROUP_HI] } ;
 
-mux3ds  #(3) mux_lru_st_triad3   (.dout (lru_state_triad3_p[2:0]),
-                            .in0(3'b001),
-                            .in1(lru_state_lshift_triad3[2:0]),
-                            .in2(lru_state_triad3[2:0]),
+mux3ds  #(`L2_LRU_GROUP_WAYS) mux_lru_st_triad3   (.dout (lru_state_triad3_p[`L2_LRU_GROUP_HI:0]),
+                            .in0({{(`L2_LRU_GROUP_WAYS-1){1'b0}},1'b1}),
+                            .in1(lru_state_lshift_triad3[`L2_LRU_GROUP_HI:0]),
+                            .in2(lru_state_triad3[`L2_LRU_GROUP_HI:0]),
                             .sel0(init_lru_state),
                             .sel1(lshift_lru_triad3),
                             .sel2(no_lshift_lru_triad3));
 
 
-dff_s_por0    #(3)   ff_lru_state_triad3   (.din(lru_state_triad3_p[2:0]),
+dff_s_por0    #(`L2_LRU_GROUP_WAYS)   ff_lru_state_triad3   (.din(lru_state_triad3_p[`L2_LRU_GROUP_HI:0]),
                                .clk(rclk),
-                               .q(lru_state_triad3[2:0]),
+                               .q(lru_state_triad3[`L2_LRU_GROUP_HI:0]),
                                .se(se),
                                .si(),
                                .so());
@@ -888,12 +889,12 @@ dff_s_por0    #(3)   ff_lru_state_triad3   (.din(lru_state_triad3_p[2:0]),
 
 assign	spec_alloc_c2 = ( tag_way_sel_c2 & vuad_dp_valid_c2 ) ;
 
-dff_s_por0    #(12)   ff_spec_alloc_c3   (.din(spec_alloc_c2[11:0]),
-                               .clk(rclk), .q(spec_alloc_c3[11:0]),
+dff_s_por0    #(`L2_WAYS)   ff_spec_alloc_c3   (.din(spec_alloc_c2[`L2_WAY_HI:0]),
+                               .clk(rclk), .q(spec_alloc_c3[`L2_WAY_HI:0]),
                                .se(se), .si(), .so());
 
 assign	mod_alloc_c2 = ( vuad_dp_alloc_c2 | 
-			( spec_alloc_c3  & {12{vuad_tagdp_sel_c2_d1}} ) );
+			( spec_alloc_c3  & {`L2_WAYS{vuad_tagdp_sel_c2_d1}} ) );
 
 // 2-3 gates.
 assign	vec_unvuad_dp_used_c2 = ~vuad_dp_used_c2 & ~mod_alloc_c2 ; 
@@ -922,7 +923,7 @@ assign	used_lru_quad_c2 = {  vec_unused9to11_c2,
 			vec_unused3to5_c2, 
 			vec_unused0to2_c2 } ;
 
-assign	used_lru_triad0_c2 = vec_unvuad_dp_used_c2[2:0] ;
+assign	used_lru_triad0_c2 = vec_unvuad_dp_used_c2[`L2_LRU_GROUP_HI:0] ;
 assign	used_lru_triad1_c2 = vec_unvuad_dp_used_c2[5:3] ;
 assign	used_lru_triad2_c2 = vec_unvuad_dp_used_c2[8:6] ;
 assign	used_lru_triad3_c2 = vec_unvuad_dp_used_c2[11:9] ;
@@ -935,7 +936,7 @@ assign	alloc_lru_quad_c2 = { vec_unalloc9to11_c2,
 			vec_unalloc3to5_c2, 
 			vec_unalloc0to2_c2 } ;
 
-assign	alloc_lru_triad0_c2 = vec_unvuad_dp_alloc_c2[2:0] ;
+assign	alloc_lru_triad0_c2 = vec_unvuad_dp_alloc_c2[`L2_LRU_GROUP_HI:0] ;
 assign	alloc_lru_triad1_c2 = vec_unvuad_dp_alloc_c2[5:3] ;
 assign	alloc_lru_triad2_c2 = vec_unvuad_dp_alloc_c2[8:6] ;
 assign	alloc_lru_triad3_c2 = vec_unvuad_dp_alloc_c2[11:9] ;
@@ -982,9 +983,9 @@ assign  alloc_triad0_tagsel_c2[2] =   alloc_lru_triad0_c2[2] &
 
 
 
-mux2ds  #(3) mux_used_lru_triad0   (.dout (lru_triad0_tagsel_c2[2:0]),
-                            .in0(used_triad0_tagsel_c2[2:0]),
-                            .in1(alloc_triad0_tagsel_c2[2:0]),
+mux2ds  #(`L2_LRU_GROUP_WAYS) mux_used_lru_triad0   (.dout (lru_triad0_tagsel_c2[`L2_LRU_GROUP_HI:0]),
+                            .in0(used_triad0_tagsel_c2[`L2_LRU_GROUP_HI:0]),
+                            .in1(alloc_triad0_tagsel_c2[`L2_LRU_GROUP_HI:0]),
                             .sel0(sel_unvuad_dp_used_c2),
                             .sel1(~sel_unvuad_dp_used_c2));
 
@@ -1034,9 +1035,9 @@ assign  alloc_triad1_tagsel_c2[2] =   alloc_lru_triad1_c2[2] &
 
 
 
-mux2ds  #(3) mux_used_lru_triad1   (.dout (lru_triad1_tagsel_c2[2:0]),
-                            .in0(used_triad1_tagsel_c2[2:0]),
-                            .in1(alloc_triad1_tagsel_c2[2:0]),
+mux2ds  #(`L2_LRU_GROUP_WAYS) mux_used_lru_triad1   (.dout (lru_triad1_tagsel_c2[`L2_LRU_GROUP_HI:0]),
+                            .in0(used_triad1_tagsel_c2[`L2_LRU_GROUP_HI:0]),
+                            .in1(alloc_triad1_tagsel_c2[`L2_LRU_GROUP_HI:0]),
                             .sel0(sel_unvuad_dp_used_c2),
                             .sel1(~sel_unvuad_dp_used_c2));
 
@@ -1088,9 +1089,9 @@ assign  alloc_triad2_tagsel_c2[2] =   alloc_lru_triad2_c2[2] &
 
 
 
-mux2ds  #(3) mux_used_lru_triad2   (.dout (lru_triad2_tagsel_c2[2:0]),
-                            .in0(used_triad2_tagsel_c2[2:0]),
-                            .in1(alloc_triad2_tagsel_c2[2:0]),
+mux2ds  #(`L2_LRU_GROUP_WAYS) mux_used_lru_triad2   (.dout (lru_triad2_tagsel_c2[`L2_LRU_GROUP_HI:0]),
+                            .in0(used_triad2_tagsel_c2[`L2_LRU_GROUP_HI:0]),
+                            .in1(alloc_triad2_tagsel_c2[`L2_LRU_GROUP_HI:0]),
                             .sel0(sel_unvuad_dp_used_c2),
                             .sel1(~sel_unvuad_dp_used_c2));
 
@@ -1141,9 +1142,9 @@ assign  alloc_triad3_tagsel_c2[2] =   alloc_lru_triad3_c2[2] &
 
 
 
-mux2ds  #(3) mux_used_lru_triad3   (.dout (lru_triad3_tagsel_c2[2:0]),
-                            .in0(used_triad3_tagsel_c2[2:0]),
-                            .in1(alloc_triad3_tagsel_c2[2:0]),
+mux2ds  #(`L2_LRU_GROUP_WAYS) mux_used_lru_triad3   (.dout (lru_triad3_tagsel_c2[`L2_LRU_GROUP_HI:0]),
+                            .in0(used_triad3_tagsel_c2[`L2_LRU_GROUP_HI:0]),
+                            .in1(alloc_triad3_tagsel_c2[`L2_LRU_GROUP_HI:0]),
                             .sel0(sel_unvuad_dp_used_c2),
                             .sel1(~sel_unvuad_dp_used_c2));
 
@@ -1223,10 +1224,10 @@ assign	lru_quad_muxsel_c2[3] = ~( lru_quad_sel_c2[2] | lru_quad_sel_c2[1] | lru_
 
 
 // lru_way_sel_c2 takes 14-15 gates to compute.
-assign	lru_way_sel_c2[2:0]   = lru_triad0_tagsel_c2 & {3{lru_quad_sel_c2[0]}} ;
-assign	lru_way_sel_c2[5:3]   = lru_triad1_tagsel_c2 & {3{lru_quad_sel_c2[1]}} ;
-assign	lru_way_sel_c2[8:6]  = lru_triad2_tagsel_c2 & {3{lru_quad_sel_c2[2]}} ;
-assign	lru_way_sel_c2[11:9] = lru_triad3_tagsel_c2 & {3{lru_quad_sel_c2[3]}} ;
+assign	lru_way_sel_c2[0*`L2_LRU_GROUP_WAYS +: `L2_LRU_GROUP_WAYS] = lru_triad0_tagsel_c2 & {`L2_LRU_GROUP_WAYS{lru_quad_sel_c2[0]}} ;
+assign	lru_way_sel_c2[1*`L2_LRU_GROUP_WAYS +: `L2_LRU_GROUP_WAYS] = lru_triad1_tagsel_c2 & {`L2_LRU_GROUP_WAYS{lru_quad_sel_c2[1]}} ;
+assign	lru_way_sel_c2[2*`L2_LRU_GROUP_WAYS +: `L2_LRU_GROUP_WAYS] = lru_triad2_tagsel_c2 & {`L2_LRU_GROUP_WAYS{lru_quad_sel_c2[2]}} ;
+assign	lru_way_sel_c2[3*`L2_LRU_GROUP_WAYS +: `L2_LRU_GROUP_WAYS] = lru_triad3_tagsel_c2 & {`L2_LRU_GROUP_WAYS{lru_quad_sel_c2[3]}} ;
 
 
 assign	dec_lo_dir_way_c2[0] = ( arbdp_diag_wr_way_c2[1:0]==2'd0 ) ;
@@ -1283,38 +1284,38 @@ assign	dec_dir_way_c2[11] = dec_hi_dir_way_c2[2] &
 				dec_lo_dir_way_c2[3] ; // 1011
 
 
-mux2ds #(12)  mux_evict_way_sel_c2
-              (.dout (evict_way_sel_c2[11:0]),
-               .in0  (dec_dir_way_c2[11:0]),  .sel0 (l2_dir_map_on_d1),
-               .in1  (lru_way_sel_c2[11:0]),  .sel1 (~l2_dir_map_on_d1)
+mux2ds #(`L2_WAYS)  mux_evict_way_sel_c2
+              (.dout (evict_way_sel_c2[`L2_WAY_HI:0]),
+               .in0  (dec_dir_way_c2[`L2_WAY_HI:0]),  .sel0 (l2_dir_map_on_d1),
+               .in1  (lru_way_sel_c2[`L2_WAY_HI:0]),  .sel1 (~l2_dir_map_on_d1)
               ) ;
 
 
-dff_s_por0 #(12) ff_lru_way_c3   (.din(evict_way_sel_c2[11:0]),
+dff_s_por0 #(`L2_WAYS) ff_lru_way_c3   (.din(evict_way_sel_c2[`L2_WAY_HI:0]),
                                .clk(rclk),
-                               .q(lru_way_sel_c3[11:0]),
+                               .q(lru_way_sel_c3[`L2_WAY_HI:0]),
                                .se(se),
                                .si(),
                                .so());
 
-dff_s_por0 #(12) ff_lru_way_c3_1   (.din(evict_way_sel_c2[11:0]),
+dff_s_por0 #(`L2_WAYS) ff_lru_way_c3_1   (.din(evict_way_sel_c2[`L2_WAY_HI:0]),
                                .clk(rclk),
-                               .q(lru_way_sel_c3_1[11:0]),
+                               .q(lru_way_sel_c3_1[`L2_WAY_HI:0]),
                                .se(se),
                                .si(),
                                .so());
 
-dff_s_por0 #(12) ff_valid_c3   (.din(vuad_dp_valid_c2[11:0]),
+dff_s_por0 #(`L2_WAYS) ff_valid_c3   (.din(vuad_dp_valid_c2[`L2_WAY_HI:0]),
                                .clk(rclk),
-                               .q(valid_c3[11:0]),
+                               .q(valid_c3[`L2_WAY_HI:0]),
                                .se(se),
                                .si(),
                                .so());
 
-assign	pick_triad0 = |(lru_way_sel_c3_1[2:0]  ) ;
-assign	pick_triad1 = |(lru_way_sel_c3_1[5:3]  ) ;
-assign	pick_triad2 = |(lru_way_sel_c3_1[8:6] ) ;
-assign	pick_triad3 = |(lru_way_sel_c3_1[11:9]) ;
+assign	pick_triad0 = |(lru_way_sel_c3_1[0*`L2_LRU_GROUP_WAYS +: `L2_LRU_GROUP_WAYS]) ;
+assign	pick_triad1 = |(lru_way_sel_c3_1[1*`L2_LRU_GROUP_WAYS +: `L2_LRU_GROUP_WAYS]) ;
+assign	pick_triad2 = |(lru_way_sel_c3_1[2*`L2_LRU_GROUP_WAYS +: `L2_LRU_GROUP_WAYS]) ;
+assign	pick_triad3 = |(lru_way_sel_c3_1[3*`L2_LRU_GROUP_WAYS +: `L2_LRU_GROUP_WAYS]) ;
 
 endmodule
 

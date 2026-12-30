@@ -2,7 +2,7 @@
 """Generate L2 geometry configuration headers from port/l2_geometry.json.
 
 Default is the golden 12-way / 3 MiB baseline.  The generated baseline header
-is committed at port/rtl/t1_l2_geometry.vh and `--check` fails if it drifts.
+is committed at design/sys/iop/include/t1_l2_geometry.vh and `--check` fails if it drifts.
 The 16-way / 4 MiB preset is generated on demand for D2+ work; it does not
 replace any baseline RTL or golden memory model.
 
@@ -18,7 +18,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 MANIFEST = os.path.join(ROOT, "port", "l2_geometry.json")
-DEFAULT_BASELINE = os.path.join(ROOT, "port", "rtl", "t1_l2_geometry.vh")
+DEFAULT_BASELINE = os.path.join(ROOT, "design", "sys", "iop", "include",
+                                "t1_l2_geometry.vh")
 
 
 def render(preset_name):
@@ -57,6 +58,7 @@ def render(preset_name):
         "`define L2_BANKS %d" % banks,
         "`define L2_SETS %d" % sets,
         "`define L2_WAYS %d" % ways,
+        "`define L2_WAY_HI %d" % (ways - 1),
         "`define L2_WAY_IDX_W %d" % way_idx_w,
         "`define L2_LINE_BYTES %d" % line,
         "`define L2_TAG_BITS %d" % tag_bits,
@@ -66,6 +68,9 @@ def render(preset_name):
         "`define L2_DATA_SLICES %d" % data_slices,
         "`define L2_LRU_GROUPS %d" % lru_groups,
         "`define L2_LRU_GROUP_WAYS %d" % lru_group_ways,
+        "`define L2_LRU_GROUP_HI %d" % (lru_group_ways - 1),
+        "`define L2_MBIST_WAY_LO 17",
+        "`define L2_MBIST_CTRL_HI %d" % (17 + ways - 1),
         "`define L2_SIZE_BYTES %d" % size_bytes,
         "`define L2_SIZE_MIB %d" % g["size_mib"],
         "`endif",

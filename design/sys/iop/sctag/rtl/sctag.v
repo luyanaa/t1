@@ -1,3 +1,4 @@
+`include "t1_l2_geometry.vh"
 `include "sys.h"
 `include "iop.h"
 `include "sctag.h"
@@ -62,7 +63,7 @@ input	[7:0]		cpx_sctag_grant_cx;
 // Interface with scdata
 //////////////////////////////////////////////////////////////////////////////
 
-output	[11:0]	sctag_scdata_way_sel_c2;
+output	[`L2_WAY_HI:0]	sctag_scdata_way_sel_c2;
 output	      	sctag_scdata_rd_wr_c2;
 output	[9:0]	sctag_scdata_set_c2;
 output	[3:0]	sctag_scdata_col_offset_c2;
@@ -630,8 +631,8 @@ wire                    arbctl_rdwr_inst_vld_c2;// From arbctl of sctag_arbctl.v
 wire                    arbctl_snpsel_c1;       // From arbctl of sctag_arbctl.v
 wire                    arbctl_tag_rd_px2;      // From arbctl of sctag_arbctl.v
 wire                    arbctl_tag_rd_px2_buf;  // From tagdp of sctag_tagdp.v
-wire [11:0]             arbctl_tag_way_px2;     // From arbctl of sctag_arbctl.v
-wire [11:0]             arbctl_tag_way_px2_buf; // From tagdp of sctag_tagdp.v
+wire [`L2_WAY_HI:0]             arbctl_tag_way_px2;     // From arbctl of sctag_arbctl.v
+wire [`L2_WAY_HI:0]             arbctl_tag_way_px2_buf; // From tagdp of sctag_tagdp.v
 wire                    arbctl_tag_wr_px2;      // From arbctl of sctag_arbctl.v
 wire                    arbctl_tag_wr_px2_buf;  // From tagdp of sctag_tagdp.v
 wire                    arbctl_tagctl_inst_vld_c2;// From arbctl of sctag_arbctl.v
@@ -981,13 +982,13 @@ wire [3:0]              fbf_enc_dep_mbid_c4;    // From fbctl of sctag_fbctl.v
 wire [3:0]              fbf_enc_ld_mbid_r1;     // From fbctl of sctag_fbctl.v
 wire                    fbf_ready_miss_r1;      // From fbctl of sctag_fbctl.v
 wire                    fbf_st_or_dep_rdy_c4;   // From fbctl of sctag_fbctl.v
-wire [11:0]             fill_way_c3;            // From vuaddp_ctl of sctag_vuaddp_ctl.v
+wire [`L2_WAY_HI:0]             fill_way_c3;            // From vuaddp_ctl of sctag_vuaddp_ctl.v
 wire [1:0]              fuse_l2t_repair_en;     // From red_hdr of cmp_sram_redhdr.v
 wire [7:0]              fuse_l2t_repair_value;  // From red_hdr of cmp_sram_redhdr.v
 wire [5:0]              fuse_l2t_rid;           // From red_hdr of cmp_sram_redhdr.v
 wire                    fuse_l2t_wren;          // From red_hdr of cmp_sram_redhdr.v
 wire                    fwd_req_ret_c7;         // From oqctl of sctag_oqctl.v
-wire [11:0]             hit_wayvld_c3;          // From vuaddp_ctl of sctag_vuaddp_ctl.v
+wire [`L2_WAY_HI:0]             hit_wayvld_c3;          // From vuaddp_ctl of sctag_vuaddp_ctl.v
 wire                    ic_dir_clear_c4;        // From dirrep of sctag_dirrep.v
 wire                    ic_dir_clear_c4_buf_row0;// From ic_buf_row0 of sctag_dirl_buf.v
 wire                    ic_dir_clear_c4_buf_row2;// From ic_buf_row1 of sctag_dirl_buf.v
@@ -1099,8 +1100,8 @@ wire                    lkup_addr8_c4;          // From dirrep of sctag_dirrep.v
 wire [`TAG_WIDTH-1:1]   lkup_tag_c1;            // From tagdp of sctag_tagdp.v
 wire [32:0]             lkup_wr_data_dn_buf;    // From dirg_buf of sctag_dirg_buf.v
 wire [32:0]             lkup_wr_data_up_buf;    // From dirg_buf of sctag_dirg_buf.v
-wire [11:0]             lru_way_c3;             // From vuaddp_ctl of sctag_vuaddp_ctl.v
-wire [11:0]             lru_way_sel_c3;         // From tagdp_ctl of sctag_tagdp_ctl.v
+wire [`L2_WAY_HI:0]             lru_way_c3;             // From vuaddp_ctl of sctag_vuaddp_ctl.v
+wire [`L2_WAY_HI:0]             lru_way_sel_c3;         // From tagdp_ctl of sctag_tagdp_ctl.v
 wire [127:0]            mb_data_read_data;      // From mbdata of bw_r_rf16x128d.v
 wire                    mbctl_arb_dramrd_en;    // From mbctl of sctag_mbctl.v
 wire                    mbctl_arb_l2rd_en;      // From mbctl of sctag_mbctl.v
@@ -1139,8 +1140,8 @@ wire [9:0]              mbist_l2d_index;        // From mbist of sctag_mbist.v
 wire [3:0]              mbist_l2d_way;          // From mbist of sctag_mbist.v
 wire [3:0]              mbist_l2d_word_sel;     // From mbist of sctag_mbist.v
 wire                    mbist_l2d_write;        // From mbist of sctag_mbist.v
-wire [11:0]             mbist_l2t_dec_way;      // From mbist of sctag_mbist.v
-wire [11:0]             mbist_l2t_dec_way_buf;  // From tagdp of sctag_tagdp.v
+wire [`L2_WAY_HI:0]             mbist_l2t_dec_way;      // From mbist of sctag_mbist.v
+wire [`L2_WAY_HI:0]             mbist_l2t_dec_way_buf;  // From tagdp of sctag_tagdp.v
 wire [9:0]              mbist_l2t_index;        // From mbist of sctag_mbist.v
 wire [9:0]              mbist_l2t_index_buf;    // From tagdp of sctag_tagdp.v
 wire                    mbist_l2t_read;         // From mbist of sctag_mbist.v
@@ -1255,7 +1256,7 @@ wire                    scdata_fb_hit_c3;       // From fbctl of sctag_fbctl.v
 wire                    scdata_fbrd_c3;         // From arbctl of sctag_arbctl.v
 wire                    scdata_rd_wr_c2;        // From tagctl of sctag_tagctl.v
 wire [9:0]              scdata_set_c2;          // From arbaddrdp of sctag_arbaddrdp.v
-wire [11:0]             scdata_way_sel_c2;      // From tagctl of sctag_tagctl.v
+wire [`L2_WAY_HI:0]             scdata_way_sel_c2;      // From tagctl of sctag_tagctl.v
 wire [15:0]             scdata_word_en_c2;      // From tagctl of sctag_tagctl.v
 wire [3:0]              scrub_addr_way;         // From tagctl of sctag_tagctl.v
 wire                    sctag_por_req;          // From csr_ctl of sctag_csr_ctl.v
@@ -1304,7 +1305,7 @@ wire                    store_err_c8;           // From arbctl of sctag_arbctl.v
 wire                    str_ld_hit_c7;          // From oqctl of sctag_oqctl.v
 wire                    strst_ack_c7;           // From oqctl of sctag_oqctl.v
 wire                    tag_error_c8;           // From tagdp_ctl of sctag_tagdp_ctl.v
-wire [11:0]             tag_parity_c2;          // From tagl_dp_1 of sctag_tagl_dp.v, ...
+wire [`L2_WAY_HI:0]             tag_parity_c2;          // From tagl_dp_1 of sctag_tagl_dp.v, ...
 wire [3:0]              tag_quad_muxsel_c3;     // From tagdp_ctl of sctag_tagdp_ctl.v
 wire [`TAG_WIDTH-1:0]   tag_triad0_c3;          // From tagl_dp_1 of sctag_tagl_dp.v
 wire [`TAG_WIDTH-1:0]   tag_triad1_c3;          // From tagl_dp_1 of sctag_tagl_dp.v
@@ -1322,7 +1323,7 @@ wire [27:0]             tag_way6_tag_c2;        // From tag of bw_r_l2t.v
 wire [27:0]             tag_way7_tag_c2;        // From tag of bw_r_l2t.v
 wire [27:0]             tag_way8_tag_c2;        // From tag of bw_r_l2t.v
 wire [27:0]             tag_way9_tag_c2;        // From tag of bw_r_l2t.v
-wire [11:0]             tag_way_sel_c2;         // From tag of bw_r_l2t.v
+wire [`L2_WAY_HI:0]             tag_way_sel_c2;         // From tag of bw_r_l2t.v
 wire [27:0]             tag_wrdata_px2;         // From arbaddrdp of sctag_arbaddrdp.v
 wire [27:0]             tag_wrdata_px2_buf;     // From tagdp of sctag_tagdp.v
 wire                    tagctl_bsc_rd_vld_c7;   // From tagctl of sctag_tagctl.v
@@ -1337,7 +1338,7 @@ wire                    tagctl_hit_c5;          // From tagctl of sctag_tagctl.v
 wire                    tagctl_hit_l2orfb_c3;   // From tagctl of sctag_tagctl.v
 wire                    tagctl_hit_not_comp_c3; // From tagctl of sctag_tagctl.v
 wire                    tagctl_hit_unqual_c2;   // From tagctl of sctag_tagctl.v
-wire [11:0]             tagctl_hit_way_vld_c3;  // From tagctl of sctag_tagctl.v
+wire [`L2_WAY_HI:0]             tagctl_hit_way_vld_c3;  // From tagctl of sctag_tagctl.v
 wire                    tagctl_imiss_hit_c5;    // From tagctl of sctag_tagctl.v
 wire                    tagctl_inc_rdma_cnt_c4; // From tagctl of sctag_tagctl.v
 wire                    tagctl_inst_mb_c5;      // From tagctl of sctag_tagctl.v
@@ -1374,7 +1375,7 @@ wire                    tagdp_lkup_addr11_c4;   // From tagdp of sctag_tagdp.v
 wire                    tagdp_lkup_addr11_c5;   // From dirrep of sctag_dirrep.v
 wire                    tagdp_mbctl_par_err_c3; // From tagdp_ctl of sctag_tagdp_ctl.v
 wire                    tagdp_tagctl_par_err_c3;// From tagdp_ctl of sctag_tagdp_ctl.v
-wire [11:0]             tagdp_way_sel_c2;       // From tag of bw_r_l2t.v
+wire [`L2_WAY_HI:0]             tagdp_way_sel_c2;       // From tag of bw_r_l2t.v
 wire [2:0]              triad0_muxsel_c3;       // From tagdp_ctl of sctag_tagdp_ctl.v
 wire [2:0]              triad1_muxsel_c3;       // From tagdp_ctl of sctag_tagdp_ctl.v
 wire [2:0]              triad2_muxsel_c3;       // From tagdp_ctl of sctag_tagdp_ctl.v
@@ -1386,10 +1387,10 @@ wire [51:0]             vuad_array_rd_data_c1;  // From io_left of sctag_vuad_io
 wire [51:0]             vuad_array_wr_data_c4;  // From vd_dp of sctag_vd_dp.v, ...
 wire                    vuad_array_wr_en0_c4;   // From vuaddp_ctl of sctag_vuaddp_ctl.v
 wire                    vuad_array_wr_en1_c4;   // From vuaddp_ctl of sctag_vuaddp_ctl.v
-wire [11:0]             vuad_dp_alloc_c2;       // From ua_dp of sctag_ua_dp.v
+wire [`L2_WAY_HI:0]             vuad_dp_alloc_c2;       // From ua_dp of sctag_ua_dp.v
 wire [25:0]             vuad_dp_diag_data_c7;   // From vuad_dpm of sctag_vuad_dpm.v
-wire [11:0]             vuad_dp_used_c2;        // From ua_dp of sctag_ua_dp.v
-wire [11:0]             vuad_dp_valid_c2;       // From vd_dp of sctag_vd_dp.v
+wire [`L2_WAY_HI:0]             vuad_dp_used_c2;        // From ua_dp of sctag_ua_dp.v
+wire [`L2_WAY_HI:0]             vuad_dp_valid_c2;       // From vd_dp of sctag_vd_dp.v
 wire                    vuad_error_c8;          // From vuaddp_ctl of sctag_vuaddp_ctl.v
 wire                    vuad_evict_c3;          // From vuaddp_ctl of sctag_vuaddp_ctl.v
 wire [9:0]              vuad_idx_c3;            // From evicttag of sctag_evicttag_dp.v
@@ -2029,7 +2030,7 @@ sctag_stdatarep	 	stdatarep2(/*AUTOINST*/
 sctag_tagctlrep		tagctlrep(/*AUTOINST*/
                             // Outputs
                             .sctag_scdata_set_c2(sctag_scdata_set_c2[9:0]),
-                            .sctag_scdata_way_sel_c2(sctag_scdata_way_sel_c2[11:0]),
+                            .sctag_scdata_way_sel_c2(sctag_scdata_way_sel_c2[`L2_WAY_HI:0]),
                             .sctag_scdata_col_offset_c2(sctag_scdata_col_offset_c2[3:0]),
                             .sctag_scdata_rd_wr_c2(sctag_scdata_rd_wr_c2),
                             .sctag_scdata_word_en_c2(sctag_scdata_word_en_c2[15:0]),
@@ -2037,7 +2038,7 @@ sctag_tagctlrep		tagctlrep(/*AUTOINST*/
                             .sctag_scdata_fb_hit_c3(sctag_scdata_fb_hit_c3),
                             // Inputs
                             .scdata_set_c2(scdata_set_c2[9:0]),
-                            .scdata_way_sel_c2(scdata_way_sel_c2[11:0]),
+                            .scdata_way_sel_c2(scdata_way_sel_c2[`L2_WAY_HI:0]),
                             .scdata_col_offset_c2(scdata_col_offset_c2[3:0]),
                             .scdata_rd_wr_c2(scdata_rd_wr_c2),
                             .scdata_word_en_c2(scdata_word_en_c2[15:0]),
@@ -2075,9 +2076,9 @@ sctag_vuaddp_ctl	vuaddp_ctl(.so             (scannet_92),
                              .alloc_set_cond_c3(alloc_set_cond_c3),
                              .alloc_rst_cond_c3(alloc_rst_cond_c3),
                              .vuad_error_c8(vuad_error_c8),
-                             .hit_wayvld_c3(hit_wayvld_c3[11:0]),
-                             .fill_way_c3(fill_way_c3[11:0]),
-                             .lru_way_c3(lru_way_c3[11:0]),
+                             .hit_wayvld_c3(hit_wayvld_c3[`L2_WAY_HI:0]),
+                             .fill_way_c3(fill_way_c3[`L2_WAY_HI:0]),
+                             .lru_way_c3(lru_way_c3[`L2_WAY_HI:0]),
                              .bistordiag_wr_vd_c4(bistordiag_wr_vd_c4),
                              .bistordiag_wr_ua_c4(bistordiag_wr_ua_c4),
                              .sel_ua_wr_data_byp(sel_ua_wr_data_byp),
@@ -2092,8 +2093,8 @@ sctag_vuaddp_ctl	vuaddp_ctl(.so             (scannet_92),
                              .bist_vuad_idx_c3(bist_vuad_index[9:0]), // Templated
                              .vuad_idx_c3(vuad_idx_c3[9:0]),
                              .bist_wr_vd_c3(bist_vuad_vd),       // Templated
-                             .tagctl_hit_way_vld_c3(tagctl_hit_way_vld_c3[11:0]),
-                             .lru_way_sel_c3(lru_way_sel_c3[11:0]),
+                             .tagctl_hit_way_vld_c3(tagctl_hit_way_vld_c3[`L2_WAY_HI:0]),
+                             .lru_way_sel_c3(lru_way_sel_c3[`L2_WAY_HI:0]),
                              .tagctl_st_to_data_array_c3(tagctl_st_to_data_array_c3),
                              .decdp_wr64_inst_c2(decdp_wr64_inst_c2),
                              .evict_c3  (evict_c3),
@@ -2150,15 +2151,15 @@ sctag_vd_dp		vd_dp(	.so             (scannet_91),
                     // Outputs
                     .vuad_array_wr_data_c4(vuad_array_wr_data_c4[25:0]),
                     .dirty_evict_c3     (dirty_evict_c3),
-                    .vuad_dp_valid_c2   (vuad_dp_valid_c2[11:0]),
+                    .vuad_dp_valid_c2   (vuad_dp_valid_c2[`L2_WAY_HI:0]),
                     .valid_rd_parity_c2 (valid_rd_parity_c2),
                     .dirty_rd_parity_c2 (dirty_rd_parity_c2),
                     .diag_rd_vd_out     (diag_rd_vd_out[25:0]),
                     // Inputs
                     .rclk               (rclk),
-                    .lru_way_c3         (lru_way_c3[11:0]),
-                    .fill_way_c3        (fill_way_c3[11:0]),
-                    .hit_wayvld_c3      (hit_wayvld_c3[11:0]),
+                    .lru_way_c3         (lru_way_c3[`L2_WAY_HI:0]),
+                    .fill_way_c3        (fill_way_c3[`L2_WAY_HI:0]),
+                    .hit_wayvld_c3      (hit_wayvld_c3[`L2_WAY_HI:0]),
                     .bistordiag_vd_data (bistordiag_vd_data[25:0]),
                     .vuad_evict_c3      (vuad_evict_c3),
                     .wr64_inst_c3       (wr64_inst_c3),
@@ -2178,16 +2179,16 @@ sctag_ua_dp		ua_dp(	.so             (scannet_89),
 		/*AUTOINST*/
                     // Outputs
                     .vuad_array_wr_data_c4(vuad_array_wr_data_c4[51:26]),
-                    .vuad_dp_used_c2    (vuad_dp_used_c2[11:0]),
-                    .vuad_dp_alloc_c2   (vuad_dp_alloc_c2[11:0]),
+                    .vuad_dp_used_c2    (vuad_dp_used_c2[`L2_WAY_HI:0]),
+                    .vuad_dp_alloc_c2   (vuad_dp_alloc_c2[`L2_WAY_HI:0]),
                     .used_rd_parity_c2  (used_rd_parity_c2),
                     .alloc_rd_parity_c2 (alloc_rd_parity_c2),
                     .diag_rd_ua_out     (diag_rd_ua_out[25:0]),
                     // Inputs
                     .rclk               (rclk),
-                    .lru_way_sel_c3     (lru_way_sel_c3[11:0]),
-                    .fill_way_c3        (fill_way_c3[11:0]),
-                    .hit_wayvld_c3      (hit_wayvld_c3[11:0]),
+                    .lru_way_sel_c3     (lru_way_sel_c3[`L2_WAY_HI:0]),
+                    .fill_way_c3        (fill_way_c3[`L2_WAY_HI:0]),
+                    .hit_wayvld_c3      (hit_wayvld_c3[`L2_WAY_HI:0]),
                     .bistordiag_ua_data (bistordiag_ua_data[25:0]),
                     .vuad_evict_c3      (vuad_evict_c3),
                     .wr64_inst_c3       (wr64_inst_c3),
@@ -2211,12 +2212,12 @@ sctag_ua_dp		ua_dp(	.so             (scannet_89),
 /*	bw_r_l2t AUTO_TEMPLATE		(
               // Outputs
               .fuse_scanout   (),
-              .way_sel         	(tag_way_sel_c2[11:0]),
-              .way_sel_1         (tagdp_way_sel_c2[11:0]),
+              .way_sel         	(tag_way_sel_c2[`L2_WAY_HI:0]),
+              .way_sel_1         (tagdp_way_sel_c2[`L2_WAY_HI:0]),
               // Inputs
               .index        	(arbdp_tag_idx_px2_buf[9:0]),
               .rd_en       	(arbctl_tag_rd_px2_buf),
-              .way       	(arbctl_tag_way_px2_buf[11:0]),
+              .way       	(arbctl_tag_way_px2_buf[`L2_WAY_HI:0]),
               .wr_en        	(arbctl_tag_wr_px2_buf),
               .wrdata0       	(tag_wrdata_px2_buf[27:0]),
               .wrdata1       	(tag_wrdata_px2_buf[27:0]),
@@ -2224,7 +2225,7 @@ sctag_ua_dp		ua_dp(	.so             (scannet_89),
               .rclk             (rclk),
               .bist_index       (mbist_l2t_index_buf[9:0]),   
               .bist_wr_en       (mbist_l2t_write_buf),     
-              .bist_way         (mbist_l2t_dec_way_buf[11:0]), 
+              .bist_way         (mbist_l2t_dec_way_buf[`L2_WAY_HI:0]),
               .bist_rd_en       (mbist_l2t_read_buf),        
 	      .bist_wrdata0	(mbist_write_data_buf[7:0]),
 	      .bist_wrdata1	(mbist_write_data_buf[7:0]),
@@ -2255,8 +2256,8 @@ sctag_ua_dp		ua_dp(	.so             (scannet_89),
                       // Outputs
                       .l2t_fuse_repair_value(l2t_fuse_repair_value[6:0]),
                       .l2t_fuse_repair_en(l2t_fuse_repair_en[1:0]),
-                      .way_sel          (tag_way_sel_c2[11:0]),  // Templated
-                      .way_sel_1        (tagdp_way_sel_c2[11:0]), // Templated
+                      .way_sel          (tag_way_sel_c2[`L2_WAY_HI:0]),  // Templated
+                      .way_sel_1        (tagdp_way_sel_c2[`L2_WAY_HI:0]), // Templated
                       .tag_way0         (tag_way0_tag_c2[27:0]), // Templated
                       .tag_way1         (tag_way1_tag_c2[27:0]), // Templated
                       .tag_way2         (tag_way2_tag_c2[27:0]), // Templated
@@ -2274,8 +2275,8 @@ sctag_ua_dp		ua_dp(	.so             (scannet_89),
                       .bist_index       (mbist_l2t_index_buf[9:0]), // Templated
                       .rd_en            (arbctl_tag_rd_px2_buf), // Templated
                       .bist_rd_en       (mbist_l2t_read_buf),    // Templated
-                      .way              (arbctl_tag_way_px2_buf[11:0]), // Templated
-                      .bist_way         (mbist_l2t_dec_way_buf[11:0]), // Templated
+                      .way              (arbctl_tag_way_px2_buf[`L2_WAY_HI:0]), // Templated
+                      .bist_way         (mbist_l2t_dec_way_buf[`L2_WAY_HI:0]), // Templated
                       .wr_en            (arbctl_tag_wr_px2_buf), // Templated
                       .bist_wr_en       (mbist_l2t_write_buf),   // Templated
                       .wrdata0          (tag_wrdata_px2_buf[27:0]), // Templated
@@ -2371,7 +2372,7 @@ sctag_tagl_dp tagl_dp_2(
 
 
 /*	sctag_tagdp_ctl	AUTO_TEMPLATE	 (
-                .tag_way_sel_c2(tagdp_way_sel_c2[11:0]),
+                .tag_way_sel_c2(tagdp_way_sel_c2[`L2_WAY_HI:0]),
               	.bist_wr_enable_px        (mbist_l2t_write),
               	.bist_way_px              (mbist_l2t_way[3:0]),
                      .dbginit_l         (tagdp_ctl_dbginit_l),
@@ -2403,13 +2404,13 @@ sctag_tagdp_ctl	tagdp_ctl(
                           .tagdp_tagctl_par_err_c3(tagdp_tagctl_par_err_c3),
                           .tagdp_arbctl_par_err_c3(tagdp_arbctl_par_err_c3),
                           .tag_error_c8 (tag_error_c8),
-                          .lru_way_sel_c3(lru_way_sel_c3[11:0]),
+                          .lru_way_sel_c3(lru_way_sel_c3[`L2_WAY_HI:0]),
                           .evict_c3     (evict_c3),
                           .invalid_evict_c3(invalid_evict_c3),
                           // Inputs
-                          .vuad_dp_valid_c2(vuad_dp_valid_c2[11:0]),
-                          .tag_parity_c2(tag_parity_c2[11:0]),
-                          .tag_way_sel_c2(tagdp_way_sel_c2[11:0]), // Templated
+                          .vuad_dp_valid_c2(vuad_dp_valid_c2[`L2_WAY_HI:0]),
+                          .tag_parity_c2(tag_parity_c2[`L2_WAY_HI:0]),
+                          .tag_way_sel_c2(tagdp_way_sel_c2[`L2_WAY_HI:0]), // Templated
                           .vuad_tagdp_sel_c2_d1(vuad_tagdp_sel_c2_d1),
                           .bist_way_px  (mbist_l2t_way[3:0]),    // Templated
                           .bist_enable_px(mbist_l2t_read),       // Templated
@@ -2428,8 +2429,8 @@ sctag_tagdp_ctl	tagdp_ctl(
                           .vuad_dp_diag_data_c7(vuad_dp_diag_data_c7[25:0]),
                           .rclk         (rclk),
                           .dbginit_l    (tagdp_ctl_dbginit_l),   // Templated
-                          .vuad_dp_used_c2(vuad_dp_used_c2[11:0]),
-                          .vuad_dp_alloc_c2(vuad_dp_alloc_c2[11:0]));
+                          .vuad_dp_used_c2(vuad_dp_used_c2[`L2_WAY_HI:0]),
+                          .vuad_dp_alloc_c2(vuad_dp_alloc_c2[`L2_WAY_HI:0]));
 
 
 		
@@ -2452,8 +2453,8 @@ sctag_tagdp	tagdp(
                   .lkup_tag_c1          (lkup_tag_c1[`TAG_WIDTH-1:1]),
                   .arbdp_tag_idx_px2_buf(arbdp_tag_idx_px2_buf[9:0]),
                   .mbist_l2t_index_buf  (mbist_l2t_index_buf[9:0]),
-                  .arbctl_tag_way_px2_buf(arbctl_tag_way_px2_buf[11:0]),
-                  .mbist_l2t_dec_way_buf(mbist_l2t_dec_way_buf[11:0]),
+                  .arbctl_tag_way_px2_buf(arbctl_tag_way_px2_buf[`L2_WAY_HI:0]),
+                  .mbist_l2t_dec_way_buf(mbist_l2t_dec_way_buf[`L2_WAY_HI:0]),
                   .arbctl_tag_rd_px2_buf(arbctl_tag_rd_px2_buf),
                   .mbist_l2t_read_buf   (mbist_l2t_read_buf),
                   .arbctl_tag_wr_px2_buf(arbctl_tag_wr_px2_buf),
@@ -2471,8 +2472,8 @@ sctag_tagdp	tagdp(
                   .tag_quad_muxsel_c3   (tag_quad_muxsel_c3[3:0]),
                   .arbdp_tag_idx_px2    (arbdp_tag_idx_px2[9:0]),
                   .mbist_l2t_index      (mbist_l2t_index[9:0]),
-                  .arbctl_tag_way_px2   (arbctl_tag_way_px2[11:0]),
-                  .mbist_l2t_dec_way    (mbist_l2t_dec_way[11:0]),
+                  .arbctl_tag_way_px2   (arbctl_tag_way_px2[`L2_WAY_HI:0]),
+                  .mbist_l2t_dec_way    (mbist_l2t_dec_way[`L2_WAY_HI:0]),
                   .arbctl_tag_rd_px2    (arbctl_tag_rd_px2),
                   .mbist_l2t_read       (mbist_l2t_read),
                   .arbctl_tag_wr_px2    (arbctl_tag_wr_px2),
@@ -2495,7 +2496,7 @@ sctag_tagdp	tagdp(
                   .mbist_l2tag_write      (mbist_l2t_write),
                   .mbist_l2tag_index      (mbist_l2t_index[9:0]),
                   .mbist_l2tag_way        (mbist_l2t_way[3:0]),
-                  .mbist_l2tag_dec_way        (mbist_l2t_dec_way[11:0]),
+                  .mbist_l2tag_dec_way        (mbist_l2t_dec_way[`L2_WAY_HI:0]),
                   .mbist_l2vuad_read       (mbist_l2v_read),
                   .mbist_l2vuad_write      (mbist_l2v_write),
                   .mbist_l2vuad_index      (mbist_l2v_index[9:0]),
@@ -2645,7 +2646,7 @@ test_stub_bist	test_stub(
                      .mbist_l2data_word (mbist_l2d_word_sel[3:0]), // Templated
                      .mbist_l2tag_index (mbist_l2t_index[9:0]),  // Templated
                      .mbist_l2tag_way   (mbist_l2t_way[3:0]),    // Templated
-                     .mbist_l2tag_dec_way(mbist_l2t_dec_way[11:0]), // Templated
+                     .mbist_l2tag_dec_way(mbist_l2t_dec_way[`L2_WAY_HI:0]), // Templated
                      .mbist_l2vuad_index(mbist_l2v_index[9:0]),  // Templated
                      .mbist_l2vuad_vd   (mbist_l2v_vd),          // Templated
                      .mbist_write_data  (mbist_write_data[7:0]), // Templated
@@ -2686,7 +2687,7 @@ sctag_tagctl	tagctl (
                           .arbctl_evict_vld_c2(evict_vld_c2_buf2),
 			/*AUTOINST*/
                       // Outputs
-                      .tagctl_hit_way_vld_c3(tagctl_hit_way_vld_c3[11:0]),
+                      .tagctl_hit_way_vld_c3(tagctl_hit_way_vld_c3[`L2_WAY_HI:0]),
                       .tagctl_st_to_data_array_c3(tagctl_st_to_data_array_c3),
                       .tagctl_hit_l2orfb_c3(tagctl_hit_l2orfb_c3),
                       .tagctl_miss_unqual_c2(tagctl_miss_unqual_c2),
@@ -2699,7 +2700,7 @@ sctag_tagctl	tagctl (
                       .mbctl_rdma_reg_vld_c2(mbctl_rdma_reg_vld_c2),
                       .scbuf_fbwr_wen_r2(scbuf_fbwr_wen_r2[15:0]),
                       .scbuf_fbd_stdatasel_c3(scbuf_fbd_stdatasel_c3),
-                      .scdata_way_sel_c2(scdata_way_sel_c2[11:0]),
+                      .scdata_way_sel_c2(scdata_way_sel_c2[`L2_WAY_HI:0]),
                       .scdata_col_offset_c2(scdata_col_offset_c2[3:0]),
                       .scdata_rd_wr_c2  (scdata_rd_wr_c2),
                       .scdata_word_en_c2(scdata_word_en_c2[15:0]),
@@ -2740,9 +2741,9 @@ sctag_tagctl	tagctl (
                       .tagctl_jbi_req_en_c6(tagctl_jbi_req_en_c6),
                       .tagctl_mbctl_par_err_c3(tagctl_mbctl_par_err_c3),
                       // Inputs
-                      .tag_way_sel_c2   (tag_way_sel_c2[11:0]),
-                      .vuad_dp_valid_c2 (vuad_dp_valid_c2[11:0]),
-                      .lru_way_sel_c3   (lru_way_sel_c3[11:0]),
+                      .tag_way_sel_c2   (tag_way_sel_c2[`L2_WAY_HI:0]),
+                      .vuad_dp_valid_c2 (vuad_dp_valid_c2[`L2_WAY_HI:0]),
+                      .lru_way_sel_c3   (lru_way_sel_c3[`L2_WAY_HI:0]),
                       .tagdp_tagctl_par_err_c3(tagdp_tagctl_par_err_c3),
                       .bist_data_enc_way_sel_c1(mbist_l2d_way[3:0]), // Templated
                       .bist_data_enable_c1(mbist_l2d_en),        // Templated
@@ -3427,7 +3428,7 @@ sctag_arbctl	arbctl(
                      .sel_way_px2       (sel_way_px2),
                      .diag_or_tecc_write_px2(diag_or_tecc_write_px2),
                      .arbctl_tag_rd_px2 (arbctl_tag_rd_px2),
-                     .arbctl_tag_way_px2(arbctl_tag_way_px2[11:0]),
+                     .arbctl_tag_way_px2(arbctl_tag_way_px2[`L2_WAY_HI:0]),
                      .mux1_mbsel_px1    (mux1_mbsel_px1),
                      .wr8_inst_no_ctrue_c1(wr8_inst_no_ctrue_c1),
                      // Inputs

@@ -52,10 +52,8 @@ spec_for() {
   esac
 }
 inc_for() {
-  case "$1" in
-    icd|tlb) echo "-I $INCLUDE" ;;
-    *) echo "" ;;
-  esac
+  # All L2/memory cores consume design/sys/iop/include/t1_l2_geometry.vh.
+  echo "-I $INCLUDE"
 }
 
 if [ "$#" -gt 0 ]; then

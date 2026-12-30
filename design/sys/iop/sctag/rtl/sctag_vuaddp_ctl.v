@@ -1,3 +1,4 @@
+`include "t1_l2_geometry.vh"
 // ========== Copyright Header Begin ==========================================
 // 
 // OpenSPARC T1 Processor File: sctag_vuaddp_ctl.v
@@ -52,8 +53,8 @@ input	[9:0]	bist_vuad_idx_c3 ; // NEW_PIN
 input	[9:0]	vuad_idx_c3; // NEW_PIN
 input		bist_wr_vd_c3 ; // NEW_PIN
 
-input	[11:0]	tagctl_hit_way_vld_c3;	// Top
-input	[11:0]	lru_way_sel_c3; // Top
+input	[`L2_WAY_HI:0]	tagctl_hit_way_vld_c3;	// Top
+input	[`L2_WAY_HI:0]	lru_way_sel_c3; // Top
 input		tagctl_st_to_data_array_c3;	// Top
 input		decdp_wr64_inst_c2;	// Top
 input		evict_c3;	// Top
@@ -107,9 +108,9 @@ output		alloc_rst_cond_c3; // Bottom
 
 output		vuad_error_c8; // Bottom
 
-output	[11:0]	hit_wayvld_c3; // Bottom
-output	[11:0]	fill_way_c3; // Bottom
-output	[11:0]	lru_way_c3; // Bottom
+output	[`L2_WAY_HI:0]	hit_wayvld_c3; // Bottom
+output	[`L2_WAY_HI:0]	fill_way_c3; // Bottom
+output	[`L2_WAY_HI:0]	lru_way_c3; // Bottom
 
 output		bistordiag_wr_vd_c4   ; // Bottom // bist or diag access
 output		bistordiag_wr_ua_c4   ; // Bottom // bist or diag access
@@ -149,7 +150,7 @@ wire	alloc_rst_cond_c2;
 wire	fill_inst_vld_c2;
 wire	[3:0]	dec_lo_fill_way_c2;
 wire	[3:0]	dec_hi_fill_way_c2;
-wire	[11:0]	fill_way_c2;
+wire	[`L2_WAY_HI:0]	fill_way_c2;
 
 wire	acc_vd_c3;
 wire	acc_ua_c3;
@@ -497,8 +498,8 @@ assign	fill_way_c2[11] = dec_hi_fill_way_c2[2] &
 				dec_lo_fill_way_c2[3] ; // 1011
 
 
-dff_s_por0   #(12)   ff_fill_way_c3
-              (.q   (fill_way_c3[11:0]), .din (fill_way_c2[11:0]),
+dff_s_por0   #(`L2_WAYS)   ff_fill_way_c3
+              (.q   (fill_way_c3[`L2_WAY_HI:0]), .din (fill_way_c2[`L2_WAY_HI:0]),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 

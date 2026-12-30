@@ -1,3 +1,4 @@
+`include "t1_l2_geometry.vh"
 // ========== Copyright Header Begin ==========================================
 // 
 // OpenSPARC T1 Processor File: bw_r_l2t.v
@@ -44,8 +45,8 @@ input	[9:0]	bist_index ; // BIST INPUT
 input		rd_en ;  // enable from arbctl is speculatively asserted.
 input		bist_rd_en ; // BIST INPUT
 
-input	[11:0]	way; // way for a fill/tag write
-input	[11:0]	bist_way;// BIST INPUT
+input	[`L2_WAY_HI:0]	way; // way for a fill/tag write
+input	[`L2_WAY_HI:0]	bist_way;// BIST INPUT
 
 input	 	wr_en; // on a fill in px2 or a diag/tecc write.
 input		bist_wr_en ; // BIST INPUT
@@ -80,8 +81,8 @@ input		sehold;
 output  [6:0]    l2t_fuse_repair_value;  //data out for redundancy register
 output  [1:0]    l2t_fuse_repair_en;     //enable bits out
 
-output	[11:0]	way_sel; // compare outputs
-output	[11:0]	way_sel_1; // compare outputs
+output	[`L2_WAY_HI:0]	way_sel; // compare outputs
+output	[`L2_WAY_HI:0]	way_sel_1; // compare outputs
 
 output	[27:0] tag_way0;
 output	[27:0] tag_way1;
