@@ -55,7 +55,7 @@ module tb_tsb_tlu_unit;
    wire [42:0] dtlb_fill_data, itlb_fill_data;
    reg         dtlb_fill_ready = 1'b0;
    reg         itlb_fill_ready = 1'b0;
-   wire [31:0] tsb_status;
+   wire [223:0] tsb_status;
 
    t1_tsb_tlu_unit #(.TSB_IDX_W(IDX_W)) dut (
       .clk(clk), .rst_l(rst_l),
@@ -305,6 +305,18 @@ module tb_tsb_tlu_unit;
       if (tsb_status[1] !== 1'b1) fail("status hit bit not set");
       if (tsb_status[2] !== 1'b0) fail("status fallback bit wrongly set");
       if (tsb_status[7:5] !== 3'd0) fail("unexpected status encode");
+      // R47 per-thread status words (thread0, D ps0 hit, one miss/hit)
+      if (tsb_status[63:32] !== 32'h0000_1020)
+         fail("per-thread ownership word1 mismatch after first hit");
+      if (tsb_status[95:64] !== 32'h0000_00c9)
+         fail("per-thread flags word2 mismatch after first hit");
+      if (tsb_status[127:96] !== 32'h0000_0001)
+         fail("per-thread miss counter word3 mismatch");
+      if (tsb_status[159:128] !== 32'h0000_0001)
+         fail("per-thread hit counter word4 mismatch");
+      if (tsb_status[191:160] !== 32'h0000_0000 ||
+          tsb_status[223:192] !== 32'h0000_0000)
+         fail("per-thread fallback/cancel counters not zero");
 
       // Split ps0 descriptor must be skipped before any walker request;
       // ps1 is then loaded and completes normally.  ps0 base/size are
@@ -337,6 +349,8 @@ module tb_tsb_tlu_unit;
       repeat (2) @(posedge clk);
       if (tsb_status[1] !== 1'b1 || tsb_status[2] !== 1'b0)
          fail("split ps0: ps1 did not complete as hit");
+      if (tsb_status[159:128] !== 32'h0000_0002)
+         fail("split ps0/ps1: per-thread hit count not 2");
 
       // I-side miss using entry {tid0, zctxt, iside=1} = 1
       mra_write(4'b0001, 1'b1, 1'b0, 1'b0, fld1, 48'd0, 6'd0);
@@ -365,6 +379,8 @@ module tb_tsb_tlu_unit;
       repeat (2) @(posedge clk);
       if (tsb_status[1] !== 1'b1) fail("I-side hit status not set");
       if (tsb_status[3] !== 1'b1) fail("I-side status side bit not set");
+      if (tsb_status[159:128] !== 32'h0000_0003)
+         fail("I-side hit: per-thread hit count not 3");
 
       // Unsupported descriptor page size (ps0=010 512K) must fall back,
       // not issue an 8K-indexed TTE read.
@@ -406,6 +422,15 @@ module tb_tsb_tlu_unit;
          fail("U_DESC cancel did not set fallback/cancel status");
       if (tsb_status[23:16] !== 8'd1)
          fail("U_DESC cancel fallback count not 1");
+      if (tsb_status[95:64] !== 32'h0000_00c6)
+         fail("U_DESC cancel per-thread flags word2 mismatch");
+      if (tsb_status[127:96] !== 32'h0000_0001)
+         fail("U_DESC cancel miss counter word3 mismatch");
+      if (tsb_status[159:128] !== 32'h0000_0000)
+         fail("U_DESC cancel hit counter word4 not zero");
+      if (tsb_status[191:160] !== 32'h0000_0001 ||
+          tsb_status[223:192] !== 32'h0000_0001)
+         fail("U_DESC cancel fallback/cancel counters mismatch");
 
       // (b) Per-thread isolation: context write to thread 0 must not
       // cancel a thread-1 walk; an I-side event must not cancel a D-side

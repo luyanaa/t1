@@ -86,8 +86,8 @@ module t1_tsb_tlu_unit #(
    output [42:0]         itlb_fill_data,
    input                 itlb_fill_ready,
 
-   // status/debug for software wait register (read-only MMIO)
-   output [31:0]         tsb_status
+   // status/debug for software wait registers (read-only MMIO, 7 words)
+   output [223:0]        tsb_status
 );
 
    localparam [1:0] U_IDLE   = 2'd0,
@@ -142,6 +142,21 @@ module t1_tsb_tlu_unit #(
    reg [7:0]  hit_count_r;
    reg [7:0]  fallback_count_r;
    reg [7:0]  miss_count_r;
+
+   // Per-thread completion/ownership status.
+   reg [7:0]  miss_cnt_t [0:3];
+   reg [7:0]  hit_cnt_t [0:3];
+   reg [7:0]  fallback_cnt_t [0:3];
+   reg [7:0]  cancel_cnt_t [0:3];
+   reg [3:0]  thr_hit;
+   reg [3:0]  thr_fallback;
+   reg [3:0]  thr_cancel;
+   reg [3:0]  thr_desc_ok;
+   reg [3:0]  thr_side;
+   reg [3:0]  thr_valid;
+   reg [3:0]  thr_done_tog;
+   reg        owner_valid_r;
+   integer    si;
 
    integer i;
    always @(posedge clk or negedge rst_l) begin
@@ -333,6 +348,20 @@ module t1_tsb_tlu_unit #(
          hit_count_r <= 8'd0;
          fallback_count_r <= 8'd0;
          miss_count_r <= 8'd0;
+         for (si = 0; si < 4; si = si + 1) begin
+            miss_cnt_t[si] <= 8'd0;
+            hit_cnt_t[si] <= 8'd0;
+            fallback_cnt_t[si] <= 8'd0;
+            cancel_cnt_t[si] <= 8'd0;
+         end
+         thr_hit <= 4'd0;
+         thr_fallback <= 4'd0;
+         thr_cancel <= 4'd0;
+         thr_desc_ok <= 4'd0;
+         thr_side <= 4'd0;
+         thr_valid <= 4'd0;
+         thr_done_tog <= 4'd0;
+         owner_valid_r <= 1'b0;
       end else begin
          // Capture a new miss only when no walk is outstanding.
          if (ustate == U_IDLE) begin
@@ -344,6 +373,7 @@ module t1_tsb_tlu_unit #(
                last_fallback_r <= 1'b0;
                last_cancel_r <= 1'b0;
                miss_count_r <= miss_count_r + 8'd1;
+               owner_valid_r <= 1'b1;
                ps_r <= 1'b1;
                if (dmmu_miss_g) begin
                   side_r  <= 1'b0;
@@ -356,6 +386,13 @@ module t1_tsb_tlu_unit #(
                   real_r  <= dmmu_real_g;
                   entry_r <= {dmmu_tid_g, (d_ctxt_q != 13'd0), 1'b0};
                   walk_epoch_r <= epoch_d[dmmu_tid_g];
+                  miss_cnt_t[dmmu_tid_g] <= miss_cnt_t[dmmu_tid_g] + 8'd1;
+                  thr_valid[dmmu_tid_g] <= 1'b1;
+                  thr_hit[dmmu_tid_g] <= 1'b0;
+                  thr_fallback[dmmu_tid_g] <= 1'b0;
+                  thr_cancel[dmmu_tid_g] <= 1'b0;
+                  thr_desc_ok[dmmu_tid_g] <= 1'b0;
+                  thr_side[dmmu_tid_g] <= 1'b0;
                end else begin
                   side_r  <= 1'b1;
                   va_r    <= immu_va_m;
@@ -367,6 +404,13 @@ module t1_tsb_tlu_unit #(
                   real_r  <= immu_real_m;
                   entry_r <= {immu_tid_m, (immu_ctxt_m != 13'd0), 1'b1};
                   walk_epoch_r <= epoch_i[immu_tid_m];
+                  miss_cnt_t[immu_tid_m] <= miss_cnt_t[immu_tid_m] + 8'd1;
+                  thr_valid[immu_tid_m] <= 1'b1;
+                  thr_hit[immu_tid_m] <= 1'b0;
+                  thr_fallback[immu_tid_m] <= 1'b0;
+                  thr_cancel[immu_tid_m] <= 1'b0;
+                  thr_desc_ok[immu_tid_m] <= 1'b0;
+                  thr_side[immu_tid_m] <= 1'b1;
                end
                last_side_r <= dmmu_miss_g ? 1'b0 : 1'b1;
                last_desc_ok_r <= 1'b0;
@@ -380,6 +424,13 @@ module t1_tsb_tlu_unit #(
                last_fallback_r <= 1'b1;
                last_cancel_r <= 1'b1;
                fallback_count_r <= fallback_count_r + 8'd1;
+               fallback_cnt_t[tid_r] <= fallback_cnt_t[tid_r] + 8'd1;
+               cancel_cnt_t[tid_r] <= cancel_cnt_t[tid_r] + 8'd1;
+               thr_fallback[tid_r] <= 1'b1;
+               thr_hit[tid_r] <= 1'b0;
+               thr_cancel[tid_r] <= 1'b1;
+               thr_side[tid_r] <= side_r;
+               thr_done_tog[tid_r] <= ~thr_done_tog[tid_r];
                busy_r <= 1'b0;
                ustate <= U_IDLE;
             end else if (!desc_eligible) begin
@@ -389,13 +440,21 @@ module t1_tsb_tlu_unit #(
                   ps_r <= 1'b0;
                end else begin
                   last_fallback_r <= 1'b1;
+                  last_cancel_r <= 1'b0;
                   fallback_count_r <= fallback_count_r + 8'd1;
+                  fallback_cnt_t[tid_r] <= fallback_cnt_t[tid_r] + 8'd1;
+                  thr_fallback[tid_r] <= 1'b1;
+                  thr_hit[tid_r] <= 1'b0;
+                  thr_cancel[tid_r] <= 1'b0;
+                  thr_side[tid_r] <= side_r;
+                  thr_done_tog[tid_r] <= ~thr_done_tog[tid_r];
                   busy_r <= 1'b0;
                   ustate <= U_IDLE;
                end
             end else if (br_req_valid && br_req_ready) begin
                last_desc_ok_r <= 1'b1;
-               last_ps_r <= {2'b00, ps_r};
+               thr_desc_ok[tid_r] <= 1'b1;
+               last_ps_r <= ps_r ? 3'd1 : 3'd2; // 1=ps0, 2=ps1
                ustate <= U_RESP;
             end
          end else if (ustate == U_RESP) begin
@@ -408,6 +467,13 @@ module t1_tsb_tlu_unit #(
                   last_fallback_r <= 1'b1;
                   last_cancel_r <= 1'b1;
                   fallback_count_r <= fallback_count_r + 8'd1;
+                  fallback_cnt_t[tid_r] <= fallback_cnt_t[tid_r] + 8'd1;
+                  cancel_cnt_t[tid_r] <= cancel_cnt_t[tid_r] + 8'd1;
+                  thr_fallback[tid_r] <= 1'b1;
+                  thr_hit[tid_r] <= 1'b0;
+                  thr_cancel[tid_r] <= 1'b1;
+                  thr_side[tid_r] <= side_r;
+                  thr_done_tog[tid_r] <= ~thr_done_tog[tid_r];
                   busy_r <= 1'b0;
                   ustate <= U_IDLE;
                end else if (br_rsp_hit) begin
@@ -419,7 +485,14 @@ module t1_tsb_tlu_unit #(
                   ustate <= U_DESC;
                end else begin
                   last_fallback_r <= 1'b1;
+                  last_cancel_r <= 1'b0;
                   fallback_count_r <= fallback_count_r + 8'd1;
+                  fallback_cnt_t[tid_r] <= fallback_cnt_t[tid_r] + 8'd1;
+                  thr_fallback[tid_r] <= 1'b1;
+                  thr_hit[tid_r] <= 1'b0;
+                  thr_cancel[tid_r] <= 1'b0;
+                  thr_side[tid_r] <= side_r;
+                  thr_done_tog[tid_r] <= ~thr_done_tog[tid_r];
                   busy_r <= 1'b0;
                   ustate <= U_IDLE;
                end
@@ -429,12 +502,27 @@ module t1_tsb_tlu_unit #(
                last_fallback_r <= 1'b1;
                last_cancel_r <= 1'b1;
                fallback_count_r <= fallback_count_r + 8'd1;
+               fallback_cnt_t[tid_r] <= fallback_cnt_t[tid_r] + 8'd1;
+               cancel_cnt_t[tid_r] <= cancel_cnt_t[tid_r] + 8'd1;
+               thr_fallback[tid_r] <= 1'b1;
+               thr_hit[tid_r] <= 1'b0;
+               thr_cancel[tid_r] <= 1'b1;
+               thr_side[tid_r] <= side_r;
+               thr_done_tog[tid_r] <= ~thr_done_tog[tid_r];
                busy_r <= 1'b0;
                ustate <= U_IDLE;
             end else if (fill_ready) begin
                last_hit_r <= 1'b1;
+               last_cancel_r <= 1'b0;
                if (hit_count_r != 8'hff)
                   hit_count_r <= hit_count_r + 8'd1;
+               if (hit_cnt_t[tid_r] != 8'hff)
+                  hit_cnt_t[tid_r] <= hit_cnt_t[tid_r] + 8'd1;
+               thr_hit[tid_r] <= 1'b1;
+               thr_fallback[tid_r] <= 1'b0;
+               thr_cancel[tid_r] <= 1'b0;
+               thr_side[tid_r] <= side_r;
+               thr_done_tog[tid_r] <= ~thr_done_tog[tid_r];
                busy_r <= 1'b0;
                ustate <= U_IDLE;
             end
@@ -442,8 +530,43 @@ module t1_tsb_tlu_unit #(
       end
    end
 
-   assign tsb_status = {miss_count_r, fallback_count_r, hit_count_r,
-                        2'b00, last_cancel_r, last_desc_ok_r, last_side_r,
-                        last_fallback_r, last_hit_r, busy_r};
+   wire [31:0] status_word0 = {miss_count_r, fallback_count_r, hit_count_r,
+                               2'b00, last_cancel_r, last_desc_ok_r,
+                               last_side_r, last_fallback_r, last_hit_r,
+                               busy_r};
+   wire [3:0] active_owner_mask = busy_r ? (4'b0001 << tid_r) : 4'b0000;
+   wire [3:0] last_owner_mask = owner_valid_r ? (4'b0001 << tid_r) : 4'b0000;
+   wire [31:0] status_word1 = {16'd0, last_owner_mask, active_owner_mask,
+                               last_ps_r, cancel_r, side_r, tid_r, busy_r};
+   wire [7:0] thr_flags0 = {thr_valid[0], thr_done_tog[0],
+                            (busy_r && (tid_r == 2'd0)), thr_side[0],
+                            thr_desc_ok[0], thr_cancel[0],
+                            thr_fallback[0], thr_hit[0]};
+   wire [7:0] thr_flags1 = {thr_valid[1], thr_done_tog[1],
+                            (busy_r && (tid_r == 2'd1)), thr_side[1],
+                            thr_desc_ok[1], thr_cancel[1],
+                            thr_fallback[1], thr_hit[1]};
+   wire [7:0] thr_flags2 = {thr_valid[2], thr_done_tog[2],
+                            (busy_r && (tid_r == 2'd2)), thr_side[2],
+                            thr_desc_ok[2], thr_cancel[2],
+                            thr_fallback[2], thr_hit[2]};
+   wire [7:0] thr_flags3 = {thr_valid[3], thr_done_tog[3],
+                            (busy_r && (tid_r == 2'd3)), thr_side[3],
+                            thr_desc_ok[3], thr_cancel[3],
+                            thr_fallback[3], thr_hit[3]};
+   wire [31:0] status_word2 = {thr_flags3, thr_flags2,
+                               thr_flags1, thr_flags0};
+   wire [31:0] status_word3 = {miss_cnt_t[3], miss_cnt_t[2],
+                               miss_cnt_t[1], miss_cnt_t[0]};
+   wire [31:0] status_word4 = {hit_cnt_t[3], hit_cnt_t[2],
+                               hit_cnt_t[1], hit_cnt_t[0]};
+   wire [31:0] status_word5 = {fallback_cnt_t[3], fallback_cnt_t[2],
+                               fallback_cnt_t[1], fallback_cnt_t[0]};
+   wire [31:0] status_word6 = {cancel_cnt_t[3], cancel_cnt_t[2],
+                               cancel_cnt_t[1], cancel_cnt_t[0]};
+
+   assign tsb_status = {status_word6, status_word5, status_word4,
+                        status_word3, status_word2, status_word1,
+                        status_word0};
 
 endmodule

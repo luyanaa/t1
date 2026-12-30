@@ -110,6 +110,7 @@ ASIC_DIR := $(ROOT)/port/asic
 	regress-modern regress-legacy regress-system \
 	fpga-flist fpga-sim fpga-synth fpga-pnr fpga-bitstream fpga fpga-smoke \
 	soc-boot soc-rom soc-sim soc-sim-memimpl soc-xport soc-err soc-ecc-atomic soc-diags soc-lint soc-synth \
+	soc-tsb-hw soc-tsb-core soc-tsb-smp \
 	soc-pnr soc-bitstream soc-fpga soc-fpga-sim soc-fpga-board-io soc-fpga-gl-reset-sim soc-flist \
 	soc-fw-sim soc-mt-sim \
 	tsb-walker-unit tsb-walker-formal tsb-tlu-bridge-unit \
@@ -1629,6 +1630,58 @@ soc-ecc-atomic: $(BUILD)/core1_rtl.f $(ROOT)/port/scripts/soc_diag_build.py \
 	@grep -q "AR_WATCH .*count=2 expected=2" $(SOC_ECC_DIR)/run.log || \
 		{ cat $(SOC_ECC_DIR)/run.log; exit 1; }
 	@cat $(SOC_ECC_DIR)/run.log
+
+# ------------------------------------------------------------------
+# R47/P1 real-core TSB walker tests: DTLB/ITLB, PS1-only, nonzero context,
+# permission, large pages, unsupported size, per-thread status.
+# ------------------------------------------------------------------
+SOC_TSB_CORE_DIR := $(BUILD)/soc_tsb_core
+soc-tsb-core: $(BUILD)/core1_rtl.f $(ROOT)/port/scripts/soc_diag_build.py \
+		$(ROOT)/port/scripts/t1boot_min.s $(ROOT)/port/diag/soc_tsb_core.s \
+		$(addprefix $(ROOT)/,$(filter-out port/rtl/t1_boot_rom.v,$(SOC_SRCS))) \
+		$(ROOT)/port/env/axi_sram_model.v $(ROOT)/port/tb/tb_soc_top.v
+	@mkdir -p $(SOC_TSB_CORE_DIR)
+	cd $(ROOT) && $(PYTHON) port/scripts/soc_diag_build.py \
+		port/diag/soc_tsb_core.s $(SOC_TSB_CORE_DIR) > $(SOC_TSB_CORE_DIR)/build.log 2>&1
+	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s tb_soc_top $(SIM_DEFS) \
+		-DRTL_ANY_POR_INIT -Ptb_soc_top.TSB_HW_EN=1 \
+		-f $(BUILD)/core1_rtl.f $(SOC_TSB_CORE_DIR)/t1_boot_rom.v \
+		$(filter-out port/rtl/t1_boot_rom.v,$(SOC_SRCS)) \
+		port/env/axi_sram_model.v port/tb/tb_soc_top.v \
+		-o $(SOC_TSB_CORE_DIR)/tb.vvp
+	cd $(ROOT) && $(VVP) $(SOC_TSB_CORE_DIR)/tb.vvp \
+		+diag_mode +preload=$(SOC_TSB_CORE_DIR)/preload.txt \
+		+diag_dump_base=00f0048f00 > $(SOC_TSB_CORE_DIR)/run.log 2>&1 || \
+		{ cat $(SOC_TSB_CORE_DIR)/run.log; exit 1; }
+	@grep -q "SOC DIAG PASS" $(SOC_TSB_CORE_DIR)/run.log || \
+		{ cat $(SOC_TSB_CORE_DIR)/run.log; exit 1; }
+	@cat $(SOC_TSB_CORE_DIR)/run.log
+
+# ------------------------------------------------------------------
+# R47/P1 real-core SMP TSB test (4 threads, contexts 1..4, sequential
+# ownership + concurrent misses, per-thread completion/ownership status).
+# ------------------------------------------------------------------
+SOC_TSB_SMP_DIR := $(BUILD)/soc_tsb_smp
+soc-tsb-smp: $(BUILD)/core1_rtl.f $(ROOT)/port/scripts/soc_diag_build.py \
+		$(ROOT)/port/scripts/t1boot_min.s $(ROOT)/port/diag/soc_tsb_smp.s \
+		$(addprefix $(ROOT)/,$(filter-out port/rtl/t1_boot_rom.v,$(SOC_SRCS))) \
+		$(ROOT)/port/env/axi_sram_model.v $(ROOT)/port/tb/tb_soc_top.v
+	@mkdir -p $(SOC_TSB_SMP_DIR)
+	cd $(ROOT) && $(PYTHON) port/scripts/soc_diag_build.py \
+		port/diag/soc_tsb_smp.s $(SOC_TSB_SMP_DIR) > $(SOC_TSB_SMP_DIR)/build.log 2>&1
+	cd $(ROOT) && $(IVERILOG) -g2005 $(RTL_INC) -s tb_soc_top $(SIM_DEFS) \
+		-DRTL_ANY_POR_INIT -Ptb_soc_top.TSB_HW_EN=1 \
+		-f $(BUILD)/core1_rtl.f $(SOC_TSB_SMP_DIR)/t1_boot_rom.v \
+		$(filter-out port/rtl/t1_boot_rom.v,$(SOC_SRCS)) \
+		port/env/axi_sram_model.v port/tb/tb_soc_top.v \
+		-o $(SOC_TSB_SMP_DIR)/tb.vvp
+	cd $(ROOT) && $(VVP) $(SOC_TSB_SMP_DIR)/tb.vvp \
+		+diag_mode +preload=$(SOC_TSB_SMP_DIR)/preload.txt \
+		+diag_dump_base=00f0048f00 > $(SOC_TSB_SMP_DIR)/run.log 2>&1 || \
+		{ cat $(SOC_TSB_SMP_DIR)/run.log; exit 1; }
+	@grep -q "SOC DIAG PASS" $(SOC_TSB_SMP_DIR)/run.log || \
+		{ cat $(SOC_TSB_SMP_DIR)/run.log; exit 1; }
+	@cat $(SOC_TSB_SMP_DIR)/run.log
 
 # ------------------------------------------------------------------
 # Hardware TSB miss-assist core integration diag (real sparc core,

@@ -71,6 +71,8 @@ def main():
         asm_flags += ["--defsym", "SOC_DIAG_ECC_TRAPS=1"]
     if "SOC_DIAG_TSB_TRAPS" in defines:
         asm_flags += ["--defsym", "SOC_DIAG_TSB_TRAPS=1"]
+    if "SOC_DIAG_TSB_R47" in defines:
+        asm_flags += ["--defsym", "SOC_DIAG_TSB_R47=1"]
     subprocess.run(asm_flags + [os.path.join(HERE, "t1boot_min.s"),
                                 pp_file, "-o", obj], check=True)
     subprocess.run(["sparc64-linux-gnu-ld", "-T",

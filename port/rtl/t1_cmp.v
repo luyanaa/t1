@@ -38,7 +38,7 @@ module t1_cmp #(
    input          tsb_mem_rvalid,
    input  [63:0]  tsb_mem_tag,
    input  [63:0]  tsb_mem_data,
-   output [31:0]  tsb_status
+   output [223:0] tsb_status
 );
 
    // straps (same as design/sys/iop/rtl/iop_fpga.v)

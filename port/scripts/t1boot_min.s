@@ -130,6 +130,46 @@ Power_On_Reset:
 
 	! tt 0x03 .. 0xff : unhandled -> FAIL.  Optional ECC diag build routes
 	! tt 0x63 (correcting error) to a shared retry handler in .boot.
+.ifdef SOC_DIAG_TSB_R47
+	! tt 0x03..0x63 unhandled; tt 0x64 IMMU miss, tt 0x68 DMMU miss,
+	! tt 0x6c data_access_protection.
+	.rept	0x61
+	SLOT_BAD
+	.endr
+	ba	proc_r47_immu_miss
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	.rept	3
+	SLOT_BAD
+	.endr
+	ba	proc_r47_dmmu_miss
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	.rept	3
+	SLOT_BAD
+	.endr
+	ba	proc_r47_daccess_prot
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	.rept	0x93
+	SLOT_BAD
+	.endr
+.else
 .ifdef SOC_DIAG_TSB_TRAPS
 	! tt 0x03..0x63 unhandled; tt 0x64 fast IMMU miss; tt 0x68 fast DMMU miss.
 	.rept	0x61
@@ -177,6 +217,7 @@ Power_On_Reset:
 	.rept	0xfd
 	SLOT_BAD
 	.endr
+.endif
 .endif
 .endif
 
@@ -600,6 +641,137 @@ tsb_i_done:
 	stx	%g7, [%g4]
 	membar	#Sync
 	retry
+	 nop
+.endif
+
+.ifdef SOC_DIAG_TSB_R47
+! =====================================================================
+! R47 generic per-thread TSB miss/ protection handlers.
+! Per-thread scratch at 0x00f0040000 + tid*0x80:
+!   +0x00 D miss count      +0x08 I miss count     +0x40 perm trap count
+!   +0x10/+0x18/+0x20 D status words 0/1/2
+!   +0x28/+0x30/+0x38 I status words 0/1/2
+! Optional software-fill config at 0x00f0041000 + tid*0x40:
+!   +0x00 D tag value, +0x08 D TTE data, +0x10 D slot<<3, +0x18 enable
+!   +0x20 I tag value, +0x28 I TTE data, +0x30 I slot<<3, +0x38 enable
+! All handlers use %g4-%g7 only and write-before-read (trap global bank).
+! =====================================================================
+	.align 32
+	.global proc_r47_dmmu_miss
+proc_r47_dmmu_miss:
+	rd	%asr26, %g4
+	 srl	%g4, 8, %g4
+	and	%g4, 3, %g4
+	 sll	%g4, 7, %g5
+	set	0x00f0040000, %g6
+	add	%g6, %g5, %g6
+	ldx	[%g6], %g7
+	add	%g7, 1, %g7
+	stx	%g7, [%g6]
+	membar	#Sync
+	setx	0xfffffffff0025000, %g4, %g5
+	set	20000, %g7
+r47_d_poll:
+	ldx	[%g5], %g4
+	andcc	%g4, 1, %g0
+	be	r47_d_done
+	 nop
+	subcc	%g7, 1, %g7
+	bne	r47_d_poll
+	 nop
+r47_d_done:
+	stx	%g4, [%g6 + 0x10]
+	ldx	[%g5 + 8], %g7
+	stx	%g7, [%g6 + 0x18]
+	ldx	[%g5 + 16], %g7
+	stx	%g7, [%g6 + 0x20]
+	membar	#Sync
+	rd	%asr26, %g4
+	 srl	%g4, 8, %g4
+	and	%g4, 3, %g4
+	 sll	%g4, 6, %g4
+	set	0x00f0041000, %g6
+	add	%g6, %g4, %g6
+	ldx	[%g6 + 0x18], %g7
+	andcc	%g7, %g7, %g0
+	be	r47_d_retry
+	 nop
+	ldx	[%g6 + 0x00], %g7
+	mov	0x30, %g4
+	stxa	%g7, [%g4] 0x58
+	ldx	[%g6 + 0x08], %g7
+	ldx	[%g6 + 0x10], %g4
+	stxa	%g7, [%g4] 0x5d
+	membar	#Sync
+r47_d_retry:
+	retry
+	 nop
+
+	.align 32
+	.global proc_r47_immu_miss
+proc_r47_immu_miss:
+	rd	%asr26, %g4
+	 srl	%g4, 8, %g4
+	and	%g4, 3, %g4
+	 sll	%g4, 7, %g5
+	set	0x00f0040000, %g6
+	add	%g6, %g5, %g6
+	ldx	[%g6 + 8], %g7
+	add	%g7, 1, %g7
+	stx	%g7, [%g6 + 8]
+	membar	#Sync
+	setx	0xfffffffff0025000, %g4, %g5
+	set	20000, %g7
+r47_i_poll:
+	ldx	[%g5], %g4
+	andcc	%g4, 1, %g0
+	be	r47_i_done
+	 nop
+	subcc	%g7, 1, %g7
+	bne	r47_i_poll
+	 nop
+r47_i_done:
+	stx	%g4, [%g6 + 0x28]
+	ldx	[%g5 + 8], %g7
+	stx	%g7, [%g6 + 0x30]
+	ldx	[%g5 + 16], %g7
+	stx	%g7, [%g6 + 0x38]
+	membar	#Sync
+	rd	%asr26, %g4
+	 srl	%g4, 8, %g4
+	and	%g4, 3, %g4
+	 sll	%g4, 6, %g4
+	set	0x00f0041000, %g6
+	add	%g6, %g4, %g6
+	ldx	[%g6 + 0x38], %g7
+	andcc	%g7, %g7, %g0
+	be	r47_i_retry
+	 nop
+	ldx	[%g6 + 0x20], %g7
+	mov	0x30, %g4
+	stxa	%g7, [%g4] 0x50
+	ldx	[%g6 + 0x28], %g7
+	ldx	[%g6 + 0x30], %g4
+	stxa	%g7, [%g4] 0x55
+	membar	#Sync
+r47_i_retry:
+	retry
+	 nop
+
+	.align 32
+	.global proc_r47_daccess_prot
+proc_r47_daccess_prot:
+	rd	%asr26, %g4
+	 srl	%g4, 8, %g4
+	and	%g4, 3, %g4
+	 sll	%g4, 7, %g5
+	set	0x00f0040000, %g6
+	add	%g6, %g5, %g6
+	ldx	[%g6 + 0x40], %g7
+	add	%g7, 1, %g7
+	stx	%g7, [%g6 + 0x40]
+	membar	#Sync
+	done
 	 nop
 .endif
 

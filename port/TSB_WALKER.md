@@ -131,6 +131,16 @@ the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
   * `t1_tsb_tlu_unit` is reset by the core-wide `spc_grst_l` (POR and
     functional cluster reset) so its MRA descriptor shadow clears with
     the software TSB/context registers on a functional/hot reset.
+  * Round-47 real-core bring-up exposed a `t1_iob` PCX-valid bug: the
+    core LSU sends a killed speculative L2-bank probe with `PCX_VLD=0`
+    in addition to the real I/O-lane request for non-cacheable/RED
+    loads.  `t1_iob` originally ignored `PCX_VLD`, so it dispatched and
+    answered the speculative probe too, producing an extra CPX LOAD
+    response that could shift into the next back-to-back load response.
+    `t1_iob` now captures `PCX_VLD`, retains invalid entries in order
+    for grant/credit return, and drops them without dispatch or CPX
+    response (encoded in the existing hold-buffer atom flags, so no new
+    hold-buffer state flops are added).
 * TTE target transaction isolation: `t1_tsb_l2_target.v` clears its
   per-transaction ECC state (`mecc_r`, `secc_r`, `beats`, line buffer) when
   a new PCX LOAD is accepted.  A UE on one probe therefore cannot poison a
@@ -142,6 +152,26 @@ the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
   transition.  A split/missing/unsupported descriptor cannot be accepted by
   the walker while the unit skips it; the testbench asserts every walker
   request acceptance lands in U_RESP.
+* Per-thread completion/ownership status (R47): the read-only status
+  MMIO at `0xfff0025000` is widened to seven 32-bit words (word index
+  `rd_addr[5:3]`, still compatible with the original word 0):
+  * word 0: original low bits (`busy,last_hit,last_fallback,last_side,
+    last_desc_ok`, plus bit 5 `last_cancel`), bits [7:6]=0, and global
+    8-bit `hit_count/fallback_count/miss_count` at [15:8]/[23:16]/[31:24].
+  * word 1: global ownership/current attempt: `[0]` busy, `[2:1]`
+    owner_tid, `[3]` owner_side, `[4]` cancel pending, `[7:5]` last_ps
+    (`0=none,1=ps0,2=ps1`), `[11:8]` active-owner one-hot, `[15:12]`
+    last-owner one-hot.
+  * word 2: per-thread flags, one byte per tid (t0=[7:0], t1=[15:8],
+    t2=[23:16], t3=[31:24]): `[0]` last_hit, `[1]` last_fallback,
+    `[2]` last_cancel, `[3]` last_desc_ok, `[4]` last side (0 D /1 I),
+    `[5]` currently busy owner, `[6]` completion toggle (flips on each
+    walk completion for that thread), `[7]` thread has captured a miss.
+  * words 3..6: per-thread 8-bit counters (8 bits per tid) for misses,
+    hardware hits, fallbacks (including cancel), and cancellations.
+  Only one global walk is outstanding; ownership word 1 and each thread's
+  busy/toggle flags let handlers identify whether completion belongs to
+  their thread while preserving the software-trap fallback path.
 * Software trap compatibility / fallback: this stage does not suppress
   or replace the T1 trap entry.  The hardware walker runs on the real
   miss and fills the TLB on a hit; the normal software trap handler runs
@@ -173,10 +203,12 @@ the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
   shadowing, D and I miss capture, descriptor-to-bridge wiring, TTE memory
   handshake, fill/status handshake, split-ps0 -> ps1 selection, unsupported
   page-size fallback with no memory request, a walker-request/U_RESP
-  assertion, and R46 per-thread epoch cancellation: U_DESC demap cancel,
-  other-thread/I-side event isolation, same-thread U_RESP context cancel
-  with response drain, descriptor MRA rewrite cancel plus recovery, and
-  same-cycle U_FILL context cancel with `fill_ready` high.
+  assertion, per-thread status words 1..6 (owner/flags/counters after
+  hit, ps1, I-side, and cancel), and R46 per-thread epoch cancellation:
+  U_DESC demap cancel, other-thread/I-side event isolation, same-thread
+  U_RESP context cancel with response drain, descriptor MRA rewrite cancel
+  plus recovery, and same-cycle U_FILL context cancel with `fill_ready`
+  high.
 * `tb_tsb_tlb_fill.v` (`make -C port tsb-tlb-fill-unit` and
   `tsb-tlb-fill-fpga-unit`): direct `bw_r_tlb` test in both behavioral
   64-entry and FPGA `FPGA_SYN_16TLB` 16-entry trim builds covering T1
@@ -184,6 +216,35 @@ the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
   sweep, separate D/I instances, duplicate/overlap in-place update,
   software-write priority, and concurrent CAM lookup old-data/fill-visible
   semantics.
+* `tb_iob_xport.v` (`make -C port soc-xport`): directed PCX/CPX transport
+  test with two trailing `PCX_VLD=0` killed-probe requests; both must be
+  granted/credit-returned in order with no dispatch, drop counter or CPX
+  completion (`drop-only=2`), while all 240 normal requests complete.
+* `port/diag/soc_tsb_core.s` + `make -C port soc-tsb-core`: real-core
+  single-thread R47 diag (`SOC_DIAG_TSB_R47` generic handlers) covering
+  DTLB 8K hardware fill/retry, ITLB 8K fill (VA `0x04450000` aliasing
+  the Boot ROM text page via PA `0xfff0008000`), PS1-only split
+  descriptor, nonzero context (`ctx=1`), W=0 permission trap (`tt 0x6c`),
+  64K and 4M large pages across intra-page offsets, unsupported 512K TTE
+  fallback followed by software fill, and final per-thread status words
+  (`word0=0x08010714`, word1=`0x00001040`, word2=`0x0000008a`, per-thread
+  counters miss=8/hit=7/fallback=1/cancel=0; D traps=7, I trap=1,
+  permission trap=1).  The diag enables the I-cache (`LSU CR=0xd`, D$
+  off) for tractable simulation runtime; `soc-tsb-core` prints
+  `TB: status cyc=28647 tid=0 word=1` and
+  `SOC DIAG PASS status cyc=28748 word=1`.
+* `port/diag/soc_tsb_smp.s` + `make -C port soc-tsb-smp`: real-core
+  4-thread SMP R47 diag with per-thread primary contexts 1..4,
+  per-thread identity TLBs and D nzctxt TSB descriptors, `THREAD_CTL`
+  reset of threads 1..3, a sequential miss/hit phase with status word1
+  owner/last-ps checks (`0x1020/0x2022/0x4024/0x8026`), and a concurrent
+  4-thread miss phase serialized through the single global hardware
+  walker with per-thread trap handlers retrying until their fill
+  completes.  Final status checks require word0=`0x08000812`,
+  word1 owner invariant, word2=`0x89898989`, per-thread counters
+  miss=hit=`0x02020202`, no fallback/cancel, and >=2 D traps per thread;
+  `TB: status cyc=49786 tid=0 word=1` and
+  `SOC DIAG PASS status cyc=49887 word=1`.
 * `tb_tsb_ps1_ecc.v` (`make -C port tsb-ps1-ecc-unit`): full chain
   `t1_tsb_tlu_unit -> t1_tsb_tlu_bridge/walker -> t1_tsb_pcx_requester ->
   t1_tsb_l2_target`; ps0 returns UE, requester zeroes it, walker misses,
@@ -203,8 +264,10 @@ the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
   `0x02010114` (phase 2: second miss, software fallback, one hardware
   hit) and the two DMMU trap counts.  `make -C port soc-tsb-hw` passes in
   7414 cycles (`SOC DIAG PASS`) with dumps `3000=0x01000112`,
-  `3008=0x02010114`, `3010=2`, `3018=1`; the same result is verified with
-  `SMT=1` and with `SMT=1 MEM_IMPL=fpga` (see `DIAG_STATUS.md`).
+  `3008=0x02010114`, `3010=2`, `3018=1` (status monitor at cycle 7311,
+  final PASS at 7412 after the R47 PCX_VLD fix); the same result was
+  verified with `SMT=1` and with `SMT=1 MEM_IMPL=fpga` in R46 (see
+  `DIAG_STATUS.md`).
 
 ## Honest limits / next steps
 
@@ -225,7 +288,15 @@ the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
 * The PCX requester uses real PCX LOAD / CPX RET_LOAD packet formats and
   the real L2/sctag path (FBID 1) but currently uses bank 0 and a dedicated
   SoC target/arbiter rather than sharing the core's PCX queue/CPX response
-  mux; per-thread outstanding state and full SMT concurrency remain open.
-* Board FPGA configuration defaults `TSB_HW_EN=0`; the board bitstream was
-  not revalidated with TSB enable in this round.  Physical-board, DDR/L2
-  PHY and payload-loader validation remain hardware-dependent P0 work.
+  mux.  Per-thread completion/ownership status and a 4-thread concurrent
+  SMP diagnostic are implemented (R47), but there is still only one global
+  outstanding hardware walk; other threads' traps poll/retry until they
+  win the walker, and multiple simultaneous hardware walks remain open.
+* Board FPGA configuration defaults `TSB_HW_EN=0`; the latest Gowin
+  synthesis/P&R/bitstream built with `TSB_HW_EN=0`, but that run's
+  placed-routed `core_clk` timing warning degraded to 15.13 MHz at the
+  25 MHz constraint (vs R45 34.46 MHz PASS) after the small R46/R47
+  netlist delta; board timing/placement preservation needs follow-up and
+  is not claimed.  The board bitstream was not revalidated with TSB
+  enabled in this round.  Physical-board, DDR/L2 PHY and payload-loader
+  validation remain hardware-dependent P0 work.

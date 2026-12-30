@@ -83,7 +83,7 @@ module tb_iob_err;
       .axi_proto_err          (m0_proto_err),
       .axi_wr_err             (m0_wr_err),
       .fatal                  (xport_fatal),
-      .tsb_status             (32'b0)
+      .tsb_status             (224'b0)
    );
 
    // ------------------------------------------------------------------

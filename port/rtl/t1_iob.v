@@ -15,7 +15,11 @@
 //     dispatch request FIFO and its grant pulse emitted only when a
 //     dispatch slot is free, so no granted request can be dropped.
 //     Atomic requests reserve two credits and capture/queue/grant a
-//     back-to-back packet pair.
+//     back-to-back packet pair.  A captured packet with PCX_VLD=0 is a
+//     core-killed speculative probe: it returns its grant/credit in
+//     order but is not enqueued into the dispatch FIFO and emits no CPX
+//     response (encoded in the hold buffer via the otherwise-unused
+//     non-atom atom-first flag).
 //   * reset injection: one CPX INT_RET reset packet for thread 0 after
 //     the functional reset releases (not presented while the FSM is
 //     busy; hardware reset packet is retired when driven).
@@ -116,8 +120,8 @@ module t1_iob #(
    input          dram_mecc_err_r2,
    input          dram_secc_err_r2,
 
-   // read-only TSB hardware-assist status (0xfff0025000 word 0)
-   input  [31:0]  tsb_status,
+   // read-only TSB hardware-assist status (0xfff0025000 words 0..6)
+   input  [223:0] tsb_status,
 
    // AXI/SoC error status inputs from t1_axi_mem (round 37)
    input          axi_wr_fatal,
@@ -202,6 +206,7 @@ module t1_iob #(
    wire [2:0]  pcx_sz   = spc_pcx_data_pa[106:104];
    wire [39:0] pcx_addr = spc_pcx_data_pa[103:64];
    wire [63:0] pcx_data = spc_pcx_data_pa[63:0];
+   wire        pcx_data_vld = spc_pcx_data_pa[123];
 
    // ----------------------------------------------------------------
    // Round-33 PCX transport:
@@ -217,7 +222,10 @@ module t1_iob #(
    // registered capture enable -- there is no payload comparison.  The
    // hold buffer absorbs the core's in-flight requests while the
    // dispatch FIFO is full; grants are emitted only when an entry moves
-   // into the dispatch FIFO, so the FIFO can never overflow.
+   // into the dispatch FIFO, so the FIFO can never overflow.  A captured
+   // packet with PCX_VLD=0 (core-killed speculative probe) still moves
+   // and returns its grant/credit in order, but is not enqueued and
+   // produces no CPX response.
    // ----------------------------------------------------------------
    localparam integer MAXH = 16;
    localparam integer LANES = 5;
@@ -629,7 +637,13 @@ module t1_iob #(
       end
    end
 
-   wire q_push = move;
+   // Inbound packets with PCX_VLD=0 are killed/squashed speculative probes:
+   // still emit their grant/credit return, but do not dispatch or respond.
+   // Drop entries use the unused atom encoding (h_atom=0, h_atom_first=1),
+   // so no extra hold-buffer state bit is needed.
+   wire head_drop = h_atom_first[h_head] && !h_atom[h_head];
+   wire move_enq = move && !head_drop;
+   wire q_push = move_enq;
    wire q_pop_atom = rst_l && (rsp_state == R_ATOM_WAIT_CAS2) &&
                      (q_count != 5'd0) && (q_rq[q_head] == RQ_CAS2);
    wire q_pop  = deq || q_pop_atom;
@@ -972,7 +986,13 @@ module t1_iob #(
       end else if ((rd_waddr0_q[39:12] == 28'hFFF0025) &&
                    (rd_waddr0_q[11:6] == 6'b0)) begin
          case (rd_waddr0_q[5:3])
-            3'd0:    rd_data0 = {32'b0, tsb_status};
+            3'd0:    rd_data0 = {32'b0, tsb_status[31:0]};
+            3'd1:    rd_data0 = {32'b0, tsb_status[63:32]};
+            3'd2:    rd_data0 = {32'b0, tsb_status[95:64]};
+            3'd3:    rd_data0 = {32'b0, tsb_status[127:96]};
+            3'd4:    rd_data0 = {32'b0, tsb_status[159:128]};
+            3'd5:    rd_data0 = {32'b0, tsb_status[191:160]};
+            3'd6:    rd_data0 = {32'b0, tsb_status[223:192]};
             default: rd_data0 = 64'b0;
          endcase
       end
@@ -1025,7 +1045,13 @@ module t1_iob #(
       end else if ((rd_waddr1_q[39:12] == 28'hFFF0025) &&
                    (rd_waddr1_q[11:6] == 6'b0)) begin
          case (rd_waddr1_q[5:3])
-            3'd0:    rd_data1 = {32'b0, tsb_status};
+            3'd0:    rd_data1 = {32'b0, tsb_status[31:0]};
+            3'd1:    rd_data1 = {32'b0, tsb_status[63:32]};
+            3'd2:    rd_data1 = {32'b0, tsb_status[95:64]};
+            3'd3:    rd_data1 = {32'b0, tsb_status[127:96]};
+            3'd4:    rd_data1 = {32'b0, tsb_status[159:128]};
+            3'd5:    rd_data1 = {32'b0, tsb_status[191:160]};
+            3'd6:    rd_data1 = {32'b0, tsb_status[223:192]};
             default: rd_data1 = 64'b0;
          endcase
       end
@@ -1280,8 +1306,14 @@ module t1_iob #(
          // capture exactly once at the PA cycle
          if (h_push) begin
             h_lane      [h_tail] <= cap_lane_q;
-            h_atom      [h_tail] <= cap_atom_q;
-            h_atom_first[h_tail] <= cap_atom_first_q;
+            if (pcx_data_vld) begin
+               h_atom      [h_tail] <= cap_atom_q;
+               h_atom_first[h_tail] <= cap_atom_first_q;
+            end else begin
+               // PCX_VLD=0: mark for grant-only drop (unused atom encoding)
+               h_atom      [h_tail] <= 1'b0;
+               h_atom_first[h_tail] <= 1'b1;
+            end
             h_rq        [h_tail] <= pcx_rq;
             h_tid       [h_tail] <= pcx_tid;
             h_pid       [h_tail] <= pcx_pid;
@@ -1298,14 +1330,17 @@ module t1_iob #(
             default: h_count <= h_count;
          endcase
 
-         // move granted entry into the dispatch request FIFO
+         // move granted entry into the dispatch request FIFO; invalid
+         // (PCX_VLD=0) packets only return their grant/credit
          if (move) begin
-            q_rq  [q_tail] <= h_rq  [h_head];
-            q_tid [q_tail] <= h_tid [h_head];
-            q_pid [q_tail] <= h_pid [h_head];
-            q_sz  [q_tail] <= h_sz  [h_head];
-            q_addr[q_tail] <= h_addr[h_head];
-            q_data[q_tail] <= h_data[h_head];
+            if (move_enq) begin
+               q_rq  [q_tail] <= h_rq  [h_head];
+               q_tid [q_tail] <= h_tid [h_head];
+               q_pid [q_tail] <= h_pid [h_head];
+               q_sz  [q_tail] <= h_sz  [h_head];
+               q_addr[q_tail] <= h_addr[h_head];
+               q_data[q_tail] <= h_data[h_head];
+            end
             grant_px       <= h_lane[h_head];
             h_head         <= h_head + 4'd1;
          end else begin

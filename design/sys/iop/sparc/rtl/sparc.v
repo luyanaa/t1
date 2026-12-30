@@ -54,7 +54,7 @@ module sparc #(
    output [`PCX_WIDTH-1:0] spc_pcx_data_pa;  // processor to pcx packet
    output        tsb_mem_req;       // hardware TSB TTE read request
    output [35:0] tsb_mem_addr16;    // TSB TTE read address (16B units)
-   output [31:0] tsb_status;        // hardware TSB assist status
+   output [223:0] tsb_status;       // hardware TSB assist status (7 words)
    input         tsb_mem_gnt;
    input         tsb_mem_rvalid;
    input  [63:0] tsb_mem_tag;
@@ -236,7 +236,7 @@ module sparc #(
    wire [5:0]           tsb_mra_cfg_data;
    wire                 tsb_mem_req_i;
    wire [35:0]          tsb_mem_addr16_i;
-   wire [31:0]          tsb_status_i;
+   wire [223:0]         tsb_status_i;
    wire                 cpx_spc_data_rdy_cx3;   // From ff_cpx of cpx_spc_rpt.v
    wire                 exu_ffu_wsr_inst_e;     // From exu of sparc_exu.v
    wire [47:0]          exu_ifu_brpc_e;         // From exu of sparc_exu.v
@@ -3567,7 +3567,7 @@ sparc_exu exu   (
       end else begin : g_no_tsb
          assign tsb_mem_req    = 1'b0;
          assign tsb_mem_addr16 = 36'd0;
-         assign tsb_status     = 32'd0;
+         assign tsb_status     = 224'd0;
          assign tsb_dtlb_fill_vld  = 1'b0;
          assign tsb_dtlb_fill_va   = 35'd0;
          assign tsb_dtlb_fill_tag  = 59'd0;

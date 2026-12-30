@@ -1239,6 +1239,44 @@ K. Post-R43 review P0 fixes (R45):
      expected/0 unexpected), `soc-tsb-hw` PASS (same dumps,
      `/tmp/opencode/r46_soc_tsb_hw.log`), `soc-sim` PASS
      (`/tmp/opencode/r46_soc_sim.log`).  See DIAG_STATUS ROUND 45-46.
-   - [ ] R47/P1 remaining: per-thread completion/ownership status MMIO and
-     core-level ITLB/PS1-only/nonzero-context/permission/large-page/
-     unsupported-size/SMP tests remain next tasks.
+   - [x] R47/P1 per-thread completion/ownership status + real-core tests:
+     `tsb_status` widened to 224 bits (words 0..6 at 0xfff0025000:
+     backward-compatible word0; word1 global owner/busy/cancel/last_ps/
+     active/last one-hot masks; word2 per-thread flags bytes; words3..6
+     per-thread miss/hit/fallback/cancel counters), preserving the single
+     global outstanding walk and software-trap fallback.  `sparc.v`/
+     `t1_cmp.v`/`t1_soc_top.v`/`t1_iob.v` ports/mux widened; handlers in
+     `t1boot_min.s` (`SOC_DIAG_TSB_R47`) route tt 0x64/0x68/0x6c with
+     per-thread scratch/config.
+     Real-core diagnostics added: `soc-tsb-core` (DTLB/ITLB, PS1-only,
+     nonzero context, W=0 permission trap, 64K/4M large pages, unsupported
+     512K fallback+SW fill, status words/counters; PASS status cyc=28647,
+     final 28748, dumps zero) and `soc-tsb-smp` (4 threads contexts 1..4,
+     THREAD_CTL reset, sequential owner/last-ps checks, concurrent misses
+     serialized through the single walker; PASS status cyc=49786, final
+     49887).  Real-core status reads exposed an IOB bug: `t1_iob` ignored
+     `PCX_VLD`, dispatching/answering core-killed speculative probes
+     (`PCX_VLD=0`) and creating duplicate CPX load responses; now
+     grant-only drop via existing atom flags (no new hold-buffer flops),
+     `tb_iob_xport` extended with two drop-only probes.
+     Verification: `/tmp/opencode/r47_verify_fast.log` (all seven TSB
+     units + formal + soc-tsb-hw PASS, status cyc=7311/final 7412,
+     dumps `3000=0x01000112`, `3008=0x02010114`, `3010=2`, `3018=1`),
+     `/tmp/opencode/r47_soc_xport2.log` (`issued=242 grants=242
+     completed=240 drop-only=2`), `/tmp/opencode/r47_tlb_autodiff.log`
+     (`sram-autodiff tlb` PASS 7 expected/0 unexpected),
+     `/tmp/opencode/r47_soc_sim.log` (PASS status cyc=8715),
+     `/tmp/opencode/r47_soc_tsb_core.log`, `/tmp/opencode/r47_soc_tsb_smp.log`.
+     Latest-HEAD Gowin build (`/tmp/opencode/r47c_soc_synth_pnr_bit.log`,
+     `TSB_HW_EN=0`): synth PASS; P&R/bitstream completed but the
+     placed-routed timing check warns `core_clk` 15.13 MHz FAIL at
+     25 MHz (854 Router2 iters) vs R45 34.46 MHz PASS, with post-synth
+     resources DFF 33,210 (+4), LUT1-4 73,751 (+142), ALU 5,800 (-7),
+     RAM16SDP4 223/SDPX9B 123 exact.  Small R46/R47 netlist delta caused
+     a poor placement/routing outcome in this run; timing/placement
+     preservation requires follow-up and is not claimed.
+     Remaining limits: still one global outstanding walker (per-thread
+     status/ownership, concurrent handlers serialize via trap retry);
+     trap suppression/auto-retry, shared core PCX/CPX mux, board image
+     with `TSB_HW_EN=1`, physical UART/DDR/PHY/reset and payload-loader
+     acceptance remain future/hardware-dependent work.

@@ -83,7 +83,7 @@ module tb_iob_xport;
       .axi_proto_err          (m0_proto_err),
       .axi_wr_err             (m0_wr_err),
       .fatal                  (xport_fatal),
-      .tsb_status             (32'b0)
+      .tsb_status             (224'b0)
    );
 
    // ------------------------------------------------------------------
@@ -293,6 +293,8 @@ module tb_iob_xport;
    );
 
    localparam integer NREQ = 240;
+   localparam integer NINV = 2;      // trailing PCX_VLD=0 squashed probes
+   localparam integer NSEQ = NREQ + NINV;
    localparam integer MAXQ = 16;
 
    localparam [4:0] RQ_LOAD  = 5'b00000;
@@ -521,6 +523,21 @@ module tb_iob_xport;
                   end
                end
             end
+         end else if (seq_idx < NSEQ) begin
+            // Two trailing PCX_VLD=0 requests (killed speculative probes):
+            // each must be granted/credit-returned but must NOT dispatch or
+            // emit a CPX completion.
+            if ((seq_idx == NREQ && drv_out[0] < 2) ||
+                (seq_idx == NREQ+1 && drv_out[4] < 2)) begin
+               pick_ok   = 1'b1;
+               pick_lane = (seq_idx == NREQ) ? 5'b00001 : 5'b10000;
+               pick_rq   = RQ_LOAD;
+               pick_tid  = 2'd0;
+               pick_pid  = 2'd0;
+               pick_sz   = 3'b011;
+               pick_addr = 40'hff_f002_5000 + ((seq_idx - NREQ) * 8);
+               pick_data = 64'h0;
+            end
          end
 
          issue_now     = pick_ok;
@@ -530,21 +547,25 @@ module tb_iob_xport;
          if (issue_now) begin
             issue_payload = make_payload(pick_rq, pick_tid, pick_pid,
                                          pick_sz, pick_addr, pick_data);
+            if (seq_idx >= NREQ)
+               issue_payload[123] = 1'b0;   // PCX_VLD=0 drop-only request
             spc_pcx_req_pq  <= pick_lane;
             spc_pcx_atom_pq <= 1'b0;
             cur_payload     <= issue_payload;
             cur_valid       <= 1'b1;
 
-            if (pick_rq == RQ_STORE || pick_rq == RQ_STQ) begin
-               exp_rq[exp_wr]  = RET_STACK;
-               exp_tid[exp_wr] = pick_tid;
-               exp_pid[exp_wr] = pick_pid;
-            end else begin
-               exp_rq[exp_wr]  = RET_LOAD;
-               exp_tid[exp_wr] = pick_tid;
-               exp_pid[exp_wr] = 2'b0;
+            if (seq_idx < NREQ) begin
+               if (pick_rq == RQ_STORE || pick_rq == RQ_STQ) begin
+                  exp_rq[exp_wr]  = RET_STACK;
+                  exp_tid[exp_wr] = pick_tid;
+                  exp_pid[exp_wr] = pick_pid;
+               end else begin
+                  exp_rq[exp_wr]  = RET_LOAD;
+                  exp_tid[exp_wr] = pick_tid;
+                  exp_pid[exp_wr] = 2'b0;
+               end
+               exp_wr = exp_wr + 1;
             end
-            exp_wr = exp_wr + 1;
             issued = issued + 1;
             for (i = 0; i < 5; i = i + 1) begin
                if (pick_lane[i]) begin
@@ -571,11 +592,12 @@ module tb_iob_xport;
    end
 
    initial begin : verdict
-      // wait for all requests to be issued and answered
-      wait (issued == NREQ && completed == NREQ && grants == NREQ);
+      // wait for all requests to be issued and answered (invalid probes
+      // are granted but produce no completion)
+      wait (issued == NSEQ && completed == NREQ && grants == NSEQ);
       // late-packet guard: wait 100 idle cycles and confirm nothing else
       repeat (100) @(posedge clk);
-      if (issued != NREQ || completed != NREQ || grants != NREQ) begin
+      if (issued != NSEQ || completed != NREQ || grants != NSEQ) begin
          $display("XPORT FAIL: count drift issued=%0d grants=%0d completed=%0d",
                   issued, grants, completed);
          $finish;
@@ -616,8 +638,8 @@ module tb_iob_xport;
                   errors, issued, grants, completed);
          $finish;
       end
-      $display("XPORT PASS: issued=%0d grants=%0d completed=%0d max_q=%0d max_h=%0d drop=0 other=0 spec=0 stq16b=%h_%h",
-               issued, grants, completed, max_q_seen, max_h_seen,
+      $display("XPORT PASS: issued=%0d grants=%0d completed=%0d (drop-only=%0d) max_q=%0d max_h=%0d drop=0 other=0 spec=0 stq16b=%h_%h",
+               issued, grants, completed, NINV, max_q_seen, max_h_seen,
                stq_word0, stq_word1);
       $finish;
    end

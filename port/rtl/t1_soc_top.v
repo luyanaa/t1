@@ -180,7 +180,7 @@ module t1_soc_top #(
    wire         tsb_core_rvalid;
    wire [63:0]  tsb_core_tag;
    wire [63:0]  tsb_core_data;
-   wire [31:0]  tsb_status_core;
+   wire [223:0] tsb_status_core;
    wire [4:0]   tsb_pcx_req_pq;
    wire         tsb_pcx_atom_pq;
    wire [123:0] tsb_pcx_data_pa;

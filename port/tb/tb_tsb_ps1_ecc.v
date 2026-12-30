@@ -60,7 +60,7 @@ module tb_tsb_ps1_ecc;
    wire [58:0] dtlb_fill_tag, itlb_fill_tag;
    wire [42:0] dtlb_fill_data, itlb_fill_data;
    reg         dtlb_fill_ready = 1'b0, itlb_fill_ready = 1'b0;
-   wire [31:0] tsb_status;
+   wire [223:0] tsb_status;
 
    t1_tsb_tlu_unit #(.TSB_IDX_W(IDX_W)) u_unit (
       .clk(clk), .rst_l(rst_l),

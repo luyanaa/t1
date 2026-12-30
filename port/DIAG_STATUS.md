@@ -7894,3 +7894,124 @@ R46/P1 changes (on top of R45 P0 commit dd701e8/ace6747):
    - Remaining R47/P1 items: per-thread completion/ownership status MMIO,
      real core-level ITLB/PS1-only/nonzero-context/permission/large-page/
      unsupported-size/SMP tests.
+
+
+=== ROUND 47: TSB per-thread completion/ownership status + real-core R47 diagnostics ===
+R47/P1 changes (on top of R46 commit 6ca2f5b):
+1. Per-thread completion/ownership status (`port/rtl/t1_tsb_tlu_unit.v`,
+   width plumbing in `design/sys/iop/sparc/rtl/sparc.v`, `port/rtl/t1_cmp.v`,
+   `port/rtl/t1_soc_top.v`, `port/rtl/t1_iob.v`)
+   - `tsb_status` is widened from 32 to 224 bits and exposed at the
+     read-only MMIO page `0xfff0025000` as seven 8-byte-strided words
+     (`rd_addr[5:3]` selects 0..6); word 0 is unchanged and
+     backward-compatible (`busy`,`last_hit`,`last_fallback`,`last_side`,
+     `last_desc_ok`, bit 5 `last_cancel`, bits 7:6=0, global hit/fallback/
+     miss counters in bytes 1/2/3).
+   - New word layout: word 1 = `{16'b0, last_owner_mask[4], active_owner_
+     mask[4], last_ps[3], cancel, side, owner_tid[2], busy}` where
+     `last_ps` encodes `0=none, 1=ps0, 2=ps1`; word 2 = four per-thread
+     flag bytes `{valid, done_tog, busy_owner, side, desc_ok, cancel,
+     fallback, hit}`; words 3..6 = per-thread saturating/incrementing
+     8-bit counters for misses, hardware hits, fallbacks and cancellations.
+   - Only one global walk remains outstanding.  The global owner word and
+     per-thread completion toggle/busy/counters let handlers discover
+     completion ownership while the software trap path stays
+     authoritative; no trap suppression/auto-retry is added.
+   - `tb_tsb_tlu_unit.v` now checks status words 1..6 after the first
+     hit, split ps0/ps1, I-side hit, and per-thread cancel/U_DESC
+     fallback; `tb_tsb_ps1_ecc.v`/`tb_tsb_tlu_unit.v` port widths were
+     widened.
+2. Real-core R47 diagnostics (`port/scripts/t1boot_min.s`,
+   `port/scripts/soc_diag_build.py`, `port/diag/soc_tsb_core.s`,
+   `port/diag/soc_tsb_smp.s`, `port/Makefile` targets `soc-tsb-core`,
+   `soc-tsb-smp`)
+   - `SOC_DIAG_TSB_R47` routes generic hardware traps tt 0x64 (IMMU miss),
+     tt 0x68 (DMMU miss), tt 0x6c (data access protection) to per-thread
+     handlers.  Per-thread scratch is at `0x00f0040000 + tid*0x80`
+     (D/I trap counts, saved status words, permission count) and optional
+     software-fill config at `0x00f0041000 + tid*0x40`.
+   - `soc_tsb_core.s` (single thread): DTLB 8K hardware fill/retry; ITLB
+     8K hardware fill via a fresh VA `0x04450000` aliasing the Boot ROM
+     text page PA `0xfff0008000`; PS1-only split descriptor (ps0 split bit
+     12, ps1 valid); nonzero primary context (`ctx=1`) descriptor/TTE
+     match; W=0 permission store trap tt 0x6c; 64K large page offsets
+     `0x0000/0x2000/0xf000`; 4M large page offsets `0x300000/0x3ff000`;
+     unsupported 512K TTE fallback followed by software fill; final
+     status counters and trap counts.  The diag enables the I-cache
+     (`LSU CR=0xd`, D$ off) for simulation runtime; fresh ITLB test VA
+     still forces the real I-side walk/fill.
+   - `soc_tsb_smp.s` (4 threads): thread0 sets up per-thread primary
+     contexts 1..4, identity TLBs, goldens and per-thread D nzctxt TSB
+     descriptors, then uses IOB `THREAD_CTL` reset for threads 1..3.  The
+     sequential phase runs one miss/hit per thread with status word1
+     ownership/last-ps checks `0x1020/0x2022/0x4024/0x8026`; the
+     concurrent phase has all four threads miss new VAs, with per-thread
+     handlers polling/retrying while the single global hardware walker
+     fills each owner's TLB entry.  Final status checks require word0
+     `0x08000812`, word1 owner invariant, word2 `0x89898989`, per-thread
+     miss/hit counters `0x02020202`, no fallback/cancel, and >=2 D traps
+     per thread.  Workers also use `LSU CR=0xd` for tractable simulation
+     runtime.
+3. PCX_VLD=0 speculative-probe fix in `port/rtl/t1_iob.v`
+   - Real-core status reads exposed a pre-existing transport bug: for
+     non-cacheable/RED MMIO loads the core LSU sends both a killed
+     speculative L2-bank probe with `PCX_VLD=0` and the valid I/O-lane
+     request.  `t1_iob` ignored `PCX_VLD`, dispatching and answering both
+     probes and producing two CPX RET_LOAD responses for one load.  With
+     the I-cache enabled, four back-to-back status word loads crossed a
+     16-byte response-line boundary and the second response from the
+     previous line was consumed by the next load (observed status word4
+     read as old word2 `0x8a` instead of `7`).
+   - `t1_iob.v` now captures `PCX_VLD`: a `PCX_VLD=0` entry still moves
+     and returns its grant/credit in order (so the core PCX qmon pops),
+     but is not enqueued into the dispatch FIFO and emits no CPX response.
+     Drop entries reuse the otherwise-unused hold-buffer atom encoding
+     `h_atom=0,h_atom_first=1`, adding no hold-buffer state flops.
+   - `tb_iob_xport.v` now issues two trailing `PCX_VLD=0` probes and
+     verifies they are granted in order with zero CPX completions; both
+     `tb_iob_xport.v` and `tb_iob_err.v` tie `tsb_status` at 224 bits.
+4. Verification evidence (R47/P1):
+   - `make -C port tsb-walker-unit tsb-tlu-bridge-unit tsb-pcx-unit
+     tsb-tlu-unit-unit tsb-ps1-ecc-unit tsb-tlb-fill-unit
+     tsb-tlb-fill-fpga-unit tsb-walker-formal soc-tsb-hw` -> exit 0
+     (`/tmp/opencode/r47_verify_fast.log`): all seven unit PASS lines,
+     `SBY ... DONE (PASS, rc=0)`, and `soc-tsb-hw` PASS
+     (`TB: status cyc=7311 tid=0 word=1`, `SOC DIAG PASS status cyc=7412`,
+     dumps `3000=0x01000112`, `3008=0x02010114`, `3010=2`, `3018=1`).
+   - `make -C port soc-xport` -> exit 0
+     (`/tmp/opencode/r47_soc_xport2.log`): `XPORT PASS: issued=242
+     grants=242 completed=240 (drop-only=2) max_q=16 max_h=10 drop=0
+     other=0 spec=0 stq16b=1111222233334444_aaaabbbbccccdddd`.
+   - `make -C port soc-tsb-core` -> exit 0
+     (`/tmp/opencode/r47_soc_tsb_core.log`): `TB: status cyc=28647 tid=0
+     word=1`, dumps zero, `SOC DIAG PASS status cyc=28748 word=1`.
+   - `make -C port soc-tsb-smp` -> exit 0
+     (`/tmp/opencode/r47_soc_tsb_smp.log`): `TB: status cyc=49786 tid=0
+     word=1`, dumps zero, `SOC DIAG PASS status cyc=49887 word=1`.
+   - `make -C port soc-sim` (`TSB_HW_EN=0`) -> exit 0
+     (`/tmp/opencode/r47_soc_sim.log`): status cyc=8715, `SOC PASS:
+     boot + UART + timer + DRAM/AXI + IRQ verified`; `soc-xport` PASS
+     above.
+   - `bash port/fpga/mem/run_autodiff.sh tlb` -> PASS
+     (`/tmp/opencode/r47_tlb_autodiff.log`): 7 expected diffs, 0
+     unexpected, 1/1 types compared.
+   - Latest-HEAD Gowin synthesis/P&R/bitstream
+     (`/tmp/opencode/r47c_soc_synth_pnr_bit.log`, `TSB_HW_EN=0`):
+     `soc-synth` PASS; `soc-pnr` and `soc-bitstream` produced outputs
+     (`t1_soc.fs` 41,140,315 bytes) but the placed/routed timing check
+     reports a warning/FAIL for `core_clk` at 15.13 MHz against the
+     25.00 MHz constraint (Router2 854 iters/4688.81 s) versus R45's
+     34.46 MHz PASS.  Post-synth resources vs R45: DFF 33,210 (+4),
+     LUT1-4 73,751 (+142), ALU 5,800 (-7), RAM16SDP4 223 and SDPX9B 123
+     exact (P&R initial utilization DFF 34,994, LUT4 81,719, ALU 6,184,
+     RAM16SDP4 223, BSRAM 123).  The small netlist delta caused a much
+     worse placement/routing solution and timing warning in this run;
+     this is recorded as a follow-up timing/placement regression, not a
+     board timing signoff.  R45's pre-R46/R47 baseline (`33,206` DFF,
+     `73,609` LUT1-4, `34.46` MHz) is therefore not preserved exactly.
+   - Honest limits unchanged: still single global outstanding walker
+     (per-thread status/ownership and concurrent handlers serialize via
+     trap retry), trap suppression/auto-retry and shared core PCX/CPX mux
+     remain open; CAS raw-old-value limitation remains; no physical-board,
+     real DDR/PHY, Linux/hypervisor, external UART/GPIO, reset-button or
+     payload-loader acceptance is claimed from simulation-only evidence.
