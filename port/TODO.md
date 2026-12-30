@@ -1415,11 +1415,21 @@ M. Post-P0/P1 enhancement phase (round 49 start):
          full 18/18 `run_autodiff.sh` PASS, `soc-lint` PASS,
          `soc-tsb-core` 30911 and `soc-tsb-hw` 7412 cycles PASS.  Audit
          strips target-only blocks for baseline anchors.
-       * [ ] D2b/D3 full 16-way structural SoC integration + 17-alias
-         eviction diagnostic: 4-slice `scdata_subbank` and 8-bit
-         `fuse_l2d_wren` routing, 16 `tag_way` wires / LRU quads /
-         16-entry MBIST / decode cases on the `sctag` side, target per-bank
-         build, `soc-sim`/slint/synth/timing signoff and board candidate
+       * [x] D2b-data-side 4-slice `scdata_subbank` target chain:
+         `L2_FUSE_WREN_BITS` macro (6 baseline/8 target) propagated through
+         `bw_r_l2d`, `t1mem_l2d_core`/FPGA, `scdata_subbank`,
+         `scdata_efuse_hdr` (target rid/wren bits 6/7) and `scdata.v`;
+         target `data_array_3` feeds `data_array_2`/`1`/`0` with nibble
+         and fuse shifts; new `tb_scdata_subbank_16way.v` writes/reads all
+         16 one-hot ways behavioral+FPGA PASS.  `make l2-16way-unit`,
+         full 18/18 autodiff, baseline `scdata`/target `scdata`
+         elaboration, `soc-lint`, `soc-tsb-core` 30911 and `soc-tsb-hw`
+         7412 cycles PASS.
+       * [ ] D3 tag-side 16-way structural SoC integration + 17-alias
+         eviction diagnostic: 16 `tag_way` wires / 8-subbank `t1mem_l2t`
+         on `sctag`, 4-way LRU quads, 16-entry MBIST, UA/VD packed field
+         offsets, decoders, target per-bank build, full-core `soc-sim`/
+         `soc-lint`/`soc-synth`/timing signoff and board candidate
          decision (keep R45 baseline until then).
    - VIS 2.0 subset independent lane (G) started:
        * [x] G0 standalone integer helper `port/rtl/t1_vis2_int.v`:

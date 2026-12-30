@@ -1588,7 +1588,29 @@ l2-16way-unit:
 			$(BUILD)/l2_16way/l2d16_fpga.log \
 			$(ROOT)/port/fpga/mem/spec_l2d.txt l2d \
 			> $(BUILD)/l2_16way/l2d16.diff.log 2>&1 || exit 1; \
-		echo "L2 16-WAY UNIT PASS (l2t 16 ways/8 subbanks behavioral+FPGA; l2d 16-bit ref==12 golden, FPGA spec PASS)"; \
+		$(IVERILOG) -g2005 -DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT \
+			-I $(BUILD)/l2_16way -I $(ROOT)/design/sys/iop/include \
+			-s tb_scdata_subbank_16way \
+			-o $(BUILD)/l2_16way/tb_scsub16_beh.vvp \
+			$(ROOT)/port/tb/t1mem/tb_scdata_subbank_16way.v \
+			$(ROOT)/design/sys/iop/scdata/rtl/scdata_subbank.v \
+			$(ROOT)/design/sys/iop/srams/rtl/bw_r_l2d.v \
+			$(ROOT)/design/sys/iop/srams/rtl/t1mem_l2d_core.v || exit 1; \
+		$(VVP) $(BUILD)/l2_16way/tb_scsub16_beh.vvp \
+			> $(BUILD)/l2_16way/scsub16_beh.log 2>&1 || exit 1; \
+		$(IVERILOG) -g2005 -DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT \
+			-I $(BUILD)/l2_16way -I $(ROOT)/design/sys/iop/include \
+			-s tb_scdata_subbank_16way \
+			-o $(BUILD)/l2_16way/tb_scsub16_fpga.vvp \
+			$(ROOT)/port/tb/t1mem/tb_scdata_subbank_16way.v \
+			$(ROOT)/design/sys/iop/scdata/rtl/scdata_subbank.v \
+			$(ROOT)/design/sys/iop/srams/rtl/bw_r_l2d.v \
+			$(ROOT)/port/fpga/mem/t1mem_l2d_core_fpga.v || exit 1; \
+		$(VVP) $(BUILD)/l2_16way/tb_scsub16_fpga.vvp \
+			> $(BUILD)/l2_16way/scsub16_fpga.log 2>&1 || exit 1; \
+		grep -q "SCDATA SUBBANK 16WAY PASS" $(BUILD)/l2_16way/scsub16_beh.log || exit 1; \
+		grep -q "SCDATA SUBBANK 16WAY PASS" $(BUILD)/l2_16way/scsub16_fpga.log || exit 1; \
+		echo "L2 16-WAY UNIT PASS (l2t 16 ways/8 subbanks behavioral+FPGA; l2d 16-bit ref==12 golden, FPGA spec PASS; scdata_subbank 4 slices behavioral+FPGA)"; \
 	} > $(BUILD)/l2_16way_unit.log 2>&1 || \
 		{ cat $(BUILD)/l2_16way_unit.log; exit 1; }
 	@cat $(BUILD)/l2_16way_unit.log

@@ -46,7 +46,7 @@ module scdata_subbank(/*AUTOARG*/
    input		fuse_l2d_data_in;	// To data_array_2 of bw_r_l2d.v
    input		fuse_l2d_rden;		// To data_array_2 of bw_r_l2d.v
    input [2:0]		fuse_l2d_rid;		// To data_array_2 of bw_r_l2d.v
-   input [5:0]		fuse_l2d_wren;		// To data_array_2 of bw_r_l2d.v
+   input [`L2_FUSE_WREN_BITS-1:0]		fuse_l2d_wren;		// To data_array_2 of bw_r_l2d.v
    input		fuse_read_data_in;	// To data_array_2 of bw_r_l2d.v
    input		mem_write_disable;	// To data_array_2 of bw_r_l2d.v
    input		rclk;			// To data_array_0 of bw_r_l2d.v, ...
@@ -75,8 +75,8 @@ module scdata_subbank(/*AUTOARG*/
 
    wire [`L2_WAY_HI:0] 		way_sel_buf_1;		// From data_array_1 of bw_r_l2d.v
    wire [`L2_WAY_HI:0] 		way_sel_buf_2;		// From data_array_2 of bw_r_l2d.v
-   wire [5:0]		fuse_l2d_wren_buf_1;	// From data_array_1 of bw_r_l2d.v
-   wire [5:0]		fuse_l2d_wren_buf_2;	// From data_array_2 of bw_r_l2d.v
+   wire [`L2_FUSE_WREN_BITS-1:0]		fuse_l2d_wren_buf_1;	// From data_array_1 of bw_r_l2d.v
+   wire [`L2_FUSE_WREN_BITS-1:0]		fuse_l2d_wren_buf_2;	// From data_array_2 of bw_r_l2d.v
    /*AUTOWIRE*/
    // Beginning of automatic wires (for undeclared instantiated-module outputs)
    wire			arst_l_buf_1;		// From data_array_1 of bw_r_l2d.v
@@ -122,6 +122,32 @@ module scdata_subbank(/*AUTOARG*/
    wire			wr_en_buf_1;		// From data_array_1 of bw_r_l2d.v
    wire			wr_en_buf_2;		// From data_array_2 of bw_r_l2d.v
    // End of automatics
+
+`ifdef L2_GEOM_PRESET_TARGET
+   wire [`L2_WAY_HI:0]		way_sel_buf_3;
+   wire [`L2_FUSE_WREN_BITS-1:0]	fuse_l2d_wren_buf_3;
+   wire			arst_l_buf_3;
+   wire			col_offset_buf_3;
+   wire [155:0]		decc_in_buf_3;
+   wire [155:0]		decc_out_2;
+   wire			fuse_clk1_buf_3;
+   wire			fuse_clk2_buf_3;
+   wire			fuse_l2d_data_in_buf_3;
+   wire			fuse_l2d_rden_buf_3;
+   wire [2:0]		fuse_l2d_rid_buf_3;
+   wire			l2d_fuse_data_out_3;
+   wire			mem_write_disable_buf_3;
+   wire			scan_out_3;
+   wire [155:0]		scbuf_scdata_fbdecc_bot_buf_2;
+   wire [155:0]		scbuf_scdata_fbdecc_top_buf_2;
+   wire [155:0]		scdata_scbuf_decc_bot_buf_3;
+   wire [155:0]		scdata_scbuf_decc_top_buf_3;
+   wire			se_buf_3;
+   wire			sehold_buf_3;
+   wire [9:0]		set_buf_3;
+   wire [3:0]		word_en_buf_3;
+   wire			wr_en_buf_3;
+`endif
    
    /*
     bw_r_l2d	AUTO_TEMPLATE(
@@ -182,7 +208,7 @@ module scdata_subbank(/*AUTOARG*/
 			  .scbuf_scdata_fbdecc_bot(scbuf_scdata_fbdecc_bot[155:0]),
 			  .decc_read_in(156'b0),
 			  .way_sel({way_sel_buf_1[`L2_WAYS-5:0],4'b0}),
-			  .fuse_l2d_wren({fuse_l2d_wren_buf_1[3:0],2'b0}),
+			  .fuse_l2d_wren({fuse_l2d_wren_buf_1[`L2_FUSE_WREN_BITS-3:0],2'b0}),
 			  // Outputs
 			  .scdata_scbuf_decc_top_buf(scdata_scbuf_decc_c6_top_buf[155:0]),
 			  .scdata_scbuf_decc_bot_buf(scdata_scbuf_decc_c6_bot_buf[155:0]),
@@ -233,7 +259,7 @@ module scdata_subbank(/*AUTOARG*/
    bw_r_l2d  data_array_1(
 			  // Inputs
 			  .way_sel({way_sel_buf_2[`L2_WAYS-5:0],4'b0}),
-			  .fuse_l2d_wren({fuse_l2d_wren_buf_2[3:0],2'b0}),
+			  .fuse_l2d_wren({fuse_l2d_wren_buf_2[`L2_FUSE_WREN_BITS-3:0],2'b0}),
 			  /*AUTOINST*/
 			  // Outputs
 			  .fuse_l2d_rid_buf(fuse_l2d_rid_buf_1[2:0]), // Templated
@@ -242,7 +268,7 @@ module scdata_subbank(/*AUTOARG*/
 			  .se_buf	(se_buf_1),		 // Templated
 			  .sehold_buf	(sehold_buf_1),		 // Templated
 			  .fuse_l2d_rden_buf(fuse_l2d_rden_buf_1), // Templated
-			  .fuse_l2d_wren_buf(fuse_l2d_wren_buf_1[5:0]), // Templated
+			  .fuse_l2d_wren_buf(fuse_l2d_wren_buf_1[`L2_FUSE_WREN_BITS-1:0]), // Templated
 			  .fuse_clk1_buf(fuse_clk1_buf_1),	 // Templated
 			  .fuse_clk2_buf(fuse_clk2_buf_1),	 // Templated
 			  .mem_write_disable_buf(mem_write_disable_buf_1), // Templated
@@ -283,6 +309,7 @@ module scdata_subbank(/*AUTOARG*/
 			  .word_en	(word_en_buf_2[3:0]),	 // Templated
 			  .wr_en	(wr_en_buf_2));		 // Templated
 
+`ifndef L2_GEOM_PRESET_TARGET
    bw_r_l2d  data_array_2(
 			  // Inputs
 			  .word_en(word_en[3:0]),
@@ -299,7 +326,7 @@ module scdata_subbank(/*AUTOARG*/
 			  .efc_scdata_fuse_clk2(efc_scdata_fuse_clk2),
 			  .fuse_l2d_rid(fuse_l2d_rid[2:0]),
 			  .fuse_l2d_rden(fuse_l2d_rden),
-			  .fuse_l2d_wren(fuse_l2d_wren[5:0]),
+			  .fuse_l2d_wren(fuse_l2d_wren[`L2_FUSE_WREN_BITS-1:0]),
 			  .fuse_l2d_data_in(fuse_l2d_data_in),
 			  .arst_l(arst_l),
 			  .se(se),
@@ -317,7 +344,7 @@ module scdata_subbank(/*AUTOARG*/
 			  .se_buf	(se_buf_2),		 // Templated
 			  .sehold_buf	(sehold_buf_2),		 // Templated
 			  .fuse_l2d_rden_buf(fuse_l2d_rden_buf_2), // Templated
-			  .fuse_l2d_wren_buf(fuse_l2d_wren_buf_2[5:0]), // Templated
+			  .fuse_l2d_wren_buf(fuse_l2d_wren_buf_2[`L2_FUSE_WREN_BITS-1:0]), // Templated
 			  .fuse_clk1_buf(fuse_clk1_buf_2),	 // Templated
 			  .fuse_clk2_buf(fuse_clk2_buf_2),	 // Templated
 			  .mem_write_disable_buf(mem_write_disable_buf_2), // Templated
@@ -336,6 +363,113 @@ module scdata_subbank(/*AUTOARG*/
 			  .rclk		(rclk),
 			  .scbuf_scdata_fbdecc_bot(scbuf_scdata_fbdecc_bot_buf_1[155:0]), // Templated
 			  .scbuf_scdata_fbdecc_top(scbuf_scdata_fbdecc_top_buf_1[155:0])); // Templated
+`endif
+
+`ifdef L2_GEOM_PRESET_TARGET
+   bw_r_l2d  data_array_2(
+			  // Inputs
+			  .way_sel({way_sel_buf_3[`L2_WAYS-5:0],4'b0}),
+			  .fuse_l2d_wren({fuse_l2d_wren_buf_3[`L2_FUSE_WREN_BITS-3:0],2'b0}),
+			  // Outputs
+			  .fuse_l2d_rid_buf(fuse_l2d_rid_buf_2[2:0]),
+			  .fuse_l2d_data_in_buf(fuse_l2d_data_in_buf_2),
+			  .arst_l_buf	(arst_l_buf_2),
+			  .se_buf	(se_buf_2),
+			  .sehold_buf	(sehold_buf_2),
+			  .fuse_l2d_rden_buf(fuse_l2d_rden_buf_2),
+			  .fuse_l2d_wren_buf(fuse_l2d_wren_buf_2[`L2_FUSE_WREN_BITS-1:0]),
+			  .fuse_clk1_buf(fuse_clk1_buf_2),
+			  .fuse_clk2_buf(fuse_clk2_buf_2),
+			  .mem_write_disable_buf(mem_write_disable_buf_2),
+			  .col_offset_buf(col_offset_buf_2),
+			  .decc_in_buf	(decc_in_buf_2[155:0]),
+			  .decc_out	(decc_out_2[155:0]),
+			  .l2d_fuse_data_out(l2d_fuse_data_out_2),
+			  .scbuf_scdata_fbdecc_bot_buf(scbuf_scdata_fbdecc_bot_buf_2[155:0]),
+			  .scbuf_scdata_fbdecc_top_buf(scbuf_scdata_fbdecc_top_buf_2[155:0]),
+			  .scdata_scbuf_decc_bot_buf(scdata_scbuf_decc_bot_buf_2[155:0]),
+			  .scdata_scbuf_decc_top_buf(scdata_scbuf_decc_top_buf_2[155:0]),
+			  .set_buf	(set_buf_2[9:0]),
+			  .so		(scan_out_2),
+			  .way_sel_buf	(way_sel_buf_2[`L2_WAY_HI:0]),
+			  .word_en_buf	(word_en_buf_2[3:0]),
+			  .wr_en_buf	(wr_en_buf_2),
+			  // Inputs
+			  .decc_read_in	(decc_out_1[155:0]),
+			  .rclk		(rclk),
+			  .scbuf_scdata_fbdecc_bot(scbuf_scdata_fbdecc_bot_buf_1[155:0]),
+			  .scbuf_scdata_fbdecc_top(scbuf_scdata_fbdecc_top_buf_1[155:0]),
+			  .arst_l	(arst_l_buf_3),
+			  .col_offset	(col_offset_buf_3),
+			  .decc_in	(decc_in_buf_3[155:0]),
+			  .efc_scdata_fuse_clk1(fuse_clk1_buf_3),
+			  .efc_scdata_fuse_clk2(fuse_clk2_buf_3),
+			  .fuse_l2d_data_in(fuse_l2d_data_in_buf_3),
+			  .fuse_l2d_rden(fuse_l2d_rden_buf_3),
+			  .fuse_l2d_rid	(fuse_l2d_rid_buf_3[2:0]),
+			  .fuse_read_data_in(l2d_fuse_data_out_3),
+			  .mem_write_disable(mem_write_disable_buf_3),
+			  .scdata_scbuf_decc_bot(scdata_scbuf_decc_bot_buf_3[155:0]),
+			  .scdata_scbuf_decc_top(scdata_scbuf_decc_top_buf_3[155:0]),
+			  .se		(se_buf_3),
+			  .sehold	(sehold_buf_3),
+			  .set		(set_buf_3[9:0]),
+			  .si		(scan_out_3),
+			  .word_en	(word_en_buf_3[3:0]),
+			  .wr_en	(wr_en_buf_3));
+
+   bw_r_l2d  data_array_3(
+			  // Inputs
+			  .word_en(word_en[3:0]),
+			  .way_sel(way_sel[`L2_WAY_HI:0]),
+			  .set(set[9:0]),
+			  .col_offset(col_offset),
+			  .wr_en(wr_en),
+			  .decc_in(decc_in[155:0]),
+			  .scdata_scbuf_decc_top(scdata_scbuf_decc_top[155:0]),
+			  .scdata_scbuf_decc_bot(scdata_scbuf_decc_bot[155:0]),
+			  .fuse_read_data_in(fuse_read_data_in),
+			  .si(si),
+			  .efc_scdata_fuse_clk1(efc_scdata_fuse_clk1),
+			  .efc_scdata_fuse_clk2(efc_scdata_fuse_clk2),
+			  .fuse_l2d_rid(fuse_l2d_rid[2:0]),
+			  .fuse_l2d_rden(fuse_l2d_rden),
+			  .fuse_l2d_wren(fuse_l2d_wren[`L2_FUSE_WREN_BITS-1:0]),
+			  .fuse_l2d_data_in(fuse_l2d_data_in),
+			  .arst_l(arst_l),
+			  .se(se),
+			  .sehold(sehold),
+			  .mem_write_disable(mem_write_disable),
+			  // Outputs
+			  .decc_out(decc_out[155:0]),
+			  .scbuf_scdata_fbdecc_top_buf(scbuf_scdata_fbdecc_top_buf[155:0]),
+			  .scbuf_scdata_fbdecc_bot_buf(scbuf_scdata_fbdecc_bot_buf[155:0]),
+			  .fuse_l2d_rid_buf(fuse_l2d_rid_buf_3[2:0]),
+			  .fuse_l2d_data_in_buf(fuse_l2d_data_in_buf_3),
+			  .arst_l_buf	(arst_l_buf_3),
+			  .se_buf	(se_buf_3),
+			  .sehold_buf	(sehold_buf_3),
+			  .fuse_l2d_rden_buf(fuse_l2d_rden_buf_3),
+			  .fuse_l2d_wren_buf(fuse_l2d_wren_buf_3[`L2_FUSE_WREN_BITS-1:0]),
+			  .fuse_clk1_buf(fuse_clk1_buf_3),
+			  .fuse_clk2_buf(fuse_clk2_buf_3),
+			  .mem_write_disable_buf(mem_write_disable_buf_3),
+			  .col_offset_buf(col_offset_buf_3),
+			  .decc_in_buf	(decc_in_buf_3[155:0]),
+			  .l2d_fuse_data_out(l2d_fuse_data_out_3),
+			  .scdata_scbuf_decc_bot_buf(scdata_scbuf_decc_bot_buf_3[155:0]),
+			  .scdata_scbuf_decc_top_buf(scdata_scbuf_decc_top_buf_3[155:0]),
+			  .set_buf	(set_buf_3[9:0]),
+			  .so		(scan_out_3),
+			  .way_sel_buf	(way_sel_buf_3[`L2_WAY_HI:0]),
+			  .word_en_buf	(word_en_buf_3[3:0]),
+			  .wr_en_buf	(wr_en_buf_3),
+			  // Inputs
+			  .decc_read_in	(decc_out_2[155:0]),
+			  .rclk		(rclk),
+			  .scbuf_scdata_fbdecc_bot(scbuf_scdata_fbdecc_bot_buf_2[155:0]),
+			  .scbuf_scdata_fbdecc_top(scbuf_scdata_fbdecc_top_buf_2[155:0]));
+`endif
 
 
 endmodule // scdata_subbank

@@ -52,7 +52,7 @@ module bw_r_l2d (/*AUTOARG*/
    input		fuse_l2d_data_in;	// To bot_rep of bw_r_l2d_rep_bot.v
    input		fuse_l2d_rden;		// To bot_rep of bw_r_l2d_rep_bot.v
    input [2:0]		fuse_l2d_rid;		// To bot_rep of bw_r_l2d_rep_bot.v
-   input [5:0]		fuse_l2d_wren;		// To bot_rep of bw_r_l2d_rep_bot.v
+   input [`L2_FUSE_WREN_BITS-1:0]		fuse_l2d_wren;		// To bot_rep of bw_r_l2d_rep_bot.v
    input		fuse_read_data_in;	// To bot_rep of bw_r_l2d_rep_bot.v
    input		mem_write_disable;	// To bot_rep of bw_r_l2d_rep_bot.v
    input		rclk;			// To mem_0 of bw_r_l2d_32k.v, ...
@@ -75,7 +75,7 @@ module bw_r_l2d (/*AUTOARG*/
    output 		se_buf;			// From bot_rep of bw_r_l2d_rep_bot.v
    output		sehold_buf;		// From bot_rep of bw_r_l2d_rep_bot.v
    output 		fuse_l2d_rden_buf;	// From bot_rep of bw_r_l2d_rep_bot.v
-   output [5:0]		fuse_l2d_wren_buf;	// From bot_rep of bw_r_l2d_rep_bot.v
+   output [`L2_FUSE_WREN_BITS-1:0]		fuse_l2d_wren_buf;	// From bot_rep of bw_r_l2d_rep_bot.v
    output 		fuse_clk1_buf;
    output 		fuse_clk2_buf;
    output 		mem_write_disable_buf;

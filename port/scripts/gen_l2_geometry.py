@@ -66,6 +66,7 @@ def render(preset_name):
         "`define L2_TAG_SUBBANKS %d" % tag_subbanks,
         "`define L2D_WAYS_PER_CORE %d" % g["l2d_ways_per_core"],
         "`define L2_DATA_SLICES %d" % data_slices,
+        "`define L2_FUSE_WREN_BITS %d" % (2 * data_slices),
         "`define L2_LRU_GROUPS %d" % lru_groups,
         "`define L2_LRU_GROUP_WAYS %d" % lru_group_ways,
         "`define L2_LRU_GROUP_HI %d" % (lru_group_ways - 1),

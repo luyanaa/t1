@@ -15,6 +15,7 @@
 `define L2_TAG_SUBBANKS 6
 `define L2D_WAYS_PER_CORE 4
 `define L2_DATA_SLICES 3
+`define L2_FUSE_WREN_BITS 6
 `define L2_LRU_GROUPS 4
 `define L2_LRU_GROUP_WAYS 3
 `define L2_LRU_GROUP_HI 2

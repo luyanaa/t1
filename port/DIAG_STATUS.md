@@ -8441,3 +8441,40 @@ D2a 16-way L2 memory-model gate:
   full 16-way `scdata` 4-slice / 8-bit fuse wren, `sctag` 16 tag wires /
   LRU quads / 16-entry MBIST / decode cases and the full-core 17-alias
   eviction diagnostic remain D2b/D3.  R45/R47 baseline images unchanged.
+
+=== ROUND 53: D2b-data 4-slice scdata_subbank target chain + 8-bit fuse wren ===
+D2b-data 16-way data-side structural increment:
+- Added generated macro `L2_FUSE_WREN_BITS` = 2 * `L2_DATA_SLICES`
+  (6 baseline, 8 target) to `gen_l2_geometry.py`/committed header and
+  audited it in `l2_geometry_audit.py`.  Propagated the width through
+  `bw_r_l2d.v`, `t1mem_l2d_core.v`, `port/fpga/mem/t1mem_l2d_core_fpga.v`,
+  `scdata_subbank.v`, `scdata_efuse_hdr.v` and `scdata.v`; the l2d
+  core's two mem blocks now consume the top two fuse-wren bits
+  (`L2_FUSE_WREN_BITS-2/-1`), preserving the baseline bit4/bit5 wiring.
+  `scdata_efuse_hdr` target mode decodes rid/wren bits 6/7 for 8
+  mem-block write enables per bank.
+- `scdata_subbank.v` target mode (`ifdef L2_GEOM_PRESET_TARGET`) adds
+  `data_array_3` as the external-facing slice feeding `data_array_2`
+  (now internal) -> `data_array_1` -> `data_array_0`, with the existing
+  nibble/fuse shifts generalized by `L2_WAYS`/`L2_FUSE_WREN_BITS`
+  (baseline instance chain unchanged under `ifndef`).  `scdata.v`'s
+  one-hot way-select diagnostic is width-generic.
+- New `port/tb/t1mem/tb_scdata_subbank_16way.v` writes/reads distinct
+  156-bit lines in all 16 one-hot ways across the four data slices;
+  behavioral and FPGA models both report `SCDATA SUBBANK 16WAY PASS`
+  via `make -C port l2-16way-unit`
+  (`/tmp/opencode/D2b_units_full.log`), together with the l2t 16-way
+  and l2d 16-bit gates.  Baseline `scdata` and target-header `scdata`
+  both elaborate cleanly over `core1_rtl.f`
+  (`/tmp/opencode/scdata12_compile2.log`,
+  `/tmp/opencode/scdata16_compile2.log`).
+- Regression evidence: full `bash port/fpga/mem/run_autodiff.sh` 18/18
+  PASS (`/tmp/opencode/D2b_autodiff_all.log`); `make -C port
+  l2-geometry-audit l2-16way-unit vis2-unit tsb-tlu-unit-unit` PASS
+  (`/tmp/opencode/D2b_units_full.log`); `make -C port soc-lint
+  soc-tsb-core soc-tsb-hw` PASS cycles 30911/7412
+  (`/tmp/opencode/D2b_soc_regress.log`).
+- Honest limit: data-side 4-slice target structure is unit-verified;
+  tag-side `sctag` 16 `tag_way` wires / LRU quads / 16-entry MBIST /
+  UA-VD packing, target full-core simulation and the 17-alias eviction
+  diagnostic remain D3.  Default 12-way R45/R47 images unchanged.

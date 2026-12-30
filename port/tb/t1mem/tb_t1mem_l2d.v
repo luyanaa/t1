@@ -25,7 +25,7 @@ module tb_t1mem_l2d;
   reg        fuse_l2d_data_in;
   reg        fuse_l2d_rden;
   reg [2:0]  fuse_l2d_rid;
-  reg [5:0]  fuse_l2d_wren;
+  reg [`L2_FUSE_WREN_BITS-1:0] fuse_l2d_wren;
   reg        fuse_read_data_in;
   reg        mem_write_disable;
   reg        rclk;
@@ -401,7 +401,7 @@ module tb_t1mem_l2d;
     rd_show("ARST_LOW_ARRAY_PRESERVED", S26, WS_W0, 0);
     // clear m_red_reg5 and transfer to s_red_reg5 via fuse_clk2 (mem_0 bit4)
     fuse_l2d_rid = 3'b000;
-    fuse_l2d_wren = 6'b010000;
+    fuse_l2d_wren = (1 << (`L2_FUSE_WREN_BITS - 2));
     efc_scdata_fuse_clk2 = 1; #1; efc_scdata_fuse_clk2 = 0; #1;
     fuse_l2d_wren = 0;
     $display("@%0d FUSE_CLK2_CLEARED_OUT=%b", cycle, l2d_fuse_data_out);

@@ -54,7 +54,7 @@ module t1mem_l2d_core (/*AUTOARG*/
    input		fuse_l2d_data_in;	// To bot_rep of bw_r_l2d_rep_bot.v
    input		fuse_l2d_rden;		// To bot_rep of bw_r_l2d_rep_bot.v
    input [2:0]		fuse_l2d_rid;		// To bot_rep of bw_r_l2d_rep_bot.v
-   input [5:0]		fuse_l2d_wren;		// To bot_rep of bw_r_l2d_rep_bot.v
+   input [`L2_FUSE_WREN_BITS-1:0]		fuse_l2d_wren;		// To bot_rep of bw_r_l2d_rep_bot.v
    input		fuse_read_data_in;	// To bot_rep of bw_r_l2d_rep_bot.v
    input		mem_write_disable;	// To bot_rep of bw_r_l2d_rep_bot.v
    input		rclk;			// To mem_0 of bw_r_l2d_32k.v, ...
@@ -77,7 +77,7 @@ module t1mem_l2d_core (/*AUTOARG*/
    output 		se_buf;			// From bot_rep of bw_r_l2d_rep_bot.v
    output		sehold_buf;		// From bot_rep of bw_r_l2d_rep_bot.v
    output 		fuse_l2d_rden_buf;	// From bot_rep of bw_r_l2d_rep_bot.v
-   output [5:0]		fuse_l2d_wren_buf;	// From bot_rep of bw_r_l2d_rep_bot.v
+   output [`L2_FUSE_WREN_BITS-1:0]		fuse_l2d_wren_buf;	// From bot_rep of bw_r_l2d_rep_bot.v
    output 		fuse_clk1_buf;
    output 		fuse_clk2_buf;
    output 		mem_write_disable_buf;
@@ -123,7 +123,7 @@ module t1mem_l2d_core (/*AUTOARG*/
    bw_r_l2d_rep_bot  bot_rep (/*AUTOINST*/
 			      // Outputs
 			      .fuse_l2d_rden_buf(fuse_l2d_rden_buf),
-			      .fuse_l2d_wren_buf(fuse_l2d_wren_buf[5:0]),
+			      .fuse_l2d_wren_buf(fuse_l2d_wren_buf[`L2_FUSE_WREN_BITS-1:0]),
 			      .si_buf	(si_buf),
 			      .arst_l_buf(arst_l_buf),
 			      .se_buf	(se_buf),
@@ -146,7 +146,7 @@ module t1mem_l2d_core (/*AUTOARG*/
 			      .mem_write_disable_buf(mem_write_disable_buf),
 			      // Inputs
 			      .fuse_l2d_rden(fuse_l2d_rden),
-			      .fuse_l2d_wren(fuse_l2d_wren[5:0]),
+			      .fuse_l2d_wren(fuse_l2d_wren[`L2_FUSE_WREN_BITS-1:0]),
 			      .si	(si),
 			      .arst_l	(arst_l),
 			      .se	(se),
@@ -236,7 +236,7 @@ module t1mem_l2d_core (/*AUTOARG*/
 		      .mem_write_disable(mem_write_disable_buf), // Templated
 		      .sehold		(sehold_buf),		 // Templated
 		      .se		(se_buf),		 // Templated
-		      .fuse_l2d_wren	(fuse_l2d_wren_buf[4]),	 // Templated
+		      .fuse_l2d_wren	(fuse_l2d_wren_buf[`L2_FUSE_WREN_BITS-2]),	 // Templated
 		      .fuse_l2d_rden	(fuse_l2d_rden_buf),	 // Templated
 		      .fuse_l2d_rid	(fuse_l2d_rid_buf[2:0]), // Templated
 		      .fuse_clk1	(fuse_clk1_buf),	 // Templated
@@ -265,7 +265,7 @@ module t1mem_l2d_core (/*AUTOARG*/
 		       .sehold		(sehold_buf),		 // Templated
 		       .se		(se_buf),		 // Templated
 		       .si		(si_buf),		 // Templated
-		       .fuse_l2d_wren	(fuse_l2d_wren_buf[5]),	 // Templated
+		       .fuse_l2d_wren	(fuse_l2d_wren_buf[`L2_FUSE_WREN_BITS-1]),	 // Templated
 		       .fuse_l2d_rden	(fuse_l2d_rden_buf),	 // Templated
 		       .fuse_l2d_rid	(fuse_l2d_rid_buf[2:0]), // Templated
 		       .fuse_clk1	(fuse_clk1_buf),	 // Templated
@@ -677,7 +677,7 @@ module bw_r_l2d_rep_bot (/*AUTOARG*/
    );
 
    input           fuse_l2d_rden;
-   input [5:0] 	   fuse_l2d_wren;
+   input [`L2_FUSE_WREN_BITS-1:0] 	   fuse_l2d_wren;
    input 	   si;
    input 	   arst_l;
    input 	   se;
@@ -700,7 +700,7 @@ module bw_r_l2d_rep_bot (/*AUTOARG*/
    input 	   mem_write_disable;
 
    output 	   fuse_l2d_rden_buf;
-   output [5:0]    fuse_l2d_wren_buf;
+   output [`L2_FUSE_WREN_BITS-1:0]    fuse_l2d_wren_buf;
    output 	   si_buf;
    output 	   arst_l_buf;
    output 	   se_buf;
@@ -726,7 +726,7 @@ module bw_r_l2d_rep_bot (/*AUTOARG*/
    // Non-inverting Buffers
    ///////////////////////////////////////////////////////////////////////
    assign fuse_l2d_rden_buf = fuse_l2d_rden;
-   assign fuse_l2d_wren_buf[5:0] = fuse_l2d_wren[5:0];
+   assign fuse_l2d_wren_buf[`L2_FUSE_WREN_BITS-1:0] = fuse_l2d_wren[`L2_FUSE_WREN_BITS-1:0];
    assign si_buf = si;
    assign arst_l_buf = arst_l;
    assign se_buf = se;

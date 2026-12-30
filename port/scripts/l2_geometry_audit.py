@@ -117,6 +117,8 @@ def main():
     require("header L2_DATA_SLICES",
             hv("L2_DATA_SLICES"),
             b["ways_per_bank"] // b["l2d_ways_per_core"], errors)
+    require("header L2_FUSE_WREN_BITS", hv("L2_FUSE_WREN_BITS"),
+            2 * (b["ways_per_bank"] // b["l2d_ways_per_core"]), errors)
     require("header L2_LRU_GROUP_WAYS", hv("L2_LRU_GROUP_WAYS"),
             b["ways_per_evict_group"], errors)
     require("header L2_WAY_HI", hv("L2_WAY_HI"),

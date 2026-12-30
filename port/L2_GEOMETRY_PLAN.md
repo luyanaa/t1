@@ -1,14 +1,15 @@
 # L2 12-way / 3 MiB → 16-way / 4 MiB structural design (start)
 
-Status: **D0/D1b/D2a complete (generated 12-way header + macro migration + model-level 16-way l2t/l2d unit gate), golden 12-way baseline preserved**.
+Status: **D0/D1b/D2a/D2b-data complete (generated 12-way header + macro migration + model-level 16-way l2t/l2d + 4-slice scdata_subbank unit gate), golden 12-way baseline preserved**.
 This document is the lane-D structural design note and the source-anchor
 manifest behind `port/scripts/l2_geometry_audit.py` / `gen_l2_geometry.py`.
 The committed default header lives at `design/sys/iop/include/t1_l2_geometry.vh`
 and the 12-way RTL consumes its `L2_*` macros; the 16-way target
-l2t tag stack and l2d way-slice interface pass model-level unit tests.
-Full 16-way `scdata`/`sctag` structural integration (four data slices,
-eight tag subbanks on the core side, 4-way LRU quads, 16-entry MBIST)
-and the full-core 17-alias eviction diagnostic remain D2b/D3.
+l2t tag stack, l2d way-slice interface and `scdata_subbank` four-slice
+data chain pass model-level unit tests.  Remaining for D3 is the
+`sctag` tag-side structural integration (16 `tag_way` wires, 4-way LRU
+quads, 16-entry MBIST, decoders and UA/VD packing), the target full-core
+build, and the full-core 17-alias eviction diagnostic.
 
 ## 1. Baseline and target geometry
 
@@ -179,15 +180,25 @@ parameterization work, so the 12-way golden baseline cannot drift silently.
    the committed 12-way golden; target FPGA log passes the l2d autodiff
    spec (11 expected/0 unexpected diffs).  `l2_geometry_audit.py` strips
    target-only blocks when counting baseline anchors.
-4. **Stage D2b/D3 (full 16-way SoC integration + eviction diagnostic,
-   open)**: D2a covers the memory core models and way-slice interface.
-   Still open: 4-slice `scdata_subbank` chain (with the 6→8-bit fuse
-   write-enable routing), 16 `tag_way` wires and 8-subbank/LRU-quad/MBIST
-   16-entry decode on the `sctag` side, hard-coded one-hot checks in
-   `scdata.v`/`t1mem_l2t_core`, per-bank 16-way build, and the full-core
-   17-alias eviction diagnostic.  Gate: tag/data array compare bit-exact
-   and `sram-autodiff` 16-way PASS plus SoC diagnostic pass.
-5. **Stage D3 (SoC closure)**: finish per-bank 16-way integration into
+4. **Stage D2b-data (4-slice data chain, done)**: added
+   `L2_FUSE_WREN_BITS = 2 * L2_DATA_SLICES` (6 baseline / 8 target);
+   `bw_r_l2d`/`t1mem_l2d_core`/FPGA models select their two mem-block
+   fuse write-enables from the top two bus bits, and
+   `scdata_subbank` adds a target `data_array_3` stage feeding
+   `data_array_2` with chained nibble/fuse shifts.  `scdata_efuse_hdr`
+   and `scdata.v` use `L2_FUSE_WREN_BITS`, with target rid/wren decode
+   bits 6/7 enabled.  `scdata.v` one-hot diagnostic is geometry-width
+   generic.  `tb_scdata_subbank_16way.v` writes/reads all 16 one-hot
+   ways across 4 data slices for behavioral and FPGA models
+   (`make -C port l2-16way-unit` PASS).  Full target `scdata` elaborates
+   with `L2_WAYS=16` and baseline `scdata` elaboration is unchanged.
+5. **Stage D3 (tag-side SoC integration + eviction diagnostic, open)**:
+   still open: 16 `tag_way` wires and 8-subbank/LRU-quad/MBIST 16-entry
+   decode on the `sctag` side, `sctag_ua_dp`/`vd_dp` packed field
+   offsets, target per-bank full-core build, full-core 17-alias eviction
+   diagnostic, and timing/board closure.  Gate: tag/data array compare
+   bit-exact, full 16-way `sram-autodiff` and SoC diagnostic pass.
+6. **Stage D3 closure**: finish per-bank 16-way integration into
    `sctag`/`scdata`, run `soc-sim` (12-way baseline) and the 16-way build,
    then `soc-lint`/`soc-synth` and timing signoff.  Do not change the
    default board geometry until the 12-way R45 baseline remains

@@ -106,11 +106,11 @@ module scdata (/*AUTOARG*/
    wire			cache_wr_en_c3_3;	// From ctr of scdata_ctr_io.v
    wire			fuse_red_data;		// From efuse_hdr of scdata_efuse_hdr.v
    wire [2:0]		fuse_red_rid;		// From efuse_hdr of scdata_efuse_hdr.v
-   wire [5:0]		fuse_red_subbank0_dshift;// From efuse_hdr of scdata_efuse_hdr.v
+   wire [`L2_FUSE_WREN_BITS-1:0]		fuse_red_subbank0_dshift;// From efuse_hdr of scdata_efuse_hdr.v
    wire 		fuse_red_read_shift;// From efuse_hdr of scdata_efuse_hdr.v
-   wire [5:0]		fuse_red_subbank1_dshift;// From efuse_hdr of scdata_efuse_hdr.v
-   wire [5:0]		fuse_red_subbank2_dshift;// From efuse_hdr of scdata_efuse_hdr.v
-   wire [5:0]		fuse_red_subbank3_dshift;// From efuse_hdr of scdata_efuse_hdr.v
+   wire [`L2_FUSE_WREN_BITS-1:0]		fuse_red_subbank1_dshift;// From efuse_hdr of scdata_efuse_hdr.v
+   wire [`L2_FUSE_WREN_BITS-1:0]		fuse_red_subbank2_dshift;// From efuse_hdr of scdata_efuse_hdr.v
+   wire [`L2_FUSE_WREN_BITS-1:0]		fuse_red_subbank3_dshift;// From efuse_hdr of scdata_efuse_hdr.v
    wire			red_fuse_data;		// From subbank_2 of scdata_subbank.v
    wire			red_fuse_data_0;	// From subbank_0 of scdata_subbank.v
    wire			red_fuse_data_1;	// From subbank_1 of scdata_subbank.v
@@ -264,10 +264,10 @@ test_stub_scan tstub
 			      // Outputs
 			      .scdata_efc_fuse_data(scdata_efc_fuse_data),
 			      .fuse_red_data(fuse_red_data),
-			      .fuse_red_subbank0_dshift(fuse_red_subbank0_dshift[5:0]),
-			      .fuse_red_subbank1_dshift(fuse_red_subbank1_dshift[5:0]),
-			      .fuse_red_subbank2_dshift(fuse_red_subbank2_dshift[5:0]),
-			      .fuse_red_subbank3_dshift(fuse_red_subbank3_dshift[5:0]),
+			      .fuse_red_subbank0_dshift(fuse_red_subbank0_dshift[`L2_FUSE_WREN_BITS-1:0]),
+			      .fuse_red_subbank1_dshift(fuse_red_subbank1_dshift[`L2_FUSE_WREN_BITS-1:0]),
+			      .fuse_red_subbank2_dshift(fuse_red_subbank2_dshift[`L2_FUSE_WREN_BITS-1:0]),
+			      .fuse_red_subbank3_dshift(fuse_red_subbank3_dshift[`L2_FUSE_WREN_BITS-1:0]),
 			      .fuse_red_read_shift(fuse_red_read_shift),
 			      .fuse_red_rid(fuse_red_rid[2:0]),
 			      // Inputs
@@ -291,7 +291,7 @@ test_stub_scan tstub
     .way_sel	(cache_way_sel_c3_@[`L2_WAY_HI:0]),
     .word_en	(cache_word_en_c3[@"(+ 3 (* @ 4))":@"(* @ 4)"]),
     .wr_en	(cache_wr_en_c3_@),
-    .fuse_l2d_wren (fuse_red_subbank@_dshift[5:0]),
+    .fuse_l2d_wren (fuse_red_subbank@_dshift[`L2_FUSE_WREN_BITS-1:0]),
     .fuse_l2d_rden (fuse_red_read_shift),
     .fuse_l2d_rid  (fuse_red_rid[2:0]),
     .fuse_l2d_data_in (fuse_red_data),
@@ -328,7 +328,7 @@ test_stub_scan tstub
 			     .fuse_l2d_data_in(fuse_red_data),	 // Templated
 			     .fuse_l2d_rden(fuse_red_read_shift), // Templated
 			     .fuse_l2d_rid(fuse_red_rid[2:0]),	 // Templated
-			     .fuse_l2d_wren(fuse_red_subbank0_dshift[5:0]), // Templated
+			     .fuse_l2d_wren(fuse_red_subbank0_dshift[`L2_FUSE_WREN_BITS-1:0]), // Templated
 			     .mem_write_disable(mem_write_disable),
 			     .rclk	(rclk),
 			     .sehold	(sehold),
@@ -366,7 +366,7 @@ test_stub_scan tstub
 			     .fuse_l2d_data_in(fuse_red_data),	 // Templated
 			     .fuse_l2d_rden(fuse_red_read_shift), // Templated
 			     .fuse_l2d_rid(fuse_red_rid[2:0]),	 // Templated
-			     .fuse_l2d_wren(fuse_red_subbank1_dshift[5:0]), // Templated
+			     .fuse_l2d_wren(fuse_red_subbank1_dshift[`L2_FUSE_WREN_BITS-1:0]), // Templated
 			     .mem_write_disable(mem_write_disable),
 			     .rclk	(rclk),
 			     .sehold	(sehold),
@@ -404,7 +404,7 @@ test_stub_scan tstub
 			     .fuse_l2d_data_in(fuse_red_data),	 // Templated
 			     .fuse_l2d_rden(fuse_red_read_shift), // Templated
 			     .fuse_l2d_rid(fuse_red_rid[2:0]),	 // Templated
-			     .fuse_l2d_wren(fuse_red_subbank2_dshift[5:0]), // Templated
+			     .fuse_l2d_wren(fuse_red_subbank2_dshift[`L2_FUSE_WREN_BITS-1:0]), // Templated
 			     .mem_write_disable(mem_write_disable),
 			     .rclk	(rclk),
 			     .sehold	(sehold),
@@ -442,7 +442,7 @@ test_stub_scan tstub
 			     .fuse_l2d_data_in(fuse_red_data),	 // Templated
 			     .fuse_l2d_rden(fuse_red_read_shift), // Templated
 			     .fuse_l2d_rid(fuse_red_rid[2:0]),	 // Templated
-			     .fuse_l2d_wren(fuse_red_subbank3_dshift[5:0]), // Templated
+			     .fuse_l2d_wren(fuse_red_subbank3_dshift[`L2_FUSE_WREN_BITS-1:0]), // Templated
 			     .mem_write_disable(mem_write_disable),
 			     .rclk	(rclk),
 			     .sehold	(sehold),
@@ -542,27 +542,15 @@ test_stub_scan tstub
    
    always @(posedge rclk) begin
 	if (arst_l & grst_l) begin
-	   case(sctag_scdata_way_sel_c2)
-	     12'b000000000000: ;
-	     12'b000000000001: ;
-	     12'b000000000010: ;
-	     12'b000000000100: ;
-	     12'b000000001000: ;
-	     12'b000000010000: ;
-	     12'b000000100000: ;
-	     12'b000001000000: ;
-	     12'b000010000000: ;
-	     12'b000100000000: ;
-	     12'b001000000000: ;
-	     12'b010000000000: ;
-	     12'b100000000000: ;
-	     default:
+	   if (|sctag_scdata_way_sel_c2 &&
+	       |(sctag_scdata_way_sel_c2 &
+	         (sctag_scdata_way_sel_c2 - {{(`L2_WAYS-1){1'b0}},1'b1}))) begin
 		`ifdef MODELSIM
 		 	$display("L2_DATA_ERR"," way select error %h ", sctag_scdata_way_sel_c2[`L2_WAY_HI:0]);
-		`else	
+		`else
 		 	$display("ERROR: L2_DATA_ERR:  way select error %h " , sctag_scdata_way_sel_c2[`L2_WAY_HI:0]);
-		`endif	
-	   endcase
+		`endif
+	   end
 	end // if (arst_l & grst_l)
    end // always @ (posedge rclk)
 
