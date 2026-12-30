@@ -141,8 +141,10 @@ def main():
     scsub = read_src("design/sys/iop/scdata/rtl/scdata_subbank.v")
     sctag = read_src("design/sys/iop/sctag/rtl/sctag.v")
     tagctl = read_src("design/sys/iop/sctag/rtl/sctag_tagctl.v")
+    tagctlrep = read_src("design/sys/iop/sctag/rtl/sctag_tagctlrep.v")
     tagdp_ctl = read_src("design/sys/iop/sctag/rtl/sctag_tagdp_ctl.v")
     mbist = read_src("design/sys/iop/sctag/rtl/sctag_mbist.v")
+    iop = read_src("design/sys/iop/rtl/iop.v")
 
     exp_subbanks = b["ways_per_bank"] // b["l2t_ways_per_subbank"]
     exp_data_slices = b["ways_per_bank"] // b["l2d_ways_per_core"]
@@ -191,6 +193,14 @@ def main():
     require("tagctl way_sel width",
             max_way_width(tagctl, "scdata_way_sel_c2", way_macros),
             b["ways_per_bank"], errors)
+    require("tagctlrep way_sel width",
+            max_way_width(tagctlrep, "scdata_way_sel_c2", way_macros),
+            b["ways_per_bank"], errors)
+    for idx in range(b["banks"]):
+        sig = "sctag%d_scdata%d_way_sel_c2" % (idx, idx)
+        require("iop.v %s seam width" % sig,
+                max_way_width(iop, sig, way_macros),
+                b["ways_per_bank"], errors)
     require("tagdp lru_way_sel width",
             max_way_width(tagdp_ctl, "lru_way_sel_c3", way_macros),
             b["ways_per_bank"], errors)

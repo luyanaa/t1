@@ -8,7 +8,7 @@
 // AxSIZE=4/AxLEN=3.  RUSER/WUSER[27:0] carry the stored-ECC sideband:
 // the model stores 160 bits per 16B chunk (128 data + 28 ecc + 4 pad).
 //
-// Storage is a sparse 4-way associative hash over PA[39:6] (1024 sets):
+// Storage is a sparse 8-way associative hash over PA[39:6] (1024 sets):
 // simulation traffic footprints are thousands of lines, not gigabytes.
 // Reads of never-written lines return zeros with OKAY (like real SRAM
 // power-on state would be, minus the Xs).  Write allocate.
@@ -61,25 +61,37 @@ module axi_sram_model (
 );
 
    // ----------------------------------------------------------------
-   // sparse line store: 1024 sets x 4 ways, keyed by PA[39:6].
-   // way storage: valid, tag[33:0], line[511:0], ecc[111:0]
+   // sparse line store: 1024 sets x 8 ways, keyed by PA[39:6].
+   // way storage: valid, tag[33:0], line[511:0], ecc[111:0].
+   // 8 ways (was 4) so a diag that dirties >4 evicted aliases in one
+   // set (e.g. mem_evict17 on the 12-way baseline, 5 write-backs to one
+   // set) does not lose lines in the simulation backing store itself.
    // ----------------------------------------------------------------
    localparam SETS = 1024;
    reg         vld0 [0:SETS-1];
    reg         vld1 [0:SETS-1];
    reg         vld2 [0:SETS-1];
    reg         vld3 [0:SETS-1];
+   reg         vld4 [0:SETS-1];
+   reg         vld5 [0:SETS-1];
+   reg         vld6 [0:SETS-1];
+   reg         vld7 [0:SETS-1];
    reg [33:0]  tag0 [0:SETS-1]; reg [511:0] lin0 [0:SETS-1]; reg [111:0] ecc0 [0:SETS-1];
    reg [33:0]  tag1 [0:SETS-1]; reg [511:0] lin1 [0:SETS-1]; reg [111:0] ecc1 [0:SETS-1];
    reg [33:0]  tag2 [0:SETS-1]; reg [511:0] lin2 [0:SETS-1]; reg [111:0] ecc2 [0:SETS-1];
    reg [33:0]  tag3 [0:SETS-1]; reg [511:0] lin3 [0:SETS-1]; reg [111:0] ecc3 [0:SETS-1];
-   reg [1:0]   lru  [0:SETS-1];
+   reg [33:0]  tag4 [0:SETS-1]; reg [511:0] lin4 [0:SETS-1]; reg [111:0] ecc4 [0:SETS-1];
+   reg [33:0]  tag5 [0:SETS-1]; reg [511:0] lin5 [0:SETS-1]; reg [111:0] ecc5 [0:SETS-1];
+   reg [33:0]  tag6 [0:SETS-1]; reg [511:0] lin6 [0:SETS-1]; reg [111:0] ecc6 [0:SETS-1];
+   reg [33:0]  tag7 [0:SETS-1]; reg [511:0] lin7 [0:SETS-1]; reg [111:0] ecc7 [0:SETS-1];
+   reg [2:0]   lru  [0:SETS-1];
 
    integer ii;
    initial begin
       for (ii = 0; ii < SETS; ii = ii + 1) begin
          vld0[ii] = 1'b0; vld1[ii] = 1'b0; vld2[ii] = 1'b0; vld3[ii] = 1'b0;
-         lru[ii] = 2'd0;
+         vld4[ii] = 1'b0; vld5[ii] = 1'b0; vld6[ii] = 1'b0; vld7[ii] = 1'b0;
+         lru[ii] = 3'd0;
       end
    end
 
@@ -165,16 +177,20 @@ module axi_sram_model (
    wire [9:0]  wset = awaddr[15:6];
    wire [33:0] wtag = awaddr[39:6];
 
-   // lookup helpers (combinational, 4-way)
-   function [2:0] hitway;
+   // lookup helpers (combinational, 8-way; miss = 4'd8)
+   function [3:0] hitway;
       input [9:0]  s;
       input [33:0] t;
       begin
-         if (vld0[s] && tag0[s] == t)      hitway = 3'd0;
-         else if (vld1[s] && tag1[s] == t) hitway = 3'd1;
-         else if (vld2[s] && tag2[s] == t) hitway = 3'd2;
-         else if (vld3[s] && tag3[s] == t) hitway = 3'd3;
-         else                                hitway = 3'd7;   // miss
+         if (vld0[s] && tag0[s] == t)      hitway = 4'd0;
+         else if (vld1[s] && tag1[s] == t) hitway = 4'd1;
+         else if (vld2[s] && tag2[s] == t) hitway = 4'd2;
+         else if (vld3[s] && tag3[s] == t) hitway = 4'd3;
+         else if (vld4[s] && tag4[s] == t) hitway = 4'd4;
+         else if (vld5[s] && tag5[s] == t) hitway = 4'd5;
+         else if (vld6[s] && tag6[s] == t) hitway = 4'd6;
+         else if (vld7[s] && tag7[s] == t) hitway = 4'd7;
+         else                              hitway = 4'd8;   // miss
       end
    endfunction
 
@@ -311,7 +327,7 @@ module axi_sram_model (
                il_tag[il_free_idx]     <= atag;
                il_set[il_free_idx]     <= aset;
                il_beat[il_free_idx]    <= 2'd0;
-               il_miss[il_free_idx]    <= (hitway(aset, atag) == 3'd7);
+               il_miss[il_free_idx]    <= (hitway(aset, atag) == 4'd8);
                il_seq[il_free_idx]     <= il_seq_next;
                il_seq_next             <= il_seq_next + 16'd1;
                if (axi_rerr_pct > 0 && axi_rerr_pct < 100) begin
@@ -342,14 +358,18 @@ module axi_sram_model (
                   reg [111:0] e;
                   integer w;
                   w = hitway(il_set[il_sel_idx], il_tag[il_sel_idx]);
-                  if (il_miss[il_sel_idx] || w == 7) begin
+                  if (il_miss[il_sel_idx] || w == 8) begin
                      l = 512'd0; e = 112'd0;
                   end else begin
                      case (w)
                        0: begin l = lin0[il_set[il_sel_idx]]; e = ecc0[il_set[il_sel_idx]]; end
                        1: begin l = lin1[il_set[il_sel_idx]]; e = ecc1[il_set[il_sel_idx]]; end
                        2: begin l = lin2[il_set[il_sel_idx]]; e = ecc2[il_set[il_sel_idx]]; end
-                       default: begin l = lin3[il_set[il_sel_idx]]; e = ecc3[il_set[il_sel_idx]]; end
+                       3: begin l = lin3[il_set[il_sel_idx]]; e = ecc3[il_set[il_sel_idx]]; end
+                       4: begin l = lin4[il_set[il_sel_idx]]; e = ecc4[il_set[il_sel_idx]]; end
+                       5: begin l = lin5[il_set[il_sel_idx]]; e = ecc5[il_set[il_sel_idx]]; end
+                       6: begin l = lin6[il_set[il_sel_idx]]; e = ecc6[il_set[il_sel_idx]]; end
+                       default: begin l = lin7[il_set[il_sel_idx]]; e = ecc7[il_set[il_sel_idx]]; end
                      endcase
                   end
                   case (il_beat[il_sel_idx])
@@ -369,7 +389,7 @@ module axi_sram_model (
                r_tag   <= atag;
                r_set   <= aset;
                r_id    <= arid;
-               r_miss  <= (hitway(aset, atag) == 3'd7);
+               r_miss  <= (hitway(aset, atag) == 4'd8);
                if (axi_rerr_pct > 0 && axi_rerr_pct < 100) begin
                   rv_rd = $random(seed_rerr);
                   r_randerr <= chance(axi_rerr_pct, rv_rd);
@@ -389,14 +409,18 @@ module axi_sram_model (
                         reg [111:0] e;
                         integer w;
                         w = hitway(r_set, r_tag);
-                        if (r_miss || w == 7) begin
+                        if (r_miss || w == 8) begin
                            l = 512'd0; e = 112'd0;
                         end else begin
                            case (w)
                              0: begin l = lin0[r_set]; e = ecc0[r_set]; end
                              1: begin l = lin1[r_set]; e = ecc1[r_set]; end
                              2: begin l = lin2[r_set]; e = ecc2[r_set]; end
-                             default: begin l = lin3[r_set]; e = ecc3[r_set]; end
+                             3: begin l = lin3[r_set]; e = ecc3[r_set]; end
+                             4: begin l = lin4[r_set]; e = ecc4[r_set]; end
+                             5: begin l = lin5[r_set]; e = ecc5[r_set]; end
+                             6: begin l = lin6[r_set]; e = ecc6[r_set]; end
+                             default: begin l = lin7[r_set]; e = ecc7[r_set]; end
                            endcase
                         end
                         case (r_beat)
@@ -487,20 +511,28 @@ module axi_sram_model (
             begin : wcommit
                integer w;
                w = hitway(w_set, w_tag);
-               if (w == 7) begin
+               if (w == 8) begin
                   if (!vld0[w_set])      w = 0;
                   else if (!vld1[w_set]) w = 1;
                   else if (!vld2[w_set]) w = 2;
                   else if (!vld3[w_set]) w = 3;
+                  else if (!vld4[w_set]) w = 4;
+                  else if (!vld5[w_set]) w = 5;
+                  else if (!vld6[w_set]) w = 6;
+                  else if (!vld7[w_set]) w = 7;
                   else                   w = lru[w_set];
                end
                case (w)
                  0: begin vld0[w_set] <= 1'b1; tag0[w_set] <= w_tag; lin0[w_set] <= w_line; ecc0[w_set] <= w_ecc; end
                  1: begin vld1[w_set] <= 1'b1; tag1[w_set] <= w_tag; lin1[w_set] <= w_line; ecc1[w_set] <= w_ecc; end
                  2: begin vld2[w_set] <= 1'b1; tag2[w_set] <= w_tag; lin2[w_set] <= w_line; ecc2[w_set] <= w_ecc; end
-                 default: begin vld3[w_set] <= 1'b1; tag3[w_set] <= w_tag; lin3[w_set] <= w_line; ecc3[w_set] <= w_ecc; end
+                 3: begin vld3[w_set] <= 1'b1; tag3[w_set] <= w_tag; lin3[w_set] <= w_line; ecc3[w_set] <= w_ecc; end
+                 4: begin vld4[w_set] <= 1'b1; tag4[w_set] <= w_tag; lin4[w_set] <= w_line; ecc4[w_set] <= w_ecc; end
+                 5: begin vld5[w_set] <= 1'b1; tag5[w_set] <= w_tag; lin5[w_set] <= w_line; ecc5[w_set] <= w_ecc; end
+                 6: begin vld6[w_set] <= 1'b1; tag6[w_set] <= w_tag; lin6[w_set] <= w_line; ecc6[w_set] <= w_ecc; end
+                 default: begin vld7[w_set] <= 1'b1; tag7[w_set] <= w_tag; lin7[w_set] <= w_line; ecc7[w_set] <= w_ecc; end
                endcase
-               lru[w_set] <= (w == 3) ? 2'd0 : w + 1;
+               lru[w_set] <= (w == 7) ? 3'd0 : w + 1;
             end
             if (b_stall_r) begin
                b_pend      <= 1'b1;
@@ -607,7 +639,11 @@ module axi_sram_model (
       integer i;
       begin
          for (i = 0; i < SETS; i = i + 1)
-            begin vld0[i] = 1'b0; vld1[i] = 1'b0; vld2[i] = 1'b0; vld3[i] = 1'b0; end
+            begin
+               vld0[i] = 1'b0; vld1[i] = 1'b0; vld2[i] = 1'b0; vld3[i] = 1'b0;
+               vld4[i] = 1'b0; vld5[i] = 1'b0; vld6[i] = 1'b0; vld7[i] = 1'b0;
+               lru[i] = 3'd0;
+            end
       end
    endtask
 
@@ -624,17 +660,25 @@ module axi_sram_model (
          s = byte_pa[15:6];
          t = byte_pa[39:6];
          w = hitway(s, t);
-         if (w == 7) begin
+         if (w == 8) begin
             if (!vld0[s])      w = 0;
             else if (!vld1[s]) w = 1;
             else if (!vld2[s]) w = 2;
             else if (!vld3[s]) w = 3;
+            else if (!vld4[s]) w = 4;
+            else if (!vld5[s]) w = 5;
+            else if (!vld6[s]) w = 6;
+            else if (!vld7[s]) w = 7;
             else               w = lru[s];
             case (w)
               0: begin l = lin0[s]; e = ecc0[s]; end
               1: begin l = lin1[s]; e = ecc1[s]; end
               2: begin l = lin2[s]; e = ecc2[s]; end
-              default: begin l = lin3[s]; e = ecc3[s]; end
+              3: begin l = lin3[s]; e = ecc3[s]; end
+              4: begin l = lin4[s]; e = ecc4[s]; end
+              5: begin l = lin5[s]; e = ecc5[s]; end
+              6: begin l = lin6[s]; e = ecc6[s]; end
+              default: begin l = lin7[s]; e = ecc7[s]; end
             endcase
             begin : vchk
                reg vv;
@@ -642,7 +686,11 @@ module axi_sram_model (
                  0: vv = vld0[s];
                  1: vv = vld1[s];
                  2: vv = vld2[s];
-                 default: vv = vld3[s];
+                 3: vv = vld3[s];
+                 4: vv = vld4[s];
+                 5: vv = vld5[s];
+                 6: vv = vld6[s];
+                 default: vv = vld7[s];
                endcase
                if (!vv) begin l = 512'd0; e = 112'd0; end
             end
@@ -651,7 +699,11 @@ module axi_sram_model (
               0: begin l = lin0[s]; e = ecc0[s]; end
               1: begin l = lin1[s]; e = ecc1[s]; end
               2: begin l = lin2[s]; e = ecc2[s]; end
-              default: begin l = lin3[s]; e = ecc3[s]; end
+              3: begin l = lin3[s]; e = ecc3[s]; end
+              4: begin l = lin4[s]; e = ecc4[s]; end
+              5: begin l = lin5[s]; e = ecc5[s]; end
+              6: begin l = lin6[s]; e = ecc6[s]; end
+              default: begin l = lin7[s]; e = ecc7[s]; end
             endcase
          end
          byte_in_line = byte_pa[5:0];
@@ -681,7 +733,11 @@ module axi_sram_model (
            0: begin vld0[s] = 1'b1; tag0[s] = t; lin0[s] = l; ecc0[s] = e; end
            1: begin vld1[s] = 1'b1; tag1[s] = t; lin1[s] = l; ecc1[s] = e; end
            2: begin vld2[s] = 1'b1; tag2[s] = t; lin2[s] = l; ecc2[s] = e; end
-           default: begin vld3[s] = 1'b1; tag3[s] = t; lin3[s] = l; ecc3[s] = e; end
+           3: begin vld3[s] = 1'b1; tag3[s] = t; lin3[s] = l; ecc3[s] = e; end
+           4: begin vld4[s] = 1'b1; tag4[s] = t; lin4[s] = l; ecc4[s] = e; end
+           5: begin vld5[s] = 1'b1; tag5[s] = t; lin5[s] = l; ecc5[s] = e; end
+           6: begin vld6[s] = 1'b1; tag6[s] = t; lin6[s] = l; ecc6[s] = e; end
+           default: begin vld7[s] = 1'b1; tag7[s] = t; lin7[s] = l; ecc7[s] = e; end
          endcase
       end
    endtask
@@ -698,14 +754,18 @@ module axi_sram_model (
          s = byte_pa[15:6];
          t = byte_pa[39:6];
          w = hitway(s, t);
-         if (w == 7) begin
+         if (w == 8) begin
             data = 64'd0;
          end else begin
             case (w)
               0: l = lin0[s];
               1: l = lin1[s];
               2: l = lin2[s];
-              default: l = lin3[s];
+              3: l = lin3[s];
+              4: l = lin4[s];
+              5: l = lin5[s];
+              6: l = lin6[s];
+              default: l = lin7[s];
             endcase
             byte_in_line = byte_pa[5:0];
             data = {l[511 - byte_in_line*8 -: 8],
@@ -737,12 +797,16 @@ module axi_sram_model (
          t = bpa[39:6];
          sh = 32 * (15 - bpa[5:2]);
          w = hitway(s, t);
-         if (w != 7) begin
+         if (w != 8) begin
             case (w)
               0: lin0[s] = lin0[s] ^ ({480'b0, mask} << sh);
               1: lin1[s] = lin1[s] ^ ({480'b0, mask} << sh);
               2: lin2[s] = lin2[s] ^ ({480'b0, mask} << sh);
-              default: lin3[s] = lin3[s] ^ ({480'b0, mask} << sh);
+              3: lin3[s] = lin3[s] ^ ({480'b0, mask} << sh);
+              4: lin4[s] = lin4[s] ^ ({480'b0, mask} << sh);
+              5: lin5[s] = lin5[s] ^ ({480'b0, mask} << sh);
+              6: lin6[s] = lin6[s] ^ ({480'b0, mask} << sh);
+              default: lin7[s] = lin7[s] ^ ({480'b0, mask} << sh);
             endcase
          end
       end

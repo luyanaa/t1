@@ -24,12 +24,18 @@ module sctag_vd_dp
    // Outputs
    so, vuad_array_wr_data_c4, dirty_evict_c3, vuad_dp_valid_c2, 
    valid_rd_parity_c2, dirty_rd_parity_c2, diag_rd_vd_out, 
+`ifdef L2_GEOM_PRESET_TARGET
+   hi_valid_wr_c4, hi_dirty_wr_c4,
+`endif
    // Inputs
    rclk, si, se, lru_way_c3, fill_way_c3, hit_wayvld_c3, 
    bistordiag_vd_data, vuad_evict_c3, wr64_inst_c3, 
    st_to_data_array_c3, vuad_sel_c2, vuad_sel_c2orc3, vuad_sel_c4, 
    vuad_sel_rd, vuad_sel_c2_d1, bistordiag_wr_vd_c4, 
-   sel_vd_wr_data_byp, vuad_array_rd_data_c1
+   sel_vd_wr_data_byp, vuad_array_rd_data_c1,
+`ifdef L2_GEOM_PRESET_TARGET
+   hi_valid_rd_c1, hi_dirty_rd_c1
+`endif
    ) ;
 
 
@@ -72,6 +78,10 @@ output	[`L2_WAY_HI:0]	vuad_dp_valid_c2; // Top
 output		valid_rd_parity_c2; // Left
 output		dirty_rd_parity_c2; // Left 
 output	[25:0]	diag_rd_vd_out ; // Left
+`ifdef L2_GEOM_PRESET_TARGET
+input	[3:0]	hi_valid_rd_c1, hi_dirty_rd_c1 ;
+output	[3:0]	hi_valid_wr_c4, hi_dirty_wr_c4 ;
+`endif
 
 
 
@@ -111,13 +121,21 @@ wire	[`L2_WAY_HI:0]	dirty_byp_c4c5;
 
 
 
+`ifdef L2_GEOM_PRESET_TARGET
+wire [`L2_WAY_HI:0] valid_array_rd_c1 = {hi_valid_rd_c1[3:0], vuad_array_rd_data_c1[24:13]};
+wire [`L2_WAY_HI:0] dirty_array_rd_c1 = {hi_dirty_rd_c1[3:0], vuad_array_rd_data_c1[11:0]};
+`else
+wire [`L2_WAY_HI:0] valid_array_rd_c1 = vuad_array_rd_data_c1[24:13];
+wire [`L2_WAY_HI:0] dirty_array_rd_c1 = vuad_array_rd_data_c1[11:0];
+`endif
+
 ////////////////////////////////////////////////////////////////////////////////
 // VALID BIT ( Use leftmost 16 dp pitches for the valid bit)
 ////////////////////////////////////////////////////////////////////////////////
 // Row 17
 mux2ds #(`L2_WAYS)  mux_valid_c1 // 2-1 mux flop
               (.dout (valid_c1[`L2_WAY_HI:0]),
-               .in0  (vuad_array_rd_data_c1[24:13]),   .sel0 (vuad_sel_rd),
+               .in0  (valid_array_rd_c1),   .sel0 (vuad_sel_rd),
                .in1  (valid_byp_c1[`L2_WAY_HI:0]),  .sel1 (~vuad_sel_rd)
               ) ;
 
@@ -127,9 +145,9 @@ dff_s_por0    #(`L2_WAYS)   ff_valid_c2
 		) ;
 
 // Row16
-dff_s_por0    #(13)   ff_valid_rd_c2	// vuad rd data c2 flop
+dff_s_por0    #(`L2_WAYS+1)   ff_valid_rd_c2	// vuad rd data c2 flop
               (.q   ({parity_rd_byp_c2[3],valid_rd_byp_c2[`L2_WAY_HI:0]}),
-	       .din ({vuad_array_rd_data_c1[25],vuad_array_rd_data_c1[24:13]}),
+	       .din ({vuad_array_rd_data_c1[25],valid_array_rd_c1}),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
@@ -137,7 +155,7 @@ dff_s_por0    #(13)   ff_valid_rd_c2	// vuad rd data c2 flop
 assign  vuad_dp_valid_c2 = valid_c2 ; // Top Drive using a 40X driver.
 
 //Row14
-mux2ds #(13)  mux_valid_rd_c2	// rd data mux
+mux2ds #(`L2_WAYS+1)  mux_valid_rd_c2	// rd data mux
               (.dout ({parity_rd_c2[3],valid_rd_c2[`L2_WAY_HI:0]}),
                .in0  ({parity_wr_data_c6[3],valid_wr_data_c6[`L2_WAY_HI:0]}),
 		.sel0 (sel_vd_wr_data_byp),
@@ -148,7 +166,7 @@ mux2ds #(13)  mux_valid_rd_c2	// rd data mux
 //Row 13
 // Combinational row. Use a 20x Buffer
 assign	diag_rd_vd_out[25] = parity_rd_c2[3];
-assign	diag_rd_vd_out[23:12] = valid_rd_c2[`L2_WAY_HI:0];
+assign	diag_rd_vd_out[23:12] = valid_rd_c2[11:0];
 
 // Row 12
 mux2ds #(`L2_WAYS)  mux_valid_byp_c2c3	// Bypass mux c2/c3 to c1
@@ -168,8 +186,8 @@ mux2ds #(`L2_WAYS)  mux_valid_byp_c1	// Bypass mux without the critical componen
               ) ;
 
 //Row 10
-zzpar16  parity_vld_rd   ( .z(valid_rd_parity_c2),
-			.d({3'b0,parity_rd_c2[3],valid_rd_c2[`L2_WAY_HI:0]})
+zzpar32  parity_vld_rd   ( .z(valid_rd_parity_c2),
+			.d({{(31-`L2_WAYS){1'b0}},parity_rd_c2[3],valid_rd_c2[`L2_WAY_HI:0]})
 		);
 
 
@@ -191,13 +209,13 @@ assign  valid_byp_c3_in  =
 // assign  invalid_evict_c3 = vuad_evict_c3 & |(lru_way_c3 & ~valid_c3) ;
 
 //Row6
-zzpar16  parity_vld_wr   ( .z(parity_wr_c3[3]), 
-			.d({4'b0,valid_byp_c3_in[`L2_WAY_HI:0]})
+zzpar32  parity_vld_wr   ( .z(parity_wr_c3[3]),
+			.d({{(32-`L2_WAYS){1'b0}},valid_byp_c3_in[`L2_WAY_HI:0]})
 		);
 
 
 //Row5
-dff_s_por0    #(13)   ff_valid_c4	// vuad C4 flop
+dff_s_por0    #(`L2_WAYS+1)   ff_valid_c4	// vuad C4 flop
               (.q   ({parity_wr_data_c4[3],valid_c4[`L2_WAY_HI:0]}),
 	       .din ({parity_wr_c3[3],valid_byp_c3_in[`L2_WAY_HI:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
@@ -206,7 +224,7 @@ dff_s_por0    #(13)   ff_valid_c4	// vuad C4 flop
 //Row4
 mux2ds #(13)  mux_wr_array_valid_c4
               (.dout (vuad_array_wr_data_c4[25:13]),
-               .in0  ({parity_wr_data_c4[3], valid_c4[`L2_WAY_HI:0]}),
+               .in0  ({parity_wr_data_c4[3], valid_c4[11:0]}),
 			.sel0 (~bistordiag_wr_vd_c4),
                .in1  (bistordiag_vd_data[25:13]), 
 			.sel1 (bistordiag_wr_vd_c4)
@@ -222,13 +240,13 @@ mux2ds #(`L2_WAYS)  mux_valid_byp_c4c5	// Bypass mux c4/c5 to c1
 
 
 //Row2
-dff_s_por0    #(13)   ff_valid_wr_c5	// Vuad C5 flop
+dff_s_por0    #(`L2_WAYS+1)   ff_valid_wr_c5	// Vuad C5 flop
               (.q   ({parity_wr_data_c5[3],valid_wr_data_c5[`L2_WAY_HI:0]}),
 	       .din ({parity_wr_data_c4[3],valid_c4[`L2_WAY_HI:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 //Row1
-dff_s_por0    #(13)   ff_valid_wr_c6	// Vuad C6 flop
+dff_s_por0    #(`L2_WAYS+1)   ff_valid_wr_c6	// Vuad C6 flop
               (.q   ({parity_wr_data_c6[3],valid_wr_data_c6[`L2_WAY_HI:0]}),
 	       .din ({parity_wr_data_c5[3],valid_wr_data_c5[`L2_WAY_HI:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
@@ -251,7 +269,7 @@ dff_s_por0    #(13)   ff_valid_wr_c6	// Vuad C6 flop
 // Use a 2-1 mux flop here to reduce setup
 mux2ds #(`L2_WAYS)  mux_dirty_c1
               (.dout (dirty_c1[`L2_WAY_HI:0]),
-               .in0  (vuad_array_rd_data_c1[`L2_WAY_HI:0]),   .sel0 (vuad_sel_rd),
+               .in0  (dirty_array_rd_c1),   .sel0 (vuad_sel_rd),
                .in1  (dirty_byp_c1[`L2_WAY_HI:0]),  .sel1 (~vuad_sel_rd)
               ) ;
 dff_s_por0    #(`L2_WAYS)   ff_dirty_c2
@@ -260,16 +278,16 @@ dff_s_por0    #(`L2_WAYS)   ff_dirty_c2
                 ) ;
 
 // Row 16
-dff_s_por0    #(13)   ff_dirty_rd_c2   // vuad rd data c2 flop
+dff_s_por0    #(`L2_WAYS+1)   ff_dirty_rd_c2   // vuad rd data c2 flop
               (.q   ({parity_rd_byp_c2[2],dirty_rd_byp_c2[`L2_WAY_HI:0]}),
-               .din ({vuad_array_rd_data_c1[12],vuad_array_rd_data_c1[`L2_WAY_HI:0]}),
+               .din ({vuad_array_rd_data_c1[12],dirty_array_rd_c1}),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
 // Row 15 empty
 
 // Row 14
-mux2ds #(13)  mux_dirty_rd_c2   // rd data mux
+mux2ds #(`L2_WAYS+1)  mux_dirty_rd_c2   // rd data mux
               (.dout ({parity_rd_c2[2],dirty_rd_c2[`L2_WAY_HI:0]}),
                .in0  ({parity_wr_data_c6[2],dirty_wr_data_c6[`L2_WAY_HI:0]}),
                 .sel0 (sel_vd_wr_data_byp),
@@ -280,7 +298,7 @@ mux2ds #(13)  mux_dirty_rd_c2   // rd data mux
 // Row 13
 // Combinational row. Use a 20x Buffer
 assign	diag_rd_vd_out[24] = parity_rd_c2[2];
-assign	diag_rd_vd_out[`L2_WAY_HI:0] = dirty_rd_c2[`L2_WAY_HI:0];
+assign	diag_rd_vd_out[11:0] = dirty_rd_c2[11:0];
 
 
 // Row 12
@@ -301,8 +319,8 @@ mux2ds #(`L2_WAYS)  mux_dirty_byp_c1  // Bypass mux without the critical compone
               ) ;
 
 // Row 10
-zzpar16  parity_dir_rd   ( .z(dirty_rd_parity_c2),
-                        .d({3'b0,parity_rd_c2[2],dirty_rd_c2[`L2_WAY_HI:0]})
+zzpar32  parity_dir_rd   ( .z(dirty_rd_parity_c2),
+                        .d({{(31-`L2_WAYS){1'b0}},parity_rd_c2[2],dirty_rd_c2[`L2_WAY_HI:0]})
                 );
 
 
@@ -333,13 +351,13 @@ assign  dirty_evict_c3  = vuad_evict_c3 & |(lru_way_c3 & dirty_c3) ;// Top
 
 
 // Row 6
-zzpar16  parity_dir_wr   ( .z(parity_wr_c3[2]), 
-			.d({4'b0,dirty_byp_c3_in[`L2_WAY_HI:0]})
+zzpar32  parity_dir_wr   ( .z(parity_wr_c3[2]),
+			.d({{(32-`L2_WAYS){1'b0}},dirty_byp_c3_in[`L2_WAY_HI:0]})
 		);
 
 
 // Row 5
-dff_s_por0    #(13)   ff_dirty_c4      // vuad C4 flop
+dff_s_por0    #(`L2_WAYS+1)   ff_dirty_c4      // vuad C4 flop
               (.q   ({parity_wr_data_c4[2],dirty_c4[`L2_WAY_HI:0]}),
                .din ({parity_wr_c3[2],dirty_byp_c3_in[`L2_WAY_HI:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
@@ -352,7 +370,7 @@ dff_s_por0    #(13)   ff_dirty_c4      // vuad C4 flop
 // Row 4
 mux2ds #(13)  mux_wr_array_dirty_c4
               (.dout (vuad_array_wr_data_c4[12:0]),
-               .in0  ({parity_wr_data_c4[2], dirty_c4[`L2_WAY_HI:0]}),
+               .in0  ({parity_wr_data_c4[2], dirty_c4[11:0]}),
 			.sel0 (~bistordiag_wr_vd_c4),
                .in1  (bistordiag_vd_data[12:0]), 
 			.sel1 (bistordiag_wr_vd_c4)
@@ -366,14 +384,14 @@ mux2ds #(`L2_WAYS)  mux_dirty_byp_c4c5        // Bypass mux c4/c5 to c1
               ) ;
 
 // Row 2
-dff_s_por0    #(13)   ff_dirty_wr_c5   // Vuad C5 flop
+dff_s_por0    #(`L2_WAYS+1)   ff_dirty_wr_c5   // Vuad C5 flop
               (.q   ({parity_wr_data_c5[2],dirty_wr_data_c5[`L2_WAY_HI:0]}),
                .din ({parity_wr_data_c4[2],dirty_c4[`L2_WAY_HI:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
 //Row 1
-dff_s_por0    #(13)   ff_dirty_wr_c6   // Vuad C6 flop
+dff_s_por0    #(`L2_WAYS+1)   ff_dirty_wr_c6   // Vuad C6 flop
               (.q   ({parity_wr_data_c6[2],dirty_wr_data_c6[`L2_WAY_HI:0]}),
                .din ({parity_wr_data_c5[2],dirty_wr_data_c5[`L2_WAY_HI:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
@@ -385,6 +403,11 @@ dff_s_por0    #(13)   ff_dirty_wr_c6   // Vuad C6 flop
 
 
 
+
+`ifdef L2_GEOM_PRESET_TARGET
+assign hi_valid_wr_c4 = bistordiag_wr_vd_c4 ? 4'b0 : valid_c4[15:12];
+assign hi_dirty_wr_c4 = bistordiag_wr_vd_c4 ? 4'b0 : dirty_c4[15:12];
+`endif
 
 endmodule
 

@@ -116,7 +116,7 @@ ASIC_DIR := $(ROOT)/port/asic
 	tsb-walker-unit tsb-walker-formal tsb-tlu-bridge-unit tsb-tlu-bridge-formal \
 	tsb-pcx-unit tsb-tlu-unit-unit tsb-ps1-ecc-unit \
 	tsb-tlb-fill-unit tsb-tlb-fill-fpga-unit \
-	l2-geometry-audit l2-16way-unit vis2-unit \
+	l2-geometry-audit l2-16way-unit l2-16way-core-build l2-16way-diag vis2-unit \
 	uart-cdc-unit axi-ecc-policy-unit frf-audit \
 	frf-full-unit frf-post-synth-unit \
 	sram-autodiff \
@@ -1521,13 +1521,17 @@ tsb-tlu-bridge-formal:
 # ---------------------------------------------------------------
 # Post-P0/P1 enhancement lanes: D geometry audit + G VIS2.0 helper
 # ---------------------------------------------------------------
-l2-geometry-audit:
+L2T16_INC    := $(BUILD)/l2_16way
+L2T16_HEADER := $(L2T16_INC)/t1_l2_geometry.vh
+
+$(L2T16_HEADER): $(ROOT)/port/scripts/gen_l2_geometry.py $(ROOT)/port/l2_geometry.json
+	@mkdir -p $(L2T16_INC)
+	$(PYTHON) $(ROOT)/port/scripts/gen_l2_geometry.py --preset target -o $@
+
+l2-geometry-audit: $(L2T16_HEADER)
 	@{ \
 		$(PYTHON) $(ROOT)/port/scripts/gen_l2_geometry.py --preset baseline --check || exit 1; \
-		mkdir -p $(BUILD)/l2_16way; \
-		$(PYTHON) $(ROOT)/port/scripts/gen_l2_geometry.py --preset target \
-			-o $(BUILD)/l2_16way/t1_l2_geometry.vh || exit 1; \
-		grep -q '`define L2_WAYS 16' $(BUILD)/l2_16way/t1_l2_geometry.vh || exit 1; \
+		grep -q '`define L2_WAYS 16' $(L2T16_HEADER) || exit 1; \
 		$(PYTHON) $(ROOT)/port/scripts/l2_geometry_audit.py || exit 1; \
 		$(IVERILOG) -g2005 -I $(BUILD)/l2_16way -I $(ROOT)/design/sys/iop/include \
 			-s t1mem_l2t_core -o $(BUILD)/l2_16way/t1mem_l2t_core.vvp \
@@ -2417,6 +2421,85 @@ $(BUILD)/cmp_top_env.vvp: $(BUILD)/.cmp_env.args $(BUILD)/core1_rtl.f $(ROOT)/$(
 cmp-env-build: $(BUILD)/cmp_top_env.vvp \
 		$(ROOT)/port/pli/init_jbus_model_vpi.vpi \
 		$(ROOT)/port/pli/dispmon.vpi
+
+# ---------------------------------------------------------------
+# L2 16-way target full-chip build + 17-alias eviction gate (D3).
+# Same full-chip env as cmp_top_env.vvp, but the target generated
+# t1_l2_geometry.vh is first on the include path (L2_WAYS=16, 4 MiB
+# tag/data geometry).  The default output image stays untouched.
+# ---------------------------------------------------------------
+L2T16_ENV_VVP := $(BUILD)/cmp_top_env_l2t16.vvp
+$(L2T16_ENV_VVP): $(L2T16_HEADER) $(BUILD)/core1_rtl.f $(ROOT)/$(ENV_SRC) $(ROOT)/$(CMP_DRAM_F) \
+		$(ROOT)/$(SJM_RTL) $(ROOT)/port/env/dram_be_adapter.v \
+		$(ROOT)/port/pli/sjm/sjm.vpi $(ROOT)/port/env/tb_lsu_protocol.v \
+		$(ROOT)/port/env/spi_rom_model.v \
+		$(ROOT)/port/env/tap_clkcfg_drv.v \
+		$(ROOT)/port/env/mem_backdoor.v $(ROOT)/port/env/monitor_min.v \
+		$(AXI_MEM_PREREQS) \
+		$(wildcard $(ROOT)/port/env/dram/*.v)
+	cd $(ROOT) && $(IVERILOG) -g2005 -I$(L2T16_INC) $(RTL_INC) $(DIMM_DEFS) $(IOBDG_DEFS) \
+		-DRTL_L2_POR_INIT -DRTL_ANY_POR_INIT $(L2MEM_DEF) $(AXI_MEM_DEFS) $(EXTRA_DEFS) \
+		-s cmp_top $(EXTRA_TOP) \
+		-f $(BUILD)/core1_rtl.f \
+		$(ENV_SRC) -f $(CMP_DRAM_F) $(SJM_RTL) $(AXI_MEM_SRCS) \
+		port/env/mem_backdoor.v port/env/dram_be_adapter.v \
+		port/env/monitor_min.v port/env/tb_lsu_protocol.v port/env/spi_rom_model.v port/env/tap_clkcfg_drv.v \
+		-DIVPORT_NO_MON \
+		-L $(ROOT)/port/pli/sjm -m sjm \
+		-o $@ \
+		-I. -Iport/tb -Iport/env -Iport/env/dram -Iverif/env/cmp
+	$(PYTHON) $(ROOT)/port/scripts/check_elab.py $@ \
+		--cores $(CORES) --smt $(SMT) --fpu $(FPU) \
+		--manifest $(L2T16_INC)/config_manifest.txt
+
+l2-16way-core-build: $(L2T16_ENV_VVP) \
+		$(ROOT)/port/pli/init_jbus_model_vpi.vpi \
+		$(ROOT)/port/pli/dispmon.vpi
+
+L2T16_TIMEOUT ?= 1800
+l2-16way-diag: $(L2T16_ENV_VVP) \
+		$(BUILD)/diag/mem_evict17/mem_evict17.mem \
+		$(BUILD)/diag/mem_evict17_rt/mem_evict17_rt.mem \
+		$(ROOT)/port/pli/init_jbus_model_vpi.vpi $(ROOT)/port/pli/dispmon.vpi
+	@mkdir -p $(SJM_RUNDIR) $(L2T16_INC)
+	@cp -u $(ROOT)/$(SJM_FIXDIR)/sjm_4.cmd $(SJM_RUNDIR)/
+	@cp -u $(ROOT)/$(SJM_FIXDIR)/sjm_5.cmd $(SJM_RUNDIR)/
+	@echo "== l2-16way-diag capacity: 17 dirty aliases -> target write-backs=1 (12-way would be 5) =="
+	@cd $(SJM_RUNDIR) && timeout --kill-after=10 $(L2T16_TIMEOUT) $(VVP) -n \
+		-M $(ROOT)/port/pli -m dispmon \
+		-M $(ROOT)/port/pli -m init_jbus_model_vpi \
+		$(L2T16_ENV_VVP) \
+		+boot_mem=$(BUILD)/diag/mem_evict17/mem_evict17.mem +threads=1 \
+		+sjm_trigger_force=1200000 +no_smoke_finish +realmem +finish_on_diag +scb \
+		+max_cycle=20000 +tb_lsu_protocol \
+		> $(L2T16_INC)/mem_evict17.log 2>&1 || \
+		{ tail -30 $(L2T16_INC)/mem_evict17.log; echo "L2-16WAY DIAG FAIL (capacity timeout/exit)"; exit 1; }
+	@if grep -qE "$(CMP_ERR_RE)" $(L2T16_INC)/mem_evict17.log; then \
+		grep -nE "$(CMP_ERR_RE)" $(L2T16_INC)/mem_evict17.log | head -10; \
+		echo "L2-16WAY DIAG FAIL (capacity error line)"; exit 1; fi
+	@grep -q "DIAG PASS (1 thread(s))" $(L2T16_INC)/mem_evict17.log || \
+		{ tail -30 $(L2T16_INC)/mem_evict17.log; echo "L2-16WAY DIAG FAIL (capacity no PASS)"; exit 1; }
+	@grep -q "SCB SUMMARY write-backs=1 words-checked=1 data-mismatch=0 mem-mismatch=0 overflow=0" $(L2T16_INC)/mem_evict17.log || \
+		{ tail -30 $(L2T16_INC)/mem_evict17.log; echo "L2-16WAY DIAG FAIL (capacity write-back census != 1)"; exit 1; }
+	@echo "L2-16WAY CAPACITY PASS: write-backs=1 (one dirty eviction for 17 aliases)"
+	@echo "== l2-16way-diag round-trip: all 17 aliases read back after eviction =="
+	@cd $(SJM_RUNDIR) && timeout --kill-after=10 $(L2T16_TIMEOUT) $(VVP) -n \
+		-M $(ROOT)/port/pli -m dispmon \
+		-M $(ROOT)/port/pli -m init_jbus_model_vpi \
+		$(L2T16_ENV_VVP) \
+		+boot_mem=$(BUILD)/diag/mem_evict17_rt/mem_evict17_rt.mem +threads=1 \
+		+sjm_trigger_force=1200000 +no_smoke_finish +realmem +finish_on_diag +scb \
+		+max_cycle=20000 +tb_lsu_protocol \
+		> $(L2T16_INC)/mem_evict17_rt.log 2>&1 || \
+		{ tail -30 $(L2T16_INC)/mem_evict17_rt.log; echo "L2-16WAY DIAG FAIL (roundtrip timeout/exit)"; exit 1; }
+	@if grep -qE "$(CMP_ERR_RE)" $(L2T16_INC)/mem_evict17_rt.log; then \
+		grep -nE "$(CMP_ERR_RE)" $(L2T16_INC)/mem_evict17_rt.log | head -10; \
+		echo "L2-16WAY DIAG FAIL (roundtrip error line)"; exit 1; fi
+	@grep -q "DIAG PASS (1 thread(s))" $(L2T16_INC)/mem_evict17_rt.log || \
+		{ tail -30 $(L2T16_INC)/mem_evict17_rt.log; echo "L2-16WAY DIAG FAIL (roundtrip no PASS)"; exit 1; }
+	@grep -q "SCB SUMMARY write-backs=17 words-checked=17 data-mismatch=0 mem-mismatch=0 overflow=0" $(L2T16_INC)/mem_evict17_rt.log || \
+		{ tail -30 $(L2T16_INC)/mem_evict17_rt.log; echo "L2-16WAY DIAG FAIL (roundtrip write-back/check census)"; exit 1; }
+	@echo "L2-16WAY DIAG PASS: capacity write-backs=1, round-trip 17/17 words checked"
 
 # Unit check of the functional DIMM (dimm_mem.v): DDR-command-path
 # write + read-back against the local array.

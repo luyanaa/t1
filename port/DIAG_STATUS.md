@@ -8478,3 +8478,74 @@ D2b-data 16-way data-side structural increment:
   tag-side `sctag` 16 `tag_way` wires / LRU quads / 16-entry MBIST /
   UA-VD packing, target full-core simulation and the 17-alias eviction
   diagnostic remain D3.  Default 12-way R45/R47 images unchanged.
+
+=== ROUND 54: D3 tag-side 16-way sctag integration, iop seam fix, target full-core 17-alias gate ===
+D3 functional structural integration (R45 candidate / R47 functional
+baselines unchanged; default geometry still 12-way):
+- `sctag` target mode (`ifdef L2_GEOM_PRESET_TARGET`) implements
+  `tag_way12..15` from the 8-subbank `t1mem_l2t`, `tagl_dp` 8-way/2-quad
+  decode, 4x4 LRU quads (`rr4_pick` over 4-bit round-robin triad/quad
+  state), 16-entry tag-way / scrub / MBIST / arbctl / fill-way decoders,
+  and target 16-bit `zzpar32` tag/VUAD parity.  Target-only
+  `sctag_vuad_hi` sidecar stores high-way `used/alloc/valid/dirty`
+  bits 12..15 with the same C1 read / C4 write timing; `ua_dp`/`vd_dp`
+  reconstruct 16-bit vectors from macro low bits + sidecar high bits
+  (fixed target `vd_dp` dirty read path to consume the reconstructed
+  vector).  `sctag_arbctl`, `sctag_tagctl`, `sctag_mbist`,
+  `sctag_vuaddp_ctl`, `sctag.v` wiring updated.
+- D3 bring-up bug found and fixed at the chip boundary:
+  `design/sys/iop/rtl/iop.v` still declared the four
+  `sctagN_scdataN_way_sel_c2` wires as `[11:0]` and bound both sctag
+  and scdata ports through `[11:0]`, silently truncating target ways
+  12..15.  Symptom: 16-way tag fills/LRU worked, but way12 (16-way
+  allocation order is quad-interleaved: 0,4,8,12,1,5,...) stores were
+  dropped and reads/write-backs returned zeros.  `iop.v` now includes
+  `t1_l2_geometry.vh` and uses ``[`L2_WAY_HI:0]`` on all four wires and
+  eight port bindings; `l2_geometry_audit.py` now audits `iop.v` seams
+  and `sctag_tagctlrep` width.
+- Target build/flow added to `port/Makefile`:
+  `L2T16_HEADER` generates `$(BUILD)/l2_16way/t1_l2_geometry.vh`;
+  `l2-16way-core-build` compiles `cmp_top_env_l2t16.vvp` with target
+  header first on the include path and a separate `check_elab`
+  manifest (143268 elaborated instances, 4 sctag, 1 sparc, 1 fpu:
+  PASS).  Default `cmp_top_env.vvp` build unchanged.
+- Split 17-alias eviction diagnostics:
+  * `port/diag/mem_evict17.s` fills/dirties 17 aliases at set0/bank0
+    (PA stride 256KB, last alias PA 0xf0400000) then stops at `ta 0` so
+    the first-pass write-back census is exact: base 12-way log shows
+    `SCB SUMMARY write-backs=5` (lines 0..4), target 16-way shows
+    `write-backs=1` (LRU victim line0, data 0x11110000, mem=OK).
+  * `port/diag/mem_evict17_rt.s` repeats both phases and re-reads all
+    17 aliases after eviction; both geometries pass round-trip
+    (`write-backs=17 words-checked=17 data-mismatch=0 mem-mismatch=0`).
+- Full-chip bench memory-model generalization required by this target:
+  `port/env/axi_sram_model.v` sparse store is now 8-way (was 4-way) so
+  5 dirty alias write-backs to one set on the 12-way baseline are not
+  evicted by the simulation backing model; `port/env/dram_be_adapter.v`
+  and `cmp_top_env.v` carry a 20-bit line index (`PA[25:6]`) per bank,
+  allowing the target alias at PA 0xf0400000 beyond the 4 MiB window.
+  No RTL/golden changes for baseline.
+- Final evidence:
+  * Target final: `make -C port l2-16way-core-build` PASS; `make -C
+    port l2-16way-diag` PASS (`/tmp/opencode/D3_target_diag.log`,
+    logs `port/build/sparc-smt4-fpu1/l2_16way/mem_evict17.log`
+    write-backs=1 and `mem_evict17_rt.log` write-backs=17 words=17
+    data=0 mem=0).  Target 16-alias `mem_evict` also PASS with
+    write-backs=0 (all 16 aliases hit/read back in 16 ways).
+  * Baseline final: `make -C port l2-geometry-audit l2-16way-unit`
+    PASS (`/tmp/opencode/D3_units.log`); full `run_autodiff.sh` 18/18
+    PASS (`/tmp/opencode/D3_autodiff_all.log`); baseline full-chip
+    `mem_evict17` `write-backs=5` PASS and `mem_evict`
+    `write-backs=16` PASS (`/tmp/opencode/D3_logs/`,
+    `/tmp/opencode/D3_logs/base_mem_evict17.log`,
+    `/tmp/opencode/D3_logs/base_mem_evict.log`); `soc-lint` PASS,
+    `soc-tsb-core` 30911 cycles, `soc-tsb-hw` 7412 cycles PASS
+    (`/tmp/opencode/D3_soc_regress.log`); `soc-sim` 8736 cycles PASS
+    (`/tmp/opencode/D3_soc_sim.log`); `axi-l2mem-unit` and
+    `axi-stress-unit` PASS (`/tmp/opencode/D3_axi_units.log`).
+- Honest limit / remaining D3 closure: target timing/PnR signoff under
+  P0 seed-pinned methodology and target `soc-synth` are not claimed;
+  target high-way VUAD diagnostic readback (`diag_rd_*`) still exposes
+  only 12 legacy columns and target full-chip MBIST high-way readback
+  is not exercised yet.  Board candidate remains R45 (12-way); do not
+  switch default geometry until target timing/board closure.

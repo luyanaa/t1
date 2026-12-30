@@ -225,7 +225,7 @@ module sctag_mbist(/*AUTOARG*/
    wire[7:0]        mbist_write_data_in;
 wire	[38:0]	mbist_l2data_data;
 wire	[3:0]	dec_lo_way_sel_c1;
-wire	[2:0]	 dec_hi_way_sel_c1 ;
+wire	[3:0]	 dec_hi_way_sel_c1 ;
 wire	mbist_arb_l2d_en_in;
 wire	mbist_arb_l2d_write_in;
   wire	[`L2_MBIST_CTRL_HI:0]	 new_control_in ;
@@ -755,6 +755,9 @@ assign  dec_lo_way_sel_c1[3] = ( mbist_l2tag_way[1:0]==2'd3 );
 assign  dec_hi_way_sel_c1[0] = ( mbist_l2tag_way[3:2]==2'd0 ) ;
 assign  dec_hi_way_sel_c1[1] = ( mbist_l2tag_way[3:2]==2'd1 ) ;
 assign  dec_hi_way_sel_c1[2] = ( mbist_l2tag_way[3:2]==2'd2 ) ;
+`ifdef L2_GEOM_PRESET_TARGET
+assign  dec_hi_way_sel_c1[3] = ( mbist_l2tag_way[3:2]==2'd3 ) ;
+`endif
 
 
 
@@ -793,6 +796,16 @@ assign  mbist_l2tag_dec_way[10] = dec_hi_way_sel_c1[2] &
 
 assign  mbist_l2tag_dec_way[11] = dec_hi_way_sel_c1[2] &
                                 dec_lo_way_sel_c1[3] ; // 1011
+`ifdef L2_GEOM_PRESET_TARGET
+assign  mbist_l2tag_dec_way[12] = dec_hi_way_sel_c1[3] &
+                                dec_lo_way_sel_c1[0] ;
+assign  mbist_l2tag_dec_way[13] = dec_hi_way_sel_c1[3] &
+                                dec_lo_way_sel_c1[1] ;
+assign  mbist_l2tag_dec_way[14] = dec_hi_way_sel_c1[3] &
+                                dec_lo_way_sel_c1[2] ;
+assign  mbist_l2tag_dec_way[15] = dec_hi_way_sel_c1[3] &
+                                dec_lo_way_sel_c1[3] ;
+`endif
 
 
  

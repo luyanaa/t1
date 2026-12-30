@@ -682,7 +682,7 @@ wire	arbdp_evict_c2, arbdp_evict_c3;
  wire	word_upper_cmp_c8, word_upper_cmp_c9;
 wire	[3:0]	enc_tag_way_px2;
 wire	[3:0]	dec_lo_way_sel_c1;
-wire	[2:0]	dec_hi_way_sel_c1 ;
+wire	[3:0]	dec_hi_way_sel_c1 ;
 wire	decdp_st_inst_c3_2, arbctl_inst_vld_c3_2 ;
 wire	store_inst_vld_c3_2;
 wire	arbctl_inst_l2tag_c2_1;
@@ -1600,6 +1600,9 @@ assign	arbctl_fbctl_fbsel_c1 = fbsel_c1 ;
 // Decode the tag way here
 ////////////////////////////////////////////////////////////////////////////////
 
+`ifdef L2_GEOM_PRESET_TARGET
+assign  arbctl_tag_way_px2 = ({{(`L2_WAYS-1){1'b0}},1'b1} << enc_tag_way_px2[3:0]);
+`else
 assign  dec_lo_way_sel_c1[0] = ( enc_tag_way_px2[1:0]==2'd0 ) ;
 assign  dec_lo_way_sel_c1[1] = ( enc_tag_way_px2[1:0]==2'd1 ) ;
 assign  dec_lo_way_sel_c1[2] = ( enc_tag_way_px2[1:0]==2'd2 ) ;
@@ -1623,7 +1626,8 @@ assign  arbctl_tag_way_px2[7] = dec_hi_way_sel_c1[1] & dec_lo_way_sel_c1[3] ;
 assign  arbctl_tag_way_px2[8] = dec_hi_way_sel_c1[2] & dec_lo_way_sel_c1[0] ; // 1000
 assign  arbctl_tag_way_px2[9] = dec_hi_way_sel_c1[2] & dec_lo_way_sel_c1[1] ; // 1001
 assign  arbctl_tag_way_px2[10] = dec_hi_way_sel_c1[2] & dec_lo_way_sel_c1[2] ; // 1010
-assign  arbctl_tag_way_px2[11] = dec_hi_way_sel_c1[2] & dec_lo_way_sel_c1[3] ; // 1011
+assign  arbctl_tag_way_px2[11] = dec_hi_way_sel_c1[2] & dec_lo_way_sel_c1[3] ;
+`endif // 1011
 
 
 ////////////////////////////////////////////////////////////////////////////////

@@ -1425,12 +1425,41 @@ M. Post-P0/P1 enhancement phase (round 49 start):
          full 18/18 autodiff, baseline `scdata`/target `scdata`
          elaboration, `soc-lint`, `soc-tsb-core` 30911 and `soc-tsb-hw`
          7412 cycles PASS.
-       * [ ] D3 tag-side 16-way structural SoC integration + 17-alias
-         eviction diagnostic: 16 `tag_way` wires / 8-subbank `t1mem_l2t`
-         on `sctag`, 4-way LRU quads, 16-entry MBIST, UA/VD packed field
-         offsets, decoders, target per-bank build, full-core `soc-sim`/
-         `soc-lint`/`soc-synth`/timing signoff and board candidate
-         decision (keep R45 baseline until then).
+       * [x] D3 tag-side 16-way structural SoC integration + 17-alias
+         eviction diagnostic (functional structural gate):
+         ``ifdef L2_GEOM_PRESET_TARGET`` `sctag` adds `tag_way12..15`
+         (8-subbank l2t), 4x4 `rr4_pick` LRU quads, 16-way tag/scrub/
+         MBIST/arbctl/fill decoders, target 16-bit `zzpar32` tag/VUAD
+         parity, target-only `sctag_vuad_hi` high-way used/alloc/valid/
+         dirty sidecar with matching C1 read/C4 write timing, and fixed
+         `sctag_vd_dp` dirty read reconstruction from the sidecar.
+         `iop.v` now includes `t1_l2_geometry.vh` and uses
+         ``[`L2_WAY_HI:0]`` for all four sctag<->scdata way_sel wires
+         and eight port bindings (found via D3 bring-up: the old
+         `[11:0]` seam dropped way12..15 stores/readbacks); audit
+         anchors updated.  New `l2-16way-core-build` target compiles
+         the target full-core `cmp_top_env_l2t16.vvp` with target header
+         first and separate manifest; `l2-16way-diag` runs target
+         full-core capacity/round-trip checks.  `mem_evict17.s`
+         (first-pass eviction census: target=1, baseline=5) and
+         `mem_evict17_rt.s` (7-line round-trip 17/17) added; full-chip
+         bench memory model generalized (`axi_sram_model` 8-way sparse
+         sets, `dram_be_adapter`/`cmp_top_env` 20-bit PA[25:6] line
+         index for PA 0xf0400000).  Evidence: target
+         `l2-16way-core-build` PASS (143268 instances), target
+         `l2-16way-diag` capacity `write-backs=1` + round-trip
+         `write-backs=17 words-checked=17` PASS; baseline
+         `mem_evict17` `write-backs=5` + `mem_evict` `write-backs=16`
+         PASS; `l2-geometry-audit`/`l2-16way-unit` PASS, full 18/18
+         `run_autodiff.sh` PASS, `soc-lint` PASS, `soc-tsb-core` 30911
+         and `soc-tsb-hw` 7412 cycles PASS, `soc-sim` 8736 cycles PASS,
+         `axi-l2mem-unit`/`axi-stress-unit` PASS.
+       * [ ] D3 closure remaining (do not switch default board geometry
+         yet): target `soc-pnr`/timing signoff under P0 seed-pinned
+         methodology, target `soc-synth`, target high-way VUAD/MBIST
+         diagnostic readback (`diag_rd_*` still 12 columns), and board
+         candidate decision keeping R45 candidate / R47 functional
+         baselines unchanged.
    - VIS 2.0 subset independent lane (G) started:
        * [x] G0 standalone integer helper `port/rtl/t1_vis2_int.v`:
          EDGE8/16/32 (+N/L/LN) masks/CC, ARRAY8/16/32, BMASK

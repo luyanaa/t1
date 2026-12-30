@@ -437,6 +437,10 @@ assign  fill_inst_vld_c2 = arbdp_inst_fb_c2 & arbctl_inst_vld_c2 ;
 
 
 
+`ifdef L2_GEOM_PRESET_TARGET
+assign	fill_way_c2 = ({{(`L2_WAYS-1){1'b0}},1'b1} << arbdp_inst_way_c2[3:0])
+			& {`L2_WAYS{fill_inst_vld_c2}} ;
+`else
 assign	dec_lo_fill_way_c2[0] = ( arbdp_inst_way_c2[1:0]==2'd0 ) 
 					& fill_inst_vld_c2 ;
 assign	dec_lo_fill_way_c2[1] = ( arbdp_inst_way_c2[1:0]==2'd1 ) 
@@ -495,7 +499,8 @@ assign	fill_way_c2[10] = dec_hi_fill_way_c2[2] &
 				dec_lo_fill_way_c2[2] ; // 1010
 
 assign	fill_way_c2[11] = dec_hi_fill_way_c2[2] &
-				dec_lo_fill_way_c2[3] ; // 1011
+				dec_lo_fill_way_c2[3] ;
+`endif // 1011
 
 
 dff_s_por0   #(`L2_WAYS)   ff_fill_way_c3

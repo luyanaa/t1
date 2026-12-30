@@ -415,6 +415,7 @@ assign	dec_high_tag_way_c2[1] = (enc_high_tag_way_c2 == 2'd1 ) ;
 assign	dec_high_tag_way_c2[2] = (enc_high_tag_way_c2 == 2'd2 ) ;
 assign	dec_high_tag_way_c2[3] = (enc_high_tag_way_c2 == 2'd3 ) ;
 
+`ifndef L2_GEOM_PRESET_TARGET
 //  Triad0 muxselects
 //  Tags in Triad0 correspond to way=0,1,2
 
@@ -492,6 +493,27 @@ assign  dir_triad3_way_c2[2] =  dec_high_tag_way_c2[2]   &
 
 assign	dir_quad_way_c2[3] = |( dir_triad3_way_c2 ) ;
 
+assign	muxsel_triad3_way_c2[1:0] = dir_triad3_way_c2[1:0];
+assign	muxsel_triad3_way_c2[2] = ~( dir_triad3_way_c2[1] |
+				dir_triad3_way_c2[0] ) ;
+
+
+`else
+// 16-way target: 4 quads x 4 ways.  Quad = enc[3:2], way-in-quad = enc[1:0].
+assign	dir_triad0_way_c2[3:0] = dec_high_tag_way_c2[0] ?
+				dec_lower_tag_way_c2[3:0] : 4'b0 ;
+assign	dir_triad1_way_c2[3:0] = dec_high_tag_way_c2[1] ?
+				dec_lower_tag_way_c2[3:0] : 4'b0 ;
+assign	dir_triad2_way_c2[3:0] = dec_high_tag_way_c2[2] ?
+				dec_lower_tag_way_c2[3:0] : 4'b0 ;
+assign	dir_triad3_way_c2[3:0] = dec_high_tag_way_c2[3] ?
+				dec_lower_tag_way_c2[3:0] : 4'b0 ;
+assign	dir_quad_way_c2[3:0] = dec_high_tag_way_c2[3:0] ;
+assign	muxsel_triad0_way_c2[3:0] = dir_triad0_way_c2[3:0] ;
+assign	muxsel_triad1_way_c2[3:0] = dir_triad1_way_c2[3:0] ;
+assign	muxsel_triad2_way_c2[3:0] = dir_triad2_way_c2[3:0] ;
+assign	muxsel_triad3_way_c2[3:0] = dir_triad3_way_c2[3:0] ;
+`endif
 
 assign	use_dec_sel_c2 = ( ~arbctl_normal_tagacc_c2  |
 				bist_enable_c2 |
@@ -500,9 +522,7 @@ assign	use_dec_sel_c2 = ( ~arbctl_normal_tagacc_c2  |
 dff_s_por0  #(1)  ff_use_dec_sel_c3  (.din(use_dec_sel_c2), .clk(rclk),
           .q(use_dec_sel_c3), .se(se), .si(), .so());
 
-assign	muxsel_triad3_way_c2[1:0] = dir_triad3_way_c2[1:0];
-assign	muxsel_triad3_way_c2[2] = ~( dir_triad3_way_c2[1] |
-				dir_triad3_way_c2[0] ) ;
+
 				
 /////////
 // TRIAD0
@@ -519,8 +539,12 @@ dff_s_por0  #(`L2_LRU_GROUP_WAYS)  ff_tag_triad0_muxsel_c2  (.din(tag_triad0_mux
                        .q(tag_triad0_muxsel_c3[`L2_LRU_GROUP_HI:0]), .se(se), .si(), .so());
 
 // rst_tri_en required for mux ex
+`ifdef L2_GEOM_PRESET_TARGET
+assign	triad0_muxsel_c3 = rst_tri_en ? 4'b0001 : tag_triad0_muxsel_c3[3:0] ;
+`else
 assign	triad0_muxsel_c3[2:1] = tag_triad0_muxsel_c3[2:1] & ~{2{rst_tri_en}} ;
 assign	triad0_muxsel_c3[0] = tag_triad0_muxsel_c3[0]  |  rst_tri_en ;
+`endif
 
 
 /////////
@@ -538,8 +562,12 @@ dff_s_por0  #(`L2_LRU_GROUP_WAYS)  ff_tag_triad1_muxsel_c2  (.din(tag_triad1_mux
                        .q(tag_triad1_muxsel_c3[`L2_LRU_GROUP_HI:0]), .se(se), .si(), .so());
 
 // rst_tri_en required for mux ex
+`ifdef L2_GEOM_PRESET_TARGET
+assign	triad1_muxsel_c3 = rst_tri_en ? 4'b0001 : tag_triad1_muxsel_c3[3:0] ;
+`else
 assign  triad1_muxsel_c3[2:1] = tag_triad1_muxsel_c3[2:1] & ~{2{rst_tri_en}} ;
 assign  triad1_muxsel_c3[0] = tag_triad1_muxsel_c3[0]  |  rst_tri_en ;
+`endif
 
 
 
@@ -558,8 +586,12 @@ dff_s_por0  #(`L2_LRU_GROUP_WAYS)  ff_tag_triad2_muxsel_c2  (.din(tag_triad2_mux
                        .q(tag_triad2_muxsel_c3[`L2_LRU_GROUP_HI:0]), .se(se), .si(), .so());
 
 // rst_tri_en required for mux ex
+`ifdef L2_GEOM_PRESET_TARGET
+assign	triad2_muxsel_c3 = rst_tri_en ? 4'b0001 : tag_triad2_muxsel_c3[3:0] ;
+`else
 assign  triad2_muxsel_c3[2:1] = tag_triad2_muxsel_c3[2:1] & ~{2{rst_tri_en}} ;
 assign  triad2_muxsel_c3[0] = tag_triad2_muxsel_c3[0]  |  rst_tri_en ;
+`endif
 
 
 
@@ -578,8 +610,12 @@ dff_s_por0  #(`L2_LRU_GROUP_WAYS)  ff_tag_triad3_muxsel_c2  (.din(tag_triad3_mux
                        .q(tag_triad3_muxsel_c3[`L2_LRU_GROUP_HI:0]), .se(se), .si(), .so());
 
 // rst_tri_en required for mux ex
+`ifdef L2_GEOM_PRESET_TARGET
+assign	triad3_muxsel_c3 = rst_tri_en ? 4'b0001 : tag_triad3_muxsel_c3[3:0] ;
+`else
 assign  triad3_muxsel_c3[2:1] = tag_triad3_muxsel_c3[2:1] & ~{2{rst_tri_en}} ;
 assign  triad3_muxsel_c3[0] = tag_triad3_muxsel_c3[0]  |  rst_tri_en ;
+`endif
 
 
 
@@ -606,6 +642,10 @@ dff_s_por0  #(4)  ff_dir_quad_way_c3  (.din(dir_quad_way_c2[3:0]), .clk(rclk),
 
 // Use the C5 select from the diagnostic read/BIST or the C3 select from Lru.
 
+`ifdef L2_GEOM_PRESET_TARGET
+assign	tag_quad_muxsel_c3[3:0] = rst_tri_en ? 4'b0001 :
+		( use_dec_sel_c3 ? dir_quad_way_c3[3:0] : lru_quad_muxsel_c3[3:0] ) ;
+`else
 assign	tag_quad_muxsel_c3[0] = (( dir_quad_way_c3[0]  & use_dec_sel_c3 ) 
 				| ( ~use_dec_sel_c3 & lru_quad_muxsel_c3[0] ))  
 				& ~rst_tri_en ;
@@ -618,6 +658,7 @@ assign	tag_quad_muxsel_c3[2] = (( dir_quad_way_c3[2]  & use_dec_sel_c3 )
 assign	tag_quad_muxsel_c3[3] = (( dir_quad_way_c3[3]  & use_dec_sel_c3 ) 
 				| ( ~use_dec_sel_c3 & lru_quad_muxsel_c3[3] ))  
 				| rst_tri_en ;
+`endif
 
 
 
@@ -902,6 +943,90 @@ assign	vec_unvuad_dp_alloc_c2 = ~mod_alloc_c2 ;
 
 assign	sel_unvuad_dp_used_c2 = |( vec_unvuad_dp_used_c2) ; // WAY lock will be ORED to this
 
+`ifdef L2_GEOM_PRESET_TARGET
+function [3:0] rr4_pick;
+  input [3:0] mask;
+  input [3:0] ptr;
+  begin
+    if (|mask) begin
+      case (1'b1)
+        ptr[0]: rr4_pick = mask[0] ? 4'b0001 :
+                           mask[1] ? 4'b0010 :
+                           mask[2] ? 4'b0100 :
+                           mask[3] ? 4'b1000 : 4'b0001;
+        ptr[1]: rr4_pick = mask[1] ? 4'b0010 :
+                           mask[2] ? 4'b0100 :
+                           mask[3] ? 4'b1000 :
+                           mask[0] ? 4'b0001 : 4'b0010;
+        ptr[2]: rr4_pick = mask[2] ? 4'b0100 :
+                           mask[3] ? 4'b1000 :
+                           mask[0] ? 4'b0001 :
+                           mask[1] ? 4'b0010 : 4'b0100;
+        default: rr4_pick = mask[3] ? 4'b1000 :
+                            mask[0] ? 4'b0001 :
+                            mask[1] ? 4'b0010 :
+                            mask[2] ? 4'b0100 : 4'b1000;
+      endcase
+    end else rr4_pick = ptr;
+  end
+endfunction
+
+assign	vec_unused0to2_c2 = 1'b0;
+assign	vec_unused3to5_c2 = 1'b0;
+assign	vec_unused6to8_c2 = 1'b0;
+assign	vec_unused9to11_c2 = 1'b0;
+assign	vec_unalloc0to2_c2 = 1'b0;
+assign	vec_unalloc3to5_c2 = 1'b0;
+assign	vec_unalloc6to8_c2 = 1'b0;
+assign	vec_unalloc9to11_c2 = 1'b0;
+
+assign	used_lru_triad0_c2 = vec_unvuad_dp_used_c2[3:0];
+assign	used_lru_triad1_c2 = vec_unvuad_dp_used_c2[7:4];
+assign	used_lru_triad2_c2 = vec_unvuad_dp_used_c2[11:8];
+assign	used_lru_triad3_c2 = vec_unvuad_dp_used_c2[15:12];
+assign	used_lru_quad_c2 = { |used_lru_triad3_c2, |used_lru_triad2_c2,
+			   |used_lru_triad1_c2, |used_lru_triad0_c2 };
+
+assign	alloc_lru_triad0_c2 = vec_unvuad_dp_alloc_c2[3:0];
+assign	alloc_lru_triad1_c2 = vec_unvuad_dp_alloc_c2[7:4];
+assign	alloc_lru_triad2_c2 = vec_unvuad_dp_alloc_c2[11:8];
+assign	alloc_lru_triad3_c2 = vec_unvuad_dp_alloc_c2[15:12];
+assign	alloc_lru_quad_c2 = { |alloc_lru_triad3_c2, |alloc_lru_triad2_c2,
+			    |alloc_lru_triad1_c2, |alloc_lru_triad0_c2 };
+
+assign	used_triad0_tagsel_c2 = rr4_pick(used_lru_triad0_c2, lru_state_triad0);
+assign	alloc_triad0_tagsel_c2 = rr4_pick(alloc_lru_triad0_c2, lru_state_triad0);
+assign	used_triad1_tagsel_c2 = rr4_pick(used_lru_triad1_c2, lru_state_triad1);
+assign	alloc_triad1_tagsel_c2 = rr4_pick(alloc_lru_triad1_c2, lru_state_triad1);
+assign	used_triad2_tagsel_c2 = rr4_pick(used_lru_triad2_c2, lru_state_triad2);
+assign	alloc_triad2_tagsel_c2 = rr4_pick(alloc_lru_triad2_c2, lru_state_triad2);
+assign	used_triad3_tagsel_c2 = rr4_pick(used_lru_triad3_c2, lru_state_triad3);
+assign	alloc_triad3_tagsel_c2 = rr4_pick(alloc_lru_triad3_c2, lru_state_triad3);
+
+mux2ds #(4) mux_used_lru_triad0 ( .dout(lru_triad0_tagsel_c2[3:0]),
+  .in0(used_triad0_tagsel_c2[3:0]), .in1(alloc_triad0_tagsel_c2[3:0]),
+  .sel0(sel_unvuad_dp_used_c2), .sel1(~sel_unvuad_dp_used_c2));
+mux2ds #(4) mux_used_lru_triad1 ( .dout(lru_triad1_tagsel_c2[3:0]),
+  .in0(used_triad1_tagsel_c2[3:0]), .in1(alloc_triad1_tagsel_c2[3:0]),
+  .sel0(sel_unvuad_dp_used_c2), .sel1(~sel_unvuad_dp_used_c2));
+mux2ds #(4) mux_used_lru_triad2 ( .dout(lru_triad2_tagsel_c2[3:0]),
+  .in0(used_triad2_tagsel_c2[3:0]), .in1(alloc_triad2_tagsel_c2[3:0]),
+  .sel0(sel_unvuad_dp_used_c2), .sel1(~sel_unvuad_dp_used_c2));
+mux2ds #(4) mux_used_lru_triad3 ( .dout(lru_triad3_tagsel_c2[3:0]),
+  .in0(used_triad3_tagsel_c2[3:0]), .in1(alloc_triad3_tagsel_c2[3:0]),
+  .sel0(sel_unvuad_dp_used_c2), .sel1(~sel_unvuad_dp_used_c2));
+assign	lru_triad0_muxsel_c2 = lru_triad0_tagsel_c2[3:0];
+assign	lru_triad1_muxsel_c2 = lru_triad1_tagsel_c2[3:0];
+assign	lru_triad2_muxsel_c2 = lru_triad2_tagsel_c2[3:0];
+assign	lru_triad3_muxsel_c2 = lru_triad3_tagsel_c2[3:0];
+
+assign	used_quad_sel_c2 = rr4_pick(used_lru_quad_c2, lru_state);
+assign	alloc_quad_sel_c2 = rr4_pick(alloc_lru_quad_c2, lru_state);
+mux2ds #(4) mux_used_lru_quad ( .dout(lru_quad_sel_c2[3:0]),
+  .in0(used_quad_sel_c2[3:0]), .in1(alloc_quad_sel_c2[3:0]),
+  .sel0(sel_unvuad_dp_used_c2), .sel1(~sel_unvuad_dp_used_c2));
+assign	lru_quad_muxsel_c2 = lru_quad_sel_c2[3:0] ;
+`else
 // 2-3 gates.
 assign	vec_unused0to2_c2   = |(vec_unvuad_dp_used_c2[2:0]);
 assign	vec_unused3to5_c2   = |(vec_unvuad_dp_used_c2[5:3]);
@@ -1221,6 +1346,7 @@ mux2ds  #(4) mux_used_lru_quad   (.dout (lru_quad_sel_c2[3:0]),
 
 assign	lru_quad_muxsel_c2[2:0] = lru_quad_sel_c2[2:0] ;
 assign	lru_quad_muxsel_c2[3] = ~( lru_quad_sel_c2[2] | lru_quad_sel_c2[1] | lru_quad_sel_c2[0] ) ;
+`endif
 
 
 // lru_way_sel_c2 takes 14-15 gates to compute.
@@ -1242,6 +1368,9 @@ assign	dec_hi_dir_way_c2[2] = ( arbdp_diag_wr_way_c2[3:2]==2'd2 ) ;
 assign	dec_hi_dir_way_c2[3] = ( arbdp_diag_wr_way_c2[3:2]==2'd3 ) ;
 
 
+`ifdef L2_GEOM_PRESET_TARGET
+assign	dec_dir_way_c2 = ({{(`L2_WAYS-1){1'b0}}, 1'b1} << arbdp_diag_wr_way_c2[3:0]);
+`else
 assign	dec_dir_way_c2[0] = dec_hi_dir_way_c2[0] &
 				dec_lo_dir_way_c2[0] ; // 0000
 
@@ -1281,7 +1410,8 @@ assign	dec_dir_way_c2[10] = dec_hi_dir_way_c2[2] &
 				dec_lo_dir_way_c2[2] ; // 1010
 
 assign	dec_dir_way_c2[11] = dec_hi_dir_way_c2[2] &
-				dec_lo_dir_way_c2[3] ; // 1011
+				dec_lo_dir_way_c2[3] ;
+`endif // 1011
 
 
 mux2ds #(`L2_WAYS)  mux_evict_way_sel_c2

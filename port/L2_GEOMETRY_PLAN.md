@@ -1,15 +1,15 @@
 # L2 12-way / 3 MiB → 16-way / 4 MiB structural design (start)
 
-Status: **D0/D1b/D2a/D2b-data complete (generated 12-way header + macro migration + model-level 16-way l2t/l2d + 4-slice scdata_subbank unit gate), golden 12-way baseline preserved**.
+Status: **D0/D1b/D2a/D2b-data/D3 functional structural integration complete (tag-side 16-way sctag + 4-slice scdata + iop seam width + target full-core build + 17-alias capacity/round-trip diagnostic); golden 12-way baseline preserved. Target timing/PnR and board candidate decision remain open.**
 This document is the lane-D structural design note and the source-anchor
 manifest behind `port/scripts/l2_geometry_audit.py` / `gen_l2_geometry.py`.
 The committed default header lives at `design/sys/iop/include/t1_l2_geometry.vh`
-and the 12-way RTL consumes its `L2_*` macros; the 16-way target
-l2t tag stack, l2d way-slice interface and `scdata_subbank` four-slice
-data chain pass model-level unit tests.  Remaining for D3 is the
-`sctag` tag-side structural integration (16 `tag_way` wires, 4-way LRU
-quads, 16-entry MBIST, decoders and UA/VD packing), the target full-core
-build, and the full-core 17-alias eviction diagnostic.
+and the 12-way RTL consumes its `L2_*` macros; the 16-way target l2t/l2d
+tag stack, l2d way-slice interface, `scdata_subbank` four-slice data
+chain, and `sctag` 16-way tag/VUAD-sidecar integration pass model-level
+unit and target full-core eviction diagnostics.  Remaining for closure is
+target timing/PnR signoff and the board candidate decision (the R45
+board baseline and default 12-way geometry stay unchanged until then).
 
 ## 1. Baseline and target geometry
 
@@ -192,17 +192,51 @@ parameterization work, so the 12-way golden baseline cannot drift silently.
    ways across 4 data slices for behavioral and FPGA models
    (`make -C port l2-16way-unit` PASS).  Full target `scdata` elaborates
    with `L2_WAYS=16` and baseline `scdata` elaboration is unchanged.
-5. **Stage D3 (tag-side SoC integration + eviction diagnostic, open)**:
-   still open: 16 `tag_way` wires and 8-subbank/LRU-quad/MBIST 16-entry
-   decode on the `sctag` side, `sctag_ua_dp`/`vd_dp` packed field
-   offsets, target per-bank full-core build, full-core 17-alias eviction
-   diagnostic, and timing/board closure.  Gate: tag/data array compare
-   bit-exact, full 16-way `sram-autodiff` and SoC diagnostic pass.
-6. **Stage D3 closure**: finish per-bank 16-way integration into
-   `sctag`/`scdata`, run `soc-sim` (12-way baseline) and the 16-way build,
-   then `soc-lint`/`soc-synth` and timing signoff.  Do not change the
-   default board geometry until the 12-way R45 baseline remains
-   reproducible.
+5. **Stage D3 (tag-side SoC integration + eviction diagnostic, functional structural pass done)**:
+   * `sctag` target (`ifdef L2_GEOM_PRESET_TARGET`) now adds
+     `tag_way12..15` from the 8-subbank `t1mem_l2t`, target 4x4 LRU
+     quads (`rr4_pick`, 4-way round-robin state), 16-entry tag-way /
+     scrub / MBIST / arbctl / fill-way decoders, target 8-bit tag parity,
+     and target-only VUAD high-way side storage (`sctag_vuad_hi`) for
+     `used/alloc/valid/dirty` ways 12..15 with the same C1 read/C4 write
+     timing; target parity spans all 16 ways via `zzpar32` and the
+     `sctag_vd_dp` dirty read path consumes the sidecar value.
+   * Fixed the SoC `iop.v` sctag<->scdata seam: the four
+     `sctagN_scdataN_way_sel_c2` wires were still hard-wired `[11:0]` and
+     truncated target ways 12..15 at the chip boundary (this was the D3
+     bring-up failure: way12 stores were dropped and way12 readbacks/WBs
+     returned zero).  `iop.v` now includes `t1_l2_geometry.vh` and uses
+     ``[`L2_WAY_HI:0]`` on all four wires and eight port bindings; audit
+     anchors cover `iop.v` and `sctag_tagctlrep`.
+   * Target full-core flow added: `make -C port l2-16way-core-build`
+     compiles `cmp_top_env_l2t16.vvp` with the target header first on the
+     include path (separate manifest under `$(BUILD)/l2_16way`), default
+     `cmp_top_env.vvp` unchanged.  `l2-16way-diag` runs the target
+     full-core diagnostics.
+   * Split 17-alias diagnostics: `mem_evict17.s` stops after the 17
+     dirty fills so the first-pass write-back census is exact (target
+     16-way: 1 dirty eviction; 12-way baseline: 5); `mem_evict17_rt.s`
+     then re-reads all 17 aliases to verify write-back/fill round-trip
+     (target 17/17 words checked).  Full-chip bench memory model support
+     updated for these tests: `axi_sram_model` 8-way sparse sets (so
+     >4 dirty aliases in one set are not lost by the sim backing store),
+     `dram_be_adapter`/`cmp_top_env` 20-bit line index (PA[25:6]) so the
+     17th alias at PA 0xf0400000 is representable beyond the 4 MiB window.
+   * Evidence: `make -C port l2-16way-core-build` PASS (target header
+     elaboration, 143268 instances, check_elab PASS); `make -C port
+     l2-16way-diag` target capacity `write-backs=1` and round-trip
+     `write-backs=17 words-checked=17 data-mismatch=0 mem-mismatch=0`.
+     Baseline 12-way gates: `l2-geometry-audit` / `l2-16way-unit` PASS,
+     full `run_autodiff.sh` 18/18 PASS, `soc-lint` PASS,
+     `soc-tsb-core` 30911 cycles, `soc-tsb-hw` 7412 cycles, `soc-sim`
+     8736 cycles PASS; baseline full-chip `mem_evict17` capacity
+     `write-backs=5` and `mem_evict` `write-backs=16` PASS.
+6. **Stage D3 closure (remaining)**: target timing/PnR signoff (`soc-pnr`/
+   timing methodology), possible target `soc-synth`, and board candidate
+   decision.  Do not change the default board geometry until the 12-way
+   R45 baseline remains reproducible.  Honest gap: target high-way VUAD
+   diagnostic readback (`diag_rd_*`) still exposes the legacy 12 columns;
+   MBIST full-chip 16-way data-readback is not exercised yet.
 
 ## 5. Risks / open questions
 

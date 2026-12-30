@@ -1314,6 +1314,12 @@ wire [`TAG_WIDTH-1:0]   tag_triad3_c3;          // From tagl_dp_2 of sctag_tagl_
 wire [27:0]             tag_way0_tag_c2;        // From tag of bw_r_l2t.v
 wire [27:0]             tag_way10_tag_c2;       // From tag of bw_r_l2t.v
 wire [27:0]             tag_way11_tag_c2;       // From tag of bw_r_l2t.v
+`ifdef L2_GEOM_PRESET_TARGET
+wire [27:0]             tag_way12_tag_c2;       // From tag of bw_r_l2t.v
+wire [27:0]             tag_way13_tag_c2;       // From tag of bw_r_l2t.v
+wire [27:0]             tag_way14_tag_c2;       // From tag of bw_r_l2t.v
+wire [27:0]             tag_way15_tag_c2;       // From tag of bw_r_l2t.v
+`endif
 wire [27:0]             tag_way1_tag_c2;        // From tag of bw_r_l2t.v
 wire [27:0]             tag_way2_tag_c2;        // From tag of bw_r_l2t.v
 wire [27:0]             tag_way3_tag_c2;        // From tag of bw_r_l2t.v
@@ -1376,10 +1382,10 @@ wire                    tagdp_lkup_addr11_c5;   // From dirrep of sctag_dirrep.v
 wire                    tagdp_mbctl_par_err_c3; // From tagdp_ctl of sctag_tagdp_ctl.v
 wire                    tagdp_tagctl_par_err_c3;// From tagdp_ctl of sctag_tagdp_ctl.v
 wire [`L2_WAY_HI:0]             tagdp_way_sel_c2;       // From tag of bw_r_l2t.v
-wire [2:0]              triad0_muxsel_c3;       // From tagdp_ctl of sctag_tagdp_ctl.v
-wire [2:0]              triad1_muxsel_c3;       // From tagdp_ctl of sctag_tagdp_ctl.v
-wire [2:0]              triad2_muxsel_c3;       // From tagdp_ctl of sctag_tagdp_ctl.v
-wire [2:0]              triad3_muxsel_c3;       // From tagdp_ctl of sctag_tagdp_ctl.v
+wire [`L2_LRU_GROUP_HI:0] triad0_muxsel_c3;       // From tagdp_ctl of sctag_tagdp_ctl.v
+wire [`L2_LRU_GROUP_HI:0] triad1_muxsel_c3;       // From tagdp_ctl of sctag_tagdp_ctl.v
+wire [`L2_LRU_GROUP_HI:0] triad2_muxsel_c3;       // From tagdp_ctl of sctag_tagdp_ctl.v
+wire [`L2_LRU_GROUP_HI:0] triad3_muxsel_c3;       // From tagdp_ctl of sctag_tagdp_ctl.v
 wire                    uerr_ack_tmp_c4;        // From tagctl of sctag_tagctl.v
 wire                    used_rd_parity_c2;      // From ua_dp of sctag_ua_dp.v
 wire                    valid_rd_parity_c2;     // From vd_dp of sctag_vd_dp.v
@@ -1391,6 +1397,10 @@ wire [`L2_WAY_HI:0]             vuad_dp_alloc_c2;       // From ua_dp of sctag_u
 wire [25:0]             vuad_dp_diag_data_c7;   // From vuad_dpm of sctag_vuad_dpm.v
 wire [`L2_WAY_HI:0]             vuad_dp_used_c2;        // From ua_dp of sctag_ua_dp.v
 wire [`L2_WAY_HI:0]             vuad_dp_valid_c2;       // From vd_dp of sctag_vd_dp.v
+`ifdef L2_GEOM_PRESET_TARGET
+wire [3:0]              hi_used_rd_c1, hi_alloc_rd_c1, hi_valid_rd_c1, hi_dirty_rd_c1;
+wire [3:0]              hi_used_wr_c4, hi_alloc_wr_c4, hi_valid_wr_c4, hi_dirty_wr_c4;
+`endif
 wire                    vuad_error_c8;          // From vuaddp_ctl of sctag_vuaddp_ctl.v
 wire                    vuad_evict_c3;          // From vuaddp_ctl of sctag_vuaddp_ctl.v
 wire [9:0]              vuad_idx_c3;            // From evicttag of sctag_evicttag_dp.v
@@ -2171,6 +2181,12 @@ sctag_vd_dp		vd_dp(	.so             (scannet_91),
                     .vuad_sel_c2_d1     (vuad_sel_c2_d1),
                     .bistordiag_wr_vd_c4(bistordiag_wr_vd_c4),
                     .sel_vd_wr_data_byp (sel_vd_wr_data_byp),
+`ifdef L2_GEOM_PRESET_TARGET
+                    .hi_valid_rd_c1     (hi_valid_rd_c1[3:0]),
+                    .hi_dirty_rd_c1     (hi_dirty_rd_c1[3:0]),
+                    .hi_valid_wr_c4     (hi_valid_wr_c4[3:0]),
+                    .hi_dirty_wr_c4     (hi_dirty_wr_c4[3:0]),
+`endif
                     .vuad_array_rd_data_c1(vuad_array_rd_data_c1[25:0]));
 
 sctag_ua_dp		ua_dp(	.so             (scannet_89),
@@ -2202,7 +2218,36 @@ sctag_ua_dp		ua_dp(	.so             (scannet_89),
                     .alloc_set_cond_c3  (alloc_set_cond_c3),
                     .alloc_rst_cond_c3  (alloc_rst_cond_c3),
                     .fbctl_vuad_bypassed_c3(fbctl_vuad_bypassed_c3),
+`ifdef L2_GEOM_PRESET_TARGET
+                    .hi_used_rd_c1      (hi_used_rd_c1[3:0]),
+                    .hi_alloc_rd_c1     (hi_alloc_rd_c1[3:0]),
+                    .hi_used_wr_c4      (hi_used_wr_c4[3:0]),
+                    .hi_alloc_wr_c4     (hi_alloc_wr_c4[3:0]),
+`endif
                     .vuad_array_rd_data_c1(vuad_array_rd_data_c1[51:26]));
+
+`ifdef L2_GEOM_PRESET_TARGET
+sctag_vuad_hi		vuad_hi(
+                          .rclk          (rclk),
+                          .arst_l        (arst_l),
+                          .sehold        (sehold),
+                          .rd_addr1      (arbdp_vuad_idx1_px2[9:0]),
+                          .rd_addr2      (arbdp_vuad_idx2_px2[9:0]),
+                          .rd_addr_sel   (arbctl_vuad_idx2_sel_px2_n),
+                          .array_rd_en   (arbctl_vuad_acc_px2),
+                          .wr_addr       (vuad_idx_c4[9:0]),
+                          .wr_en_ua      (vuad_array_wr_en0_c4),
+                          .wr_en_vd      (vuad_array_wr_en1_c4),
+                          .used_hi_c4    (hi_used_wr_c4[3:0]),
+                          .alloc_hi_c4   (hi_alloc_wr_c4[3:0]),
+                          .valid_hi_c4   (hi_valid_wr_c4[3:0]),
+                          .dirty_hi_c4   (hi_dirty_wr_c4[3:0]),
+                          .used_hi_c1    (hi_used_rd_c1[3:0]),
+                          .alloc_hi_c1   (hi_alloc_rd_c1[3:0]),
+                          .valid_hi_c1   (hi_valid_rd_c1[3:0]),
+                          .dirty_hi_c1   (hi_dirty_rd_c1[3:0]));
+`endif
+
 
 
 ////////////////////////////
@@ -2270,6 +2315,12 @@ sctag_ua_dp		ua_dp(	.so             (scannet_89),
                       .tag_way9         (tag_way9_tag_c2[27:0]), // Templated
                       .tag_way10        (tag_way10_tag_c2[27:0]), // Templated
                       .tag_way11        (tag_way11_tag_c2[27:0]), // Templated
+`ifdef L2_GEOM_PRESET_TARGET
+                      .tag_way12        (tag_way12_tag_c2[27:0]),
+                      .tag_way13        (tag_way13_tag_c2[27:0]),
+                      .tag_way14        (tag_way14_tag_c2[27:0]),
+                      .tag_way15        (tag_way15_tag_c2[27:0]),
+`endif
                       // Inputs
                       .index            (arbdp_tag_idx_px2_buf[9:0]), // Templated
                       .bist_index       (mbist_l2t_index_buf[9:0]), // Templated
@@ -2309,10 +2360,49 @@ sctag_ua_dp		ua_dp(	.so             (scannet_89),
                   .way3_tag_c2    (tag_way3_tag_c2[`TAG_WIDTH-1:0]),
                   .way4_tag_c2    (tag_way4_tag_c2[`TAG_WIDTH-1:0]),
                   .way5_tag_c2    (tag_way5_tag_c2[`TAG_WIDTH-1:0]),
-                  .triad0_muxsel_c3(triad0_muxsel_c3[2:0]),
-                  .triad1_muxsel_c3(triad1_muxsel_c3[2:0]));
+                  .triad0_muxsel_c3(triad0_muxsel_c3[`L2_LRU_GROUP_HI:0]),
+                  .triad1_muxsel_c3(triad1_muxsel_c3[`L2_LRU_GROUP_HI:0]));
 */
 
+`ifdef L2_GEOM_PRESET_TARGET
+sctag_tagl_dp tagl_dp_1(
+                  .so                   (scannet_85),
+                  .si                   (scannet_84),
+                  .se                   (scan_enable_0_buf_h),
+                        .parity_c2      (tag_parity_c2[7:0]),
+                        .tag_triad0_c3  (tag_triad0_c3[`TAG_WIDTH-1:0]),
+                        .tag_triad1_c3  (tag_triad1_c3[`TAG_WIDTH-1:0]),
+                        .way0_tag_c2    (tag_way0_tag_c2[`TAG_WIDTH-1:0]),
+                        .way1_tag_c2    (tag_way1_tag_c2[`TAG_WIDTH-1:0]),
+                        .way2_tag_c2    (tag_way2_tag_c2[`TAG_WIDTH-1:0]),
+                        .way3_tag_c2    (tag_way3_tag_c2[`TAG_WIDTH-1:0]),
+                        .way4_tag_c2    (tag_way4_tag_c2[`TAG_WIDTH-1:0]),
+                        .way5_tag_c2    (tag_way5_tag_c2[`TAG_WIDTH-1:0]),
+                        .way6_tag_c2    (tag_way6_tag_c2[`TAG_WIDTH-1:0]),
+                        .way7_tag_c2    (tag_way7_tag_c2[`TAG_WIDTH-1:0]),
+                        .rclk           (rclk),
+                        .triad0_muxsel_c3(triad0_muxsel_c3[`L2_LRU_GROUP_HI:0]),
+                        .triad1_muxsel_c3(triad1_muxsel_c3[`L2_LRU_GROUP_HI:0]));
+
+sctag_tagl_dp tagl_dp_2(
+                  .so                   (scannet_87),
+                  .si                   (scannet_86_a),
+                  .se                   (scan_enable_0_buf_h),
+                        .parity_c2      (tag_parity_c2[15:8]),
+                        .tag_triad0_c3  (tag_triad2_c3[`TAG_WIDTH-1:0]),
+                        .tag_triad1_c3  (tag_triad3_c3[`TAG_WIDTH-1:0]),
+                        .way0_tag_c2    (tag_way8_tag_c2[`TAG_WIDTH-1:0]),
+                        .way1_tag_c2    (tag_way9_tag_c2[`TAG_WIDTH-1:0]),
+                        .way2_tag_c2    (tag_way10_tag_c2[`TAG_WIDTH-1:0]),
+                        .way3_tag_c2    (tag_way11_tag_c2[`TAG_WIDTH-1:0]),
+                        .way4_tag_c2    (tag_way12_tag_c2[`TAG_WIDTH-1:0]),
+                        .way5_tag_c2    (tag_way13_tag_c2[`TAG_WIDTH-1:0]),
+                        .way6_tag_c2    (tag_way14_tag_c2[`TAG_WIDTH-1:0]),
+                        .way7_tag_c2    (tag_way15_tag_c2[`TAG_WIDTH-1:0]),
+                        .rclk           (rclk),
+                        .triad0_muxsel_c3(triad2_muxsel_c3[`L2_LRU_GROUP_HI:0]),
+                        .triad1_muxsel_c3(triad3_muxsel_c3[`L2_LRU_GROUP_HI:0]));
+`else
 sctag_tagl_dp tagl_dp_1(
                   .so                   (scannet_85),
                   .si                   (scannet_84),
@@ -2330,8 +2420,8 @@ sctag_tagl_dp tagl_dp_1(
                         .way4_tag_c2    (tag_way4_tag_c2[`TAG_WIDTH-1:0]), // Templated
                         .way5_tag_c2    (tag_way5_tag_c2[`TAG_WIDTH-1:0]), // Templated
                         .rclk           (rclk),
-                        .triad0_muxsel_c3(triad0_muxsel_c3[2:0]), // Templated
-                        .triad1_muxsel_c3(triad1_muxsel_c3[2:0])); // Templated
+                        .triad0_muxsel_c3(triad0_muxsel_c3[`L2_LRU_GROUP_HI:0]), // Templated
+                        .triad1_muxsel_c3(triad1_muxsel_c3[`L2_LRU_GROUP_HI:0])); // Templated
 
 /* 	sctag_tagl_dp	AUTO_TEMPLATE(
                   .so                   (),
@@ -2370,6 +2460,8 @@ sctag_tagl_dp tagl_dp_2(
                         .triad0_muxsel_c3(triad2_muxsel_c3[2:0]), // Templated
                         .triad1_muxsel_c3(triad3_muxsel_c3[2:0])); // Templated
 
+`endif
+
 
 /*	sctag_tagdp_ctl	AUTO_TEMPLATE	 (
                 .tag_way_sel_c2(tagdp_way_sel_c2[`L2_WAY_HI:0]),
@@ -2391,10 +2483,10 @@ sctag_tagdp_ctl	tagdp_ctl(
                           .arbctl_evict_vld_c2(evict_vld_c2_buf1),
 				/*AUTOINST*/
                           // Outputs
-                          .triad0_muxsel_c3(triad0_muxsel_c3[2:0]),
-                          .triad1_muxsel_c3(triad1_muxsel_c3[2:0]),
-                          .triad2_muxsel_c3(triad2_muxsel_c3[2:0]),
-                          .triad3_muxsel_c3(triad3_muxsel_c3[2:0]),
+                          .triad0_muxsel_c3(triad0_muxsel_c3[`L2_LRU_GROUP_HI:0]),
+                          .triad1_muxsel_c3(triad1_muxsel_c3[`L2_LRU_GROUP_HI:0]),
+                          .triad2_muxsel_c3(triad2_muxsel_c3[`L2_LRU_GROUP_HI:0]),
+                          .triad3_muxsel_c3(triad3_muxsel_c3[`L2_LRU_GROUP_HI:0]),
                           .tag_quad_muxsel_c3(tag_quad_muxsel_c3[3:0]),
                           .bist_vuad_wr_data(bist_vuad_wr_data[7:0]),
                           .bist_vuad_index(bist_vuad_index[9:0]),

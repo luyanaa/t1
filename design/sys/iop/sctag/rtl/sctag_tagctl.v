@@ -485,6 +485,10 @@ assign	qual_way_sel_c1 = ( bist_or_diag_acc_c1 | 	// L2 cache can be OFF.
 							// the data $.
 
 
+`ifdef L2_GEOM_PRESET_TARGET
+assign  dec_way_sel_c1 = {`L2_WAYS{qual_way_sel_c1}} &
+                          ({{(`L2_WAYS-1){1'b0}},1'b1} << mux3_way_sel_c1[3:0]) ;
+`else
 assign  dec_lo_way_sel_c1[0] = ( mux3_way_sel_c1[1:0]==2'd0 )
                                         & qual_way_sel_c1 ;
 assign  dec_lo_way_sel_c1[1] = ( mux3_way_sel_c1[1:0]==2'd1 )
@@ -543,7 +547,8 @@ assign  dec_way_sel_c1[10] = dec_hi_way_sel_c1[2] &
                                 dec_lo_way_sel_c1[2] ; // 1010
 
 assign  dec_way_sel_c1[11] = dec_hi_way_sel_c1[2] &
-                                dec_lo_way_sel_c1[3] ; // 1011
+                                dec_lo_way_sel_c1[3] ;
+`endif // 1011
 
 dff_s_por0   #(1)  ff_ld64_inst_c2    (.din(decdp_ld64_inst_c1), .clk(rclk), 
 				.q(ld64_inst_c2), .se(se), .si(), .so());
@@ -733,6 +738,20 @@ dff_s_por0   #(1)  ff_tagctl_hit_not_comp_c3    (.din(tagctl_hit_not_comp_c2), .
 // Miss Buffer and used for a Fill.
 ////////////////////////////////////////
 
+`ifdef L2_GEOM_PRESET_TARGET
+assign	encoded_lru_way_c3[0] = lru_way_sel_c3[1] | lru_way_sel_c3[3] | lru_way_sel_c3[5] |
+				lru_way_sel_c3[7] | lru_way_sel_c3[9] | lru_way_sel_c3[11] |
+				lru_way_sel_c3[13] | lru_way_sel_c3[15] ;
+assign	encoded_lru_way_c3[1] = lru_way_sel_c3[2] | lru_way_sel_c3[3] | lru_way_sel_c3[6] |
+				lru_way_sel_c3[7] | lru_way_sel_c3[10] | lru_way_sel_c3[11] |
+				lru_way_sel_c3[14] | lru_way_sel_c3[15] ;
+assign	encoded_lru_way_c3[2] = lru_way_sel_c3[4] | lru_way_sel_c3[5] | lru_way_sel_c3[6] |
+				lru_way_sel_c3[7] | lru_way_sel_c3[12] | lru_way_sel_c3[13] |
+				lru_way_sel_c3[14] | lru_way_sel_c3[15] ;
+assign	encoded_lru_way_c3[3] = lru_way_sel_c3[8] | lru_way_sel_c3[9] | lru_way_sel_c3[10] |
+				lru_way_sel_c3[11] | lru_way_sel_c3[12] | lru_way_sel_c3[13] |
+				lru_way_sel_c3[14] | lru_way_sel_c3[15] ;
+`else
 assign	encoded_lru_way_c3[0] = ( lru_way_sel_c3[1] | lru_way_sel_c3[3] | lru_way_sel_c3[5] |
 				lru_way_sel_c3[7] | lru_way_sel_c3[9] | lru_way_sel_c3[11] ) ;
 assign	encoded_lru_way_c3[1] = ( lru_way_sel_c3[2] | lru_way_sel_c3[3] | lru_way_sel_c3[6] |
@@ -741,6 +760,7 @@ assign	encoded_lru_way_c3[2] = ( lru_way_sel_c3[4] | lru_way_sel_c3[5] | lru_way
 				lru_way_sel_c3[7] ) ; 
 assign	encoded_lru_way_c3[3] = ( lru_way_sel_c3[8] | lru_way_sel_c3[9] | lru_way_sel_c3[10] |
 				lru_way_sel_c3[11] ) ;
+`endif
 
 dff_s_por0   #(4)  ff_encoded_lru_c4    (.din(encoded_lru_way_c3[3:0]), .clk(rclk),
                      .q(tagctl_lru_way_c4[3:0]), .se(se), .si(), .so());
@@ -1293,6 +1313,9 @@ assign	tagctl_decc_addr3_c7 = scrub_addr_cnt[0] ;
 assign	scrub_addr_way = scrub_addr_cnt[6:3] ;
 
 
+`ifdef L2_GEOM_PRESET_TARGET
+assign  dec_scrub_addr_way = ({{(`L2_WAYS-1){1'b0}}, 1'b1} << scrub_addr_way[3:0]);
+`else
 assign  dec_lo_scb_way[0] = ( scrub_addr_way[1:0]==2'd0 );
 assign  dec_lo_scb_way[1] = ( scrub_addr_way[1:0]==2'd1 );
 assign  dec_lo_scb_way[2] = ( scrub_addr_way[1:0]==2'd2 );
@@ -1337,7 +1360,8 @@ assign  dec_scrub_addr_way[10] = dec_hi_scb_way[2] &
                                 dec_lo_scb_way[2] ; // 1010
 
 assign  dec_scrub_addr_way[11] = dec_hi_scb_way[2] &
-                                dec_lo_scb_way[3] ; // 1011
+                                dec_lo_scb_way[3] ;
+`endif // 1011
 
 
 assign  scrub_way_vld_c2 = |( dec_scrub_addr_way & vuad_dp_valid_c2 ) ;

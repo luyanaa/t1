@@ -18,6 +18,7 @@
 // Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
 // 
 // ========== Copyright Header End ============================================
+`include "t1_l2_geometry.vh"
 `include "sys.h"
 `include "iop.h"
 
@@ -1422,7 +1423,7 @@ module OpenSPARCT1 (/*AUTOARG*/
    wire			sctag0_scdata0_rd_wr_c2;// From sctag0 of sctag.v
    wire [9:0]		sctag0_scdata0_set_c2;	// From sctag0 of sctag.v
    wire [77:0]		sctag0_scdata0_stdecc_c2;// From sctag0 of sctag.v
-   wire [11:0]		sctag0_scdata0_way_sel_c2;// From sctag0 of sctag.v
+   wire [`L2_WAY_HI:0]		sctag0_scdata0_way_sel_c2;// From sctag0 of sctag.v
    wire [15:0]		sctag0_scdata0_word_en_c2;// From sctag0 of sctag.v
    wire			sctag1_cpx_atom_cq;	// To/From v_m_help of v_m_help.v, ...
    wire [`CPX_WIDTH-1:0]sctag1_cpx_data_ca;	// To/From v_m_help of v_m_help.v, ...
@@ -1516,7 +1517,7 @@ module OpenSPARCT1 (/*AUTOARG*/
    wire			sctag1_scdata1_rd_wr_c2;// From sctag1 of sctag.v
    wire [9:0]		sctag1_scdata1_set_c2;	// From sctag1 of sctag.v
    wire [77:0]		sctag1_scdata1_stdecc_c2;// From sctag1 of sctag.v
-   wire [11:0]		sctag1_scdata1_way_sel_c2;// From sctag1 of sctag.v
+   wire [`L2_WAY_HI:0]		sctag1_scdata1_way_sel_c2;// From sctag1 of sctag.v
    wire [15:0]		sctag1_scdata1_word_en_c2;// From sctag1 of sctag.v
    wire			sctag2_cpx_atom_cq;	// To/From v_m_help of v_m_help.v, ...
    wire [`CPX_WIDTH-1:0]sctag2_cpx_data_ca;	// To/From v_m_help of v_m_help.v, ...
@@ -1610,7 +1611,7 @@ module OpenSPARCT1 (/*AUTOARG*/
    wire			sctag2_scdata2_rd_wr_c2;// From sctag2 of sctag.v
    wire [9:0]		sctag2_scdata2_set_c2;	// From sctag2 of sctag.v
    wire [77:0]		sctag2_scdata2_stdecc_c2;// From sctag2 of sctag.v
-   wire [11:0]		sctag2_scdata2_way_sel_c2;// From sctag2 of sctag.v
+   wire [`L2_WAY_HI:0]		sctag2_scdata2_way_sel_c2;// From sctag2 of sctag.v
    wire [15:0]		sctag2_scdata2_word_en_c2;// From sctag2 of sctag.v
    wire			sctag3_cpx_atom_cq;	// To/From v_m_help of v_m_help.v, ...
    wire [`CPX_WIDTH-1:0]sctag3_cpx_data_ca;	// To/From v_m_help of v_m_help.v, ...
@@ -1704,7 +1705,7 @@ module OpenSPARCT1 (/*AUTOARG*/
    wire			sctag3_scdata3_rd_wr_c2;// From sctag3 of sctag.v
    wire [9:0]		sctag3_scdata3_set_c2;	// From sctag3 of sctag.v
    wire [77:0]		sctag3_scdata3_stdecc_c2;// From sctag3 of sctag.v
-   wire [11:0]		sctag3_scdata3_way_sel_c2;// From sctag3 of sctag.v
+   wire [`L2_WAY_HI:0]		sctag3_scdata3_way_sel_c2;// From sctag3 of sctag.v
    wire [15:0]		sctag3_scdata3_word_en_c2;// From sctag3 of sctag.v
    wire [30:0]		ser_scan_out;		// To/From v_m_help of v_m_help.v
    wire			spc0_ctu_mbistdone;	// To/From v_m_help of v_m_help.v, ...
@@ -5410,7 +5411,7 @@ module OpenSPARCT1 (/*AUTOARG*/
       .sctag_scdata_rd_wr_c2		(sctag0_scdata0_rd_wr_c2), // Templated
       .sctag_scdata_set_c2		(sctag0_scdata0_set_c2[9:0]), // Templated
       .sctag_scdata_stdecc_c2		(sctag0_scdata0_stdecc_c2[77:0]), // Templated
-      .sctag_scdata_way_sel_c2		(sctag0_scdata0_way_sel_c2[11:0]), // Templated
+      .sctag_scdata_way_sel_c2		(sctag0_scdata0_way_sel_c2[`L2_WAY_HI:0]), // Templated
       .sctag_scdata_word_en_c2		(sctag0_scdata0_word_en_c2[15:0])); // Templated
 `endif
 //
@@ -5474,7 +5475,7 @@ module OpenSPARCT1 (/*AUTOARG*/
       .sctag_scdata_rd_wr_c2		(sctag1_scdata1_rd_wr_c2), // Templated
       .sctag_scdata_set_c2		(sctag1_scdata1_set_c2[9:0]), // Templated
       .sctag_scdata_stdecc_c2		(sctag1_scdata1_stdecc_c2[77:0]), // Templated
-      .sctag_scdata_way_sel_c2		(sctag1_scdata1_way_sel_c2[11:0]), // Templated
+      .sctag_scdata_way_sel_c2		(sctag1_scdata1_way_sel_c2[`L2_WAY_HI:0]), // Templated
       .sctag_scdata_word_en_c2		(sctag1_scdata1_word_en_c2[15:0])); // Templated
 `endif
 //
@@ -5538,7 +5539,7 @@ module OpenSPARCT1 (/*AUTOARG*/
       .sctag_scdata_rd_wr_c2		(sctag2_scdata2_rd_wr_c2), // Templated
       .sctag_scdata_set_c2		(sctag2_scdata2_set_c2[9:0]), // Templated
       .sctag_scdata_stdecc_c2		(sctag2_scdata2_stdecc_c2[77:0]), // Templated
-      .sctag_scdata_way_sel_c2		(sctag2_scdata2_way_sel_c2[11:0]), // Templated
+      .sctag_scdata_way_sel_c2		(sctag2_scdata2_way_sel_c2[`L2_WAY_HI:0]), // Templated
       .sctag_scdata_word_en_c2		(sctag2_scdata2_word_en_c2[15:0])); // Templated
 `endif
 //
@@ -5602,7 +5603,7 @@ module OpenSPARCT1 (/*AUTOARG*/
       .sctag_scdata_rd_wr_c2		(sctag3_scdata3_rd_wr_c2), // Templated
       .sctag_scdata_set_c2		(sctag3_scdata3_set_c2[9:0]), // Templated
       .sctag_scdata_stdecc_c2		(sctag3_scdata3_stdecc_c2[77:0]), // Templated
-      .sctag_scdata_way_sel_c2		(sctag3_scdata3_way_sel_c2[11:0]), // Templated
+      .sctag_scdata_way_sel_c2		(sctag3_scdata3_way_sel_c2[`L2_WAY_HI:0]), // Templated
       .sctag_scdata_word_en_c2		(sctag3_scdata3_word_en_c2[15:0])); // Templated
 `endif
 //
@@ -5666,7 +5667,7 @@ module OpenSPARCT1 (/*AUTOARG*/
       .sctag_cpx_data_ca		(sctag0_cpx_data_ca[`CPX_WIDTH-1:0]), // Templated
       .sctag_pcx_stall_pq		(sctag0_pcx_stall_pq),	 // Templated
       .sctag_jbi_por_req		(sctag0_jbi_por_req),	 // Templated
-      .sctag_scdata_way_sel_c2		(sctag0_scdata0_way_sel_c2[11:0]), // Templated
+      .sctag_scdata_way_sel_c2		(sctag0_scdata0_way_sel_c2[`L2_WAY_HI:0]), // Templated
       .sctag_scdata_rd_wr_c2		(sctag0_scdata0_rd_wr_c2), // Templated
       .sctag_scdata_set_c2		(sctag0_scdata0_set_c2[9:0]), // Templated
       .sctag_scdata_col_offset_c2	(sctag0_scdata0_col_offset_c2[3:0]), // Templated
@@ -5815,7 +5816,7 @@ module OpenSPARCT1 (/*AUTOARG*/
       .sctag_cpx_data_ca		(sctag1_cpx_data_ca[`CPX_WIDTH-1:0]), // Templated
       .sctag_pcx_stall_pq		(sctag1_pcx_stall_pq),	 // Templated
       .sctag_jbi_por_req		(sctag1_jbi_por_req),	 // Templated
-      .sctag_scdata_way_sel_c2		(sctag1_scdata1_way_sel_c2[11:0]), // Templated
+      .sctag_scdata_way_sel_c2		(sctag1_scdata1_way_sel_c2[`L2_WAY_HI:0]), // Templated
       .sctag_scdata_rd_wr_c2		(sctag1_scdata1_rd_wr_c2), // Templated
       .sctag_scdata_set_c2		(sctag1_scdata1_set_c2[9:0]), // Templated
       .sctag_scdata_col_offset_c2	(sctag1_scdata1_col_offset_c2[3:0]), // Templated
@@ -5964,7 +5965,7 @@ module OpenSPARCT1 (/*AUTOARG*/
       .sctag_cpx_data_ca		(sctag2_cpx_data_ca[`CPX_WIDTH-1:0]), // Templated
       .sctag_pcx_stall_pq		(sctag2_pcx_stall_pq),	 // Templated
       .sctag_jbi_por_req		(sctag2_jbi_por_req),	 // Templated
-      .sctag_scdata_way_sel_c2		(sctag2_scdata2_way_sel_c2[11:0]), // Templated
+      .sctag_scdata_way_sel_c2		(sctag2_scdata2_way_sel_c2[`L2_WAY_HI:0]), // Templated
       .sctag_scdata_rd_wr_c2		(sctag2_scdata2_rd_wr_c2), // Templated
       .sctag_scdata_set_c2		(sctag2_scdata2_set_c2[9:0]), // Templated
       .sctag_scdata_col_offset_c2	(sctag2_scdata2_col_offset_c2[3:0]), // Templated
@@ -6113,7 +6114,7 @@ module OpenSPARCT1 (/*AUTOARG*/
       .sctag_cpx_data_ca		(sctag3_cpx_data_ca[`CPX_WIDTH-1:0]), // Templated
       .sctag_pcx_stall_pq		(sctag3_pcx_stall_pq),	 // Templated
       .sctag_jbi_por_req		(sctag3_jbi_por_req),	 // Templated
-      .sctag_scdata_way_sel_c2		(sctag3_scdata3_way_sel_c2[11:0]), // Templated
+      .sctag_scdata_way_sel_c2		(sctag3_scdata3_way_sel_c2[`L2_WAY_HI:0]), // Templated
       .sctag_scdata_rd_wr_c2		(sctag3_scdata3_rd_wr_c2), // Templated
       .sctag_scdata_set_c2		(sctag3_scdata3_set_c2[9:0]), // Templated
       .sctag_scdata_col_offset_c2	(sctag3_scdata3_col_offset_c2[3:0]), // Templated
