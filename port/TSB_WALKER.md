@@ -332,6 +332,68 @@ the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
   verified with `SMT=1` and with `SMT=1 MEM_IMPL=fpga` in R46 (see
   `DIAG_STATUS.md`).
 
+## C2 evaluation: shared PCX/CPX queue/mux and multi-walker
+
+Requested C2 evaluation (single global walker and the existing dedicated
+PCX/CPX transport are retained for this round; no RTL change):
+
+* Current split.  The TSB unit and walker live inside `sparc` and expose
+  a simple 16-byte `mem_req/addr16/rvalid/tag/data` seam; the SoC
+  `t1_tsb_pcx_requester` turns each probe into a real 124-bit PCX LOAD
+  packet on fixed lane 0 (`5'b00001`) and `t1_tsb_l2_target` turns it into
+  one 64B line read on channel-0 sctag (FBID 1, shared with IOB FBID 0 by
+  `t1_sctag_arb`).  The core's own 5-lane PCX path is
+  `spc_pcx_req_pq/spc_pcx_data_pa` -> `lsu_qctl1`/`lsu_pcx_qmon`
+  two-entry per-destination credits, then `t1_iob`'s 16-entry hold
+  buffer + 16-entry dispatch FIFO and single CPX responder in the small
+  SoC.  Thus TTE probes use PCX/CPX packet formats and the real sctag
+  channel, but bypass the core PCX queues, the core CPX response mux and
+  the IOB transport queues.
+* Sharing option A (inject into the core PCX lanes at the `sparc`
+  boundary) is not safe as a local change: all five lanes are already
+  owned by LSU/IFU/FPU traffic with two credits each; the core expects
+  each `pcx_spc_grant_px` bit to correspond 1:1 with its own queued
+  request (`lsu_pcx_qmon`), and an unsolicited CPX RET_LOAD would enter
+  `lsu_qctl2`/TLU decode unless a reserved response tag and a pre-core
+  CPX demux were added.  Adding that arbiter/mux on the critical PCX
+  path would also perturb the R47 board timing baseline.
+* Sharing option B (mux the walker request into `t1_iob`'s hold/dispatch
+  queues) requires a sixth virtual requester/tag, CPX priority and tag
+  demux in the IOB responder, and extra state in the board's already
+  large SoC (seed2 board report: 90,482/138,240 LUT4, 33,210/138,240
+  DFF, 123/340 BSRAM).  For one TTE read per hardware walk, the added
+  timing/area risk to the board candidate is not justified; the existing
+  `status_hit`/atomic-pair invariants in `t1_iob.v` would also need new
+  assertions for the extra request source.
+* Sharing option C (keep the dedicated requester/target but factor a
+  small reusable request/response queue primitive for future walkers) is
+  the low-risk path.  If concurrency is added later, the shared layer
+  should be an N-entry TSB request FIFO + tagged CPX response demux in
+  front of `t1_tsb_l2_target`, not a merge into the core's credit/
+  ordering-sensitive PCX/CPX path.
+* Multi-walker findings.  There is one global walker FSM (`ustate` in
+  `t1_tsb_tlu_unit.v`) and one single-outstanding
+  `t1_tsb_pcx_requester`/`t1_tsb_l2_target` pair (one 512-bit line
+  buffer and one ECC state).  Per-thread pending/owner/counter status
+  already exists, and C1 verifies the trap-retry service contract, but a
+  concurrent hardware walker per thread (or D/I split) would need:
+  1. per-in-flight request/response transaction IDs (the current PCX
+     `PCX_P`/`PCX_BF` fields and the fixed `t1_sctag_arb` FBID-1 source
+     pipeline carry no per-request tag), 2. per-entry 512-bit line
+     buffers/ECC state in the target (N copies), 3. an arbiter for the
+     single DTLB/ITLB fill port and a shared policy for descriptor
+     epochs/cancel, and 4. a PCX/CPX request queue plus response mux.
+  Because L2/DRAM service is four beats per 64B probe and the IOB always
+  wins sctag arbitration, multiple walkers would mostly overlap latency,
+  not bandwidth; the software trap/retry path already serializes misses
+  and the single walker passes the 4-thread SMP diagnostic.
+* Decision: keep the single global walker and the dedicated
+  single-outstanding real-PCX/CPX requester/target for the R45 board
+  candidate and R47 functional baseline.  Revisit multi-walker only
+  after trap-suppression/auto-retry and board timing margin needs are
+  established; use option C with explicit transaction tags and per-entry
+  buffers rather than sharing the core PCX queue.
+
 ## Honest limits / next steps
 
 * First integration is single-outstanding and preserves the software trap
@@ -367,7 +429,10 @@ the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
   walk completions; hardware/OS-independent hard fairness is not claimed
   and trap suppression/auto-retry is explicitly deferred, keeping the
   software trap handler authoritative); C2 shared core PCX/CPX queue/mux
-  remains open.
+  and multi-walker design evaluation is complete (see the C2 section
+  above: retain the dedicated real-PCX/CPX single-outstanding transport
+  and one global walker for this round; option C tagged shared queue is
+  the future multi-walker path).
 * Board FPGA configuration defaults `TSB_HW_EN=0`.  The previous R47
   default-seed placed-routed outlier was 15.13 MHz at the 25 MHz
   constraint, but the controlled P0 attribution/sweep (same tool/

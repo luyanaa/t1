@@ -126,7 +126,9 @@ ASIC_DIR := $(ROOT)/port/asic
 	tsb-walker-unit tsb-walker-formal tsb-tlu-bridge-unit tsb-tlu-bridge-formal \
 	tsb-pcx-unit tsb-tlu-unit-unit tsb-ps1-ecc-unit \
 	tsb-tlb-fill-unit tsb-tlb-fill-fpga-unit \
-	l2-geometry-audit l2-16way-unit l2-16way-core-build l2-16way-diag vis2-unit \
+	l2-geometry-audit l2-16way-unit l2-16way-core-build l2-16way-diag \
+	l2-16way-soc-flist l2-16way-soc-synth l2-16way-soc-pnr \
+	l2-16way-soc-timing-signoff l2-16way-l2-synth vis2-unit \
 	vis2-diag vis2-diag-target \
 	uart-cdc-unit axi-ecc-policy-unit frf-audit \
 	frf-full-unit frf-post-synth-unit \
@@ -2548,6 +2550,144 @@ l2-16way-diag: $(L2T16_ENV_VVP) \
 	@grep -q "SCB SUMMARY write-backs=17 words-checked=17 data-mismatch=0 mem-mismatch=0 overflow=0" $(L2T16_INC)/mem_evict17_rt.log || \
 		{ tail -30 $(L2T16_INC)/mem_evict17_rt.log; echo "L2-16WAY DIAG FAIL (roundtrip write-back/check census)"; exit 1; }
 	@echo "L2-16WAY DIAG PASS: capacity write-backs=1, round-trip 17/17 words checked"
+
+# ---------------------------------------------------------------
+# D3 target 16-way board-SoC synth/PnR flow (target header first).
+# This target lane is kept separate from the default R45/R47 board
+# build tree.  Note: the current t1_soc_fpga_top board wrapper contains
+# t1_cmp (sparc core) + t1_iob/t1_axi_mem and does NOT instantiate
+# iop/sctag/scdata; target-header inclusion proves the synthesis flow
+# and yields a comparable board netlist, while actual 16-way L2
+# placement/timing still requires a full-iop harness (honest gap).
+# ---------------------------------------------------------------
+L2T16_SOC_BUILD := $(BUILD)/l2_16way/soc_fpga
+L2T16_SOC_YS    := $(L2T16_SOC_BUILD)/soc_fpga.ys
+L2T16_SOC_JSON  := $(L2T16_SOC_BUILD)/soc_fpga.json
+L2T16_SOC_PNR   := $(L2T16_SOC_BUILD)/soc_fpga.pnr.json
+L2T16_SOC_REPORT := $(L2T16_SOC_BUILD)/soc_fpga.report.json
+L2T16_SOC_SEED  ?= 2
+L2T16_SOC_PNR_FLAGS ?= $(SOC_FPGA_PNR_FLAGS)
+
+$(L2T16_SOC_YS): $(ROOT)/port/scripts/gen_fpga_ys.py \
+		$(ROOT)/port/scripts/adff_sync.v \
+		$(ROOT)/port/scripts/flist_common.py \
+		$(L2T16_HEADER) $(SOC_FPGA_SRCS) \
+		$(wildcard $(ROOT)/design/sys/iop/sparc/xst/sparc.flist) \
+		$(wildcard $(ROOT)/port/fpga/mem/t1mem_*_core_fpga.v)
+	@mkdir -p $(L2T16_SOC_BUILD)
+	$(PYTHON) $(ROOT)/port/scripts/gen_fpga_ys.py \
+		--root $(ROOT) \
+		--top t1_soc_fpga_top \
+		--synth $(FPGA_TARGET) \
+		--family gw5a \
+		--nowidelut \
+		--sync-reset \
+		--prepend-incdir $(L2T16_INC) \
+		--json $(L2T16_SOC_JSON) \
+		--extra design/sys/iop/common/rtl/t1_reset_ctl.v \
+		$(foreach f,$(SOC_SRCS),--extra $(f)) \
+		--extra port/fpga/t1_soc_fpga_top.v \
+		$(foreach d,$(SOC_FPGA_CONFIG_NAMES),--define $(d)) \
+		-o $(L2T16_SOC_YS)
+
+l2-16way-soc-flist: $(L2T16_SOC_YS)
+	@grep -q '^`define L2_WAYS 16' $(L2T16_HEADER) || \
+		{ echo "L2T16 SOC FLIST FAIL: target header missing L2_WAYS=16"; exit 1; }
+	@grep -q -- "-I$(L2T16_INC)" $(L2T16_SOC_YS) || \
+		{ echo "L2T16 SOC FLIST FAIL: target include dir missing from Yosys script"; exit 1; }
+	@echo "L2T16 SOC FLIST PASS ($(L2T16_SOC_YS); target include dir first)"
+
+$(L2T16_SOC_JSON): $(L2T16_SOC_YS)
+	cd $(ROOT) && $(FPGA_YOSYS) -q -l $(L2T16_SOC_BUILD)/synth.log \
+		-s $(L2T16_SOC_YS)
+	@test -s $(L2T16_SOC_JSON) || \
+		{ tail -60 $(L2T16_SOC_BUILD)/synth.log; echo "L2T16 SOC SYNTH FAIL: no JSON"; exit 1; }
+	@grep -q "=== t1_soc_fpga_top ===" $(L2T16_SOC_BUILD)/synth.log || \
+		{ tail -60 $(L2T16_SOC_BUILD)/synth.log; echo "L2T16 SOC SYNTH FAIL: top stat missing"; exit 1; }
+	@echo "L2T16 SOC SYNTH PASS (target header flow -> $(L2T16_SOC_JSON))"
+
+l2-16way-soc-synth: l2-16way-soc-flist $(L2T16_SOC_JSON)
+
+$(L2T16_SOC_PNR): $(L2T16_SOC_JSON) $(SOC_FPGA_CST) $(SOC_FPGA_SDC)
+	cd $(ROOT) && $(NEXTPNR) \
+		--device $(FPGA_DEVICE) \
+		--vopt family=$(FPGA_FAMILY) \
+		--vopt disable_gp_clock_routing \
+		--json $(L2T16_SOC_JSON) \
+		--vopt cst=$(SOC_FPGA_CST) \
+		--sdc $(SOC_FPGA_SDC) \
+		--write $(L2T16_SOC_PNR) \
+		--log $(L2T16_SOC_BUILD)/pnr.log \
+		--threads $(JOBS) $(L2T16_SOC_PNR_FLAGS) \
+		--seed $(L2T16_SOC_SEED) \
+		--report $(L2T16_SOC_REPORT)
+	@test -s $(L2T16_SOC_PNR) || { tail -60 $(L2T16_SOC_BUILD)/pnr.log; exit 1; }
+	@echo "L2T16 SOC PNR ARTIFACT PASS ($(L2T16_SOC_PNR) seed=$(L2T16_SOC_SEED)); run l2-16way-soc-timing-signoff for timing signoff"
+
+l2-16way-soc-pnr: $(L2T16_SOC_PNR)
+
+l2-16way-soc-timing-signoff: $(L2T16_SOC_PNR)
+	$(PYTHON) $(ROOT)/port/scripts/soc_timing_signoff.py \
+		$(L2T16_SOC_REPORT)
+
+# ---------------------------------------------------------------
+# D3 target 16-way L2 synthesis gate (target header first).
+# The board SoC top (t1_soc_fpga_top) deliberately does not include
+# sctag/scdata/L2 arrays: one 16-way scdata bank alone synthesizes to
+# 144 DPX9B vs 108 for 12-way, and four banks plus tags cannot fit the
+# board's 340 BSRAMs alongside the core.  These block tops therefore
+# prove target 16-way L2 RTL synthesizes to Gowin cells with the target
+# geometry header active; board-level PnR timing remains the separate
+# l2-16way-soc-* flow above (same board netlist scope as baseline).
+# ---------------------------------------------------------------
+L2T16_L2_BUILD       := $(BUILD)/l2_16way/l2_synth
+L2T16_L2_FLIST       := $(ROOT)/port/fpga/l2_target_synth.flist
+L2T16_L2_SCDATA_YS   := $(L2T16_L2_BUILD)/scdata_subbank.ys
+L2T16_L2_SCDATA_JSON := $(L2T16_L2_BUILD)/scdata_subbank.json
+L2T16_L2_SCTAG_YS    := $(L2T16_L2_BUILD)/sctag.ys
+L2T16_L2_SCTAG_JSON  := $(L2T16_L2_BUILD)/sctag.json
+L2T16_L2_SRCS        := $(addprefix $(ROOT)/,$(shell cat $(L2T16_L2_FLIST)))
+
+$(L2T16_L2_SCDATA_YS): $(ROOT)/port/scripts/gen_fpga_ys.py \
+		$(ROOT)/port/scripts/flist_common.py $(L2T16_HEADER) \
+		$(L2T16_L2_FLIST) $(L2T16_L2_SRCS)
+	@mkdir -p $(L2T16_L2_BUILD)
+	$(PYTHON) $(ROOT)/port/scripts/gen_fpga_ys.py \
+		--root $(ROOT) --flist $(L2T16_L2_FLIST) \
+		--top scdata_subbank --synth gowin --family gw5a --nowidelut \
+		--prepend-incdir $(L2T16_INC) --json $(L2T16_L2_SCDATA_JSON) \
+		-o $@
+
+$(L2T16_L2_SCTAG_YS): $(ROOT)/port/scripts/gen_fpga_ys.py \
+		$(ROOT)/port/scripts/flist_common.py $(L2T16_HEADER) \
+		$(L2T16_L2_FLIST) $(L2T16_L2_SRCS)
+	@mkdir -p $(L2T16_L2_BUILD)
+	$(PYTHON) $(ROOT)/port/scripts/gen_fpga_ys.py \
+		--root $(ROOT) --flist $(L2T16_L2_FLIST) \
+		--top sctag --synth gowin --family gw5a --nowidelut \
+		--prepend-incdir $(L2T16_INC) --json $(L2T16_L2_SCTAG_JSON) \
+		-o $@
+
+$(L2T16_L2_SCDATA_JSON): $(L2T16_L2_SCDATA_YS)
+	cd $(ROOT) && $(FPGA_YOSYS) -q -l $(L2T16_L2_BUILD)/scdata_subbank.log \
+		-s $(L2T16_L2_SCDATA_YS)
+
+$(L2T16_L2_SCTAG_JSON): $(L2T16_L2_SCTAG_YS)
+	cd $(ROOT) && $(FPGA_YOSYS) -q -l $(L2T16_L2_BUILD)/sctag.log \
+		-s $(L2T16_L2_SCTAG_YS)
+
+l2-16way-l2-synth: $(L2T16_L2_SCDATA_JSON) $(L2T16_L2_SCTAG_JSON)
+	@test -s $(L2T16_L2_SCDATA_JSON) || \
+		{ tail -60 $(L2T16_L2_BUILD)/scdata_subbank.log; echo "L2T16 L2 SYNTH FAIL: no scdata JSON"; exit 1; }
+	@test -s $(L2T16_L2_SCTAG_JSON) || \
+		{ tail -60 $(L2T16_L2_BUILD)/sctag.log; echo "L2T16 L2 SYNTH FAIL: no sctag JSON"; exit 1; }
+	@grep -q "=== scdata_subbank ===" $(L2T16_L2_BUILD)/scdata_subbank.log || \
+		{ tail -60 $(L2T16_L2_BUILD)/scdata_subbank.log; echo "L2T16 L2 SYNTH FAIL: scdata top stat missing"; exit 1; }
+	@grep -q "=== sctag ===" $(L2T16_L2_BUILD)/sctag.log || \
+		{ tail -60 $(L2T16_L2_BUILD)/sctag.log; echo "L2T16 L2 SYNTH FAIL: sctag top stat missing"; exit 1; }
+	@grep -q "data_array_3" $(L2T16_L2_SCDATA_JSON) || \
+		{ echo "L2T16 L2 SYNTH FAIL: target scdata 4th slice missing"; exit 1; }
+	@echo "L2T16 L2 SYNTH PASS (target 16-way scdata_subbank + sctag Gowin synthesis)"
 
 # Unit check of the functional DIMM (dimm_mem.v): DDR-command-path
 # write + read-back against the local array.

@@ -34,6 +34,9 @@ def main():
                     help="preprocessor define (repeatable)")
     ap.add_argument("--incdir", action="append", default=None,
                     help="include directory (repeatable)")
+    ap.add_argument("--prepend-incdir", action="append", default=[],
+                    help="include directory prepended ahead of the default "
+                         "or --incdir list (repeatable; target override)")
     ap.add_argument("--top", required=True)
     ap.add_argument("--synth", choices=("gowin", "ecp5", "none"),
                     default="gowin")
@@ -93,6 +96,7 @@ def main():
             if extra not in defines:
                 defines.append(extra)
     incdirs = args.incdir if args.incdir is not None else list(DEFAULT_INCDIRS)
+    incdirs = list(args.prepend_incdir) + incdirs
 
     os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
     with open(args.output, "w", encoding="utf-8") as out:

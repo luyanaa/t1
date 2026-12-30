@@ -8550,6 +8550,88 @@ baselines unchanged; default geometry still 12-way):
   is not exercised yet.  Board candidate remains R45 (12-way); do not
   switch default geometry until target timing/board closure.
 
+=== ROUND 56: D3 closure target synth/PnR flow + C2 evaluation ===
+D3 closure lanes and C2 architectural evaluation (no default-image RTL
+change; R45 board candidate / R47 functional baselines unchanged):
+- C2 evaluation (`port/TSB_WALKER.md` "C2 evaluation: shared PCX/CPX
+  queue/mux and multi-walker"): decision is to keep the single global
+  walker and the dedicated single-outstanding real-PCX/CPX transport
+  (FBID 1 via `t1_sctag_arb`) for R45/R47.  TTE probes are not merged
+  into the core's 5-lane credit/ordering-sensitive PCX queues or
+  `t1_iob`'s hold/dispatch FIFO.  Future multi-walker concurrency path
+  is option C: dedicated transport with a tagged shared TSB request
+  FIFO, per-entry 512-bit line/ECC buffers, tagged CPX demux, and TLB
+  fill arbitration.  No RTL change in this pass.
+- D3 target board synth/PnR flow: `gen_fpga_ys.py --prepend-incdir`
+  prepends the target 16-way include dir before all default incdirs;
+  Makefile lanes `l2-16way-soc-flist/-soc-synth/-soc-pnr/
+  -soc-timing-signoff` are repeatable.  Generated target `soc_fpga.ys`
+  diff vs baseline is exactly the prepended incdir and output JSON path.
+  * `make -C port l2-16way-soc-synth` PASS (Yosys 760.82 s, 2.97 GB
+    peak): `L2T16 SOC SYNTH PASS`; netlist
+    `port/build/sparc-smt4-fpu1/l2_16way/soc_fpga/soc_fpga.json`
+    SHA-256 64e13a8de2942d0d2455156b40081a756afd4b3ceb040e9b86695b0a4a26a50d.
+  * Scope boundary (documented in `port/L2_GEOMETRY_PLAN.md` stage D3
+    closure): the board top does not instantiate `iop`/`sctag`/`scdata`/
+    L2 arrays, so the target header changes nothing in the board
+    netlist; the netlist hash differs from the R47-era baseline JSON
+    (0dcdc73c...) only because core RTL has evolved since.  Board PnR
+    signoff therefore signs off the same board-top scope as R45/R47,
+    not a 16-way L2.
+- Target 16-way L2 block-level synthesis: `make -C port
+  l2-16way-l2-synth` PASS (`/tmp/opencode/D3_l2_synth.log`):
+  * `scdata_subbank` (target header first): Yosys 21.31 s, 12,912
+    cells, 144 DPX9B (baseline 12-way: 108 DPX9B, the expected 4-vs-3
+    data-slice BRAM growth); JSON SHA-256
+    7d084153c04edd6368d486a91726e7a4dfec5606254ab9cf731878e2ff237f6b.
+  * full `sctag` (target header first): Yosys 698.72 s, 3.9 GB peak,
+    256,421 cells, 32 DPX9B + 1,314 RAM16SDP4 + 116,096 LUT4; JSON
+    SHA-256 665df1dbacfd20cc62fe58c1bb4e30b0984f707a1d4d4a008e2d751eef78ec97.
+  * This proves target 16-way elaboration and Gowin cell mapping of the
+    real L2 RTL; it is block-level synthesis only, not placed/routed
+    timing.
+- Target seed-pinned board PnR + true timing signoff:
+  * `make -C port l2-16way-soc-pnr L2T16_SOC_SEED=2` PASS
+    (`/tmp/opencode/D3_target_soc_pnr.log`): nextpnr `Program finished
+    normally`, `HeAP Placer Time: 360.29s`, `Max frequency for clock
+    'core_clk': 27.11 MHz (PASS at 25.00 MHz)`, `clk_IBUF_I_O: 1044.93
+    MHz (PASS at 50.00 MHz)`; artifacts `soc_fpga.pnr.json` (196 MB),
+    `soc_fpga.report.json`, `pnr.log`.
+  * `python3 port/scripts/soc_timing_signoff.py
+    port/build/sparc-smt4-fpu1/l2_16way/soc_fpga/soc_fpga.report.json`
+    exit 0: `SOC TIMING SIGNOFF PASS`, `core_clk` constraint 25.000 MHz
+    achieved 27.112 MHz (margin +2.112 MHz), `clk_IBUF_I_O` 50.000 ->
+    1044.932 MHz (PASS).  `core_clk` critical path: negedge -> posedge,
+    total 18.442 ns = logic 1.493 ns + routing 16.684 ns + clk-to-q
+    0.231 ns + setup 0.034 ns, from `soc.u_cmp.sparc0.exu.irf.core.
+    u_wr2_idx_neg.g_ff[6]` to `...locals_w.0.2` (register-file write
+    index decode; the same endpoint family as the R47 baseline).
+  * Utilization (target board top): LUT4 90368/138240, DFF
+    33210/138240, BSRAM 123/340, RAM16SDP4 223/17280, IOB 16/324.
+  * Honest comparison: the R47-era baseline netlist signed off at
+    36.067 MHz (`/tmp/opencode/p0_r47_seed2/`) while this newer netlist
+    signs off at 27.112 MHz.  The board top contains no L2 at all, so
+    this delta is core-RTL evolution (register file / LSU decode paths),
+    not an L2-geometry effect; no L2-inclusive Fmax is claimed.
+- Build hygiene fix: `port/scripts/gen_l2_geometry.py` now rewrites the
+  geometry header only when its content changes (mtime-stable).  Without
+  this, a no-op header regeneration (`make l2-16way-unit`) invalidated
+  the target Yosys script and forced a full synth+PnR rebuild of the
+  same netlist; evidence: `python3 port/scripts/gen_l2_geometry.py
+  --preset target -o <build>/t1_l2_geometry.vh` -> `unchanged ...` and
+  the header mtime stayed at 20:51:09.  The committed baseline header
+  still passes `--check`
+  (`L2 GEOMETRY HEADER PASS`, `design/sys/iop/include/t1_l2_geometry.vh`
+  SHA-256 bfbc7a1b4dab8513eec3897cab3b985340864fd9de5b05b5bd1ec3970efdc783).
+- Focused gates after doc/script edits: `make -C port l2-geometry-audit
+  l2-16way-unit` PASS (`/tmp/opencode/D3_units.log`), `git diff --check`
+  clean.
+- Honest limits: target board PnR is board-top-only signoff (no L2 in
+  the netlist); a true L2-inclusive 16-way timing lane needs a future
+  larger-device or reduced-configuration L2 harness; target high-way
+  VUAD/MBIST diagnostic readback remains open.  Board candidate remains
+  R45 (12-way), functional baseline R47.
+
 === ROUND 55: G1b VIS2.0 subset guarded core integration + pipeline/retire/illegal-VIS2 diagnostics ===
 G lane G1b integration (all RTL behind `ifdef T1_VIS2_SUBSET`; default
 R45 board candidate / R47 functional baselines remain unchanged):

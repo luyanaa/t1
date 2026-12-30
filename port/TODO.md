@@ -1363,8 +1363,20 @@ M. Post-P0/P1 enhancement phase (round 49 start):
          authoritative; OS-independent hard fairness is not claimed, and
          trap suppression/hardware auto-retry is explicitly deferred
          (not added here) because it changes trap architecture.
-       * [ ] C2 shared core PCX/CPX request/response queue mux and
-         multi-walker evaluation (single global walker remains for now).
+       * [x] C2 shared core PCX/CPX request/response queue mux and
+         multi-walker evaluation (single global walker remains for now;
+         `port/TSB_WALKER.md` "C2 evaluation" section): TTE probes stay
+         on the dedicated real-PCX LOAD / CPX RET_LOAD single-outstanding
+         requester+target (FBID 1 via `t1_sctag_arb`; real PCX/CPX packet
+         formats and shared sctag channel) rather than merging into the
+         core 5-lane credit-sensitive PCX queues or `t1_iob`'s hold/
+         dispatch FIFO (avoids grant/CPX decode collisions and board
+         timing/area risk).  Multi-walker evaluation: future concurrency
+         needs a shared N-entry TSB request FIFO, tagged CPX response
+         mux, per-outstanding 512-bit line/ECC buffers, and a TLB fill
+         arbiter; option C (dedicated transport with tagged shared queue)
+         is the low-risk path, while per-thread trap retry + C1 pending
+         contract remains authoritative.  No RTL change in this pass.
    - L2 12-way / 3 MiB -> 16-way / 4 MiB structural design (D) started:
        * [x] D0 geometry manifest + audit + design note:
          `port/l2_geometry.json`, `port/scripts/l2_geometry_audit.py`
@@ -1454,12 +1466,26 @@ M. Post-P0/P1 enhancement phase (round 49 start):
          `run_autodiff.sh` PASS, `soc-lint` PASS, `soc-tsb-core` 30911
          and `soc-tsb-hw` 7412 cycles PASS, `soc-sim` 8736 cycles PASS,
          `axi-l2mem-unit`/`axi-stress-unit` PASS.
-       * [ ] D3 closure remaining (do not switch default board geometry
-         yet): target `soc-pnr`/timing signoff under P0 seed-pinned
-         methodology, target `soc-synth`, target high-way VUAD/MBIST
-         diagnostic readback (`diag_rd_*` still 12 columns), and board
-         candidate decision keeping R45 candidate / R47 functional
-         baselines unchanged.
+       * [x] D3 closure synthesis/PnR flow pass (do not switch default
+         board geometry yet): repeatable target lanes
+         `l2-16way-soc-flist`/`l2-16way-soc-synth`/`l2-16way-soc-pnr`/
+         `l2-16way-soc-timing-signoff` use `gen_fpga_ys.py
+         --prepend-incdir` (target header first; generated script diff
+         vs baseline = include dir + JSON path only).  Scope boundary,
+         documented in `port/L2_GEOMETRY_PLAN.md`: the board top does
+         not instantiate `iop`/`sctag`/`scdata`/L2 arrays at all, so
+         target board PnR is signoff of the same board-top scope as
+         R45/R47, not of a 16-way L2; a true L2-inclusive timing lane
+         needs a larger-device/reduced-config L2 harness and is not
+         claimed.  Target 16-way L2 block synthesis IS proven by
+         `make -C port l2-16way-l2-synth` PASS: `scdata_subbank` 144
+         DPX9B (baseline 108) in 21.31 s, full `sctag` 256,421 cells /
+         32 DPX9B / 1,314 RAM16SDP4 in 698.72 s.  Target seed-pinned
+         board PnR evidence is in `port/DIAG_STATUS.md` round 56.
+         Still open: target high-way VUAD/MBIST diagnostic readback
+         (`diag_rd_*` still 12 columns), L2-inclusive timing harness,
+         and board candidate decision keeping R45 candidate / R47
+         functional baselines unchanged.
    - VIS 2.0 subset independent lane (G) started:
        * [x] G0 standalone integer helper `port/rtl/t1_vis2_int.v`:
          EDGE8/16/32 (+N/L/LN) masks/CC, ARRAY8/16/32, BMASK

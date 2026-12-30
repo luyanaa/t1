@@ -231,12 +231,51 @@ parameterization work, so the 12-way golden baseline cannot drift silently.
      `soc-tsb-core` 30911 cycles, `soc-tsb-hw` 7412 cycles, `soc-sim`
      8736 cycles PASS; baseline full-chip `mem_evict17` capacity
      `write-backs=5` and `mem_evict` `write-backs=16` PASS.
-6. **Stage D3 closure (remaining)**: target timing/PnR signoff (`soc-pnr`/
-   timing methodology), possible target `soc-synth`, and board candidate
+6. **Stage D3 closure (synthesis/PnR flow pass done; L2-inclusive board
+   timing remains an explicit scope boundary)**: target timing/PnR signoff
+   (`soc-pnr`/timing methodology), target `soc-synth`, and board candidate
    decision.  Do not change the default board geometry until the 12-way
    R45 baseline remains reproducible.  Honest gap: target high-way VUAD
    diagnostic readback (`diag_rd_*`) still exposes the legacy 12 columns;
    MBIST full-chip 16-way data-readback is not exercised yet.
+
+   D3 closure evidence and scope boundary (this pass):
+   * `make -C port l2-16way-soc-flist` / `l2-16way-soc-synth` /
+     `l2-16way-soc-pnr` / `l2-16way-soc-timing-signoff` are repeatable
+     Makefile lanes.  `gen_fpga_ys.py --prepend-incdir` puts the target
+     16-way header first on the include path; the generated target
+     `soc_fpga.ys` diff vs baseline is exactly the prepended include dir
+     and the output JSON path (no source or constraint change).
+   * **Board-top scope boundary**: `t1_soc_fpga_top`/`t1_soc_top`
+     instantiate `t1_cmp` (`sparc` core) + `t1_iob` + `t1_axi_mem`; they
+     do **not** instantiate `iop`, `sctag`, `scdata`, or the L2 SRAM
+     arrays (the board's 340 BSRAMs cannot hold a 4 MiB L2: one 16-way
+     `scdata_subbank` alone needs 144 DPX9B and there are 4 banks plus
+     tags).  Therefore the target-header board netlist contains **no L2
+     geometry at all**, and `l2-16way-soc-*` signoff is signoff of the
+     same board-top scope as R45/R47, not of a 16-way L2.  Any netlist
+     hash difference vs the baseline JSON reflects core RTL evolution
+     since the baseline image was built, not the L2 header.  True
+     L2-inclusive 16-way timing requires a future larger-device or
+     reduced-configuration L2 harness; it is not claimed here.
+   * Target 16-way L2 block-level Gowin synthesis IS proven by
+     `make -C port l2-16way-l2-synth` (PASS): with the target header
+     first on the include path, `scdata_subbank` synthesizes in 21.31 s
+     to 12,912 cells including **144 DPX9B** (vs 108 for the 12-way
+     baseline, the expected 4-vs-3 data-slice growth) and full `sctag`
+     synthesizes in 698.72 s (3.9 GB peak) to 256,421 cells including
+     32 DPX9B + 1,314 RAM16SDP4 + 116,096 LUT4.  This proves target
+     elaboration, target 4-slice/8-subbank structure, and Gowin cell
+     mapping of the 16-way L2 RTL; it is not placed/routed timing.
+   * Target seed-pinned board PnR + true timing signoff: `make -C port
+     l2-16way-soc-pnr L2T16_SOC_SEED=2` PASS (nextpnr `Program finished
+     normally`, placer 360.29 s) and `python3 port/scripts/
+     soc_timing_signoff.py .../soc_fpga.report.json` exit 0 =
+     `SOC TIMING SIGNOFF PASS`: `core_clk` 25.000 MHz constraint vs
+     27.112 MHz achieved (+2.112 MHz), `clk_IBUF_I_O` 1044.932 MHz vs
+     50 MHz.  `soc-pnr` artifact generation stays separate from true
+     signoff per the P0 methodology.  Full evidence (commands, hashes,
+     utilization, critical path) in `port/DIAG_STATUS.md` round 56.
 
 ## 5. Risks / open questions
 

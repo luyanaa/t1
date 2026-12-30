@@ -115,6 +115,18 @@ def main():
         return 0
     out = os.path.abspath(out)
     os.makedirs(os.path.dirname(out), exist_ok=True)
+    try:
+        with open(out) as f:
+            old = f.read()
+    except OSError:
+        old = None
+    if old == text:
+        # Content is unchanged: keep the existing mtime so that a no-op
+        # regeneration does not invalidate downstream build artifacts
+        # (Yosys scripts, netlists, PnR results) that already depend on
+        # this header.
+        print("unchanged %s (%s preset)" % (out, args.preset))
+        return 0
     with open(out, "w") as f:
         f.write(text)
     print("wrote %s (%s preset)" % (out, args.preset))
