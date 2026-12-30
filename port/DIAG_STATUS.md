@@ -7835,3 +7835,62 @@ HONEST LIMITS / UNCHANGED NEXT-ROUND ROUTES:
    - `make -C port soc-bitstream` -> exit 0
      (`/tmp/opencode/r45c_soc_bitstream.log`): `t1_soc.fs` = 40,459,957
      bytes (gowin_pack GW5AST-138C).
+
+
+=== ROUND 45-46: TSB review follow-up and R46/P1 MMU epoch/replacement integration ===
+R46/P1 changes (on top of R45 P0 commit dd701e8/ace6747):
+1. Per-thread demap/context-change cancellation (`port/rtl/t1_tsb_tlu_unit.v`)
+   - Added eight 8-bit per-thread/per-side MMU epochs (`epoch_d/epoch_i`).
+     Primary/secondary context register writes (`lsu_pctxt_wr_thrd`,
+     `lsu_sctxt_wr_thrd` exported from `lsu.v`) bump both sides for that
+     thread; descriptor MRA writes bump only the affected thread/side;
+     D/I demap, invalidate-all and software TLB events bump all threads on
+     that side.
+   - A miss captures its owner epoch; epoch mismatch or a same-cycle event
+     aborts in U_DESC before any memory request, latches cancel in U_RESP
+     and drains the accepted response without filling, and combinationally
+     suppresses `fill_vld` in U_FILL (including same-cycle `fill_ready`).
+     Canceled walks set `last_fallback`, increment fallback count, and expose
+     status bit 5 `last_cancel`; recovery walks work normally.
+2. T1 replacement/duplicate/concurrency semantics (`t1mem_tlb_core.v`,
+   `port/fpga/mem/t1mem_tlb_core_fpga.v`, `bw_r_tlb.v`, `lsu.v`,
+   `sparc_ifu.v`, `sparc.v`)
+   - Removed the fixed rotating indexed fill slot (`fill_slot_r = 0x3f`) and
+     the LSU/IFU tag/data hold muxes.  Added a dedicated atomic
+     `hw_fill_vld/va/tte_tag/tte_data` sideband to the TLB core.  Victim
+     selection inside each TLB core uses T1 semantics:
+     `used_fill = (used | locked) & valid`, lowest unused entry priority,
+     all-used fallback to the T1 encoder's last entry, independent D/I state,
+     and the same rules under the FPGA `FPGA_SYN_16TLB` 16-entry trim.
+   - Hardware fill performs page-size/context/real/PID-aware overlap
+     auto-demap; an overlapping valid entry is updated in place (duplicate
+     suppression), other overlaps are invalidated, and no multi-hit entry is
+     created.  Software write/demap wins over hardware fill; scan hold,
+     tri-state disable and software invalidation gate `fill_ready`.  A
+     concurrent CAM lookup observes pre-fill old data/hit (the existing
+     collision contract) and the fill is visible to the next lookup.
+   - `tsb_status` word 0 layout is preserved (bits 4:0 hit/fallback/side/
+     desc_ok/busy; bits 7:5 now 2'b00 + `last_cancel` bit5; global 8-bit
+     counters unchanged), so existing `soc-tsb-hw` checks remain valid.
+3. Verification evidence (R46/P1):
+   - `make -C port tsb-walker-unit tsb-tlu-bridge-unit tsb-pcx-unit
+     tsb-tlu-unit-unit tsb-ps1-ecc-unit tsb-tlb-fill-unit
+     tsb-tlb-fill-fpga-unit` -> exit 0 (`/tmp/opencode/r46_tsb_units_all.log`):
+     all seven PASS.  New `tb_tsb_tlb_fill.v` passes both behavioral
+     64-entry and FPGA 16-entry (`FPGA_SYN_16TLB`) builds, covering T1
+     replacement order, all-used fallback, locked survival, used sweep,
+     separate D/I, duplicate/overlap in-place update, software priority and
+     concurrent CAM lookup old-data behavior.
+   - `bash port/fpga/mem/run_autodiff.sh tlb` -> PASS (7 expected diffs,
+     0 unexpected; `/tmp/opencode/r46_tlb_autodiff.log`).
+   - `make -C port soc-tsb-hw` (default SMT4, real core) -> PASS
+     (`/tmp/opencode/r46_soc_tsb_hw.log`): status cycle 7313/trap total
+     7414 with dumps `3000=0x01000112`, `3008=0x02010114`, `3010=2`,
+     `3018=1`; hardware DTLB fill still hits on retry and fallback still
+     software-fills.
+   - `make -C port soc-sim` (TSB_HW_EN=0) -> PASS
+     (`/tmp/opencode/r46_soc_sim.log`: status cycle 8715, `SOC PASS`), so
+     the default board path is functionally unchanged.
+   - Remaining R47/P1 items: per-thread completion/ownership status MMIO,
+     real core-level ITLB/PS1-only/nonzero-context/permission/large-page/
+     unsupported-size/SMP tests.

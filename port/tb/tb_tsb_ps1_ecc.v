@@ -56,7 +56,7 @@ module tb_tsb_ps1_ecc;
 
    // Fill/status
    wire        dtlb_fill_vld, itlb_fill_vld;
-   wire [5:0]  dtlb_fill_idx, itlb_fill_idx;
+   wire [47:13] dtlb_fill_va, itlb_fill_va;
    wire [58:0] dtlb_fill_tag, itlb_fill_tag;
    wire [42:0] dtlb_fill_data, itlb_fill_data;
    reg         dtlb_fill_ready = 1'b0, itlb_fill_ready = 1'b0;
@@ -69,6 +69,8 @@ module tb_tsb_ps1_ecc;
       .mra_cfg_we(mra_cfg_we),
       .mra_ps0_data(mra_ps0_data), .mra_ps1_data(mra_ps1_data),
       .mra_cfg_data(mra_cfg_data),
+      .mmu_pctxt_wr(4'd0), .mmu_sctxt_wr(4'd0),
+      .dtlb_mmu_evt(1'b0), .itlb_mmu_evt(1'b0),
       .dmmu_miss_g(dmmu_miss_g), .dmmu_va_g(dmmu_va_g),
       .dmmu_ctxt_m(dmmu_ctxt_m), .dmmu_real_g(dmmu_real_g),
       .dmmu_tid_g(dmmu_tid_g),
@@ -78,10 +80,10 @@ module tb_tsb_ps1_ecc;
       .immu_real_m(1'b0), .immu_tid_m(2'd0),
       .mem_req(mem_req), .mem_gnt(mem_gnt), .mem_addr16(mem_addr16),
       .mem_rvalid(mem_rvalid), .mem_tag(mem_tag), .mem_data(mem_data),
-      .dtlb_fill_vld(dtlb_fill_vld), .dtlb_fill_idx(dtlb_fill_idx),
+      .dtlb_fill_vld(dtlb_fill_vld), .dtlb_fill_va(dtlb_fill_va),
       .dtlb_fill_tag(dtlb_fill_tag), .dtlb_fill_data(dtlb_fill_data),
       .dtlb_fill_ready(dtlb_fill_ready),
-      .itlb_fill_vld(itlb_fill_vld), .itlb_fill_idx(itlb_fill_idx),
+      .itlb_fill_vld(itlb_fill_vld), .itlb_fill_va(itlb_fill_va),
       .itlb_fill_tag(itlb_fill_tag), .itlb_fill_data(itlb_fill_data),
       .itlb_fill_ready(itlb_fill_ready),
       .tsb_status(tsb_status)
@@ -325,7 +327,6 @@ module tb_tsb_ps1_ecc;
       while (!dtlb_fill_vld && t < 300) begin @(posedge clk); t = t + 1; end
       if (!dtlb_fill_vld) fail("dtlb_fill_vld timeout after ps1 hit");
       if (itlb_fill_vld) fail("itlb_fill_vld wrongly asserted");
-      if (dtlb_fill_idx !== 6'h3f) fail("unexpected first fill index");
       if (dtlb_fill_tag !== exp_tag) fail("fill tag mismatch");
       if (dtlb_fill_data !== exp_data) fail("fill data mismatch");
       @(negedge clk);

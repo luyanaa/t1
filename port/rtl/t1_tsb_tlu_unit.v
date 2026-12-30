@@ -40,6 +40,12 @@ module t1_tsb_tlu_unit #(
    input  [47:0]         mra_ps1_data,
    input  [5:0]          mra_cfg_data,
 
+   // Per-thread MMU state-change / demap / software TLB events
+   input  [3:0]          mmu_pctxt_wr,
+   input  [3:0]          mmu_sctxt_wr,
+   input                 dtlb_mmu_evt,
+   input                 itlb_mmu_evt,
+
    // D-side miss information (aligned to lsu_tlu_dmmu_miss_g)
    input                 dmmu_miss_g,
    input  [47:0]         dmmu_va_g,
@@ -66,16 +72,16 @@ module t1_tsb_tlu_unit #(
    input  [63:0]         mem_tag,
    input  [63:0]         mem_data,
 
-   // DTLB hardware fill
+   // DTLB hardware fill (victim selection is inside the TLB core)
    output                dtlb_fill_vld,
-   output [5:0]          dtlb_fill_idx,
+   output [47:13]        dtlb_fill_va,
    output [58:0]         dtlb_fill_tag,
    output [42:0]         dtlb_fill_data,
    input                 dtlb_fill_ready,
 
    // ITLB hardware fill
    output                itlb_fill_vld,
-   output [5:0]          itlb_fill_idx,
+   output [47:13]        itlb_fill_va,
    output [58:0]         itlb_fill_tag,
    output [42:0]         itlb_fill_data,
    input                 itlb_fill_ready,
@@ -116,12 +122,20 @@ module t1_tsb_tlu_unit #(
    // Captured TTE/fill payload.
    reg [58:0] fill_tag_r;
    reg [42:0] fill_data_r;
-   reg [5:0]  fill_idx_r;
-   reg [5:0]  fill_slot_r;
+
+   // Per-thread, per-side MMU generation/epoch.  Context changes and
+   // descriptor updates bump only the affected thread (context changes
+   // affect both sides); demap/software-TLB side events bump all threads
+   // on that side because the TLB is core-shared.
+   reg [7:0]  epoch_d [0:3];
+   reg [7:0]  epoch_i [0:3];
+   reg [7:0]  walk_epoch_r;
+   reg        cancel_r;
 
    // Status/last result.
    reg        last_hit_r;
    reg        last_fallback_r;
+   reg        last_cancel_r;
    reg        last_side_r;
    reg        last_desc_ok_r;
    reg [2:0]  last_ps_r;
@@ -194,8 +208,48 @@ module t1_tsb_tlu_unit #(
    // race a ps0->ps1/fallback state change.
    wire desc_eligible = ps_valid && cfg_valid && !cur_split &&
                         br_desc_supported;
-   wire br_req_valid = (ustate == U_DESC) && desc_eligible && br_desc_ready;
+   wire br_req_valid = (ustate == U_DESC) && desc_eligible && br_desc_ready &&
+                       !cancel_r && !walk_kill_now;
    wire br_rsp_ready = (ustate == U_RESP);
+
+   // Per-thread MMU epoch update/decode.
+   wire [3:0]  ctx_wr_evt = mmu_pctxt_wr | mmu_sctxt_wr;
+   wire        mra_desc_we = mra_wr_vld &&
+                             (mra_ps0_we | mra_ps1_we | mra_cfg_we);
+   wire [3:0]  desc_inc_d = (mra_desc_we && !mra_wr_ptr[0]) ?
+                            (4'b0001 << mra_wr_ptr[3:2]) : 4'b0000;
+   wire [3:0]  desc_inc_i = (mra_desc_we &&  mra_wr_ptr[0]) ?
+                            (4'b0001 << mra_wr_ptr[3:2]) : 4'b0000;
+   integer     ep_i;
+   always @(posedge clk or negedge rst_l) begin
+      if (!rst_l) begin
+         for (ep_i = 0; ep_i < 4; ep_i = ep_i + 1) begin
+            epoch_d[ep_i] <= 8'd0;
+            epoch_i[ep_i] <= 8'd0;
+         end
+      end else begin
+         for (ep_i = 0; ep_i < 4; ep_i = ep_i + 1) begin
+            epoch_d[ep_i] <= epoch_d[ep_i] +
+                             {7'd0, ctx_wr_evt[ep_i]} +
+                             {7'd0, dtlb_mmu_evt} +
+                             {7'd0, desc_inc_d[ep_i]};
+            epoch_i[ep_i] <= epoch_i[ep_i] +
+                             {7'd0, ctx_wr_evt[ep_i]} +
+                             {7'd0, itlb_mmu_evt} +
+                             {7'd0, desc_inc_i[ep_i]};
+         end
+      end
+   end
+
+   wire [7:0] walk_epoch_cur = side_r ? epoch_i[tid_r] : epoch_d[tid_r];
+   wire       walk_epoch_mismatch = (walk_epoch_cur != walk_epoch_r);
+   wire       walk_side_evt = side_r ? itlb_mmu_evt : dtlb_mmu_evt;
+   wire       walk_ctx_evt  = ctx_wr_evt[tid_r];
+   wire       walk_desc_evt = mra_desc_we && (mra_wr_ptr[0] == side_r) &&
+                              (mra_wr_ptr[3:2] == tid_r);
+   wire       walk_kill_now = walk_epoch_mismatch | walk_side_evt |
+                              walk_ctx_evt | walk_desc_evt;
+   wire       fill_abort = (ustate == U_FILL) && (cancel_r | walk_kill_now);
 
    t1_tsb_tlu_bridge #(.TSB_IDX_W(TSB_IDX_W)) u_bridge (
       .clk                 (clk),
@@ -230,12 +284,12 @@ module t1_tsb_tlu_unit #(
    assign mem_req    = br_mem_req;
    assign mem_addr16 = br_mem_addr16;
 
-   assign dtlb_fill_vld  = (ustate == U_FILL) && !side_r;
-   assign itlb_fill_vld  = (ustate == U_FILL) &&  side_r;
-   assign dtlb_fill_idx  = fill_idx_r;
+   assign dtlb_fill_vld  = (ustate == U_FILL) && !side_r && !fill_abort;
+   assign itlb_fill_vld  = (ustate == U_FILL) &&  side_r && !fill_abort;
+   assign dtlb_fill_va   = va_r[47:13];
+   assign itlb_fill_va   = va_r[47:13];
    assign dtlb_fill_tag  = fill_tag_r;
    assign dtlb_fill_data = fill_data_r;
-   assign itlb_fill_idx  = fill_idx_r;
    assign itlb_fill_tag  = fill_tag_r;
    assign itlb_fill_data = fill_data_r;
 
@@ -268,10 +322,11 @@ module t1_tsb_tlu_unit #(
          ps_r <= 1'b1;
          fill_tag_r <= 59'd0;
          fill_data_r <= 43'd0;
-         fill_idx_r <= 6'd0;
-         fill_slot_r <= 6'h3f;
+         walk_epoch_r <= 8'd0;
+         cancel_r <= 1'b0;
          last_hit_r <= 1'b0;
          last_fallback_r <= 1'b0;
+         last_cancel_r <= 1'b0;
          last_side_r <= 1'b0;
          last_desc_ok_r <= 1'b0;
          last_ps_r <= 3'd0;
@@ -282,10 +337,12 @@ module t1_tsb_tlu_unit #(
          // Capture a new miss only when no walk is outstanding.
          if (ustate == U_IDLE) begin
             busy_r <= 1'b0;
+            cancel_r <= 1'b0;
             if (dmmu_miss_g || immu_miss_m) begin
                busy_r <= 1'b1;
                last_hit_r <= 1'b0;
                last_fallback_r <= 1'b0;
+               last_cancel_r <= 1'b0;
                miss_count_r <= miss_count_r + 8'd1;
                ps_r <= 1'b1;
                if (dmmu_miss_g) begin
@@ -298,6 +355,7 @@ module t1_tsb_tlu_unit #(
                                      lsu_pid_state3);
                   real_r  <= dmmu_real_g;
                   entry_r <= {dmmu_tid_g, (d_ctxt_q != 13'd0), 1'b0};
+                  walk_epoch_r <= epoch_d[dmmu_tid_g];
                end else begin
                   side_r  <= 1'b1;
                   va_r    <= immu_va_m;
@@ -308,6 +366,7 @@ module t1_tsb_tlu_unit #(
                                      lsu_pid_state3);
                   real_r  <= immu_real_m;
                   entry_r <= {immu_tid_m, (immu_ctxt_m != 13'd0), 1'b1};
+                  walk_epoch_r <= epoch_i[immu_tid_m];
                end
                last_side_r <= dmmu_miss_g ? 1'b0 : 1'b1;
                last_desc_ok_r <= 1'b0;
@@ -315,7 +374,15 @@ module t1_tsb_tlu_unit #(
                ustate <= U_DESC;
             end
          end else if (ustate == U_DESC) begin
-            if (!desc_eligible) begin
+            if (walk_kill_now) begin
+               // Demap/context/descriptor change before a walk launches:
+               // abandon and let the software trap path handle the miss.
+               last_fallback_r <= 1'b1;
+               last_cancel_r <= 1'b1;
+               fallback_count_r <= fallback_count_r + 8'd1;
+               busy_r <= 1'b0;
+               ustate <= U_IDLE;
+            end else if (!desc_eligible) begin
                // Missing/split descriptor or unsupported size/page size:
                // try ps1 after ps0, otherwise fall back to software.
                if (ps_r) begin
@@ -332,30 +399,42 @@ module t1_tsb_tlu_unit #(
                ustate <= U_RESP;
             end
          end else if (ustate == U_RESP) begin
+            // Once a walker request is accepted we must drain its response
+            // before returning to idle; a kill only suppresses the fill.
+            if (walk_kill_now)
+               cancel_r <= 1'b1;
             if (br_rsp_valid) begin
-               if (br_rsp_hit) begin
+               if (walk_kill_now || cancel_r) begin
+                  last_fallback_r <= 1'b1;
+                  last_cancel_r <= 1'b1;
+                  fallback_count_r <= fallback_count_r + 8'd1;
+                  busy_r <= 1'b0;
+                  ustate <= U_IDLE;
+               end else if (br_rsp_hit) begin
                   fill_tag_r  <= br_rsp_tte_tag;
                   fill_data_r <= br_rsp_tte_data;
-                  fill_idx_r  <= fill_slot_r;
                   ustate <= U_FILL;
+               end else if (ps_r) begin
+                  ps_r <= 1'b0;
+                  ustate <= U_DESC;
                end else begin
-                  if (ps_r) begin
-                     ps_r <= 1'b0;
-                     ustate <= U_DESC;
-                  end else begin
-                     last_fallback_r <= 1'b1;
-                     fallback_count_r <= fallback_count_r + 8'd1;
-                     busy_r <= 1'b0;
-                     ustate <= U_IDLE;
-                  end
+                  last_fallback_r <= 1'b1;
+                  fallback_count_r <= fallback_count_r + 8'd1;
+                  busy_r <= 1'b0;
+                  ustate <= U_IDLE;
                end
             end
          end else begin // U_FILL
-            if (fill_ready) begin
+            if (fill_abort) begin
+               last_fallback_r <= 1'b1;
+               last_cancel_r <= 1'b1;
+               fallback_count_r <= fallback_count_r + 8'd1;
+               busy_r <= 1'b0;
+               ustate <= U_IDLE;
+            end else if (fill_ready) begin
                last_hit_r <= 1'b1;
                if (hit_count_r != 8'hff)
                   hit_count_r <= hit_count_r + 8'd1;
-               fill_slot_r <= fill_slot_r - 6'd1;
                busy_r <= 1'b0;
                ustate <= U_IDLE;
             end
@@ -364,7 +443,7 @@ module t1_tsb_tlu_unit #(
    end
 
    assign tsb_status = {miss_count_r, fallback_count_r, hit_count_r,
-                        3'b000, last_desc_ok_r, last_side_r,
+                        2'b00, last_cancel_r, last_desc_ok_r, last_side_r,
                         last_fallback_r, last_hit_r, busy_r};
 
 endmodule

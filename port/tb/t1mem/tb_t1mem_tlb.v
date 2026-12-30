@@ -27,6 +27,10 @@ module tb_t1mem_tlb;
   reg [5:0]   tlb_rw_index;
   reg         tlb_rw_index_vld;
   reg         tlb_demap, tlb_demap_auto, tlb_demap_all;
+  reg         hw_fill_vld;
+  reg [47:13] hw_fill_va;
+  reg [58:0]  hw_fill_tte_tag;
+  reg [42:0]  hw_fill_tte_data;
   reg [29:0]  cache_ptag_w0, cache_ptag_w1, cache_ptag_w2, cache_ptag_w3;
   reg [3:0]   cache_set_vld;
   reg [12:10] tlb_bypass_va;
@@ -128,6 +132,10 @@ module tb_t1mem_tlb;
     .tlb_demap(tlb_demap),
     .tlb_demap_auto(tlb_demap_auto),
     .tlb_demap_all(tlb_demap_all),
+    .hw_fill_vld(hw_fill_vld),
+    .hw_fill_va(hw_fill_va),
+    .hw_fill_tte_tag(hw_fill_tte_tag),
+    .hw_fill_tte_data(hw_fill_tte_data),
     .cache_ptag_w0(cache_ptag_w0),
     .cache_ptag_w1(cache_ptag_w1),
     .cache_ptag_w2(cache_ptag_w2),
@@ -170,6 +178,10 @@ module tb_t1mem_tlb;
       tlb_demap = 0;
       tlb_demap_auto = 0;
       tlb_demap_all = 0;
+      hw_fill_vld = 0;
+      hw_fill_va = 0;
+      hw_fill_tte_tag = 0;
+      hw_fill_tte_data = 0;
     end
   endtask
 
@@ -241,6 +253,10 @@ module tb_t1mem_tlb;
     tlb_demap = 0;
     tlb_demap_auto = 0;
     tlb_demap_all = 0;
+    hw_fill_vld = 0;
+    hw_fill_va = 0;
+    hw_fill_tte_tag = 0;
+    hw_fill_tte_data = 0;
     cache_ptag_w0 = 0; cache_ptag_w1 = 0;
     cache_ptag_w2 = 0; cache_ptag_w3 = 0;
     cache_set_vld = 0;

@@ -137,7 +137,8 @@ module sparc_ifu (/*AUTOARG*/
    mem_write_disable, mux_drive_disable, exu_tlu_wsr_data_m, 
    lsu_ictag_mrgn, lsu_idtlb_mrgn, si0, short_si0, short_si1, 
    tlu_itlb_tte_tag_w2, tlu_itlb_tte_data_w2, 
-   tsb_itlb_fill_vld, tsb_itlb_fill_idx, tsb_itlb_fill_tag, tsb_itlb_fill_data, tsb_itlb_fill_ready,
+   tsb_itlb_fill_vld, tsb_itlb_fill_va, tsb_itlb_fill_tag, tsb_itlb_fill_data, tsb_itlb_fill_ready,
+   ifu_itlb_soft_evt,
    tlu_itlb_rw_index_vld_g, tlu_itlb_rw_index_g, tlu_idtlb_dmp_key_g, 
    tlu_itlb_dmp_all_g, lsu_sscan_data, tlu_sscan_data,
    ctl_scrub_rst_l, ctl_scrub_start
@@ -173,7 +174,7 @@ module sparc_ifu (/*AUTOARG*/
    input [40:0]   tlu_idtlb_dmp_key_g;
    input          tlu_itlb_dmp_all_g;
    input          tsb_itlb_fill_vld;
-   input [5:0]    tsb_itlb_fill_idx;
+   input [47:13]  tsb_itlb_fill_va;
    input [58:0]   tsb_itlb_fill_tag;
    input [42:0]   tsb_itlb_fill_data;
 
@@ -462,6 +463,7 @@ module sparc_ifu (/*AUTOARG*/
    output [1:0]         ifu_tlu_thrid_m;        // From fcl of sparc_ifu_fcl.v
    output               ifu_tlu_immu_real_m;    // From fcl of sparc_ifu_fcl.v
    output               tsb_itlb_fill_ready;
+   output               ifu_itlb_soft_evt;
    output               ifu_tlu_trap_m;         // From fcl of sparc_ifu_fcl.v
    output [8:0]         ifu_tlu_ttype_m;        // From fcl of sparc_ifu_fcl.v
    output               mbist_dcache_fail;      // From mbist of sparc_ifu_mbist.v
@@ -1565,26 +1567,13 @@ module sparc_ifu (/*AUTOARG*/
                              fcl_itlb_dmp_vld_bf |
                              fcl_itlb_tag_rd_vld_bf | fcl_itlb_data_rd_vld_bf |
                              ~fcl_itlb_invall_f_l;
-   wire tsb_itlb_fill_eff = tsb_itlb_fill_vld & ~ifu_itlb_soft_busy;
-   assign tsb_itlb_fill_ready = ~ifu_itlb_soft_busy;
-   reg tsb_itlb_fill_hold;
-   always @(posedge rclk or negedge arst_l) begin
-      if (!arst_l)
-         tsb_itlb_fill_hold <= 1'b0;
-      else
-         tsb_itlb_fill_hold <= tsb_itlb_fill_eff;
-   end
-   wire itlb_sw_data_sel = fcl_itlb_wr_vld_bf | tlu_itlb_rw_index_vld_g;
-   wire itlb_fill_data_sel = tsb_itlb_fill_eff |
-                             (tsb_itlb_fill_hold & ~itlb_sw_data_sel);
-   wire itlb_wr_vld_mux = fcl_itlb_wr_vld_bf | tsb_itlb_fill_eff;
-   wire itlb_rwidx_vld_mux = tlu_itlb_rw_index_vld_g | tsb_itlb_fill_eff;
-   wire [5:0] itlb_rwidx_mux = tsb_itlb_fill_eff ? tsb_itlb_fill_idx :
-                               tlu_itlb_rw_index_g[5:0];
-   wire [58:0] itlb_tte_tag_mux = itlb_fill_data_sel ? tsb_itlb_fill_tag :
-                                  tlu_itlb_tte_tag_w2[58:0];
-   wire [42:0] itlb_tte_data_mux = itlb_fill_data_sel ? tsb_itlb_fill_data :
-                                   tlu_itlb_tte_data_w2[42:0];
+   assign tsb_itlb_fill_ready = ~ifu_itlb_soft_busy & ~sehold &
+                                ~mem_write_disable & arst_l;
+   wire tsb_itlb_fill_accept = tsb_itlb_fill_vld & tsb_itlb_fill_ready;
+   assign ifu_itlb_soft_evt = fcl_itlb_wr_vld_bf | tlu_itlb_wr_vld_g |
+                              fcl_itlb_dmp_vld_bf | tlu_itlb_dmp_vld_g |
+                              (tlu_itlb_rw_index_vld_g &
+                               ~(fcl_itlb_tag_rd_vld_bf | fcl_itlb_data_rd_vld_bf));
 
    bw_r_tlb itlb(
 		              .tlb_pgnum_crit	(),
@@ -1640,18 +1629,22 @@ module sparc_ifu (/*AUTOARG*/
 		              .tlb_addr_mask_l (fcl_itlb_addr_mask_l),      // 0
 		              .tlb_ctxt		     (fdp_itlb_ctxt_bf[12:0]),    // 0
 
-		              .tlb_wr_vld	    (itlb_wr_vld_mux),           // TSB fill mux
-		              .tlb_wr_tte_tag	(itlb_tte_tag_mux),          // TSB fill mux
-		              .tlb_wr_tte_data(itlb_tte_data_mux),         // TSB fill mux
+		              .tlb_wr_vld	    (fcl_itlb_wr_vld_bf),        // 0
+		              .tlb_wr_tte_tag	(tlu_itlb_tte_tag_w2[58:0]), // 0
+		              .tlb_wr_tte_data(tlu_itlb_tte_data_w2[42:0]),// 0
 
 		              .tlb_rd_tag_vld	 (fcl_itlb_tag_rd_vld_bf),    // 0
 		              .tlb_rd_data_vld (fcl_itlb_data_rd_vld_bf),   // 0
-		              .tlb_rw_index_vld(itlb_rwidx_vld_mux),       // TSB fill mux
-		              .tlb_rw_index	   (itlb_rwidx_mux),            // TSB fill mux
+		              .tlb_rw_index_vld(tlu_itlb_rw_index_vld_g),   // 0
+		              .tlb_rw_index	   (tlu_itlb_rw_index_g[5:0]),// 0
 	 
 		              .tlb_demap	    (fcl_itlb_dmp_vld_bf),        // 0
 		              .tlb_demap_all	(fcl_itlb_dmp_all_bf),        // 0
                   .tlb_demap_auto (tlu_itlb_dmp_actxt_g),
+                  .hw_fill_vld     (tsb_itlb_fill_accept),
+                  .hw_fill_va      (tsb_itlb_fill_va[47:13]),
+                  .hw_fill_tte_tag (tsb_itlb_fill_tag[58:0]),
+                  .hw_fill_tte_data(tsb_itlb_fill_data[42:0]),
 
 		              .cache_ptag_w3	({ict_itlb_tag3_f[27:0],   // 1
 					                          fdp_erb_pc_f[`IC_IDX_HI:(`IC_IDX_HI-1)]}),

@@ -210,15 +210,19 @@ module sparc #(
    wire                 cpx_spc_data_rdy_cx2_buf;// From buf_cpx of cpx_spc_buf.v
    // hardware TSB miss-assist interconnect
    wire                 tsb_dtlb_fill_vld;
-   wire [5:0]           tsb_dtlb_fill_idx;
+   wire [47:13]         tsb_dtlb_fill_va;
    wire [58:0]          tsb_dtlb_fill_tag;
    wire [42:0]          tsb_dtlb_fill_data;
    wire                 tsb_dtlb_fill_ready;
    wire                 tsb_itlb_fill_vld;
-   wire [5:0]           tsb_itlb_fill_idx;
+   wire [47:13]         tsb_itlb_fill_va;
    wire [58:0]          tsb_itlb_fill_tag;
    wire [42:0]          tsb_itlb_fill_data;
    wire                 tsb_itlb_fill_ready;
+   wire [3:0]           lsu_pctxt_wr_thrd;
+   wire [3:0]           lsu_sctxt_wr_thrd;
+   wire                 lsu_dtlb_soft_evt;
+   wire                 ifu_itlb_soft_evt;
    wire                 ifu_tlu_immu_real_m;
    wire [1:0]           ifu_tlu_thrid_m;
    wire                 lsu_tlu_dmmu_miss_real_g;
@@ -1142,10 +1146,11 @@ module sparc #(
                  .ifu_tlu_thrid_m       (ifu_tlu_thrid_m[1:0]),
                  .ifu_tlu_immu_real_m   (ifu_tlu_immu_real_m),
                  .tsb_itlb_fill_vld     (tsb_itlb_fill_vld),
-                 .tsb_itlb_fill_idx     (tsb_itlb_fill_idx[5:0]),
+                 .tsb_itlb_fill_va      (tsb_itlb_fill_va[47:13]),
                  .tsb_itlb_fill_tag     (tsb_itlb_fill_tag[58:0]),
                  .tsb_itlb_fill_data    (tsb_itlb_fill_data[42:0]),
-                 .tsb_itlb_fill_ready   (tsb_itlb_fill_ready)
+                 .tsb_itlb_fill_ready   (tsb_itlb_fill_ready),
+                 .ifu_itlb_soft_evt     (ifu_itlb_soft_evt)
 );
 
 `else
@@ -1485,10 +1490,11 @@ module sparc #(
                  .ifu_tlu_thrid_m       (ifu_tlu_thrid_m[1:0]),
                  .ifu_tlu_immu_real_m   (ifu_tlu_immu_real_m),
                  .tsb_itlb_fill_vld     (tsb_itlb_fill_vld),
-                 .tsb_itlb_fill_idx     (tsb_itlb_fill_idx[5:0]),
+                 .tsb_itlb_fill_va      (tsb_itlb_fill_va[47:13]),
                  .tsb_itlb_fill_tag     (tsb_itlb_fill_tag[58:0]),
                  .tsb_itlb_fill_data    (tsb_itlb_fill_data[42:0]),
-                 .tsb_itlb_fill_ready   (tsb_itlb_fill_ready)
+                 .tsb_itlb_fill_ready   (tsb_itlb_fill_ready),
+                 .ifu_itlb_soft_evt     (ifu_itlb_soft_evt)
 );
 
 `endif //  `ifdef FPGA_SYN_NO_SPU
@@ -1840,10 +1846,13 @@ module sparc #(
            .ffu_lsu_data                (ffu_lsu_data[80:0]),
                  .lsu_tlu_dmmu_miss_real_g    (lsu_tlu_dmmu_miss_real_g),
            .tsb_dtlb_fill_vld           (tsb_dtlb_fill_vld),
-           .tsb_dtlb_fill_idx           (tsb_dtlb_fill_idx[5:0]),
+           .tsb_dtlb_fill_va            (tsb_dtlb_fill_va[47:13]),
            .tsb_dtlb_fill_tag           (tsb_dtlb_fill_tag[58:0]),
            .tsb_dtlb_fill_data          (tsb_dtlb_fill_data[42:0]),
-           .tsb_dtlb_fill_ready         (tsb_dtlb_fill_ready)
+           .tsb_dtlb_fill_ready         (tsb_dtlb_fill_ready),
+           .lsu_pctxt_wr_thrd           (lsu_pctxt_wr_thrd[3:0]),
+           .lsu_sctxt_wr_thrd           (lsu_sctxt_wr_thrd[3:0]),
+           .lsu_dtlb_soft_evt           (lsu_dtlb_soft_evt)
 ); 
 
 `else
@@ -2192,10 +2201,13 @@ module sparc #(
            .ffu_lsu_data                (ffu_lsu_data[80:0]),
                  .lsu_tlu_dmmu_miss_real_g    (lsu_tlu_dmmu_miss_real_g),
            .tsb_dtlb_fill_vld           (tsb_dtlb_fill_vld),
-           .tsb_dtlb_fill_idx           (tsb_dtlb_fill_idx[5:0]),
+           .tsb_dtlb_fill_va            (tsb_dtlb_fill_va[47:13]),
            .tsb_dtlb_fill_tag           (tsb_dtlb_fill_tag[58:0]),
            .tsb_dtlb_fill_data          (tsb_dtlb_fill_data[42:0]),
-           .tsb_dtlb_fill_ready         (tsb_dtlb_fill_ready)
+           .tsb_dtlb_fill_ready         (tsb_dtlb_fill_ready),
+           .lsu_pctxt_wr_thrd           (lsu_pctxt_wr_thrd[3:0]),
+           .lsu_sctxt_wr_thrd           (lsu_sctxt_wr_thrd[3:0]),
+           .lsu_dtlb_soft_evt           (lsu_dtlb_soft_evt)
 ); 
 
 `endif //  `ifdef FPGA_SYN_NO_SPU
@@ -3494,6 +3506,12 @@ sparc_exu exu   (
       (ifu_tlu_thrid_m == 2'd1) ? lsu_t1_pctxt_state :
       (ifu_tlu_thrid_m == 2'd2) ? lsu_t2_pctxt_state :
                                   lsu_t3_pctxt_state;
+   wire tsb_dtlb_mmu_evt = tlu_dtlb_dmp_vld_g |
+                           tlu_dtlb_invalidate_all_g |
+                           lsu_dtlb_soft_evt;
+   wire tsb_itlb_mmu_evt = tlu_itlb_dmp_vld_g |
+                           tlu_itlb_invalidate_all_g |
+                           ifu_itlb_soft_evt;
 
          assign tsb_mem_req    = tsb_mem_req_i;
          assign tsb_mem_addr16 = tsb_mem_addr16_i;
@@ -3510,6 +3528,10 @@ sparc_exu exu   (
             .mra_ps0_data       (tsb_mra_ps0_data),
             .mra_ps1_data       (tsb_mra_ps1_data),
             .mra_cfg_data       (tsb_mra_cfg_data),
+            .mmu_pctxt_wr       (lsu_pctxt_wr_thrd[3:0]),
+            .mmu_sctxt_wr       (lsu_sctxt_wr_thrd[3:0]),
+            .dtlb_mmu_evt       (tsb_dtlb_mmu_evt),
+            .itlb_mmu_evt       (tsb_itlb_mmu_evt),
             .dmmu_miss_g        (lsu_tlu_dmmu_miss_g),
             .dmmu_va_g          (tsb_dmmu_va_g),
             .dmmu_ctxt_m        (lsu_tlu_dside_ctxt_m),
@@ -3531,12 +3553,12 @@ sparc_exu exu   (
             .mem_tag            (tsb_mem_tag),
             .mem_data           (tsb_mem_data),
             .dtlb_fill_vld      (tsb_dtlb_fill_vld),
-            .dtlb_fill_idx      (tsb_dtlb_fill_idx),
+            .dtlb_fill_va       (tsb_dtlb_fill_va[47:13]),
             .dtlb_fill_tag      (tsb_dtlb_fill_tag),
             .dtlb_fill_data     (tsb_dtlb_fill_data),
             .dtlb_fill_ready    (tsb_dtlb_fill_ready),
             .itlb_fill_vld      (tsb_itlb_fill_vld),
-            .itlb_fill_idx      (tsb_itlb_fill_idx),
+            .itlb_fill_va       (tsb_itlb_fill_va[47:13]),
             .itlb_fill_tag      (tsb_itlb_fill_tag),
             .itlb_fill_data     (tsb_itlb_fill_data),
             .itlb_fill_ready    (tsb_itlb_fill_ready),
@@ -3547,11 +3569,11 @@ sparc_exu exu   (
          assign tsb_mem_addr16 = 36'd0;
          assign tsb_status     = 32'd0;
          assign tsb_dtlb_fill_vld  = 1'b0;
-         assign tsb_dtlb_fill_idx  = 6'd0;
+         assign tsb_dtlb_fill_va   = 35'd0;
          assign tsb_dtlb_fill_tag  = 59'd0;
          assign tsb_dtlb_fill_data = 43'd0;
          assign tsb_itlb_fill_vld  = 1'b0;
-         assign tsb_itlb_fill_idx  = 6'd0;
+         assign tsb_itlb_fill_va   = 35'd0;
          assign tsb_itlb_fill_tag  = 59'd0;
          assign tsb_itlb_fill_data = 43'd0;
       end

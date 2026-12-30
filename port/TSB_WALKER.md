@@ -76,15 +76,32 @@ the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
   The target returns the requested 16-byte chunk from the four-beat
   64-byte line read and zeroes on uncorrectable error so the walker misses
   and falls back.
-* TLB fill: a walker hit writes the STLB tag/data pair into the real
-  DTLB (`lsu.v` `bw_r_tlb dtlb`) or ITLB (`sparc_ifu.v` `bw_r_tlb itlb`)
-  through a hardware fill mux that only wins when no software TLB access
-  or pending TLU ITLB write is active (`fill_ready` gates the unit's fill
-  state).  The first integration uses a rotating fill slot counter
-  starting at `0x3f` rather than the hardware used/locked replacement
-  policy; software-indexed writes remain unchanged.  A fill is only
-  issued for a genuine CAM miss, so no stale matching entry exists for
-  the inserted translation.
+* TLB fill (R46): a walker hit writes the STLB tag/data pair into the
+  real DTLB (`lsu.v` `bw_r_tlb dtlb`) or ITLB (`sparc_ifu.v` `bw_r_tlb
+  itlb`) through a dedicated `hw_fill_vld/va/tte_tag/tte_data` sideband
+  on the TLB core.  Victim selection is performed inside each TLB core
+  using T1 replacement semantics: effective `used = (used | locked) &
+  valid`, lowest unused-entry priority, locked entries preserved, all-used
+  fallback to the T1 encoder's last entry, and independent D/I state.
+  The FPGA TLB model applies the same rules at its `FPGA_SYN_16TLB` trim.
+  Fill writes also perform page-size/context/real/PID-aware overlap
+  auto-demap; an overlapping valid entry is updated in place so duplicate
+  or overlapping probes cannot create a multi-hit entry.  Software TLB
+  writes/demaps have priority and `fill_ready` is gated by software TLB
+  busy, scan hold, tri-state disable and core reset.  Concurrent CAM
+  lookups keep pre-fill hit/data (old-data collision rule); the fill is
+  visible to the next lookup.  The old rotating indexed fill slot and
+  tag/data hold muxes are removed.
+* Demap/context-change cancellation (R46): `t1_tsb_tlu_unit` maintains
+  per-thread, per-side 8-bit MMU epochs (`epoch_d/epoch_i`) bumped by
+  per-thread primary/secondary context writes, descriptor MRA writes for
+  that thread/side, and core-side demap/invalidate/software-TLB events.
+  A walk captures its owner epoch at miss capture; any epoch mismatch or
+  same-cycle event cancels the attempt.  U_DESC aborts before issuing a
+  memory request; U_RESP drains the accepted response before returning
+  idle without filling; U_FILL combinationally suppresses `fill_vld` and
+  reports fallback when canceled.  Cancellation counts as fallback
+  (`last_fallback`/fallback count) and sets status bit 5 `last_cancel`.
 * Clocking / pipeline details required by the real core:
   * The core clusters run on `rclk`, which the cluster header models as
     `gclk` delayed by 10 ps.  `t1_tsb_pcx_requester` therefore keeps its
@@ -155,8 +172,18 @@ the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
 * `tb_tsb_tlu_unit.v` (`make -C port tsb-tlu-unit-unit`): MRA write snoop
   shadowing, D and I miss capture, descriptor-to-bridge wiring, TTE memory
   handshake, fill/status handshake, split-ps0 -> ps1 selection, unsupported
-  page-size fallback with no memory request, and a walker-request/U_RESP
-  assertion.
+  page-size fallback with no memory request, a walker-request/U_RESP
+  assertion, and R46 per-thread epoch cancellation: U_DESC demap cancel,
+  other-thread/I-side event isolation, same-thread U_RESP context cancel
+  with response drain, descriptor MRA rewrite cancel plus recovery, and
+  same-cycle U_FILL context cancel with `fill_ready` high.
+* `tb_tsb_tlb_fill.v` (`make -C port tsb-tlb-fill-unit` and
+  `tsb-tlb-fill-fpga-unit`): direct `bw_r_tlb` test in both behavioral
+  64-entry and FPGA `FPGA_SYN_16TLB` 16-entry trim builds covering T1
+  replacement order, all-used fallback, locked-entry survival, unused-bit
+  sweep, separate D/I instances, duplicate/overlap in-place update,
+  software-write priority, and concurrent CAM lookup old-data/fill-visible
+  semantics.
 * `tb_tsb_ps1_ecc.v` (`make -C port tsb-ps1-ecc-unit`): full chain
   `t1_tsb_tlu_unit -> t1_tsb_tlu_bridge/walker -> t1_tsb_pcx_requester ->
   t1_tsb_l2_target`; ps0 returns UE, requester zeroes it, walker misses,
@@ -189,10 +216,12 @@ the `TSB_HW_EN` parameter, default 0) and wired to the real core paths:
   larger TSB sizes, split TSBs, or a `cfg_pgsz` outside the T1 subset fall
   back to software.  ps0/ps1 selection is sequential rather than based on
   the unknown page size; TTE data page size still governs tag comparison.
-* Hardware fill uses a simple rotating victim slot rather than the TLB
-  used/locked replacement policy, and does not demap locked/overlapping
-  entries first (only genuine misses are filled); a production version
-  should integrate replacement/locked handling and demap/cancel rules.
+* Hardware fill now uses the TLB core's T1 used/locked replacement
+  semantics with atomic overlap auto-demap and per-thread epoch
+  cancellation.  The all-locked case inherits the existing T1 core
+  last-entry fallback (no separate all-locked hardware exception).  The
+  TSB unit remains single-outstanding; software trap suppression/auto-
+  retry is still left for a later stage.
 * The PCX requester uses real PCX LOAD / CPX RET_LOAD packet formats and
   the real L2/sctag path (FBID 1) but currently uses bank 0 and a dedicated
   SoC target/arbiter rather than sharing the core's PCX queue/CPX response

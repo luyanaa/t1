@@ -32,7 +32,8 @@ module bw_r_tlb ( /*AUTOARG*/
    tlb_demap_key, tlb_addr_mask_l, tlb_ctxt, 
    tlb_wr_vld, tlb_wr_tte_tag, tlb_wr_tte_data, tlb_rd_tag_vld, 
    tlb_rd_data_vld, tlb_rw_index, tlb_rw_index_vld, tlb_demap, 
-   tlb_demap_auto, tlb_demap_all, cache_ptag_w0, cache_ptag_w1, 
+   tlb_demap_auto, tlb_demap_all, hw_fill_vld, hw_fill_va,
+   hw_fill_tte_tag, hw_fill_tte_data, cache_ptag_w0, cache_ptag_w1, 
    cache_ptag_w2, cache_ptag_w3, cache_set_vld, tlb_bypass_va, 
    tlb_bypass, se, si, hold, adj, arst_l, rst_soft_l, rclk,
    rst_tri_en
@@ -59,6 +60,12 @@ input			tlb_rw_index_vld ;	// indexed write else use algorithm.
 input			tlb_demap ;		// demap : page/ctxt/all/auto.  
 input			tlb_demap_auto ;	// demap is of type auto 
 input			tlb_demap_all;		// demap-all operation : encoded separately.
+// Hardware TSB fill sideband: atomic T1 replacement write plus
+// page-size/context/real/PID-aware overlap auto-demap (no indexed write).
+input			hw_fill_vld;
+input	[47:13]		hw_fill_va;
+input	[58:0]		hw_fill_tte_tag;
+input	[42:0]		hw_fill_tte_data;
 input  	[29:0]    	cache_ptag_w0;       	// way1 30b(D)/29b(I) tag.
 input  	[29:0]    	cache_ptag_w1;       	// way2 30b(D)/29b(I) tag.
 input  	[29:0]     	cache_ptag_w2;       	// way0 30b(D)/29b(I) tag.
@@ -114,6 +121,10 @@ output			so ;		// scan data out ; unused
       .tlb_demap(tlb_demap),
       .tlb_demap_auto(tlb_demap_auto),
       .tlb_demap_all(tlb_demap_all),
+      .hw_fill_vld(hw_fill_vld),
+      .hw_fill_va(hw_fill_va),
+      .hw_fill_tte_tag(hw_fill_tte_tag),
+      .hw_fill_tte_data(hw_fill_tte_data),
       .cache_ptag_w0(cache_ptag_w0),
       .cache_ptag_w1(cache_ptag_w1),
       .cache_ptag_w2(cache_ptag_w2),

@@ -44,7 +44,8 @@ module t1mem_tlb_core ( /*AUTOARG*/
    tlb_demap_key, tlb_addr_mask_l, tlb_ctxt, 
    tlb_wr_vld, tlb_wr_tte_tag, tlb_wr_tte_data, tlb_rd_tag_vld, 
    tlb_rd_data_vld, tlb_rw_index, tlb_rw_index_vld, tlb_demap, 
-   tlb_demap_auto, tlb_demap_all, cache_ptag_w0, cache_ptag_w1, 
+   tlb_demap_auto, tlb_demap_all, hw_fill_vld, hw_fill_va,
+   hw_fill_tte_tag, hw_fill_tte_data, cache_ptag_w0, cache_ptag_w1, 
    cache_ptag_w2, cache_ptag_w3, cache_set_vld, tlb_bypass_va, 
    tlb_bypass, se, si, hold, adj, arst_l, rst_soft_l, rclk,
    rst_tri_en
@@ -71,6 +72,12 @@ input			tlb_rw_index_vld ;	// indexed write else use algorithm.
 input			tlb_demap ;		// demap : page/ctxt/all/auto.  
 input			tlb_demap_auto ;	// demap is of type auto 
 input			tlb_demap_all;		// demap-all operation : encoded separately.
+// Hardware TSB fill sideband: atomic T1 replacement write plus
+// page-size/context/real/PID-aware overlap auto-demap.
+input			hw_fill_vld;
+input	[47:13]		hw_fill_va;
+input	[58:0]		hw_fill_tte_tag;
+input	[42:0]		hw_fill_tte_data;
 input  	[29:0]    	cache_ptag_w0;       	// way1 30b(D)/29b(I) tag.
 input  	[29:0]    	cache_ptag_w1;       	// way2 30b(D)/29b(I) tag.
 input  	[29:0]     	cache_ptag_w2;       	// way0 30b(D)/29b(I) tag.
@@ -155,12 +162,48 @@ reg			rw_index_vld;
 reg	[5:0]		rw_index;
 reg	[63:0]		sat ;
 
+// Hardware TSB fill capture/selection state (computed at posedge, applied
+// atomically at the negedge write phase with the rest of the TLB arrays).
+reg			hw_fill_vld_tmp;
+reg	[47:13]		hw_fill_va_tmp;
+reg	[58:0]		hw_fill_tag_tmp;
+reg	[42:0]		hw_fill_data_tmp;
+reg	[63:0]		fill_match_c;
+reg	[63:0]		fill_victim_onehot_c;
+reg	[5:0]		fill_victim_idx_c;
+reg			fill_any_match_c;
+reg			fill_all_used_c;
+
+function fill_overlap;
+	input [58:0] tag_i;
+	input [47:13] va_i;
+	input [58:0] ftag_i;
+	reg m47, m27, m21, m15, mct, mpid, mreal;
+	begin
+		m47  = (tag_i[53:34] != va_i[47:28]);
+		m27  = (tag_i[33:28] != va_i[27:22]);
+		m21  = (tag_i[23:18] != va_i[21:16]);
+		m15  = (tag_i[16:14] != va_i[15:13]);
+		mct  = (tag_i[12:0]  != ftag_i[12:0]);
+		mpid = (tag_i[58:56] != ftag_i[58:56]);
+		mreal = (tag_i[55] ^ ftag_i[55]);
+		fill_overlap = m47 |
+			(m27 & tag_i[27] & ftag_i[27]) |
+			(m21 & tag_i[17] & ftag_i[17]) |
+			(m15 & tag_i[13] & ftag_i[13]) |
+			(mct & ~ftag_i[55]) |
+			mreal | mpid;
+	end
+endfunction
+
 wire	[29:0] 		vrtl_pgnum_m;
 wire			bypass ;
 
 wire			wr_vld ;
 
 integer	i,j,k,l,m,n,p,r,s,t,u,w;
+integer	fi;
+reg		fill_found;
 
 /*AUTOWIRE*/
 // Beginning of automatic wires (for undeclared instantiated-module outputs)
@@ -408,6 +451,10 @@ always @ (posedge clk)
 		rd_data			<= rd_data ;
 		rw_index_vld		<= rw_index_vld ;
 		rw_index[5:0]		<= rw_index[5:0] ; 	
+		hw_fill_vld_tmp		<= hw_fill_vld_tmp ;
+		hw_fill_va_tmp		<= hw_fill_va_tmp ;
+		hw_fill_tag_tmp		<= hw_fill_tag_tmp ;
+		hw_fill_data_tmp	<= hw_fill_data_tmp ;
 		end
 	else
 		begin
@@ -422,6 +469,49 @@ always @ (posedge clk)
 		rd_data			<= tlb_rd_data_vld ;
 		rw_index_vld		<= tlb_rw_index_vld ;
 		rw_index[5:0]		<= tlb_rw_index[5:0] ; 	
+		hw_fill_vld_tmp		<= hw_fill_vld ;
+		hw_fill_va_tmp		<= hw_fill_va ;
+		hw_fill_tag_tmp		<= hw_fill_tte_tag ;
+		hw_fill_data_tmp	<= hw_fill_tte_data ;
+
+		// Select the TSB fill match/victim from the pre-negedge state.
+		// T1 replacement uses (used | locked) & valid; an overlapping
+		// valid entry is updated in place (duplicate suppression).  If
+		// no entry matches, choose the lowest unused entry; when all
+		// entries are used, T1's used-bit sweep clears unlocked used
+		// bits and the lowest unlocked slot is chosen.  The all-locked
+		// case falls back to the T1 core's last-entry behaviour.
+		fill_match_c = 64'b0;
+		fill_found = 1'b0;
+		fill_any_match_c = 1'b0;
+		fill_all_used_c = &((tlb_entry_used | tlb_entry_locked) & tlb_entry_vld);
+		if (hw_fill_vld) begin
+			for (fi=0; fi<64; fi=fi+1)
+				fill_match_c[fi] = tlb_entry_vld[fi] &
+					~fill_overlap(tte_tag_ram[fi], hw_fill_va, hw_fill_tte_tag);
+			fill_any_match_c = |fill_match_c;
+		end
+		fill_victim_idx_c = 6'd63;
+		if (fill_any_match_c) begin
+			for (fi=0; fi<64; fi=fi+1)
+				if (!fill_found && fill_match_c[fi]) begin
+					fill_victim_idx_c = fi[5:0];
+					fill_found = 1'b1;
+				end
+		end else begin
+			// T1 replacement priority: lowest entry whose effective
+			// used bit is clear; locked entries appear used.  If all
+			// entries are used, the T1 encoder falls back to slot 63.
+			for (fi=0; fi<64; fi=fi+1)
+				if (!fill_found && !((tlb_entry_used[fi] | tlb_entry_locked[fi]) & tlb_entry_vld[fi])) begin
+					fill_victim_idx_c = fi[5:0];
+					fill_found = 1'b1;
+				end
+			if (!fill_found)
+				fill_victim_idx_c = 6'd63;
+		end
+		fill_victim_onehot_c = 64'b0;
+		fill_victim_onehot_c[fill_victim_idx_c] = 1'b1;
 		end
 
 	end
@@ -460,6 +550,11 @@ always	@ (/*AUTOSENSE*/rd_data or rd_tag or rw_index or rw_index_vld
 reg	[58:0]	tmp_tag ;
 reg	[42:0]	tmp_data ;
 
+// Hardware fill yields to any software write/demap, scan hold, tri-state
+// disable, or software invalidation in the same cycle.
+wire fill_do_eff = hw_fill_vld_tmp & ~wr_vld_tmp & ~demap_other_tmp &
+                   ~hold & ~rw_disable & rst_soft_l;
+
 // Currently TLB_TAG and TLB_DATA RAMs are written in the B phase. 
 // Used bit is set on write in later code as it is also effected by read of tlb.
 always	@ (negedge clk)
@@ -491,6 +586,15 @@ always	@ (negedge clk)
 					end
 			
 			end
+			else if (fill_do_eff & fill_victim_onehot_c[j])
+				begin
+				// Hardware TSB fill: no write-through to rd_tte_* so a
+				// concurrent CAM lookup keeps its pre-fill data path.
+				tte_tag_ram[j] <= hw_fill_tag_tmp[58:0];
+				tte_data_ram[j] <= hw_fill_data_tmp[42:0];
+				tlb_entry_used[j] <= hw_fill_tag_tmp[`STLB_TAG_U];
+				tlb_entry_locked[j] = hw_fill_tag_tmp[`STLB_TAG_L];
+				end
 
 //=========================================================================================
 //	Read STLB
@@ -561,7 +665,7 @@ always	@ (negedge clk)
 // for replacement
 
                 //if (tlb_not_writeable)
-                if (~tlb_writeable & ~cam_vld & ~wr_vld & ~rd_tag & ~rst_tri_en)
+                if (~tlb_writeable & ~cam_vld & ~wr_vld & ~rd_tag & ~rst_tri_en & ~fill_do_eff)
                         begin
                                 for (t=0;t<64;t=t+1)
                                         begin
@@ -570,6 +674,7 @@ always	@ (negedge clk)
                                                         tlb_entry_used[t] <= 1'b0;
                                         end
                         end
+
 	end
 
 // Stage to next cycle.
@@ -728,6 +833,12 @@ always @ (negedge clk)
 		end
 	  if ((demap_hit[r] & ~demap_auto) | sync_reset)	// non-auto-demap, reset
 			tlb_entry_vld[r] <= 1'b0 ;	
+	  if (fill_do_eff) begin
+		if (fill_victim_onehot_c[r])
+			tlb_entry_vld[r] <= hw_fill_tag_tmp[`STLB_TAG_V] ;
+		else if (fill_match_c[r])
+			tlb_entry_vld[r] <= 1'b0 ;	// overlap/duplicate auto-demap
+	  end
 	end // for
 	end
 

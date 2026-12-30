@@ -1229,6 +1229,16 @@ K. Post-R43 review P0 fixes (R45):
      exact, Router2 32 iters overused=0, 0 warnings/errors; `core_clk`
      34.46 MHz PASS at 25 MHz (R42 35.65), input 1044.93 MHz PASS at
      50 MHz; `soc-bitstream` PASS (`t1_soc.fs` 40,459,957 bytes).
-   - [ ] R46/R47 P1 items (demap/context epoch, victim replacement,
-     core-level ITLB/PS1/large-page/SMP tests, per-thread status) remain
-     next tasks.
+   - [x] R46/P1 demap/context epoch + T1 replacement/fill semantics:
+     per-thread/per-side 8-bit MMU epochs cancel walks on context/descriptor
+     changes and demap/software-side events; TLB fill moved to an atomic
+     sideband with T1 used/locked priority, all-used fallback, separate D/I
+     and 16-entry FPGA trim, overlap/duplicate auto-demap, software priority
+     and concurrent CAM old-data semantics.  All seven TSB unit targets PASS
+     (`/tmp/opencode/r46_tsb_units_all.log`), `sram-autodiff tlb` PASS (7
+     expected/0 unexpected), `soc-tsb-hw` PASS (same dumps,
+     `/tmp/opencode/r46_soc_tsb_hw.log`), `soc-sim` PASS
+     (`/tmp/opencode/r46_soc_sim.log`).  See DIAG_STATUS ROUND 45-46.
+   - [ ] R47/P1 remaining: per-thread completion/ownership status MMIO and
+     core-level ITLB/PS1-only/nonzero-context/permission/large-page/
+     unsupported-size/SMP tests remain next tasks.

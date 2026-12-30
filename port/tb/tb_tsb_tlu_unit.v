@@ -21,6 +21,10 @@ module tb_tsb_tlu_unit;
    reg  [47:0] mra_ps0_data = 48'd0;
    reg  [47:0] mra_ps1_data = 48'd0;
    reg  [5:0]  mra_cfg_data = 6'd0;
+   reg  [3:0]  mmu_pctxt_wr = 4'd0;
+   reg  [3:0]  mmu_sctxt_wr = 4'd0;
+   reg         dtlb_mmu_evt = 1'b0;
+   reg         itlb_mmu_evt = 1'b0;
 
    // D miss
    reg         dmmu_miss_g = 1'b0;
@@ -46,7 +50,7 @@ module tb_tsb_tlu_unit;
    reg  [63:0] mem_data = 64'd0;
 
    wire        dtlb_fill_vld, itlb_fill_vld;
-   wire [5:0]  dtlb_fill_idx, itlb_fill_idx;
+   wire [47:13] dtlb_fill_va, itlb_fill_va;
    wire [58:0] dtlb_fill_tag, itlb_fill_tag;
    wire [42:0] dtlb_fill_data, itlb_fill_data;
    reg         dtlb_fill_ready = 1'b0;
@@ -60,6 +64,8 @@ module tb_tsb_tlu_unit;
       .mra_cfg_we(mra_cfg_we),
       .mra_ps0_data(mra_ps0_data), .mra_ps1_data(mra_ps1_data),
       .mra_cfg_data(mra_cfg_data),
+      .mmu_pctxt_wr(mmu_pctxt_wr), .mmu_sctxt_wr(mmu_sctxt_wr),
+      .dtlb_mmu_evt(dtlb_mmu_evt), .itlb_mmu_evt(itlb_mmu_evt),
       .dmmu_miss_g(dmmu_miss_g), .dmmu_va_g(dmmu_va_g),
       .dmmu_ctxt_m(dmmu_ctxt_m), .dmmu_real_g(dmmu_real_g),
       .dmmu_tid_g(dmmu_tid_g),
@@ -70,10 +76,10 @@ module tb_tsb_tlu_unit;
       .immu_tid_m(immu_tid_m),
       .mem_req(mem_req), .mem_gnt(mem_gnt), .mem_addr16(mem_addr16),
       .mem_rvalid(mem_rvalid), .mem_tag(mem_tag), .mem_data(mem_data),
-      .dtlb_fill_vld(dtlb_fill_vld), .dtlb_fill_idx(dtlb_fill_idx),
+      .dtlb_fill_vld(dtlb_fill_vld), .dtlb_fill_va(dtlb_fill_va),
       .dtlb_fill_tag(dtlb_fill_tag), .dtlb_fill_data(dtlb_fill_data),
       .dtlb_fill_ready(dtlb_fill_ready),
-      .itlb_fill_vld(itlb_fill_vld), .itlb_fill_idx(itlb_fill_idx),
+      .itlb_fill_vld(itlb_fill_vld), .itlb_fill_va(itlb_fill_va),
       .itlb_fill_tag(itlb_fill_tag), .itlb_fill_data(itlb_fill_data),
       .itlb_fill_ready(itlb_fill_ready),
       .tsb_status(tsb_status)
@@ -195,11 +201,52 @@ module tb_tsb_tlu_unit;
          rst_l = 1'b0;
          mra_wr_vld = 1'b0; mra_ps0_we = 1'b0; mra_ps1_we = 1'b0; mra_cfg_we = 1'b0;
          dmmu_miss_g = 1'b0; immu_miss_m = 1'b0;
+         mmu_pctxt_wr = 4'd0; mmu_sctxt_wr = 4'd0;
+         dtlb_mmu_evt = 1'b0; itlb_mmu_evt = 1'b0;
          mem_gnt = 1'b0; mem_rvalid = 1'b0;
          dtlb_fill_ready = 1'b0; itlb_fill_ready = 1'b0;
          repeat (3) @(posedge clk);
          @(negedge clk);
          rst_l = 1'b1;
+         repeat (2) @(posedge clk);
+      end
+   endtask
+
+   task send_dmiss;
+      input [47:0] va;
+      input [12:0] ctxt;
+      input [1:0]  tid;
+      begin
+         @(negedge clk);
+         dmmu_ctxt_m = ctxt;
+         @(posedge clk);
+         @(negedge clk);
+         dmmu_miss_g = 1'b1;
+         dmmu_va_g = va;
+         dmmu_tid_g = tid;
+         dmmu_real_g = 1'b0;
+         @(posedge clk);
+         @(negedge clk);
+         dmmu_miss_g = 1'b0;
+      end
+   endtask
+
+   task wait_fill;
+      integer t;
+      begin
+         t = 0;
+         while (!dtlb_fill_vld && t < 200) begin @(posedge clk); t = t + 1; end
+         if (!dtlb_fill_vld) fail("dtlb_fill_vld timeout");
+      end
+   endtask
+
+   task accept_fill;
+      begin
+         @(negedge clk);
+         dtlb_fill_ready = 1'b1;
+         @(posedge clk);
+         @(negedge clk);
+         dtlb_fill_ready = 1'b0;
          repeat (2) @(posedge clk);
       end
    endtask
@@ -340,8 +387,130 @@ module tb_tsb_tlu_unit;
       if (tsb_status[23:16] !== 8'd1) fail("unsupported pgsz fallback count not 1");
       if (tsb_status[31:24] !== 8'd1) fail("unsupported pgsz miss count not 1");
 
+      // -----------------------------------------------------------------
+      // Epoch / demap / context-change cancellation tests
+      // -----------------------------------------------------------------
+      // (a) Cancel in U_DESC before any TTE memory request is issued.
+      reset_dut();
+      exp_base16 = {27'h0001234, 9'b0};
+      mra_write(4'b0000, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      send_dmiss(va1, ctxt1, 2'd0);
+      dtlb_mmu_evt = 1'b1;
+      @(posedge clk);
+      @(negedge clk);
+      dtlb_mmu_evt = 1'b0;
+      repeat (8) @(posedge clk);
+      if (mem_req_seen) fail("U_DESC demap event still issued TTE memory request");
+      if (tsb_status[0] !== 1'b0) fail("U_DESC cancel left busy set");
+      if (tsb_status[2] !== 1'b1 || tsb_status[5] !== 1'b1)
+         fail("U_DESC cancel did not set fallback/cancel status");
+      if (tsb_status[23:16] !== 8'd1)
+         fail("U_DESC cancel fallback count not 1");
+
+      // (b) Per-thread isolation: context write to thread 0 must not
+      // cancel a thread-1 walk; an I-side event must not cancel a D-side
+      // walk.  Then the same thread-1 context write cancels it.
+      reset_dut();
+      exp_base16 = {27'h0001234, 9'b0};
+      mra_write(4'b0100, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      send_dmiss(va1, 13'd0, 2'd1);
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      @(negedge clk);
+      mmu_pctxt_wr = 4'b0001;   // thread 0 context change
+      itlb_mmu_evt = 1'b1;      // I-side event
+      @(posedge clk);
+      @(negedge clk);
+      mmu_pctxt_wr = 4'b0000;
+      itlb_mmu_evt = 1'b0;
+      respond(tag1, mk_data(40'h00_f000_6000));
+      wait_fill();
+      accept_fill();
+      if (tsb_status[1] !== 1'b1 || tsb_status[2] !== 1'b0 ||
+          tsb_status[5] !== 1'b0)
+         fail("other-thread/I-side event wrongly canceled thread-1 D walk");
+
+      // Same-thread context change during U_RESP: drain response, no fill.
+      reset_dut();
+      exp_base16 = {27'h0001234, 9'b0};
+      mra_write(4'b0100, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      send_dmiss(va1, 13'd0, 2'd1);
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      @(negedge clk);
+      mmu_sctxt_wr = 4'b0010;   // thread 1 context change
+      @(posedge clk);
+      @(negedge clk);
+      mmu_sctxt_wr = 4'b0000;
+      respond(tag1, mk_data(40'h00_f000_6000));
+      repeat (5) @(posedge clk);
+      if (dtlb_fill_vld) fail("canceled U_RESP walk still asserted fill");
+      if (tsb_status[0] !== 1'b0 || tsb_status[1] !== 1'b0 ||
+          tsb_status[2] !== 1'b1 || tsb_status[5] !== 1'b1)
+         fail("same-thread context cancel status wrong");
+
+      // Descriptor MRA rewrite for the active thread cancels walk, and
+      // the next walk uses the updated descriptor (recovery).
+      reset_dut();
+      exp_base16 = {27'h0001234, 9'b0};
+      mra_write(4'b0000, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      send_dmiss(va1, ctxt1, 2'd0);
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      mra_write(4'b0000, 1'b1, 1'b0, 1'b1, fld1, 48'd0, 6'b000_000);
+      respond(tag1, mk_data(40'h00_f000_7000));
+      repeat (5) @(posedge clk);
+      if (dtlb_fill_vld) fail("descriptor-canceled walk asserted fill");
+      if (tsb_status[0] !== 1'b0 || tsb_status[1] !== 1'b0 ||
+          tsb_status[2] !== 1'b1 || tsb_status[5] !== 1'b1)
+         fail("descriptor change cancel status wrong");
+      send_dmiss(va1, ctxt1, 2'd0);
+      exp_base16 = {27'h0002222, 9'b0};
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      respond(tag1, mk_data(40'h00_f000_7000));
+      wait_fill();
+      accept_fill();
+      if (tsb_status[1] !== 1'b1 || tsb_status[2] !== 1'b0)
+         fail("post-descriptor-cancel recovery walk did not hit");
+
+      // Cancel in U_FILL with fill_ready high: fill_vld must drop before
+      // the posedge so no fill is accepted; status records cancel.
+      reset_dut();
+      exp_base16 = {27'h0001234, 9'b0};
+      mra_write(4'b0000, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      send_dmiss(va1, ctxt1, 2'd0);
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      respond(tag1, mk_data(40'h00_f000_8000));
+      wait_fill();
+      @(negedge clk);
+      mmu_sctxt_wr = 4'b0001;
+      dtlb_fill_ready = 1'b1;
+      #1;
+      if (dtlb_fill_vld !== 1'b0)
+         fail("fill_vld not suppressed on same-cycle context change");
+      @(posedge clk);
+      @(negedge clk);
+      mmu_sctxt_wr = 4'b0000;
+      dtlb_fill_ready = 1'b0;
+      repeat (4) @(posedge clk);
+      if (tsb_status[0] !== 1'b0 || tsb_status[1] !== 1'b0 ||
+          tsb_status[2] !== 1'b1 || tsb_status[5] !== 1'b1)
+         fail("U_FILL same-cycle cancel status wrong");
+      if (tsb_status[15:8] !== 8'd0)
+         fail("U_FILL cancel wrongly counted a hardware hit");
+
+      // Recovery after U_FILL cancel: a subsequent clean walk still hits.
+      reset_dut();
+      exp_base16 = {27'h0001234, 9'b0};
+      mra_write(4'b0000, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      send_dmiss(va1, ctxt1, 2'd0);
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      respond(tag1, mk_data(40'h00_f000_9000));
+      wait_fill();
+      accept_fill();
+      if (tsb_status[1] !== 1'b1 || tsb_status[2] !== 1'b0 ||
+          tsb_status[5] !== 1'b0)
+         fail("recovery after cancel did not complete as hit");
+
       if (errors == 0)
-         $display("TSB TLU UNIT PASS: MRA shadow + D/I miss + split/ps1 + pgsz fallback + fill/status handshake");
+         $display("TSB TLU UNIT PASS: MRA shadow + D/I miss + split/ps1 + pgsz fallback + per-thread epoch cancel + fill/status handshake");
       else
          $display("TSB TLU UNIT FAIL: errors=%0d", errors);
       $finish;

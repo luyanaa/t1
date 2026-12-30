@@ -114,6 +114,7 @@ ASIC_DIR := $(ROOT)/port/asic
 	soc-fw-sim soc-mt-sim \
 	tsb-walker-unit tsb-walker-formal tsb-tlu-bridge-unit \
 	tsb-pcx-unit tsb-tlu-unit-unit tsb-ps1-ecc-unit \
+	tsb-tlb-fill-unit tsb-tlb-fill-fpga-unit \
 	uart-cdc-unit axi-ecc-policy-unit frf-audit \
 	frf-full-unit frf-post-synth-unit \
 	sram-autodiff \
@@ -733,7 +734,7 @@ regress-unit: fpu-unit l2mem-unit proto-unit dimm-unit \
 		axi-l2mem-unit axi-stress-unit axi-stress-configs sram-autodiff \
 		uart-cdc-unit axi-ecc-policy-unit frf-full-unit frf-post-synth-unit \
 		tsb-walker-unit tsb-tlu-bridge-unit tsb-pcx-unit tsb-tlu-unit-unit \
-		tsb-ps1-ecc-unit
+		tsb-ps1-ecc-unit tsb-tlb-fill-unit tsb-tlb-fill-fpga-unit
 	@echo "REGRESSION PASS (unit: fpu+l2mem+proto+dimm+axi-stress+sram-autodiff+uart-cdc+axi-ecc-policy+frf-full+frf-post-synth+tsb+tlu)"
 
 regress-mmu: regress-shoot
@@ -1462,6 +1463,42 @@ tsb-ps1-ecc-unit: $(BUILD)/tb_tsb_ps1_ecc.vvp
 	@grep -q "TSB PS1 ECC PASS" $(BUILD)/tsb_ps1_ecc_unit.log || \
 		{ cat $(BUILD)/tsb_ps1_ecc_unit.log; exit 1; }
 	@cat $(BUILD)/tsb_ps1_ecc_unit.log
+
+# TLB hardware TSB fill: T1 replacement/locked/used semantics, duplicate/
+# overlap suppression, D/I independence, software priority, concurrent CAM.
+$(BUILD)/tb_tsb_tlb_fill_beh.vvp: $(ROOT)/design/sys/iop/srams/rtl/bw_r_tlb.v \
+		$(ROOT)/design/sys/iop/srams/rtl/t1mem_tlb_core.v \
+		$(ROOT)/port/tb/tb_tsb_tlb_fill.v
+	@mkdir -p $(BUILD)
+	cd $(ROOT) && $(IVERILOG) -g2005 -I design/sys/iop/include \
+		-s tb_tsb_tlb_fill -o $@ \
+		design/sys/iop/srams/rtl/bw_r_tlb.v \
+		design/sys/iop/srams/rtl/t1mem_tlb_core.v \
+		port/tb/tb_tsb_tlb_fill.v
+tsb-tlb-fill-unit: $(BUILD)/tb_tsb_tlb_fill_beh.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_tsb_tlb_fill_beh.vvp \
+		> $(BUILD)/tsb_tlb_fill_unit.log 2>&1 || \
+		{ cat $(BUILD)/tsb_tlb_fill_unit.log; exit 1; }
+	@grep -q "TSB TLB FILL PASS" $(BUILD)/tsb_tlb_fill_unit.log || \
+		{ cat $(BUILD)/tsb_tlb_fill_unit.log; exit 1; }
+	@cat $(BUILD)/tsb_tlb_fill_unit.log
+
+$(BUILD)/tb_tsb_tlb_fill_fpga.vvp: $(ROOT)/design/sys/iop/srams/rtl/bw_r_tlb.v \
+		$(ROOT)/port/fpga/mem/t1mem_tlb_core_fpga.v \
+		$(ROOT)/port/tb/tb_tsb_tlb_fill.v
+	@mkdir -p $(BUILD)
+	cd $(ROOT) && $(IVERILOG) -g2005 -DFPGA_SYN_16TLB \
+		-I design/sys/iop/include -s tb_tsb_tlb_fill -o $@ \
+		design/sys/iop/srams/rtl/bw_r_tlb.v \
+		port/fpga/mem/t1mem_tlb_core_fpga.v \
+		port/tb/tb_tsb_tlb_fill.v
+tsb-tlb-fill-fpga-unit: $(BUILD)/tb_tsb_tlb_fill_fpga.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_tsb_tlb_fill_fpga.vvp \
+		> $(BUILD)/tsb_tlb_fill_fpga_unit.log 2>&1 || \
+		{ cat $(BUILD)/tsb_tlb_fill_fpga_unit.log; exit 1; }
+	@grep -q "TSB TLB FILL PASS" $(BUILD)/tsb_tlb_fill_fpga_unit.log || \
+		{ cat $(BUILD)/tsb_tlb_fill_fpga_unit.log; exit 1; }
+	@cat $(BUILD)/tsb_tlb_fill_fpga_unit.log
 
 tsb-walker-formal:
 	cd $(ROOT)/port/formal && \
