@@ -8608,6 +8608,22 @@ change; R45 board candidate / R47 functional baselines unchanged):
     index decode; the same endpoint family as the R47 baseline).
   * Utilization (target board top): LUT4 90368/138240, DFF
     33210/138240, BSRAM 123/340, RAM16SDP4 223/17280, IOB 16/324.
+  * Fresh end-to-end rerun of the whole lane on the committed tree:
+    `make -C port l2-16way-soc-synth l2-16way-soc-pnr
+    l2-16way-soc-timing-signoff L2T16_SOC_SEED=2` -> `rc=0`
+    (`/tmp/opencode/D3_target_full.log`, 55m16s user): `L2T16 SOC FLIST
+    PASS`, `L2T16 SOC SYNTH PASS`, `L2T16 SOC PNR ARTIFACT PASS
+    (seed=2)`, `SOC TIMING SIGNOFF PASS` with `core_clk` 25.000 ->
+    25.893 MHz (+0.893 MHz, PASS) and `clk_IBUF_I_O` 50.000 ->
+    1044.932 MHz (PASS); placer 339.86 s, nextpnr `Program finished
+    normally`.  The rerun netlist is byte-identical
+    (`soc_fpga.json` SHA-256 64e13a8d...), so the 27.112 MHz vs
+    25.893 MHz spread between the two runs is nextpnr multi-threaded
+    placement/refinement nondeterminism, not a source change; both runs
+    PASS the 25 MHz constraint.  Critical path in the fresh run:
+    negedge->posedge core_clk, 19.310 ns, from `exu.irf.core.
+    u_wr1_idx_neg.g_ff[3]` to `exu.irf.core.odds_w.0.12` (same
+    register-file index-decode family as the R47 baseline).
   * Honest comparison: the R47-era baseline netlist signed off at
     36.067 MHz (`/tmp/opencode/p0_r47_seed2/`) while this newer netlist
     signs off at 27.112 MHz.  The board top contains no L2 at all, so
