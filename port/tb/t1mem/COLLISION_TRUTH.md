@@ -1695,3 +1695,49 @@ surviving.  `tb_t1mem_rf16x32.v` / `tb_t1mem_rf32x108.v` tie
 - **Full suite**: `bash port/tb/t1mem/run_golden.sh` rc=0; 19/19 compile and
   19/19 run with rc=0.  `t1_reset_ctl.v` compiles standalone under
   `iverilog -g2005` rc=0.
+
+## P0b IRF half-cycle timing optimization (negedge one-hot pre-decode)
+
+`port/fpga/mem/t1mem_irf_core_fpga.v` previously selected the backing
+save-mux bypass with a live 7-bit `{tid,reg}` compare
+`wr_en && (wr_idx == slice_idx)` in each of the 32 save slices.  Yosys
+folded the negedge-staged write enable into a shared partial compare whose
+output fanned out to the 8 per-slice combine LUTs; that hop sat on the
+half-cycle (negedge write staging -> posedge commit/save) path.
+
+The model now decodes the staged write destination's 5-bit register field
+into 32 one-hot bits per write port (`wr1_oh_q`/`wr2_oh_q`) and registers
+them at the negedge with the SAME enable as the staged-index flops
+(`reset_l & wr*_stage_cond`).  Each save slice selects on the registered
+one-hot hit bit ANDed with `wr*_en` (the negedge-staged enable flop) and
+the staged-tid match (`thr_rd_w*_neg[6:5]` vs the live save target tid).
+Under `SPARC_1THREAD` (IRF_NTHREADS==1) the tid compare is generated as a
+constant true; in the SMT4/SMT2 build it remains a 2-bit compare.  The
+mux priority `wr2 > wr1 > active_window`, the live `rst_tri_en` commit
+gate, the staged-index flops, the 576-bit data path, and the
+active-window commit/load/restore ordering are unchanged.
+
+New bench coverage in `tb_t1mem_irf.v` (appended before `TB_DONE`; all
+existing `@cycle` stamps and values unchanged so `irf.golden` grew only by
+the new lines):
+
+- same-cycle save+write on globals with wr1 and wr2 (save takes bypass data);
+- both ports writing the same saved slot: wr2-over-wr1 priority (port 2
+  data is all-X, matching the behavioral same-destination staging-conflict
+  X injection, so no new spec exception is needed; reversed priority would
+  save wr1's D1);
+- cross-thread negative (swap thread 2 while writing thread 0 same reg):
+  saved slot keeps thread 2's value, proving the staged-tid compare;
+- different-register negative: write must not disturb the other saved slice;
+- locals (16+RG), odds (8+RG), evens (24+RG) same-cycle save+write;
+- `kill_restore_w` + same-cycle write (save with bypass, restore skipped);
+- `rst_tri_en` high at negedge and commit edge (write and swap suppressed),
+  and low at the staging negedge then asserted after P0 (staged write still
+  lands, swap save/restore suppressed), protecting the live gate;
+- r0 write dropped on the save edge (saved r0 slot stays unwritten);
+- back-to-back same-thread globals swap with a write on the conflict edge
+  (active and backing still take the X conflict outcome).
+
+`irf.golden` was regenerated with `run_golden.sh` (25 added lines, no
+existing line changed); `sram-autodiff` reports the same 8 pre-existing
+expected diffs for irf and 0 unexpected diffs.

@@ -431,6 +431,59 @@ module t1mem_irf_core(/*AUTOARG*/
       .q(active_win_thr_rd_w2_neg_wr_en));
 
    // ------------------------------------------------------------------
+   // Negedge one-hot pre-decode of the staged write destination's 5-bit
+   // register field.  The 32 backing save slices have unique {tid,reg}
+   // destinations, so the save-data mux can select on a registered
+   // per-slice hit instead of a live 7-bit compare.  This removes the
+   // shared partial compare (fanout 8 into the slice muxes) from the
+   // half-cycle negedge->posedge path.  The hit flops use the SAME
+   // enable as the staged index flops (reset_l & stage_cond) so hit and
+   // staged index are always consistent, including the reset-replay
+   // corner.  Stale hits are masked by wr*_en (the negedge-staged
+   // enable flop), which is 0 whenever nothing was staged.  The tid
+   // half of the original 7-bit compare is kept against the STAGED tid
+   // (thr_rd_w*_neg[6:5]) and folds to constant true under
+   // SPARC_1THREAD (IRF_NTHREADS==1).
+   // ------------------------------------------------------------------
+   wire [4:0]  wr1_rd_dec = thr_rd_w[4:0];
+   wire [4:0]  wr2_rd_dec = thr_rd_w2[4:0];
+   wire [31:0] wr1_oh_d, wr2_oh_d;
+   wire [31:0] wr1_oh_q, wr2_oh_q;
+   genvar gj;
+   generate
+      for (gj = 0; gj < 32; gj = gj + 1) begin : g_wr_oh
+         localparam [4:0] JR = gj;
+         assign wr1_oh_d[gj] = (wr1_rd_dec == JR);
+         assign wr2_oh_d[gj] = (wr2_rd_dec == JR);
+      end
+   endgenerate
+   t1mem_irf_negff #(.WIDTH(32)) u_wr1_hit_neg (
+      .clk(rclk), .en(reset_l & wr1_stage_cond),
+      .d(wr1_oh_d), .q(wr1_oh_q));
+   t1mem_irf_negff #(.WIDTH(32)) u_wr2_hit_neg (
+      .clk(rclk), .en(reset_l & wr2_stage_cond),
+      .d(wr2_oh_d), .q(wr2_oh_q));
+
+   // Tid compare for the staged write destination vs the live save
+   // target tid.  Under SPARC_1THREAD all tid bits are masked to 0, so
+   // the compare folds to a constant (generate, not a 2-bit compare of
+   // constant flops).
+   wire w1_g_tid, w2_g_tid, w1_c_tid, w2_c_tid;
+   generate
+      if (IRF_NTHREADS == 1) begin : g_tid_smt1
+         assign w1_g_tid = 1'b1;
+         assign w2_g_tid = 1'b1;
+         assign w1_c_tid = 1'b1;
+         assign w2_c_tid = 1'b1;
+      end else begin : g_tid_smtn
+         assign w1_g_tid = (thr_rd_w_neg[6:5]  == tid_gd1_eff);
+         assign w2_g_tid = (thr_rd_w2_neg[6:5] == tid_gd1_eff);
+         assign w1_c_tid = (thr_rd_w_neg[6:5]  == tid_cm_eff);
+         assign w2_c_tid = (thr_rd_w2_neg[6:5] == tid_cm_eff);
+      end
+   endgenerate
+
+   // ------------------------------------------------------------------
    // Window-management control pipeline (non-blocking, reads old state).
    // ------------------------------------------------------------------
    always @(posedge rclk) begin
@@ -491,27 +544,35 @@ module t1mem_irf_core(/*AUTOARG*/
       for (gk = 0; gk < 8; gk = gk + 1) begin : g_save_slice
          localparam [4:0] RG = gk;
          wire [6:0] gidx = {tid_gd1_eff, RG};
+         wire g_w2_sel = wr2_oh_q[RG] & wr2_en & w2_g_tid;
+         wire g_w1_sel = wr1_oh_q[RG] & wr1_en & w1_g_tid;
          assign gsave_raw[gk*72 +: 72] =
-            (wr2_en && (wr2_idx == gidx)) ? active_win_thr_rd_w2_neg :
-            (wr1_en && (wr1_idx == gidx)) ? active_win_thr_rd_w_neg :
+            g_w2_sel ? active_win_thr_rd_w2_neg :
+            g_w1_sel ? active_win_thr_rd_w_neg :
             active_window[gidx];
 
          wire [6:0] lidx = {tid_cm_eff, 5'd16 + RG};
+         wire l_w2_sel = wr2_oh_q[5'd16 + RG] & wr2_en & w2_c_tid;
+         wire l_w1_sel = wr1_oh_q[5'd16 + RG] & wr1_en & w1_c_tid;
          assign lsave_raw[gk*72 +: 72] =
-            (wr2_en && (wr2_idx == lidx)) ? active_win_thr_rd_w2_neg :
-            (wr1_en && (wr1_idx == lidx)) ? active_win_thr_rd_w_neg :
+            l_w2_sel ? active_win_thr_rd_w2_neg :
+            l_w1_sel ? active_win_thr_rd_w_neg :
             active_window[lidx];
 
          wire [6:0] eidx = {tid_cm_eff, 5'd24 + RG};
+         wire e_w2_sel = wr2_oh_q[5'd24 + RG] & wr2_en & w2_c_tid;
+         wire e_w1_sel = wr1_oh_q[5'd24 + RG] & wr1_en & w1_c_tid;
          assign esave_raw[gk*72 +: 72] =
-            (wr2_en && (wr2_idx == eidx)) ? active_win_thr_rd_w2_neg :
-            (wr1_en && (wr1_idx == eidx)) ? active_win_thr_rd_w_neg :
+            e_w2_sel ? active_win_thr_rd_w2_neg :
+            e_w1_sel ? active_win_thr_rd_w_neg :
             active_window[eidx];
 
          wire [6:0] oidx = {tid_cm_eff, 5'd8 + RG};
+         wire o_w2_sel = wr2_oh_q[5'd8 + RG] & wr2_en & w2_c_tid;
+         wire o_w1_sel = wr1_oh_q[5'd8 + RG] & wr1_en & w1_c_tid;
          assign osave_raw[gk*72 +: 72] =
-            (wr2_en && (wr2_idx == oidx)) ? active_win_thr_rd_w2_neg :
-            (wr1_en && (wr1_idx == oidx)) ? active_win_thr_rd_w_neg :
+            o_w2_sel ? active_win_thr_rd_w2_neg :
+            o_w1_sel ? active_win_thr_rd_w_neg :
             active_window[oidx];
       end
    endgenerate

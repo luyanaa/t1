@@ -292,6 +292,125 @@ module tb_t1mem_irf;
     end
   endtask
 
+  // Same-cycle swap + write variants (P0b IRF timing coverage).  Both the
+  // swap controls and the write controls are set before the P0 tick: P0
+  // captures the write destination and stages the write at the negedge,
+  // while P1 commits the write AND performs the window save, and P2
+  // performs the restore/load.
+  task do_gswap_wr1;
+    input [1:0]  tid;
+    input [1:0]  oldagp, newagp;
+    input [1:0]  wtid;
+    input [4:0]  wrd;
+    input [71:0] wdata;
+    begin
+      clr;
+      rml_irf_global_tid = tid;
+      rml_irf_old_agp = oldagp;
+      rml_irf_new_agp = newagp;
+      rml_irf_swap_global = 1'b1;
+      ecl_irf_wen_w = 1'b1;
+      ecl_irf_tid_m = wtid;
+      ecl_irf_rd_m  = wrd;
+      byp_irf_rd_data_w = wdata;
+      tick;
+      clr;
+      tick;
+      tick;
+    end
+  endtask
+
+  task do_gswap_wr2;
+    input [1:0]  tid;
+    input [1:0]  oldagp, newagp;
+    input [1:0]  wtid;
+    input [4:0]  wrd;
+    input [71:0] wdata;
+    begin
+      clr;
+      rml_irf_global_tid = tid;
+      rml_irf_old_agp = oldagp;
+      rml_irf_new_agp = newagp;
+      rml_irf_swap_global = 1'b1;
+      ecl_irf_wen_w2 = 1'b1;
+      ecl_irf_tid_g  = wtid;
+      ecl_irf_rd_g   = wrd;
+      byp_irf_rd_data_w2 = wdata;
+      tick;
+      clr;
+      tick;
+      tick;
+    end
+  endtask
+
+  task do_lswap_wr1;
+    input [1:0]  tid;
+    input [2:0]  oldlo, newlo;
+    input [1:0]  olde, newe;
+    input        sw_local, sw_odd, sw_even;
+    input        kill;
+    input [1:0]  wtid;
+    input [4:0]  wrd;
+    input [71:0] wdata;
+    begin
+      clr;
+      rml_irf_cwpswap_tid_e = tid;
+      rml_irf_old_lo_cwp_e = oldlo;
+      rml_irf_new_lo_cwp_e = newlo;
+      rml_irf_old_e_cwp_e = olde;
+      rml_irf_new_e_cwp_e = newe;
+      rml_irf_swap_local_e = sw_local;
+      rml_irf_swap_odd_e = sw_odd;
+      rml_irf_swap_even_e = sw_even;
+      rml_irf_kill_restore_w = kill;
+      ecl_irf_wen_w = 1'b1;
+      ecl_irf_tid_m = wtid;
+      ecl_irf_rd_m  = wrd;
+      byp_irf_rd_data_w = wdata;
+      tick;
+      clr;
+      rml_irf_kill_restore_w = kill;
+      tick;
+      rml_irf_kill_restore_w = kill;
+      tick;
+      rml_irf_kill_restore_w = 1'b0;
+    end
+  endtask
+
+  task do_lswap_wr2;
+    input [1:0]  tid;
+    input [2:0]  oldlo, newlo;
+    input [1:0]  olde, newe;
+    input        sw_local, sw_odd, sw_even;
+    input        kill;
+    input [1:0]  wtid;
+    input [4:0]  wrd;
+    input [71:0] wdata;
+    begin
+      clr;
+      rml_irf_cwpswap_tid_e = tid;
+      rml_irf_old_lo_cwp_e = oldlo;
+      rml_irf_new_lo_cwp_e = newlo;
+      rml_irf_old_e_cwp_e = olde;
+      rml_irf_new_e_cwp_e = newe;
+      rml_irf_swap_local_e = sw_local;
+      rml_irf_swap_odd_e = sw_odd;
+      rml_irf_swap_even_e = sw_even;
+      rml_irf_kill_restore_w = kill;
+      ecl_irf_wen_w2 = 1'b1;
+      ecl_irf_tid_g  = wtid;
+      ecl_irf_rd_g   = wrd;
+      byp_irf_rd_data_w2 = wdata;
+      tick;
+      clr;
+      rml_irf_kill_restore_w = kill;
+      tick;
+      rml_irf_kill_restore_w = kill;
+      tick;
+      rml_irf_kill_restore_w = 1'b0;
+    end
+  endtask
+
   initial begin
     cycle = 0;
     coll_observed = 0;
@@ -619,6 +738,165 @@ module tb_t1mem_irf;
     rd_t(0, 23, 24, 23); show("RST_RELEASE_STAGED_R23_D2_R24_UNTOUCHED", 0);
     $display("@%0d RST_RELEASE_ARRAY_R23=%h R24=%h",
              cycle, dut.core.active_window[7'd23], dut.core.active_window[7'd24]);
+
+    // ================================================================
+    // P0b same-cycle window-save + write coverage
+    // (exercises the negedge-registered one-hot hit selection path;
+    // P0 stages both the swap and the write, P1 commits + saves).
+    // ================================================================
+
+    // ---- 1. globals same-cycle save + wr1 to the saved destination
+    wr1(0, 1, PC);
+    do_gswap_wr1(0, 2'd2, 2'd2, 0, 1, D1);
+    $display("@%0d GSWAP_WR1_SAME_BACKING=%h",
+             cycle, dut.core.globals[{2'd0, 2'd2, 3'd1}]);
+    rd_t(0, 1, 1, 1); show("GSWAP_WR1_SAME_R1_D1", 0);
+
+    // ---- 2a. globals same-cycle save + wr2 to the saved destination
+    wr1(0, 2, PB);
+    do_gswap_wr2(0, 2'd2, 2'd2, 0, 2, D2);
+    $display("@%0d GSWAP_WR2_SAME_BACKING=%h",
+             cycle, dut.core.globals[{2'd0, 2'd2, 3'd2}]);
+    rd_t(0, 2, 2, 2); show("GSWAP_WR2_SAME_R2_D2", 0);
+
+    // ---- 2b. both write ports hit the same saved slot: wr2 must win.
+    // Port 2's data is all-X: the behavioral staging conflict branch
+    // injects X on a same-destination two-port write (the existing
+    // documented divergence), and the FPGA save mux must still pick wr2
+    // over wr1 (a reversed priority would save wr1's D1).
+    wr1(0, 3, PB);
+    clr;
+    rml_irf_global_tid = 0;
+    rml_irf_old_agp = 3;
+    rml_irf_new_agp = 3;
+    rml_irf_swap_global = 1'b1;
+    ecl_irf_wen_w = 1'b1; ecl_irf_tid_m = 0; ecl_irf_rd_m = 3;
+    byp_irf_rd_data_w = D1;
+    ecl_irf_wen_w2 = 1'b1; ecl_irf_tid_g = 0; ecl_irf_rd_g = 3;
+    byp_irf_rd_data_w2 = {72{1'bx}};
+    tick;
+    clr;
+    tick;
+    tick;
+    $display("@%0d GSWAP_WR2_PRIO_OVER_WR1_BACKING=%h ACTIVE=%h",
+             cycle, dut.core.globals[{2'd0, 2'd3, 3'd3}],
+             dut.core.active_window[7'd3]);
+
+    // ---- 3. cross-thread negative: swap t2 while writing t0 same reg
+    wr1(2, 1, PC);
+    do_gswap_wr1(2, 2'd1, 2'd1, 0, 1, D4);
+    $display("@%0d GSWAP_XTID_BACKING_T2=%h",
+             cycle, dut.core.globals[{2'd2, 2'd1, 3'd1}]);
+    rd_t(2, 1, 1, 1); show("GSWAP_XTID_T2_R1_PC", 0);
+    rd_t(0, 1, 1, 1); show("GSWAP_XTID_T0_R1_D4", 0);
+
+    // ---- 4. different-register negative: write must not disturb saved slot
+    wr1(0, 1, PB);
+    do_gswap_wr1(0, 2'd2, 2'd2, 0, 2, D7);
+    $display("@%0d GSWAP_DIFFREG_BACKING_R1=%h R2=%h",
+             cycle, dut.core.globals[{2'd0, 2'd2, 3'd1}],
+             dut.core.globals[{2'd0, 2'd2, 3'd2}]);
+    rd_t(0, 1, 2, 1); show("GSWAP_DIFFREG_R1_PB_R2_D7", 0);
+
+    // ---- 5. locals / odds / evens same-cycle save + write
+    // locals (16+RG base)
+    wr1(1, 17, PB);
+    do_lswap_wr1(1, 3'd3, 3'd3, 2'd0, 2'd0, 1'b1, 1'b0, 1'b0, 1'b0,
+                 1, 17, D1);
+    $display("@%0d LSWAP_WR1_SAME_BACKING=%h",
+             cycle, dut.core.locals[{2'd1, 3'd3, 3'd1}]);
+    rd_t(1, 17, 17, 17); show("LSWAP_WR1_SAME_R17_D1", 0);
+    // odds (8+RG base)
+    wr1(1, 10, PC);
+    do_lswap_wr2(1, 3'd5, 3'd5, 2'd0, 2'd0, 1'b0, 1'b1, 1'b0, 1'b0,
+                 1, 10, D2);
+    $display("@%0d LSWAP_WR2_SAME_ODDS_BACKING=%h",
+             cycle, dut.core.odds[{2'd1, 2'b10, 3'd2}]);
+    rd_t(1, 10, 10, 10); show("LSWAP_WR2_SAME_R10_D2", 0);
+    // evens (24+RG base)
+    wr1(1, 27, PD);
+    do_lswap_wr1(1, 3'd0, 3'd0, 2'd2, 2'd2, 1'b0, 1'b0, 1'b1, 1'b0,
+                 1, 27, D3);
+    $display("@%0d LSWAP_WR1_SAME_EVENS_BACKING=%h",
+             cycle, dut.core.evens[{2'd1, 2'b10, 3'd3}]);
+    rd_t(1, 27, 27, 27); show("LSWAP_WR1_SAME_R27_D3", 0);
+
+    // ---- 6. kill_restore + same-cycle write: save with bypass, restore skipped
+    wr1(3, 17, PC);
+    do_lswap(3, 3'd7, 3'd7, 2'd0, 2'd0, 1'b1, 1'b0, 1'b0, 1'b0);
+    wr1(3, 17, PB);
+    do_lswap_wr1(3, 3'd3, 3'd7, 2'd0, 2'd0, 1'b1, 1'b0, 1'b0, 1'b1,
+                 3, 17, D1);
+    $display("@%0d KILL_WR1_SAVE_LOCALS=%h",
+             cycle, dut.core.locals[{2'd3, 3'd3, 3'd1}]);
+    rd_t(3, 17, 17, 17); show("KILL_WR1_ACTIVE_R17_D1", 0);
+
+    // ---- 7a. rst_tri_en high at save negedge and commit edge:
+    // write and swap save/restore both suppressed
+    wr1(3, 17, PC);
+    do_lswap(3, 3'd5, 3'd5, 2'd0, 2'd0, 1'b1, 1'b0, 1'b0, 1'b0);
+    wr1(3, 17, PB);
+    rst_tri_en = 1'b1;
+    do_lswap_wr1(3, 3'd5, 3'd6, 2'd0, 2'd0, 1'b1, 1'b0, 1'b0, 1'b0,
+                 3, 17, D1);
+    rst_tri_en = 1'b0;
+    tick; tick;
+    $display("@%0d TRI_HI_SAVE_LOCALS=%h",
+             cycle, dut.core.locals[{2'd3, 3'd5, 3'd1}]);
+    rd_t(3, 17, 17, 17); show("TRI_HI_SAVE_R17_PB", 0);
+
+    // ---- 7b. rst_tri_en low at staging negedge, asserted after P0:
+    // staged write still lands at commit; swap save/restore suppressed
+    wr1(3, 17, PD);
+    do_lswap(3, 3'd6, 3'd6, 2'd0, 2'd0, 1'b1, 1'b0, 1'b0, 1'b0);
+    wr1(3, 17, PB);
+    clr;
+    rml_irf_cwpswap_tid_e = 3;
+    rml_irf_old_lo_cwp_e = 3'd5;
+    rml_irf_new_lo_cwp_e = 3'd6;
+    rml_irf_swap_local_e = 1'b1;
+    ecl_irf_wen_w = 1'b1; ecl_irf_tid_m = 3; ecl_irf_rd_m = 17;
+    byp_irf_rd_data_w = D1;
+    rst_tri_en = 1'b0;
+    tick;                     // P0: preload commits; write staged tri_neg=0
+    clr;
+    rst_tri_en = 1'b1;        // late assert after staging negedge
+    tick;                     // P1: write lands; save suppressed
+    tick;                     // P2: restore suppressed
+    rst_tri_en = 1'b0;
+    tick; tick;
+    $display("@%0d TRI_LATE_SAVE_LOCALS=%h",
+             cycle, dut.core.locals[{2'd3, 3'd5, 3'd1}]);
+    rd_t(3, 17, 17, 17); show("TRI_LATE_SAVE_R17_D1", 0);
+
+    // ---- 8. r0 write dropped on the save edge
+    do_gswap_wr1(0, 2'd1, 2'd1, 0, 0, D1);
+    $display("@%0d GSWAP_R0_DROPPED_BACKING=%h ACTIVE=%h",
+             cycle, dut.core.globals[{2'd0, 2'd1, 3'd0}],
+             dut.core.active_window[7'd0]);
+
+    // ---- 9. back-to-back same-thread swap + write on the conflict edge
+    wr1(3, 1, PB);
+    clr;
+    rml_irf_global_tid = 3;
+    rml_irf_old_agp = 3;
+    rml_irf_new_agp = 3;
+    rml_irf_swap_global = 1'b1;
+    tick;                     // T0: preload commits; first swap P0
+    ecl_irf_wen_w = 1'b1;
+    ecl_irf_tid_m = 3;
+    ecl_irf_rd_m = 1;
+    byp_irf_rd_data_w = D1;
+    tick;                     // T1: first save; second swap P0; write staged
+    clr;
+    tick;                     // T2: conflict edge: write D1 commits then X load
+    $display("@%0d B2B_SWAP_WR_CONFLICT_ACTIVE=%h G=%h",
+             cycle, dut.core.active_window[7'd97],
+             dut.core.globals[{2'd3, 2'd3, 3'd1}]);
+    tick;                     // T3: second load settles X
+    $display("@%0d B2B_SWAP_WR_CONFLICT_AFTER=%h G=%h",
+             cycle, dut.core.active_window[7'd97],
+             dut.core.globals[{2'd3, 2'd3, 3'd1}]);
 
     // ----------------
     $display("TB_DONE collisions_observed=%0d", coll_observed);
