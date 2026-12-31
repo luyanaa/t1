@@ -24,7 +24,8 @@
 #                                      plusargs, may be empty)
 #
 # The lane set covers the concerns the review named:
-#   MMU    -> mmu_xlate (translate + TLB), mmu_shoot (TSB + shootdown)
+#   MMU    -> mmu_xlate (translate + TLB); mmu_shoot (cross-core TLB
+#               shootdown) runs in the core2 cell only (it needs CORES=2)
 #   AXI    -> mem_evict (dirty-line write-back through the AXI memory)
 #   Atomic -> atomic_l2 (atomics through the L2)
 #   L2     -> ifill_l2 (I-fetch fill through the L2)
@@ -52,8 +53,20 @@ OUT="${CONFIG_MATRIX_OUT:-/tmp/opencode/config_matrix}"
 JOBS="${CONFIG_MATRIX_JOBS:-3}"
 mkdir -p "$OUT"
 
-COMMON="make:diag-smoke diag:mmu_xlate:20000:1: diag:mmu_shoot:20000:1: \
-diag:atomic_l2:40000:1: diag:ifill_l2:20000:1: diag:mem_evict:20000:1: \
+# Lane parameters are the PROVEN ones from port/Makefile (regress-memif /
+# regress-ras), not guesses:
+#   mmu_xlate   regress-memif  : 28000 cycles, 1 thread
+#   atomic_l2   regress-memif  : 40000 cycles, 1 thread
+#   ifill_l2    regress-memif  : 20000 cycles, 1 thread
+#   mem_evict   regress-memif  : 20000 cycles, 1 thread
+#   ras_ceue    regress-ras     : 52000 cycles, 1 thread, +ras_inject
+#   mmu_shoot   regress-shoot   : 60000 cycles, 8 threads, CORES=2  ->
+#               the cross-core shootdown vehicle needs TWO cores and its
+#               8 threads, so it belongs to the core2 cell ONLY.  Running it
+#               in a 1-core cell with 1 thread is a configuration error of
+#               the matrix, not a design failure.
+COMMON="make:diag-smoke diag:mmu_xlate:28000:1: diag:atomic_l2:40000:1: \
+diag:ifill_l2:20000:1: diag:mem_evict:20000:1: \
 diag:ras_ceue:52000:1:+ras_inject diag:ras_4bank_clr:52000:1:+ras_inject"
 
 # name|cores|smt|fpu|vis2|memimpl|axidram|extra lanes
@@ -62,7 +75,7 @@ ALL_CELLS=(
 "smt1|1|1|1|0|behavioral|1|"
 "smt2|1|2|1|0|behavioral|1|"
 "nofpu|1|4|0|0|behavioral|1|"
-"core2|2|4|1|0|behavioral|1|diag:smp_xcore:60000:8:"
+"core2|2|4|1|0|behavioral|1|diag:smp_xcore:60000:8: diag:mmu_shoot:60000:8:"
 "vis2|1|4|1|1|behavioral|1|make:vis2-diag-target"
 "memlegacy|1|4|1|0|behavioral|0|"
 )
