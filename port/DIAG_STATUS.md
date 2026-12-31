@@ -8707,3 +8707,91 @@ R45 board candidate / R47 functional baselines remain unchanged):
   and subset-flag removal) remains open; D3 target timing/PnR closure
   and C2 remain open; board candidate remains R45 and functional
   baseline R47.
+
+=== ROUND 57: P0 simulation main-memory store (silent line loss) + strict timing-signoff gate ===
+P0 item 1 of the review list ("修复仿真主存模型") and the P1 timing-signoff
+hardening.  Nothing in the synthesizable RTL changed in this round; the
+default 12-way geometry header, the R45 board candidate and the R47
+functional baseline are untouched.
+
+1. `port/env/axi_sram_model.v` - the AXI main-memory model rewritten from
+   a 1024-set x 8-way set-associative hash to a chained hash over the FULL
+   40-bit line PA (PA[39:6]): 16384 buckets, 32768 line entries, no
+   eviction, no entry recycling.
+   - Old failure mode (silent): the 9th distinct line mapping into one
+     set overwrote the LRU way - main memory must never lose a line that
+     way - and a recycled slot inherited the victim's stale bytes AND the
+     victim's stale ECC.
+   - New behaviour: two lines collide only if they are the same line; a
+     fresh entry is allocated with zeroed data AND zeroed ECC (enforced in
+     the single allocation point, `alloc_line`); pool exhaustion is a
+     FATAL overflow (`$fatal(1, ...)`, non-zero exit) instead of a
+     silently dropped write.  A soft cap `+axi_max_lines=N` lets a bench
+     drive the overflow path deterministically.
+   - The read engine, the interleave scheduler, the write commit path and
+     all backdoor tasks (`mem_clear`/`mem_write64`/`mem_read64`/`mem_flip`)
+     now key on the full line PA.
+2. New bench `port/tb/tb_axi_mem_store.v` + lanes `axi-mem-store-unit`
+   and `axi-mem-store-overflow` (both in `regress-unit`):
+   - A. 64 distinct lines that ALL share the pre-P0 set index (PA[15:6])
+     are written and read back: every line keeps its own data and its own
+     ECC.  RED against the pre-P0 model (it kept 8 of 64 - the bench
+     fails on it), PASS against the new store.
+   - B. several lines that hash into the SAME bucket stay independent
+     (chained-hash lookup path; the bench finds the collision through the
+     model's own bucket function, so it survives a hash change).
+   - C. a line allocated after another line was written reads back ZERO in
+     every byte the caller did not write and carries the ECC of zeros -
+     never the previous line's bytes or ECC.  The victim line stays
+     intact.
+   - D. with `+axi_max_lines=8` the 9th line trips the FATAL overflow
+     (rc=1, "FATAL: main-memory line table overflow"); the lane fails if
+     the model does NOT trip it.
+3. `port/scripts/soc_timing_signoff.py` v2.1.0 - the signoff gate is now
+   a real gate, not only an Fmax check:
+   - `--require-clk NAME=MHz` pins the expected frequency INDEPENDENTLY
+     of the report: the clock must exist and its report constraint must
+     match the expectation.
+   - `--strict` turns an unconstrained clock (a clock in the report that no
+     expectation covers) and missing hold data into failures;
+     `--allow-missing-hold` keeps the lane honest about the fact that
+     nextpnr's Gowin report carries no min-delay data (a real hold report
+     can be supplied with `--hold-report`).
+   - critical paths are selected by SLACK (arrival vs required time) with
+     the launch/capture edge and the path type (half-cycle vs full-cycle)
+     recorded, so a negedge->posedge path is not hidden behind a longer
+     posedge->posedge path.
+   - provenance: SHA-256 + size for the report, the netlist, the SDC, the
+     CST and (new) the build configuration files (`--build-config`, e.g.
+     the generated yosys script and the L2 geometry header), plus the tool
+     version string and the script version.
+   - Both board lanes (`soc-timing-signoff`, `l2-16way-soc-timing-signoff`)
+     now run strict with `--require-clk core_clk=25 --require-clk
+     clk_IBUF_I_O=50` and write a machine-readable summary JSON.
+   - The target report still passes strict: core_clk 25.893 MHz (constraint
+     25, slack +0.690 ns on the negedge->posedge half-cycle path from
+     `exu.irf.core.u_wr1_idx_neg.g_ff[3].u_ff`), clk_IBUF_I_O 1044.932 MHz
+     (constraint 50).
+4. Evidence:
+   - `make -C port axi-mem-store-unit axi-mem-store-overflow` PASS
+     (`port/build/sparc-smt4-fpu1/axi_mem_store_unit.log`,
+     `.../axi_mem_store_overflow.log`; the overflow log carries
+     "FATAL: main-memory line table overflow" and rc=1).
+   - `make -C port axi-l2mem-unit axi-stress-unit axi-stress-configs
+     axi-ecc-policy-unit` PASS (`/tmp/opencode/p0_axi_units.log`).
+   - `make -C port soc-sim` PASS (`/tmp/opencode/p0_soc_sim.log`; boot +
+     UART + timer + DRAM/AXI + IRQ, 8736 cycles - same cycle count as the
+     R47 baseline, so the store rewrite changed no timing behaviour).
+   - Strict signoff on the existing target report PASS (rc=0) with the
+     full provenance block.
+   - RED-before proof for the store: the same bench against
+     `git show HEAD:port/env/axi_sram_model.v` fails on check A for the
+     first 9+ lines ("A: aliased line lost its data" / "lost its ECC").
+5. Honest limits: the AXI model is still a simulation model - the pool
+   (32768 lines) is finite, so a workload that touches more than 32768
+   distinct lines now fails loudly instead of degrading silently; the
+   legacy `design/sys/iop/dram/rtl/dram_l2mem.v` model still uses a
+   truncated 20-bit line index (it models a 4 MiB RAM window, not the
+   full 40-bit PA space) and is NOT changed by this round; the write-back
+   scoreboard's use of the full PA is recorded in the same round when it
+   lands.

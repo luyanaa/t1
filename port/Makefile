@@ -131,6 +131,7 @@ ASIC_DIR := $(ROOT)/port/asic
 	l2-16way-soc-timing-signoff l2-16way-l2-synth vis2-unit \
 	vis2-diag vis2-diag-target \
 	uart-cdc-unit axi-ecc-policy-unit frf-audit \
+	axi-mem-store-unit axi-mem-store-overflow \
 	frf-full-unit frf-post-synth-unit \
 	sram-autodiff \
 	asic-smoke asic-config asic-synth \
@@ -350,6 +351,54 @@ axi-l2mem-unit: $(BUILD)/tb_axi_l2mem.vvp
 	@grep -q "TB_AXI_L2MEM PASS" $(BUILD)/axi_l2mem_unit.log || \
 		{ cat $(BUILD)/axi_l2mem_unit.log; exit 1; }
 	@tail -2 $(BUILD)/axi_l2mem_unit.log
+
+# -----------------------------------------------------------------------
+# P0: AXI main-memory STORE semantics (port/env/axi_sram_model.v).
+#
+# The model simulates MAIN memory, not a cache: it is keyed by the FULL
+# 40-bit line PA (chained hash, no eviction), so two distinct lines can
+# never alias, a write can never destroy an unrelated line, and a fresh
+# line never inherits a dead line's bytes or ECC.  If the line pool ever
+# runs out the model stops with a FATAL overflow instead of dropping the
+# write silently.
+#
+# tb_axi_mem_store.v proves:
+#   A. 64 distinct lines that ALL share the pre-P0 set index (PA[15:6])
+#      are all retained with their own data and ECC (the old 8-way model
+#      kept at most 8 of them - the bench fails on it).
+#   B. several lines in the SAME hash bucket stay independent (chain
+#      lookup).
+#   C. a line allocated after another line was written reads back ZERO in
+#      every byte the caller did not write and carries the ECC of zeros.
+#   D. with +axi_max_lines=N the (N+1)-th line trips a FATAL overflow.
+# -----------------------------------------------------------------------
+$(BUILD)/tb_axi_mem_store.vvp: $(ROOT)/port/tb/tb_axi_mem_store.v \
+		$(ROOT)/port/env/axi_sram_model.v
+	@mkdir -p $(BUILD)
+	cd $(ROOT) && $(IVERILOG) -g2005 \
+		-o $@ port/tb/tb_axi_mem_store.v port/env/axi_sram_model.v
+
+axi-mem-store-unit: $(BUILD)/tb_axi_mem_store.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_axi_mem_store.vvp > $(BUILD)/axi_mem_store_unit.log 2>&1 || \
+		{ cat $(BUILD)/axi_mem_store_unit.log; exit 1; }
+	@grep -q "TB_AXI_MEM_STORE PASS" $(BUILD)/axi_mem_store_unit.log || \
+		{ cat $(BUILD)/axi_mem_store_unit.log; exit 1; }
+	@tail -3 $(BUILD)/axi_mem_store_unit.log
+
+# negative case: the overflow must be FATAL (non-zero exit), never a
+# silently dropped write.
+axi-mem-store-overflow: $(BUILD)/tb_axi_mem_store.vvp
+	@echo "== axi-mem-store: overflow must be FATAL =="
+	cd $(ROOT) && $(VVP) $(BUILD)/tb_axi_mem_store.vvp +axi_max_lines=8 > $(BUILD)/axi_mem_store_overflow.log 2>&1; \
+		rc=$$?; \
+		if [ $$rc -eq 0 ]; then \
+			cat $(BUILD)/axi_mem_store_overflow.log; \
+			echo "axi-mem-store-overflow FAIL: overflow did not trip the FATAL"; exit 1; \
+		fi; \
+		grep -q "FATAL: main-memory line table overflow" $(BUILD)/axi_mem_store_overflow.log || \
+			{ cat $(BUILD)/axi_mem_store_overflow.log; \
+			  echo "axi-mem-store-overflow FAIL: no FATAL overflow message"; exit 1; }
+	@tail -2 $(BUILD)/axi_mem_store_overflow.log
 
 # -----------------------------------------------------------------------
 # Round-30 constrained-random stress validation of the AXI memory stack
@@ -748,11 +797,12 @@ regress-legacy: regress-memif-legacy
 # Round 35: include the round-29 SRAM auto-diff + committed-golden lane
 # and the round-30 AXI memory stress lanes in the unit profile.
 regress-unit: fpu-unit l2mem-unit proto-unit dimm-unit \
-		axi-l2mem-unit axi-stress-unit axi-stress-configs sram-autodiff \
+		axi-l2mem-unit axi-mem-store-unit axi-mem-store-overflow \
+		axi-stress-unit axi-stress-configs sram-autodiff \
 		uart-cdc-unit axi-ecc-policy-unit frf-full-unit frf-post-synth-unit \
 		tsb-walker-unit tsb-tlu-bridge-unit tsb-pcx-unit tsb-tlu-unit-unit \
 		tsb-ps1-ecc-unit tsb-tlb-fill-unit tsb-tlb-fill-fpga-unit
-	@echo "REGRESSION PASS (unit: fpu+l2mem+proto+dimm+axi-stress+sram-autodiff+uart-cdc+axi-ecc-policy+frf-full+frf-post-synth+tsb+tlu)"
+	@echo "REGRESSION PASS (unit: fpu+l2mem+proto+dimm+axi-l2mem+axi-mem-store+axi-stress+sram-autodiff+uart-cdc+axi-ecc-policy+frf-full+frf-post-synth+tsb+tlu)"
 
 regress-mmu: regress-shoot
 	@echo "REGRESSION PASS (mmu directed: shoot proto)"
@@ -2004,9 +2054,34 @@ soc-pnr: $(SOC_FPGA_PNR)
 
 # Separate true timing signoff: fails when any clock in the placed-routed
 # report misses its SDC constraint.  Prints critical-path logic/routing split.
+#
+# Strict mode since round 57: the two expected clocks are pinned
+# independently of the report (their constraint must match the expected
+# frequency AND the achieved frequency must meet it), a clock that is not
+# covered by the expectation list is a failure, the critical path is
+# picked by SLACK (arrival vs required time) so a half-cycle path is not
+# hidden behind a longer full-cycle one, and the netlist, the constraint
+# files, the tool versions and the build configuration are recorded by
+# SHA-256 so a timing result can be tied to the exact build inputs.
+#
+# Hold/min-delay: nextpnr's Gowin report carries no min-delay data, so
+# --allow-missing-hold keeps the lane honest about what was NOT checked
+# (a real hold report can be passed with --hold-report).
+SOC_SIGNOFF_REQUIRE ?= --require-clk core_clk=25 --require-clk clk_IBUF_I_O=50
+
 soc-timing-signoff: $(SOC_FPGA_PNR)
 	$(PYTHON) $(ROOT)/port/scripts/soc_timing_signoff.py \
-		$(SOC_FPGA_BUILD)/soc_fpga.report.json
+		$(SOC_FPGA_BUILD)/soc_fpga.report.json \
+		$(SOC_SIGNOFF_REQUIRE) \
+		--strict --allow-missing-hold \
+		--netlist $(SOC_FPGA_PNR) \
+		--sdc $(SOC_FPGA_SDC) \
+		--cst $(SOC_FPGA_CST) \
+		--build-config $(SOC_FPGA_YS) \
+		--build-config $(ROOT)/design/sys/iop/include/t1_l2_geometry.vh \
+		--tool "$$($(FPGA_YOSYS) -V 2>&1 | head -1) / $$($(NEXTPNR) --version 2>&1 | head -1)" \
+		--json-out $(SOC_FPGA_BUILD)/soc_timing_signoff.json \
+		--label soc-fpga
 
 $(SOC_FPGA_FS): $(SOC_FPGA_PNR)
 	$(GOWIN_PACK) -d $(FPGA_FAMILY) \
@@ -2626,9 +2701,24 @@ $(L2T16_SOC_PNR): $(L2T16_SOC_JSON) $(SOC_FPGA_CST) $(SOC_FPGA_SDC)
 
 l2-16way-soc-pnr: $(L2T16_SOC_PNR)
 
+# Same strict signoff gate as the baseline board lane (round 57): the
+# expected clock frequencies are pinned independently of the report, the
+# critical path is selected by slack (not raw delay), and the netlist,
+# constraints, tool versions and build configuration are hashed.  The
+# target 16-way geometry header is part of the build configuration.
 l2-16way-soc-timing-signoff: $(L2T16_SOC_PNR)
 	$(PYTHON) $(ROOT)/port/scripts/soc_timing_signoff.py \
-		$(L2T16_SOC_REPORT)
+		$(L2T16_SOC_REPORT) \
+		$(SOC_SIGNOFF_REQUIRE) \
+		--strict --allow-missing-hold \
+		--netlist $(L2T16_SOC_PNR) \
+		--sdc $(SOC_FPGA_SDC) \
+		--cst $(SOC_FPGA_CST) \
+		--build-config $(L2T16_SOC_YS) \
+		--build-config $(L2T16_HEADER) \
+		--tool "$$($(FPGA_YOSYS) -V 2>&1 | head -1) / $$($(NEXTPNR) --version 2>&1 | head -1)" \
+		--json-out $(L2T16_SOC_BUILD)/soc_timing_signoff.json \
+		--label l2-16way-soc
 
 # ---------------------------------------------------------------
 # D3 target 16-way L2 synthesis gate (target header first).

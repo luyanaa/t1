@@ -8,10 +8,21 @@
 // AxSIZE=4/AxLEN=3.  RUSER/WUSER[27:0] carry the stored-ECC sideband:
 // the model stores 160 bits per 16B chunk (128 data + 28 ecc + 4 pad).
 //
-// Storage is a sparse 8-way associative hash over PA[39:6] (1024 sets):
-// simulation traffic footprints are thousands of lines, not gigabytes.
-// Reads of never-written lines return zeros with OKAY (like real SRAM
-// power-on state would be, minus the Xs).  Write allocate.
+// Storage is a sparse line store keyed by the FULL physical line PA
+// (PA[39:6]): a chained hash (16384 buckets, 32768 line entries) with NO
+// eviction and NO aliasing.  Simulation traffic footprints are thousands
+// of lines, not gigabytes, so the pool is sized for that and an entry is
+// never recycled.  Reads of never-written lines return zeros with OKAY
+// (like real SRAM power-on state would be, minus the Xs).  Write allocate.
+//
+// Why this is not a set-associative hash any more (P0, round 57):
+// the old model was 1024 sets x 8 ways keyed on PA[15:6]/PA[39:16].  A
+// 9th distinct line mapping to the same set silently overwrote the LRU
+// way - MAIN memory must never lose a line that way - and a reused slot
+// inherited the victim's stale bytes and stale ECC.  The full-PA store
+// has no such failure mode: two lines collide only if they are the same
+// line.  If the pool ever runs out of entries the model stops with a
+// FATAL overflow message instead of dropping the write.
 //
 // Verilog-2005, single clock, no async reset dependency.
 // Backdoor tasks for the bench: mem_write64/mem_read64/mem_flip/mem_clear
@@ -61,37 +72,32 @@ module axi_sram_model (
 );
 
    // ----------------------------------------------------------------
-   // sparse line store: 1024 sets x 8 ways, keyed by PA[39:6].
-   // way storage: valid, tag[33:0], line[511:0], ecc[111:0].
-   // 8 ways (was 4) so a diag that dirties >4 evicted aliases in one
-   // set (e.g. mem_evict17 on the 12-way baseline, 5 write-backs to one
-   // set) does not lose lines in the simulation backing store itself.
+   // sparse main-memory line store, keyed by the FULL line PA[39:6].
+   //   entry: line PA[39:6], 512b line, 112b ECC sideband, chain link
+   // separate chaining over NSETS buckets: a lookup walks one short
+   // chain (no 64K-entry scan per access), and an entry is never
+   // recycled, so a write can never destroy an unrelated line.
    // ----------------------------------------------------------------
-   localparam SETS = 1024;
-   reg         vld0 [0:SETS-1];
-   reg         vld1 [0:SETS-1];
-   reg         vld2 [0:SETS-1];
-   reg         vld3 [0:SETS-1];
-   reg         vld4 [0:SETS-1];
-   reg         vld5 [0:SETS-1];
-   reg         vld6 [0:SETS-1];
-   reg         vld7 [0:SETS-1];
-   reg [33:0]  tag0 [0:SETS-1]; reg [511:0] lin0 [0:SETS-1]; reg [111:0] ecc0 [0:SETS-1];
-   reg [33:0]  tag1 [0:SETS-1]; reg [511:0] lin1 [0:SETS-1]; reg [111:0] ecc1 [0:SETS-1];
-   reg [33:0]  tag2 [0:SETS-1]; reg [511:0] lin2 [0:SETS-1]; reg [111:0] ecc2 [0:SETS-1];
-   reg [33:0]  tag3 [0:SETS-1]; reg [511:0] lin3 [0:SETS-1]; reg [111:0] ecc3 [0:SETS-1];
-   reg [33:0]  tag4 [0:SETS-1]; reg [511:0] lin4 [0:SETS-1]; reg [111:0] ecc4 [0:SETS-1];
-   reg [33:0]  tag5 [0:SETS-1]; reg [511:0] lin5 [0:SETS-1]; reg [111:0] ecc5 [0:SETS-1];
-   reg [33:0]  tag6 [0:SETS-1]; reg [511:0] lin6 [0:SETS-1]; reg [111:0] ecc6 [0:SETS-1];
-   reg [33:0]  tag7 [0:SETS-1]; reg [511:0] lin7 [0:SETS-1]; reg [111:0] ecc7 [0:SETS-1];
-   reg [2:0]   lru  [0:SETS-1];
+   localparam integer NSETS = 16384;             // hash buckets (power of two)
+   localparam integer POOL = 32768;              // line entries (power of two)
+
+   integer     head  [0:NSETS-1];               // bucket -> first entry (-1 = none)
+   reg [33:0]  ent_key [0:POOL-1];
+   reg [511:0] ent_dat [0:POOL-1];
+   reg [111:0] ent_ecc [0:POOL-1];
+   integer     ent_next [0:POOL-1];             // chain link (-1 = end)
+   integer     ent_used;                        // allocated entries
+   integer     alloc_ptr;                      // bump allocator
 
    integer ii;
    initial begin
-      for (ii = 0; ii < SETS; ii = ii + 1) begin
-         vld0[ii] = 1'b0; vld1[ii] = 1'b0; vld2[ii] = 1'b0; vld3[ii] = 1'b0;
-         vld4[ii] = 1'b0; vld5[ii] = 1'b0; vld6[ii] = 1'b0; vld7[ii] = 1'b0;
-         lru[ii] = 3'd0;
+      ent_used  = 0;
+      alloc_ptr = 0;
+      for (ii = 0; ii < NSETS; ii = ii + 1)
+         head[ii] = -1;
+      for (ii = 0; ii < POOL; ii = ii + 1) begin
+         ent_key[ii] = 34'd0;
+         ent_next[ii] = -1;
       end
    end
 
@@ -110,6 +116,7 @@ module axi_sram_model (
    integer axi_aw_stall_pct, axi_w_stall_pct, axi_b_stall_pct;
    integer axi_rerr_pct, axi_werr_pct;
    integer axi_interleave_en, axi_verbose;
+   integer axi_max_lines;                // soft cap on live line entries
    integer seed_ar, seed_r, seed_aw, seed_w, seed_b, seed_rerr, seed_werr;
    reg [31:0] rv_rd, rv_wr;
 
@@ -132,6 +139,11 @@ module axi_sram_model (
          axi_werr_pct = 0;
       axi_interleave_en = $test$plusargs("axi_interleave") ? 1 : 0;
       axi_verbose       = $test$plusargs("axi_verbose") ? 1 : 0;
+      // soft cap on the number of live line entries.  Default = the whole
+      // pool.  A bench may lower it to prove the overflow path is FATAL
+      // and not a silent drop.
+      if (!$value$plusargs("axi_max_lines=%d", axi_max_lines))
+         axi_max_lines = POOL;
       if (axi_ar_stall_pct < 0) axi_ar_stall_pct = 0;
       if (axi_ar_stall_pct > 100) axi_ar_stall_pct = 100;
       if (axi_r_stall_pct < 0) axi_r_stall_pct = 0;
@@ -146,6 +158,8 @@ module axi_sram_model (
       if (axi_rerr_pct > 100) axi_rerr_pct = 100;
       if (axi_werr_pct < 0) axi_werr_pct = 0;
       if (axi_werr_pct > 100) axi_werr_pct = 100;
+      if (axi_max_lines < 0) axi_max_lines = 0;
+      if (axi_max_lines > POOL) axi_max_lines = POOL;
       // independent streams per channel so timing of one cannot perturb
       // the random sequence of another
       seed_ar   = axi_seed ^ 32'h1a2b3c4d;
@@ -172,25 +186,78 @@ module axi_sram_model (
       end
    endfunction
 
-   wire [9:0]  aset = araddr[15:6];
+   // full line PA of the current request (byte PA = {pa[39:6], 6'b0})
    wire [33:0] atag = araddr[39:6];
-   wire [9:0]  wset = awaddr[15:6];
    wire [33:0] wtag = awaddr[39:6];
 
-   // lookup helpers (combinational, 8-way; miss = 4'd8)
-   function [3:0] hitway;
-      input [9:0]  s;
-      input [33:0] t;
+   // ----------------------------------------------------------------
+   // table lookup: hash the full line PA into a bucket and walk the
+   // bucket's chain.
+   //   find_slot : entry holding the key, or -1 when absent
+   //   alloc_line: fresh entry for a key, or -1 when the pool is full
+   // ----------------------------------------------------------------
+   // hash the FULL line PA into a bucket
+   function integer bucket_of;
+      input [33:0] k;
+      reg [67:0] p;
       begin
-         if (vld0[s] && tag0[s] == t)      hitway = 4'd0;
-         else if (vld1[s] && tag1[s] == t) hitway = 4'd1;
-         else if (vld2[s] && tag2[s] == t) hitway = 4'd2;
-         else if (vld3[s] && tag3[s] == t) hitway = 4'd3;
-         else if (vld4[s] && tag4[s] == t) hitway = 4'd4;
-         else if (vld5[s] && tag5[s] == t) hitway = 4'd5;
-         else if (vld6[s] && tag6[s] == t) hitway = 4'd6;
-         else if (vld7[s] && tag7[s] == t) hitway = 4'd7;
-         else                              hitway = 4'd8;   // miss
+         p = k * 68'd2654435761;
+         bucket_of = p[47:34];              // 14 bits -> NSETS (2^14)
+      end
+   endfunction
+
+   // find_slot: entry holding the key, or -1 when absent
+   function integer find_slot;
+      input [33:0] k;
+      integer b, e;
+      integer found;
+      begin
+         find_slot = -1;
+         found = 0;
+         b = bucket_of(k);
+         e = head[b];
+         while (e >= 0 && !found) begin
+            if (ent_key[e] == k) begin
+               find_slot = e;
+               found = 1;
+            end else begin
+               e = ent_next[e];
+            end
+         end
+      end
+   endfunction
+
+   // alloc_line: allocate a fresh entry for the key and link it into its
+   // bucket's chain.  Returns -1 when the pool is exhausted - the
+   // caller turns that into a FATAL overflow: main memory must never
+   // drop a line silently.  Entries are NEVER recycled, so a new line
+   // can never inherit a dead line's data or ECC.
+   function integer alloc_line;
+      input [33:0] k;
+      integer b, n, e;
+      begin
+         alloc_line = -1;
+         if (alloc_ptr < POOL && ent_used < axi_max_lines) begin
+            e = alloc_ptr;
+            alloc_ptr = alloc_ptr + 1;
+            ent_used = ent_used + 1;
+            ent_key[e]  = k;
+            ent_next[e] = -1;
+            // a fresh entry always starts with zeroed data AND zeroed
+            // ECC: no recycled slot's bytes or ECC can leak into a new
+            // line.  Enforced here, in the single allocation point.
+            ent_dat[e]  = 512'd0;
+            ent_ecc[e]  = 112'd0;
+            b = bucket_of(k);
+            n = head[b];
+            if (n < 0) head[b] = e;
+            else begin
+               while (ent_next[n] >= 0)
+                  n = ent_next[n];
+               ent_next[n] = e;
+            end
+            alloc_line = e;
+         end
       end
    endfunction
 
@@ -204,8 +271,7 @@ module axi_sram_model (
    // ----------------------------------------------------------------
    reg        r_busy;
    reg [1:0]  r_beat;
-   reg [33:0] r_tag;
-   reg [9:0]  r_set;
+   reg [33:0] r_key;      // full line PA of the request in flight
    reg [3:0]  r_id;
    reg        r_miss;
    reg        r_randerr;
@@ -216,8 +282,7 @@ module axi_sram_model (
    // interleave-mode state
    reg        il_active [0:7];
    reg [3:0]  il_id     [0:7];
-   reg [33:0] il_tag    [0:7];
-   reg [9:0]  il_set    [0:7];
+   reg [33:0] il_key    [0:7];   // full line PA per outstanding read
    reg [1:0]  il_beat   [0:7];
    reg        il_miss   [0:7];
    reg        il_randerr[0:7];
@@ -235,8 +300,7 @@ module axi_sram_model (
       for (il_init_i = 0; il_init_i < 8; il_init_i = il_init_i + 1) begin
          il_active[il_init_i] = 1'b0;
          il_id[il_init_i]     = 4'd0;
-         il_tag[il_init_i]    = 34'd0;
-         il_set[il_init_i]    = 10'd0;
+         il_key[il_init_i]    = 34'd0;
          il_beat[il_init_i]   = 2'd0;
          il_miss[il_init_i]   = 1'b0;
          il_randerr[il_init_i]= 1'b0;
@@ -296,8 +360,7 @@ module axi_sram_model (
          for (il_rst_i = 0; il_rst_i < 8; il_rst_i = il_rst_i + 1) begin
             il_active[il_rst_i]  <= 1'b0;
             il_id[il_rst_i]      <= 4'd0;
-            il_tag[il_rst_i]     <= 34'd0;
-            il_set[il_rst_i]     <= 10'd0;
+            il_key[il_rst_i]     <= 34'd0;
             il_beat[il_rst_i]    <= 2'd0;
             il_miss[il_rst_i]    <= 1'b0;
             il_randerr[il_rst_i] <= 1'b0;
@@ -324,10 +387,9 @@ module axi_sram_model (
             if (arvalid && arready && il_has_free) begin
                il_active[il_free_idx]  <= 1'b1;
                il_id[il_free_idx]      <= arid;
-               il_tag[il_free_idx]     <= atag;
-               il_set[il_free_idx]     <= aset;
+               il_key[il_free_idx]     <= atag;
                il_beat[il_free_idx]    <= 2'd0;
-               il_miss[il_free_idx]    <= (hitway(aset, atag) == 4'd8);
+               il_miss[il_free_idx]    <= (find_slot(atag) < 0);
                il_seq[il_free_idx]     <= il_seq_next;
                il_seq_next             <= il_seq_next + 16'd1;
                if (axi_rerr_pct > 0 && axi_rerr_pct < 100) begin
@@ -348,7 +410,7 @@ module axi_sram_model (
             end else if (il_sel_valid && !r_stall_r) begin
                rvalid  <= 1'b1;
                rid     <= il_id[il_sel_idx];
-               rresp   <= (is_err_line(il_tag[il_sel_idx]) ||
+               rresp   <= (is_err_line(il_key[il_sel_idx]) ||
                            il_randerr[il_sel_idx]) ? 2'b10 : 2'b00;
                rlast   <= (il_beat[il_sel_idx] == 2'd3);
                il_cur  <= il_sel_idx;
@@ -356,21 +418,12 @@ module axi_sram_model (
                begin : il_rsel
                   reg [511:0] l;
                   reg [111:0] e;
-                  integer w;
-                  w = hitway(il_set[il_sel_idx], il_tag[il_sel_idx]);
-                  if (il_miss[il_sel_idx] || w == 8) begin
+                  integer sl;
+                  sl = find_slot(il_key[il_sel_idx]);
+                  if (il_miss[il_sel_idx] || sl < 0) begin
                      l = 512'd0; e = 112'd0;
                   end else begin
-                     case (w)
-                       0: begin l = lin0[il_set[il_sel_idx]]; e = ecc0[il_set[il_sel_idx]]; end
-                       1: begin l = lin1[il_set[il_sel_idx]]; e = ecc1[il_set[il_sel_idx]]; end
-                       2: begin l = lin2[il_set[il_sel_idx]]; e = ecc2[il_set[il_sel_idx]]; end
-                       3: begin l = lin3[il_set[il_sel_idx]]; e = ecc3[il_set[il_sel_idx]]; end
-                       4: begin l = lin4[il_set[il_sel_idx]]; e = ecc4[il_set[il_sel_idx]]; end
-                       5: begin l = lin5[il_set[il_sel_idx]]; e = ecc5[il_set[il_sel_idx]]; end
-                       6: begin l = lin6[il_set[il_sel_idx]]; e = ecc6[il_set[il_sel_idx]]; end
-                       default: begin l = lin7[il_set[il_sel_idx]]; e = ecc7[il_set[il_sel_idx]]; end
-                     endcase
+                     l = ent_dat[sl]; e = ent_ecc[sl];
                   end
                   case (il_beat[il_sel_idx])
                     2'd0: begin rdata <= l[511:384]; ruser <= e[111:84]; end
@@ -386,10 +439,9 @@ module axi_sram_model (
                ar_en   <= 1'b0;
                r_busy  <= 1'b1;
                r_beat  <= 2'd0;
-               r_tag   <= atag;
-               r_set   <= aset;
+               r_key   <= atag;
                r_id    <= arid;
-               r_miss  <= (hitway(aset, atag) == 4'd8);
+               r_miss  <= (find_slot(atag) < 0);
                if (axi_rerr_pct > 0 && axi_rerr_pct < 100) begin
                   rv_rd = $random(seed_rerr);
                   r_randerr <= chance(axi_rerr_pct, rv_rd);
@@ -402,26 +454,17 @@ module axi_sram_model (
                      // present beat r_beat
                      rvalid <= 1'b1;
                      rid    <= r_id;
-                     rresp  <= (is_err_line(r_tag) || r_randerr) ? 2'b10 : 2'b00;
+                     rresp  <= (is_err_line(r_key) || r_randerr) ? 2'b10 : 2'b00;
                      rlast  <= (r_beat == 2'd3);
                      begin : rsel
                         reg [511:0] l;
                         reg [111:0] e;
-                        integer w;
-                        w = hitway(r_set, r_tag);
-                        if (r_miss || w == 8) begin
+                        integer sl;
+                        sl = find_slot(r_key);
+                        if (r_miss || sl < 0) begin
                            l = 512'd0; e = 112'd0;
                         end else begin
-                           case (w)
-                             0: begin l = lin0[r_set]; e = ecc0[r_set]; end
-                             1: begin l = lin1[r_set]; e = ecc1[r_set]; end
-                             2: begin l = lin2[r_set]; e = ecc2[r_set]; end
-                             3: begin l = lin3[r_set]; e = ecc3[r_set]; end
-                             4: begin l = lin4[r_set]; e = ecc4[r_set]; end
-                             5: begin l = lin5[r_set]; e = ecc5[r_set]; end
-                             6: begin l = lin6[r_set]; e = ecc6[r_set]; end
-                             default: begin l = lin7[r_set]; e = ecc7[r_set]; end
-                           endcase
+                           l = ent_dat[sl]; e = ent_ecc[sl];
                         end
                         case (r_beat)
                           2'd0: begin rdata <= l[511:384]; ruser <= e[111:84]; end
@@ -458,7 +501,6 @@ module axi_sram_model (
    reg        w_busy;
    reg        wpend;     // commit armed, fires next cycle
    reg [1:0]  w_beat;
-   reg [9:0]  w_set;
    reg [33:0] w_tag;
    reg [511:0] w_line;
    reg [111:0] w_ecc;
@@ -509,30 +551,28 @@ module axi_sram_model (
             // commit the fully-assembled line (final beat included)
             wpend <= 1'b0;
             begin : wcommit
-               integer w;
-               w = hitway(w_set, w_tag);
-               if (w == 8) begin
-                  if (!vld0[w_set])      w = 0;
-                  else if (!vld1[w_set]) w = 1;
-                  else if (!vld2[w_set]) w = 2;
-                  else if (!vld3[w_set]) w = 3;
-                  else if (!vld4[w_set]) w = 4;
-                  else if (!vld5[w_set]) w = 5;
-                  else if (!vld6[w_set]) w = 6;
-                  else if (!vld7[w_set]) w = 7;
-                  else                   w = lru[w_set];
+               integer sl;
+               sl = find_slot(w_tag);
+               if (sl < 0) begin
+                  // fresh line: allocate an entry.  alloc_line zeroes
+                  // data + ECC, so no stale bytes or stale ECC of a
+                  // recycled entry can leak into a new line (the old
+                  // set-associative model copied the victim's image
+                  // across).  The AXI path then commits the COMPLETE
+                  // 64B line image, which subsumes the zeroing.
+                  sl = alloc_line(w_tag);
+                  if (sl < 0) begin
+                     $display("[axi_sram_model] FATAL: main-memory line table overflow at PA %h (entries=%0d pool=%0d)",
+                              {w_tag, 6'b0}, ent_used, POOL);
+                     $fatal(1, "axi_sram_model: main-memory line table overflow - the line was NOT stored");
+                  end
                end
-               case (w)
-                 0: begin vld0[w_set] <= 1'b1; tag0[w_set] <= w_tag; lin0[w_set] <= w_line; ecc0[w_set] <= w_ecc; end
-                 1: begin vld1[w_set] <= 1'b1; tag1[w_set] <= w_tag; lin1[w_set] <= w_line; ecc1[w_set] <= w_ecc; end
-                 2: begin vld2[w_set] <= 1'b1; tag2[w_set] <= w_tag; lin2[w_set] <= w_line; ecc2[w_set] <= w_ecc; end
-                 3: begin vld3[w_set] <= 1'b1; tag3[w_set] <= w_tag; lin3[w_set] <= w_line; ecc3[w_set] <= w_ecc; end
-                 4: begin vld4[w_set] <= 1'b1; tag4[w_set] <= w_tag; lin4[w_set] <= w_line; ecc4[w_set] <= w_ecc; end
-                 5: begin vld5[w_set] <= 1'b1; tag5[w_set] <= w_tag; lin5[w_set] <= w_line; ecc5[w_set] <= w_ecc; end
-                 6: begin vld6[w_set] <= 1'b1; tag6[w_set] <= w_tag; lin6[w_set] <= w_line; ecc6[w_set] <= w_ecc; end
-                 default: begin vld7[w_set] <= 1'b1; tag7[w_set] <= w_tag; lin7[w_set] <= w_line; ecc7[w_set] <= w_ecc; end
-               endcase
-               lru[w_set] <= (w == 7) ? 3'd0 : w + 1;
+               // the AXI path carries a whole 64B line image (4 beats of
+               // 16B) plus its 4x28b ECC sideband, so the committed image
+               // is the written one - the same full-line overwrite the
+               // set-associative model did.
+               ent_dat[sl] <= w_line;
+               ent_ecc[sl] <= w_ecc;
             end
             if (b_stall_r) begin
                b_pend      <= 1'b1;
@@ -543,6 +583,7 @@ module axi_sram_model (
                bresp  <= (is_err_line(w_tag) || w_randerr) ? 2'b10 : 2'b00;
             end
          end
+
          if (b_pend && !bvalid && !b_stall_r) begin
             b_pend <= 1'b0;
             bvalid <= 1'b1;
@@ -554,7 +595,6 @@ module axi_sram_model (
             w_en   <= 1'b1;
             w_busy <= 1'b1;
             w_beat <= 2'd0;
-            w_set  <= wset;
             w_tag  <= wtag;
             w_line <= 512'd0;
             w_ecc  <= 112'd0;
@@ -638,74 +678,51 @@ module axi_sram_model (
    task mem_clear;
       integer i;
       begin
-         for (i = 0; i < SETS; i = i + 1)
-            begin
-               vld0[i] = 1'b0; vld1[i] = 1'b0; vld2[i] = 1'b0; vld3[i] = 1'b0;
-               vld4[i] = 1'b0; vld5[i] = 1'b0; vld6[i] = 1'b0; vld7[i] = 1'b0;
-               lru[i] = 3'd0;
-            end
+         for (i = 0; i < NSETS; i = i + 1) begin
+            head[i] = -1;
+         end
+         alloc_ptr = 0;
+         for (i = 0; i < POOL; i = i + 1) begin
+            ent_key[i]  = 34'd0;
+            ent_next[i] = -1;
+            ent_dat[i]  = 512'd0;
+            ent_ecc[i]  = 112'd0;
+         end
+         ent_used = 0;
       end
    endtask
 
+   // Backdoor 64-bit write.  Same semantics as dram_l2mem's mem_write64:
+   // merge the 8 bytes into the containing 64B line, big-endian line image
+   // (line byte 0 is bits [511:504]), then recompute the ECC of every
+   // 16B chunk the write touched.
+   //
+   // The line is looked up by the FULL line PA[39:6] - two different lines
+   // can never alias each other, whatever their set/tag split would be.
+   // A line that is not present yet is allocated with zeroed data AND zeroed
+   // ECC before the merge, so a fresh line never inherits bytes or ECC from
+   // a recycled slot.
    task mem_write64;
       input [39:0] byte_pa;
       input [63:0] data;
-      integer w;
-      reg [9:0]  s;
-      reg [33:0] t;
+      integer sl;
+      integer byte_in_line;
       reg [511:0] l;
       reg [111:0] e;
-      integer byte_in_line;
       begin
-         s = byte_pa[15:6];
-         t = byte_pa[39:6];
-         w = hitway(s, t);
-         if (w == 8) begin
-            if (!vld0[s])      w = 0;
-            else if (!vld1[s]) w = 1;
-            else if (!vld2[s]) w = 2;
-            else if (!vld3[s]) w = 3;
-            else if (!vld4[s]) w = 4;
-            else if (!vld5[s]) w = 5;
-            else if (!vld6[s]) w = 6;
-            else if (!vld7[s]) w = 7;
-            else               w = lru[s];
-            case (w)
-              0: begin l = lin0[s]; e = ecc0[s]; end
-              1: begin l = lin1[s]; e = ecc1[s]; end
-              2: begin l = lin2[s]; e = ecc2[s]; end
-              3: begin l = lin3[s]; e = ecc3[s]; end
-              4: begin l = lin4[s]; e = ecc4[s]; end
-              5: begin l = lin5[s]; e = ecc5[s]; end
-              6: begin l = lin6[s]; e = ecc6[s]; end
-              default: begin l = lin7[s]; e = ecc7[s]; end
-            endcase
-            begin : vchk
-               reg vv;
-               case (w)
-                 0: vv = vld0[s];
-                 1: vv = vld1[s];
-                 2: vv = vld2[s];
-                 3: vv = vld3[s];
-                 4: vv = vld4[s];
-                 5: vv = vld5[s];
-                 6: vv = vld6[s];
-                 default: vv = vld7[s];
-               endcase
-               if (!vv) begin l = 512'd0; e = 112'd0; end
+         sl = find_slot(byte_pa[39:6]);
+         if (sl < 0) begin
+            sl = alloc_line(byte_pa[39:6]);
+            if (sl < 0) begin
+               $display("[axi_sram_model] FATAL: main-memory line table overflow at PA %h (entries=%0d slots=%0d)",
+                        {byte_pa[39:6], 6'b0}, ent_used, POOL);
+               $fatal(1, "axi_sram_model: main-memory line table overflow - the line was NOT stored");
             end
-         end else begin
-            case (w)
-              0: begin l = lin0[s]; e = ecc0[s]; end
-              1: begin l = lin1[s]; e = ecc1[s]; end
-              2: begin l = lin2[s]; e = ecc2[s]; end
-              3: begin l = lin3[s]; e = ecc3[s]; end
-              4: begin l = lin4[s]; e = ecc4[s]; end
-              5: begin l = lin5[s]; e = ecc5[s]; end
-              6: begin l = lin6[s]; e = ecc6[s]; end
-              default: begin l = lin7[s]; e = ecc7[s]; end
-            endcase
+            // alloc_line already zeroed data + ECC: no recycled slot's
+            // bytes or ECC can leak into a new line.
          end
+         l = ent_dat[sl];
+         e = ent_ecc[sl];
          byte_in_line = byte_pa[5:0];
          // big-endian line image: byte 0 is bits [511:504]
          l[511 - byte_in_line*8 -: 8] = data[63:56];
@@ -716,57 +733,41 @@ module axi_sram_model (
          l[511 - (byte_in_line+5)*8 -: 8] = data[23:16];
          l[511 - (byte_in_line+6)*8 -: 8] = data[15:8];
          l[511 - (byte_in_line+7)*8 -: 8] = data[7:0];
-         // recompute ecc for the containing 128b chunk
+         // recompute the ECC of every 16B chunk the 8 bytes touched
          begin : recce
             integer chunk;
+            integer last_chunk;
             reg [27:0] ne;
-            chunk = byte_in_line[5:4];
-            ne = ecc28_of(l[511 - chunk*128 -: 128]);
-            case (chunk)
-              0: e[111:84] = ne;
-              1: e[83:56]  = ne;
-              2: e[55:28]  = ne;
-              default: e[27:0] = ne;
-            endcase
+            chunk      = byte_in_line[5:4];
+            last_chunk = (byte_in_line + 7) >> 4;
+            if (last_chunk > 3) last_chunk = 3;
+            for (chunk = chunk; chunk <= last_chunk; chunk = chunk + 1) begin
+               ne = ecc28_of(l[511 - chunk*128 -: 128]);
+               case (chunk)
+                 0: e[111:84] = ne;
+                 1: e[83:56]  = ne;
+                 2: e[55:28]  = ne;
+                 default: e[27:0] = ne;
+               endcase
+            end
          end
-         case (w)
-           0: begin vld0[s] = 1'b1; tag0[s] = t; lin0[s] = l; ecc0[s] = e; end
-           1: begin vld1[s] = 1'b1; tag1[s] = t; lin1[s] = l; ecc1[s] = e; end
-           2: begin vld2[s] = 1'b1; tag2[s] = t; lin2[s] = l; ecc2[s] = e; end
-           3: begin vld3[s] = 1'b1; tag3[s] = t; lin3[s] = l; ecc3[s] = e; end
-           4: begin vld4[s] = 1'b1; tag4[s] = t; lin4[s] = l; ecc4[s] = e; end
-           5: begin vld5[s] = 1'b1; tag5[s] = t; lin5[s] = l; ecc5[s] = e; end
-           6: begin vld6[s] = 1'b1; tag6[s] = t; lin6[s] = l; ecc6[s] = e; end
-           default: begin vld7[s] = 1'b1; tag7[s] = t; lin7[s] = l; ecc7[s] = e; end
-         endcase
+         ent_dat[sl] = l;
+         ent_ecc[sl] = e;
       end
    endtask
 
    task mem_read64;
       input  [39:0] byte_pa;
       output [63:0] data;
-      integer w;
-      reg [9:0]  s;
-      reg [33:0] t;
-      reg [511:0] l;
+      integer sl;
       integer byte_in_line;
+      reg [511:0] l;
       begin
-         s = byte_pa[15:6];
-         t = byte_pa[39:6];
-         w = hitway(s, t);
-         if (w == 8) begin
-            data = 64'd0;
+         sl = find_slot(byte_pa[39:6]);
+         if (sl < 0) begin
+            data = 64'd0;         // never-written line reads as zeros
          end else begin
-            case (w)
-              0: l = lin0[s];
-              1: l = lin1[s];
-              2: l = lin2[s];
-              3: l = lin3[s];
-              4: l = lin4[s];
-              5: l = lin5[s];
-              6: l = lin6[s];
-              default: l = lin7[s];
-            endcase
+            l = ent_dat[sl];
             byte_in_line = byte_pa[5:0];
             data = {l[511 - byte_in_line*8 -: 8],
                     l[511 - (byte_in_line+1)*8 -: 8],
@@ -788,27 +789,13 @@ module axi_sram_model (
    task mem_flip;
       input [39:0] bpa;
       input [31:0] mask;
-      integer w;
+      integer sl;
       integer sh;
-      reg [9:0]  s;
-      reg [33:0] t;
       begin
-         s = bpa[15:6];
-         t = bpa[39:6];
          sh = 32 * (15 - bpa[5:2]);
-         w = hitway(s, t);
-         if (w != 8) begin
-            case (w)
-              0: lin0[s] = lin0[s] ^ ({480'b0, mask} << sh);
-              1: lin1[s] = lin1[s] ^ ({480'b0, mask} << sh);
-              2: lin2[s] = lin2[s] ^ ({480'b0, mask} << sh);
-              3: lin3[s] = lin3[s] ^ ({480'b0, mask} << sh);
-              4: lin4[s] = lin4[s] ^ ({480'b0, mask} << sh);
-              5: lin5[s] = lin5[s] ^ ({480'b0, mask} << sh);
-              6: lin6[s] = lin6[s] ^ ({480'b0, mask} << sh);
-              default: lin7[s] = lin7[s] ^ ({480'b0, mask} << sh);
-            endcase
-         end
+         sl = find_slot(bpa[39:6]);
+         if (sl >= 0)
+            ent_dat[sl] = ent_dat[sl] ^ ({480'b0, mask} << sh);
       end
    endtask
 

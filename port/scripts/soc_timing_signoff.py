@@ -1,27 +1,50 @@
 #!/usr/bin/env python3
-"""Check placed-routed Gowin Fmax timing against the SDC constraints.
+"""STA-style timing signoff gate for placed-routed Gowin builds.
 
 `make soc-pnr` is an artifact/file-generation check: nextpnr runs with
 `--timing-allow-fail`, so a placed-routed JSON/bitstream can be produced even
 when a clock fails timing.  This script is the separate timing-signoff gate:
-it reads nextpnr's `soc_fpga.report.json` and exits nonzero if any clock's
-achieved frequency is below its constraint.
 
-For each clock it also reports the critical path split into logic, routing,
-clock-to-Q and setup delay so placement/routing regressions are attributable.
+  * every clock present in nextpnr's `soc_fpga.report.json` must meet its
+    constraint (achieved >= constraint);
+  * optional required clocks (`--require-clk NAME=MHz`) independently pin the
+    expected frequency and must be present in the report;
+  * critical paths are selected by SLACK (arrival vs required time), not raw
+    delay, so half-cycle (negedge -> posedge) paths are not hidden behind
+    longer full-cycle paths;
+  * optional hold / min-delay analysis (`--hold-report FILE`) since nextpnr's
+    gowin report carries no min-delay data;
+  * optional provenance records (SHA-256 + size) for report/netlist/SDC/CST
+    and for the build configuration files that produced the netlist
+    (--build-config, repeatable: generated yosys script, geometry header,
+    ...), so a timing result can be tied to the exact build inputs.
+
+`--strict` turns unconstrained-clock and missing-hold findings into failures.
+The legacy P0 lane runs non-strict.
 
 Usage:
-  soc_timing_signoff.py [--json-out PATH] <soc_fpga.report.json>
+  soc_timing_signoff.py [options] <soc_fpga.report.json>
 """
 import argparse
+import hashlib
 import json
+import os
 import sys
+
+SCRIPT_VERSION = "2.1.0"
+
+
+def parse_endpoint(endpoint):
+    """Split nextpnr's 'posedge/negedge <clk>' endpoint into (polarity, clock)."""
+    parts = str(endpoint).split()
+    if len(parts) >= 2 and parts[0] in ("posedge", "negedge"):
+        return parts[0], parts[-1]
+    return None, (parts[-1] if parts else str(endpoint))
 
 
 def path_clock(endpoint):
     """Extract the clock name from nextpnr's 'posedge/negedge <clk>' string."""
-    parts = str(endpoint).split()
-    return parts[-1] if parts else str(endpoint)
+    return parse_endpoint(endpoint)[1]
 
 
 def summarize_path(path):
@@ -35,12 +58,118 @@ def summarize_path(path):
     return total, by_type
 
 
+def file_provenance(path):
+    """Return (sha256, size_bytes) for a file; raises OSError on failure."""
+    h = hashlib.sha256()
+    size = 0
+    with open(path, "rb") as f:
+        while True:
+            chunk = f.read(1 << 20)
+            if not chunk:
+                break
+            h.update(chunk)
+            size += len(chunk)
+    return h.hexdigest(), size
+
+
+def parse_required(specs):
+    """Parse repeatable NAME=MHz arguments into an ordered dict."""
+    required = {}
+    for spec in specs or []:
+        if "=" not in spec:
+            raise ValueError("expected NAME=MHz, got %r" % spec)
+        name, value = spec.rsplit("=", 1)
+        name = name.strip()
+        if not name:
+            raise ValueError("empty clock name in %r" % spec)
+        try:
+            mhz = float(value)
+        except ValueError:
+            raise ValueError("bad frequency %r in %r" % (value, spec))
+        if mhz <= 0.0:
+            raise ValueError("frequency must be > 0 in %r" % spec)
+        required[name] = mhz
+    return required
+
+
+def analyze_path(cp, fmax, launch_clk):
+    """Compute arrival, required time, slack and edge relationship for a path."""
+    p = cp.get("path", [])
+    arrival, by_type = summarize_path(p)
+    launch_pol, launch_clk_e = parse_endpoint(cp.get("from", ""))
+    capture_pol, capture_clk_e = parse_endpoint(cp.get("to", ""))
+    if not launch_clk_e:
+        launch_clk_e = launch_clk
+    same_clock = launch_clk_e == capture_clk_e
+    opposite_edges = (same_clock and launch_pol and capture_pol and
+                      launch_pol != capture_pol)
+    path_type = "half-cycle" if opposite_edges else "full-cycle"
+
+    period_ns = None
+    info = fmax.get(launch_clk_e)
+    if isinstance(info, dict):
+        constraint = float(info.get("constraint", 0.0))
+        if constraint > 0.0:
+            period_ns = 1000.0 / constraint
+    required_ns = None
+    slack_ns = None
+    if period_ns is not None:
+        required_ns = period_ns / 2.0 if opposite_edges else period_ns
+        slack_ns = required_ns - arrival
+
+    return {
+        "total_ns": arrival,
+        "arrival_ns": arrival,
+        "required_ns": required_ns,
+        "slack_ns": slack_ns,
+        "path_type": path_type,
+        "launch_edge": cp.get("from", ""),
+        "capture_edge": cp.get("to", ""),
+        "launch_clock": launch_clk_e,
+        "capture_clock": capture_clk_e,
+        "launch_polarity": launch_pol,
+        "capture_polarity": capture_pol,
+        "same_clock": same_clock,
+        "by_type_ns": by_type,
+        "from": cp.get("from", ""),
+        "to": cp.get("to", ""),
+        "start_cell": p[0].get("from", {}).get("cell", "") if p else "",
+        "end_cell": p[-1].get("to", {}).get("cell", "") if p else "",
+        "hops": len(p),
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("report")
     ap.add_argument("--json-out", help="write machine-readable summary JSON")
     ap.add_argument("--label", help="label for this run in output/summary")
+    ap.add_argument("--require-clk", action="append", default=[],
+                    metavar="NAME=MHz",
+                    help="required clock and its expected frequency (repeatable)")
+    ap.add_argument("--strict", action="store_true",
+                    help="fail on unconstrained clocks and missing hold data")
+    ap.add_argument("--allow-missing-hold", action="store_true",
+                    help="in --strict mode, tolerate absent hold analysis")
+    ap.add_argument("--hold-report", metavar="FILE",
+                    help='JSON with a "hold" section: '
+                         '{clock: {worst_slack_ns|slack_ns}}')
+    ap.add_argument("--netlist", metavar="PATH", help="netlist artifact provenance")
+    ap.add_argument("--sdc", metavar="PATH", help="SDC constraint provenance")
+    ap.add_argument("--cst", metavar="PATH", help="CST pin constraint provenance")
+    ap.add_argument("--build-config", action="append", default=[],
+                    metavar="PATH",
+                    help="build configuration artifact provenance "
+                         "(repeatable): generated yosys script, geometry "
+                         "header, ...")
+    ap.add_argument("--tool", metavar="TEXT", help="tool version string")
     args = ap.parse_args()
+
+    try:
+        required = parse_required(args.require_clk)
+    except ValueError as exc:
+        sys.stderr.write("SOC TIMING SIGNOFF FAIL: bad --require-clk: %s\n" % exc)
+        return 2
 
     try:
         with open(args.report) as f:
@@ -56,30 +185,61 @@ def main():
             "SOC TIMING SIGNOFF FAIL: %s has no fmax section\n" % args.report)
         return 2
 
+    failures = []
+    failed_clocks = set()
+
     critical = report.get("critical_paths", [])
     paths_by_clock = {}
     for cp in critical:
-        clk = path_clock(cp.get("from", ""))
-        # If several paths are reported for one clock, keep the longest.
-        total, by_type = summarize_path(cp.get("path", []))
-        prev = paths_by_clock.get(clk)
-        if prev is None or total > prev["total_ns"]:
-            p = cp.get("path", [])
-            paths_by_clock[clk] = {
-                "total_ns": total,
-                "by_type_ns": by_type,
-                "from": cp.get("from", ""),
-                "to": cp.get("to", ""),
-                "start_cell": p[0].get("from", {}).get("cell", "") if p else "",
-                "end_cell": p[-1].get("to", {}).get("cell", "") if p else "",
-                "hops": len(p),
-            }
+        launch_clk = path_clock(cp.get("from", ""))
+        cand = analyze_path(cp, fmax, launch_clk)
+        prev = paths_by_clock.get(launch_clk)
+        # Select the path with the SMALLEST slack (not the longest delay).
+        if prev is None:
+            paths_by_clock[launch_clk] = cand
+        elif cand["slack_ns"] is not None and prev["slack_ns"] is not None:
+            if cand["slack_ns"] < prev["slack_ns"]:
+                paths_by_clock[launch_clk] = cand
+        elif cand["slack_ns"] is not None:
+            paths_by_clock[launch_clk] = cand
+        elif prev["slack_ns"] is None and cand["total_ns"] > prev["total_ns"]:
+            paths_by_clock[launch_clk] = cand
 
     label = (args.label + " ") if args.label else ""
     print("SOC TIMING SIGNOFF %sreport=%s" % (label, args.report))
+    if args.strict:
+        print("mode: strict (unconstrained clocks and missing hold are failures)")
+    else:
+        print("mode: standard (legacy P0 lane; warnings do not fail)")
+
+    # Required-clock presence/value checks against the report's own constraints.
+    for clk in sorted(required):
+        expected = required[clk]
+        if clk not in fmax:
+            msg = ("required clock %s (expected %.3f MHz) missing from report "
+                   "fmax" % (clk, expected))
+            failures.append(msg)
+            print("REQUIRED CLOCK MISSING: %s expected=%.3f MHz" %
+                  (clk, expected))
+        else:
+            actual = float(fmax[clk].get("constraint", 0.0))
+            if abs(actual - expected) > 1e-6:
+                msg = ("required clock %s expected %.3f MHz but report "
+                       "constraint is %.3f MHz" % (clk, expected, actual))
+                failures.append(msg)
+                failed_clocks.add(clk)
+                print("REQUIRED CLOCK CONSTRAINT MISMATCH: %s expected=%.3f "
+                      "report=%.3f MHz" % (clk, expected, actual))
+
+    unconstrained = [c for c in sorted(fmax) if c not in required]
+    for clk in unconstrained:
+        print("UNCONSTRAINED CLOCK: %s (not covered by --require-clk)" % clk)
+        if args.strict:
+            failures.append("unconstrained clock %s (not in --require-clk)" % clk)
+            failed_clocks.add(clk)
+
     print("%-20s %14s %14s %12s  %s" %
           ("clock", "constraint_MHz", "achieved_MHz", "margin_MHz", "status"))
-    failed = []
     clocks = {}
     for clk in sorted(fmax):
         info = fmax[clk]
@@ -87,8 +247,13 @@ def main():
         achieved = float(info.get("achieved", 0.0))
         margin = achieved - constraint
         ok = constraint > 0.0 and achieved >= constraint - 1e-6
+        if constraint <= 0.0:
+            msg = "clock %s has non-positive constraint %.3f MHz (unconstrained)" % (
+                clk, constraint)
+            failures.append(msg)
+            failed_clocks.add(clk)
         if not ok:
-            failed.append(clk)
+            failed_clocks.add(clk)
         print("%-20s %14.3f %14.3f %12.3f  %s" %
               (clk, constraint, achieved, margin, "PASS" if ok else "FAIL"))
         cp = paths_by_clock.get(clk)
@@ -101,8 +266,23 @@ def main():
         }
         if cp:
             by = cp["by_type_ns"]
-            print("  critical path: %s -> %s (%d hops)" %
+            rel = "%s -> %s" % (cp["launch_edge"], cp["capture_edge"])
+            if cp["path_type"] == "half-cycle":
+                rel += " [half-cycle, opposite edges same clock]"
+            elif cp["same_clock"]:
+                rel += " [full-cycle, same clock]"
+            else:
+                rel += " [full-cycle, cross-clock %s -> %s]" % (
+                    cp["launch_clock"], cp["capture_clock"])
+            print("  critical path (slack-selected): %s -> %s (%d hops)" %
                   (cp["from"], cp["to"], cp["hops"]))
+            if cp["slack_ns"] is not None:
+                print("  arrival=%.3f ns  required=%.3f ns  slack=%.3f ns" %
+                      (cp["arrival_ns"], cp["required_ns"], cp["slack_ns"]))
+            else:
+                print("  arrival=%.3f ns  required=n/a ns  slack=n/a ns" %
+                      cp["arrival_ns"])
+            print("  edges: %s" % rel)
             print("  total=%.3f ns  logic=%.3f ns  routing=%.3f ns  "
                   "clk-to-q=%.3f ns  setup=%.3f ns" %
                   (cp["total_ns"], by.get("logic", 0.0),
@@ -111,24 +291,146 @@ def main():
             print("  start=%s" % cp["start_cell"])
             print("  end=%s" % cp["end_cell"])
 
+    # Hold / min-delay analysis (optional external report).
+    hold_summary = {
+        "analyzed": False,
+        "report": None,
+        "clocks": {},
+        "fail_clocks": [],
+    }
+    if args.hold_report:
+        try:
+            with open(args.hold_report) as f:
+                hold_doc = json.load(f)
+        except (OSError, ValueError) as exc:
+            sys.stderr.write(
+                "SOC TIMING SIGNOFF FAIL: cannot read hold report %s: %s\n" %
+                (args.hold_report, exc))
+            return 2
+        hold = hold_doc.get("hold") if isinstance(hold_doc, dict) else None
+        if not isinstance(hold, dict):
+            sys.stderr.write(
+                "SOC TIMING SIGNOFF FAIL: hold report %s has no "
+                '"hold" section\n' % args.hold_report)
+            return 2
+        hold_summary["analyzed"] = True
+        hold_summary["report"] = args.hold_report
+        print("hold: analyzed from %s" % args.hold_report)
+        for clk in sorted(hold):
+            entry = hold[clk]
+            slack = None
+            if isinstance(entry, dict):
+                if "worst_slack_ns" in entry:
+                    slack = float(entry["worst_slack_ns"])
+                elif "slack_ns" in entry:
+                    slack = float(entry["slack_ns"])
+            if slack is None:
+                sys.stderr.write(
+                    "SOC TIMING SIGNOFF FAIL: hold report %s clock %s has no "
+                    "worst_slack_ns/slack_ns\n" % (args.hold_report, clk))
+                return 2
+            ok = slack >= -1e-9
+            hold_summary["clocks"][clk] = {
+                "slack_ns": slack,
+                "pass": ok,
+            }
+            if not ok:
+                hold_summary["fail_clocks"].append(clk)
+                failed_clocks.add(clk)
+                failures.append("hold violation on %s: slack %.3f ns" %
+                                (clk, slack))
+            print("  hold %-20s slack=%10.3f ns  %s" %
+                  (clk, slack, "PASS" if ok else "FAIL"))
+    else:
+        print("hold: NOT ANALYZED (nextpnr gowin report carries no min-delay "
+              "data)")
+        if args.strict and not args.allow_missing_hold:
+            failures.append("hold not analyzed (strict mode without "
+                            "--allow-missing-hold)")
+
+    # Provenance records: SHA-256 + size for the report and provided artifacts.
+    provenance = {
+        "script_version": SCRIPT_VERSION,
+        "tool": args.tool,
+        "report": None,
+        "netlist": None,
+        "sdc": None,
+        "cst": None,
+        "build_configs": [],
+    }
+    artifact_args = [
+        ("report", args.report),
+        ("netlist", args.netlist),
+        ("sdc", args.sdc),
+        ("cst", args.cst),
+    ]
+    for key, path in artifact_args:
+        if not path:
+            continue
+        try:
+            sha256, size = file_provenance(path)
+        except OSError as exc:
+            sys.stderr.write(
+                "SOC TIMING SIGNOFF FAIL: cannot hash %s %s: %s\n" %
+                (key, path, exc))
+            return 2
+        provenance[key] = {
+            "path": path,
+            "sha256": sha256,
+            "size_bytes": size,
+        }
+        print("provenance[%s] path=%s sha256=%s size=%d" %
+              (key, path, sha256, size))
+    for path in args.build_config or []:
+        try:
+            sha256, size = file_provenance(path)
+        except OSError as exc:
+            sys.stderr.write("SOC TIMING SIGNOFF FAIL: cannot hash build "
+                             "config %s: %s\n" % (path, exc))
+            return 2
+        provenance["build_configs"].append({
+            "path": path,
+            "sha256": sha256,
+            "size_bytes": size,
+        })
+        print("provenance[build_config] path=%s sha256=%s size=%d" %
+              (path, sha256, size))
+    if args.tool:
+        print("provenance[tool] %s" % args.tool)
+    print("provenance[script] version=%s" % SCRIPT_VERSION)
+
     if args.json_out:
         summary = {
             "report": args.report,
             "label": args.label,
-            "pass": not failed,
-            "failed_clocks": failed,
+            "pass": not failures and not failed_clocks,
+            "failed_clocks": sorted(failed_clocks),
             "clocks": clocks,
+            "strict": bool(args.strict),
+            "required_clocks": required,
+            "unconstrained_clocks": unconstrained,
+            "hold": hold_summary,
+            "failures": failures,
+            "provenance": provenance,
         }
         with open(args.json_out, "w") as f:
             json.dump(summary, f, indent=2, sort_keys=True)
             f.write("\n")
 
-    if failed:
-        print("SOC TIMING SIGNOFF FAIL: %s" %
-              ", ".join("%s %.3f < %.3f MHz" %
-                        (c, float(fmax[c].get("achieved", 0.0)),
-                         float(fmax[c].get("constraint", 0.0)))
-                        for c in failed))
+    if failures or failed_clocks:
+        reasons = list(failures)
+        timing_bad = [c for c in sorted(failed_clocks)
+                      if c in fmax and
+                      (float(fmax[c].get("achieved", 0.0)) <
+                       float(fmax[c].get("constraint", 0.0)) - 1e-6 or
+                       float(fmax[c].get("constraint", 0.0)) <= 0.0)]
+        if timing_bad:
+            reasons.insert(0, ", ".join(
+                "%s %.3f < %.3f MHz" %
+                (c, float(fmax[c].get("achieved", 0.0)),
+                 float(fmax[c].get("constraint", 0.0)))
+                for c in timing_bad))
+        print("SOC TIMING SIGNOFF FAIL: %s" % "; ".join(reasons))
         return 1
     print("SOC TIMING SIGNOFF PASS")
     return 0

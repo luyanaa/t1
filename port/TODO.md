@@ -1528,6 +1528,32 @@ M. Post-P0/P1 enhancement phase (round 49 start):
            (`/tmp/opencode/G1b_vis2_smt1_*.log`).
        * [ ] G2 full-core VIS2 subset diagnostics and removal of the
          subset build flag once validated.
+   - P0 simulation main-memory store fix (round 57, review item 1):
+       * [x] `port/env/axi_sram_model.v` rewritten from a 1024-set x
+         8-way set-associative hash to a chained hash over the FULL
+         40-bit line PA (PA[39:6]): 16384 buckets, 32768 entries, no
+         eviction, no recycling.  Two distinct lines can no longer
+         alias, so main memory cannot silently lose a line.
+       * [x] Pool exhaustion is a FATAL overflow (`$fatal(1)`, rc=1), not
+         a silently dropped write; a fresh entry is allocated with
+         zeroed data AND zeroed ECC (enforced in `alloc_line`).
+       * [x] New bench `port/tb/tb_axi_mem_store.v` + lanes
+         `axi-mem-store-unit` / `axi-mem-store-overflow` (in
+         `regress-unit`): 64 old-set aliases all retained (the old model
+         kept 8 - RED-before proven), same-bucket chain lines
+         independent, fresh allocation clean in bytes AND ECC, overflow
+         FATAL.
+       * [x] `port/scripts/soc_timing_signoff.py` v2.1.0 hardened and
+         wired into both board signoff lanes (`soc-timing-signoff`,
+         `l2-16way-soc-timing-signoff`): independent expected clock
+         frequencies, strict unconstrained-clock/hold handling,
+         slack-based critical-path selection (half-cycle paths are not
+         hidden behind longer full-cycle ones), and SHA-256 provenance
+         for report/netlist/SDC/CST/build-config + tool version.
+       * [ ] Write-back scoreboard switched to the full 40-bit PA
+         (`dram_be_adapter.v` / `cmp_top_env.v`): in flight; the legacy
+         `dram_l2mem` model keeps its truncated 20-bit line index on
+         purpose (it models a 4 MiB RAM window, not the full PA space).
    - [ ] A I$ 4->8 way, B DTLB 64->128 entry, E L2 4->8 bank remain
      queued per roadmap (B prerequisite replacement semantics closed in
      P1-1; A/E still wait on FPGA baseline/AXI backend stability).
