@@ -25,7 +25,7 @@ module sctag_ua_dp
    so, vuad_array_wr_data_c4, vuad_dp_used_c2, vuad_dp_alloc_c2, 
    used_rd_parity_c2, alloc_rd_parity_c2, diag_rd_ua_out, 
 `ifdef L2_GEOM_PRESET_TARGET
-   hi_used_wr_c4, hi_alloc_wr_c4,
+   hi_used_wr_c4, hi_alloc_wr_c4, hi_used_wr_par_c4, hi_alloc_wr_par_c4,
 `endif
    // Inputs
    rclk, si, se, lru_way_sel_c3, fill_way_c3, hit_wayvld_c3, 
@@ -87,6 +87,7 @@ input	[3:0]	hi_used_rd_c1, hi_alloc_rd_c1 ;
 input		vuad_hi_bank_c2, vuad_hi_bank_c4 ;
 input		hi_used_rd_par_c1, hi_alloc_rd_par_c1 ;
 output	[3:0]	hi_used_wr_c4, hi_alloc_wr_c4 ;
+output		hi_used_wr_par_c4, hi_alloc_wr_par_c4 ;
 `endif
 
 
@@ -175,6 +176,10 @@ mux2ds #(`L2_WAYS+1)  mux_used_rd_c2	// rd data mux
 `ifdef L2_GEOM_PRESET_TARGET
 wire		hi_used_rd_par_c2, hi_alloc_rd_par_c2;
 wire	[3:0]	hi_used_rd_c2, hi_alloc_rd_c2;
+wire	[3:0]	hi_used_rd_c2_mux = sel_ua_wr_data_byp ? used_wr_data_c6[15:12] : hi_used_rd_c2[3:0];
+wire		hi_used_rd_par_c2_mux = sel_ua_wr_data_byp ? parity_wr_data_c6[1] : hi_used_rd_par_c2;
+wire	[3:0]	hi_alloc_rd_c2_mux = sel_ua_wr_data_byp ? alloc_wr_data_c6[15:12] : hi_alloc_rd_c2[3:0];
+wire		hi_alloc_rd_par_c2_mux = sel_ua_wr_data_byp ? parity_wr_data_c6[0] : hi_alloc_rd_par_c2;
 dff_s_por0   #(5)   ff_hi_used_rd_c2
               (.q   ({hi_used_rd_par_c2, hi_used_rd_c2[3:0]}),
                .din ({hi_used_rd_par_c1, hi_used_rd_c1[3:0]}),
@@ -185,8 +190,8 @@ dff_s_por0   #(5)   ff_hi_alloc_rd_c2
                .din ({hi_alloc_rd_par_c1, hi_alloc_rd_c1[3:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
-assign	diag_rd_ua_out[25] = vuad_hi_bank_c2 ? hi_used_rd_par_c2 : parity_rd_c2[1];
-assign	diag_rd_ua_out[23:12] = vuad_hi_bank_c2 ? {8'd0, hi_used_rd_c2[3:0]} : used_rd_c2[11:0];
+assign	diag_rd_ua_out[25] = vuad_hi_bank_c2 ? hi_used_rd_par_c2_mux : parity_rd_c2[1];
+assign	diag_rd_ua_out[23:12] = vuad_hi_bank_c2 ? {8'd0, hi_used_rd_c2_mux} : used_rd_c2[11:0];
 `else
 assign	diag_rd_ua_out[25] = parity_rd_c2[1];
 assign	diag_rd_ua_out[23:12] = used_rd_c2[11:0];
@@ -317,8 +322,8 @@ mux2ds #(`L2_WAYS+1)  mux_alloc_rd_c2   // rd data mux
 // Row13
 // Combinational row. Use a 20x Buffer
 `ifdef L2_GEOM_PRESET_TARGET
-assign	diag_rd_ua_out[24] = vuad_hi_bank_c2 ? hi_alloc_rd_par_c2 : parity_rd_c2[0];
-assign	diag_rd_ua_out[11:0] = vuad_hi_bank_c2 ? {8'd0, hi_alloc_rd_c2[3:0]} : alloc_rd_c2[11:0];
+assign	diag_rd_ua_out[24] = vuad_hi_bank_c2 ? hi_alloc_rd_par_c2_mux : parity_rd_c2[0];
+assign	diag_rd_ua_out[11:0] = vuad_hi_bank_c2 ? {8'd0, hi_alloc_rd_c2_mux} : alloc_rd_c2[11:0];
 `else
 assign	diag_rd_ua_out[24] = parity_rd_c2[0];
 assign	diag_rd_ua_out[11:0] = alloc_rd_c2[11:0];
@@ -421,8 +426,10 @@ dff_s_por0    #(`L2_WAYS+1)   ff_alloc_wr_c6   // Vuad C6 flop
 
 
 `ifdef L2_GEOM_PRESET_TARGET
-assign hi_used_wr_c4  = (bistordiag_wr_ua_c4 & vuad_hi_bank_c4) ? bistordiag_ua_data[15:12] : used_c4[15:12];
+assign hi_used_wr_c4  = (bistordiag_wr_ua_c4 & vuad_hi_bank_c4) ? bistordiag_ua_data[16:13] : used_c4[15:12];
 assign hi_alloc_wr_c4 = (bistordiag_wr_ua_c4 & vuad_hi_bank_c4) ? bistordiag_ua_data[3:0]   : alloc_c4[15:12];
+assign hi_used_wr_par_c4  = parity_wr_data_c4[1];
+assign hi_alloc_wr_par_c4 = parity_wr_data_c4[0];
 `endif
 
 endmodule

@@ -129,7 +129,7 @@ ASIC_DIR := $(ROOT)/port/asic
 	l2-geometry-audit l2-16way-unit l2-16way-core-build l2-16way-diag \
 	l2-16way-soc-flist l2-16way-soc-synth l2-16way-soc-pnr \
 	l2-16way-soc-timing-signoff l2-16way-l2-synth vis2-unit \
-	vuad-hi-unit \
+	vuad-hi-unit vuad-hi-integ-unit \
 	vis2-diag vis2-diag-target \
 	uart-cdc-unit axi-ecc-policy-unit frf-audit \
 	axi-mem-store-unit axi-mem-store-overflow \
@@ -1704,6 +1704,36 @@ vuad-hi-unit: $(BUILD)/l2_16way/tb_vuad_hi.vvp
 	@grep -q "VUAD HI PASS" $(BUILD)/l2_16way/vuad_hi_unit.log || \
 		{ cat $(BUILD)/l2_16way/vuad_hi_unit.log; exit 1; }
 	@cat $(BUILD)/l2_16way/vuad_hi_unit.log
+
+# Integrated high-way (ways 12..15) VUAD bench: ua_dp + vd_dp + sidecar
+# together, exercising the real diagnostic write/read path and the C6
+# write-data bypass.  Target-only lane (same geometry contract as
+# vuad-hi-unit), not merged into regress-unit.
+$(BUILD)/l2_16way/tb_vuad_hi_integ.vvp: \
+		$(ROOT)/design/sys/iop/sctag/rtl/sctag_vuad_hi.v \
+		$(ROOT)/design/sys/iop/sctag/rtl/sctag_ua_dp.v \
+		$(ROOT)/design/sys/iop/sctag/rtl/sctag_vd_dp.v \
+		$(ROOT)/design/sys/iop/common/rtl/swrvr_clib.v \
+		$(ROOT)/lib/m1/m1.behV \
+		$(ROOT)/port/tb/tb_sctag_vuad_hi_integ.v $(L2T16_HEADER)
+	@mkdir -p $(BUILD)/l2_16way
+	cd $(ROOT) && $(IVERILOG) -g2005 -DRTL_ANY_POR_INIT \
+		-I $(L2T16_INC) -I $(ROOT)/design/sys/iop/sctag/rtl \
+		-I $(ROOT)/design/sys/iop/include \
+		-s tb_sctag_vuad_hi_integ -o $@ \
+		$(ROOT)/design/sys/iop/sctag/rtl/sctag_ua_dp.v \
+		$(ROOT)/design/sys/iop/sctag/rtl/sctag_vd_dp.v \
+		$(ROOT)/design/sys/iop/sctag/rtl/sctag_vuad_hi.v \
+		$(ROOT)/design/sys/iop/common/rtl/swrvr_clib.v \
+		$(ROOT)/lib/m1/m1.behV \
+		$(ROOT)/port/tb/tb_sctag_vuad_hi_integ.v
+vuad-hi-integ-unit: $(BUILD)/l2_16way/tb_vuad_hi_integ.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/l2_16way/tb_vuad_hi_integ.vvp \
+		> $(BUILD)/l2_16way/vuad_hi_integ_unit.log 2>&1 || \
+		{ cat $(BUILD)/l2_16way/vuad_hi_integ_unit.log; exit 1; }
+	@grep -q "VUAD HI PASS" $(BUILD)/l2_16way/vuad_hi_integ_unit.log || \
+		{ cat $(BUILD)/l2_16way/vuad_hi_integ_unit.log; exit 1; }
+	@cat $(BUILD)/l2_16way/vuad_hi_integ_unit.log
 
 $(BUILD)/tb_vis2_unit.vvp: $(ROOT)/port/rtl/t1_vis2_int.v \
 		$(ROOT)/port/rtl/t1_vis2_decode.v $(ROOT)/port/tb/tb_vis2_unit.v

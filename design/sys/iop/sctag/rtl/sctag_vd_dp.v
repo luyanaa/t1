@@ -25,7 +25,7 @@ module sctag_vd_dp
    so, vuad_array_wr_data_c4, dirty_evict_c3, vuad_dp_valid_c2, 
    valid_rd_parity_c2, dirty_rd_parity_c2, diag_rd_vd_out, 
 `ifdef L2_GEOM_PRESET_TARGET
-   hi_valid_wr_c4, hi_dirty_wr_c4,
+   hi_valid_wr_c4, hi_dirty_wr_c4, hi_valid_wr_par_c4, hi_dirty_wr_par_c4,
 `endif
    // Inputs
    rclk, si, se, lru_way_c3, fill_way_c3, hit_wayvld_c3, 
@@ -84,6 +84,7 @@ input	[3:0]	hi_valid_rd_c1, hi_dirty_rd_c1 ;
 input		vuad_hi_bank_c2, vuad_hi_bank_c4 ;
 input		hi_valid_rd_par_c1, hi_dirty_rd_par_c1 ;
 output	[3:0]	hi_valid_wr_c4, hi_dirty_wr_c4 ;
+output		hi_valid_wr_par_c4, hi_dirty_wr_par_c4 ;
 `endif
 
 
@@ -171,6 +172,10 @@ mux2ds #(`L2_WAYS+1)  mux_valid_rd_c2	// rd data mux
 `ifdef L2_GEOM_PRESET_TARGET
 wire		hi_valid_rd_par_c2, hi_dirty_rd_par_c2;
 wire	[3:0]	hi_valid_rd_c2, hi_dirty_rd_c2;
+wire	[3:0]	hi_valid_rd_c2_mux = sel_vd_wr_data_byp ? valid_wr_data_c6[15:12] : hi_valid_rd_c2[3:0];
+wire		hi_valid_rd_par_c2_mux = sel_vd_wr_data_byp ? parity_wr_data_c6[3] : hi_valid_rd_par_c2;
+wire	[3:0]	hi_dirty_rd_c2_mux = sel_vd_wr_data_byp ? dirty_wr_data_c6[15:12] : hi_dirty_rd_c2[3:0];
+wire		hi_dirty_rd_par_c2_mux = sel_vd_wr_data_byp ? parity_wr_data_c6[2] : hi_dirty_rd_par_c2;
 dff_s_por0   #(5)   ff_hi_valid_rd_c2
               (.q   ({hi_valid_rd_par_c2, hi_valid_rd_c2[3:0]}),
                .din ({hi_valid_rd_par_c1, hi_valid_rd_c1[3:0]}),
@@ -181,8 +186,8 @@ dff_s_por0   #(5)   ff_hi_dirty_rd_c2
                .din ({hi_dirty_rd_par_c1, hi_dirty_rd_c1[3:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
-assign	diag_rd_vd_out[25] = vuad_hi_bank_c2 ? hi_valid_rd_par_c2 : parity_rd_c2[3];
-assign	diag_rd_vd_out[23:12] = vuad_hi_bank_c2 ? {8'd0, hi_valid_rd_c2[3:0]} : valid_rd_c2[11:0];
+assign	diag_rd_vd_out[25] = vuad_hi_bank_c2 ? hi_valid_rd_par_c2_mux : parity_rd_c2[3];
+assign	diag_rd_vd_out[23:12] = vuad_hi_bank_c2 ? {8'd0, hi_valid_rd_c2_mux} : valid_rd_c2[11:0];
 `else
 assign	diag_rd_vd_out[25] = parity_rd_c2[3];
 assign	diag_rd_vd_out[23:12] = valid_rd_c2[11:0];
@@ -318,8 +323,8 @@ mux2ds #(`L2_WAYS+1)  mux_dirty_rd_c2   // rd data mux
 // Row 13
 // Combinational row. Use a 20x Buffer
 `ifdef L2_GEOM_PRESET_TARGET
-assign	diag_rd_vd_out[24] = vuad_hi_bank_c2 ? hi_dirty_rd_par_c2 : parity_rd_c2[2];
-assign	diag_rd_vd_out[11:0] = vuad_hi_bank_c2 ? {8'd0, hi_dirty_rd_c2[3:0]} : dirty_rd_c2[11:0];
+assign	diag_rd_vd_out[24] = vuad_hi_bank_c2 ? hi_dirty_rd_par_c2_mux : parity_rd_c2[2];
+assign	diag_rd_vd_out[11:0] = vuad_hi_bank_c2 ? {8'd0, hi_dirty_rd_c2_mux} : dirty_rd_c2[11:0];
 `else
 assign	diag_rd_vd_out[24] = parity_rd_c2[2];
 assign	diag_rd_vd_out[11:0] = dirty_rd_c2[11:0];
@@ -430,8 +435,10 @@ dff_s_por0    #(`L2_WAYS+1)   ff_dirty_wr_c6   // Vuad C6 flop
 
 
 `ifdef L2_GEOM_PRESET_TARGET
-assign hi_valid_wr_c4 = (bistordiag_wr_vd_c4 & vuad_hi_bank_c4) ? bistordiag_vd_data[15:12] : valid_c4[15:12];
+assign hi_valid_wr_c4 = (bistordiag_wr_vd_c4 & vuad_hi_bank_c4) ? bistordiag_vd_data[16:13] : valid_c4[15:12];
 assign hi_dirty_wr_c4 = (bistordiag_wr_vd_c4 & vuad_hi_bank_c4) ? bistordiag_vd_data[3:0]   : dirty_c4[15:12];
+assign hi_valid_wr_par_c4 = parity_wr_data_c4[3];
+assign hi_dirty_wr_par_c4 = parity_wr_data_c4[2];
 `endif
 
 endmodule

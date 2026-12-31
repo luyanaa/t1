@@ -25,11 +25,17 @@
 // holds the extra used/alloc/valid/dirty bits with the same px2->C1 read and
 // C4 write timing as the macro path.
 //
-// Storage layout (10 bits per entry), with parity computed at write time as a
-// plain XOR reduction over the 4-bit vector (same convention as the legacy
-// zzpar32 use, which XORs the vector bits):
+// Storage layout (10 bits per entry):
 //   hi_ua[addr] = {used_par,  used[3:0],  alloc_par, alloc[3:0]}
 //   hi_vd[addr] = {valid_par, valid[3:0], dirty_par, dirty[3:0]}
+//
+// Parity contract:
+//  - a diagnostic write stores the software-supplied parity bit verbatim
+//    (bistordiag_*_data[25] / [12]), exactly like the legacy 12-way macro
+//    path, so a parity fault can be injected in the high bank;
+//  - a functional write stores the legacy 16-way array parity
+//    (parity_wr_data_c4 from ua_dp/vd_dp), so the low and high banks report
+//    one consistent parity value for the same functional state.
 module sctag_vuad_hi(
    input          rclk,
    input          arst_l,
@@ -45,12 +51,20 @@ module sctag_vuad_hi(
    input  [3:0]   alloc_hi_c4,
    input  [3:0]   valid_hi_c4,
    input  [3:0]   dirty_hi_c4,
+   input          used_par_hi_c4,
+   input          alloc_par_hi_c4,
+   input          valid_par_hi_c4,
+   input          dirty_par_hi_c4,
    input          hi_diag_wr_ua,
    input          hi_diag_wr_vd,
    input  [3:0]   diag_used_hi_c4,
    input  [3:0]   diag_alloc_hi_c4,
    input  [3:0]   diag_valid_hi_c4,
    input  [3:0]   diag_dirty_hi_c4,
+   input          diag_used_par_hi_c4,
+   input          diag_alloc_par_hi_c4,
+   input          diag_valid_par_hi_c4,
+   input          diag_dirty_par_hi_c4,
    output [3:0]   used_hi_c1,
    output [3:0]   alloc_hi_c1,
    output [3:0]   valid_hi_c1,
@@ -103,17 +117,17 @@ module sctag_vuad_hi(
       end
       if (arst_l && !sehold) begin
          if (hi_diag_wr_ua)
-           hi_ua[wr_addr] <= {^diag_used_hi_c4,  diag_used_hi_c4,
-                              ^diag_alloc_hi_c4, diag_alloc_hi_c4};
+           hi_ua[wr_addr] <= {diag_used_par_hi_c4,  diag_used_hi_c4,
+                              diag_alloc_par_hi_c4, diag_alloc_hi_c4};
          else if (wr_en_ua)
-           hi_ua[wr_addr] <= {^used_hi_c4,  used_hi_c4,
-                              ^alloc_hi_c4, alloc_hi_c4};
+           hi_ua[wr_addr] <= {used_par_hi_c4,  used_hi_c4,
+                              alloc_par_hi_c4, alloc_hi_c4};
          if (hi_diag_wr_vd)
-           hi_vd[wr_addr] <= {^diag_valid_hi_c4, diag_valid_hi_c4,
-                              ^diag_dirty_hi_c4, diag_dirty_hi_c4};
+           hi_vd[wr_addr] <= {diag_valid_par_hi_c4, diag_valid_hi_c4,
+                              diag_dirty_par_hi_c4, diag_dirty_hi_c4};
          else if (wr_en_vd)
-           hi_vd[wr_addr] <= {^valid_hi_c4,  valid_hi_c4,
-                              ^dirty_hi_c4, dirty_hi_c4};
+           hi_vd[wr_addr] <= {valid_par_hi_c4,  valid_hi_c4,
+                              dirty_par_hi_c4, dirty_hi_c4};
       end
    end
 

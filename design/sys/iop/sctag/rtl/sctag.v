@@ -1400,6 +1400,8 @@ wire [`L2_WAY_HI:0]             vuad_dp_valid_c2;       // From vd_dp of sctag_v
 `ifdef L2_GEOM_PRESET_TARGET
 wire [3:0]              hi_used_rd_c1, hi_alloc_rd_c1, hi_valid_rd_c1, hi_dirty_rd_c1;
 wire [3:0]              hi_used_wr_c4, hi_alloc_wr_c4, hi_valid_wr_c4, hi_dirty_wr_c4;
+wire                    hi_used_wr_par_c4, hi_alloc_wr_par_c4;
+wire                    hi_valid_wr_par_c4, hi_dirty_wr_par_c4;
 wire                    hi_used_rd_par_c1, hi_alloc_rd_par_c1;
 wire                    hi_valid_rd_par_c1, hi_dirty_rd_par_c1;
 wire                    vuad_hi_bank_c2, vuad_hi_bank_c3, vuad_hi_bank_c4;
@@ -2204,6 +2206,8 @@ sctag_vd_dp		vd_dp(	.so             (scannet_91),
                     .hi_dirty_rd_c1     (hi_dirty_rd_c1[3:0]),
                     .hi_valid_wr_c4     (hi_valid_wr_c4[3:0]),
                     .hi_dirty_wr_c4     (hi_dirty_wr_c4[3:0]),
+                    .hi_valid_wr_par_c4 (hi_valid_wr_par_c4),
+                    .hi_dirty_wr_par_c4 (hi_dirty_wr_par_c4),
 `endif
                     .vuad_array_rd_data_c1(vuad_array_rd_data_c1[25:0]));
 
@@ -2245,6 +2249,8 @@ sctag_ua_dp		ua_dp(	.so             (scannet_89),
                     .hi_alloc_rd_c1     (hi_alloc_rd_c1[3:0]),
                     .hi_used_wr_c4      (hi_used_wr_c4[3:0]),
                     .hi_alloc_wr_c4     (hi_alloc_wr_c4[3:0]),
+                    .hi_used_wr_par_c4  (hi_used_wr_par_c4),
+                    .hi_alloc_wr_par_c4 (hi_alloc_wr_par_c4),
 `endif
                     .vuad_array_rd_data_c1(vuad_array_rd_data_c1[51:26]));
 
@@ -2274,12 +2280,20 @@ sctag_vuad_hi		vuad_hi(
                           .alloc_hi_c4   (hi_alloc_wr_c4[3:0]),
                           .valid_hi_c4   (hi_valid_wr_c4[3:0]),
                           .dirty_hi_c4   (hi_dirty_wr_c4[3:0]),
+                          .used_par_hi_c4  (hi_used_wr_par_c4),
+                          .alloc_par_hi_c4 (hi_alloc_wr_par_c4),
+                          .valid_par_hi_c4 (hi_valid_wr_par_c4),
+                          .dirty_par_hi_c4 (hi_dirty_wr_par_c4),
                           .hi_diag_wr_ua (vuad_hi_diag_wr_ua_c4),
                           .hi_diag_wr_vd (vuad_hi_diag_wr_vd_c4),
-                          .diag_used_hi_c4 (bistordiag_ua_data[15:12]),
+                          .diag_used_hi_c4 (bistordiag_ua_data[16:13]),
                           .diag_alloc_hi_c4(bistordiag_ua_data[3:0]),
-                          .diag_valid_hi_c4(bistordiag_vd_data[15:12]),
+                          .diag_valid_hi_c4(bistordiag_vd_data[16:13]),
                           .diag_dirty_hi_c4(bistordiag_vd_data[3:0]),
+                          .diag_used_par_hi_c4 (bistordiag_ua_data[25]),
+                          .diag_alloc_par_hi_c4(bistordiag_ua_data[12]),
+                          .diag_valid_par_hi_c4 (bistordiag_vd_data[25]),
+                          .diag_dirty_par_hi_c4(bistordiag_vd_data[12]),
                           .used_hi_c1    (hi_used_rd_c1[3:0]),
                           .alloc_hi_c1   (hi_alloc_rd_c1[3:0]),
                           .valid_hi_c1   (hi_valid_rd_c1[3:0]),
