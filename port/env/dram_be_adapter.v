@@ -26,7 +26,7 @@
 module dram_be_adapter(
    output reg [3:0]    wb_vld,     // bit k: bank k committed a 64B line this clk
    output reg [3:0]    wb_reg,     // bit k: 1 = boot window, 0 = RAM window
-   output reg [79:0]   wb_idx,     // 20b per bank: PA[25:6] line index (64B lines)
+   output reg [159:0]  wb_idx,     // 40b per bank: FULL byte PA of the committed line
    output reg [2047:0] wb_data     // 512b per bank: the full line as committed
 );
 
@@ -115,21 +115,28 @@ module dram_be_adapter(
    // walks all four banks every clk, so nothing is lost.
    //   bank 0 = dram02/l2mem_ch0   bank 1 = dram02/l2mem_ch1
    //   bank 2 = dram13/l2mem_ch0   bank 3 = dram13/l2mem_ch1
+   reg legacy_note_printed;
+
    always @(posedge be_clk) begin
       wb_vld <= 4'b0;
 `ifdef RTL_AXI_DRAM
       // AXI backend: lm_wr_done pulses at BRESP, after the model has
       // already committed the line.  wshift is the full assembled line,
-      // wline_pa is PA[39:6].
+      // wline_pa is PA[39:6] (34 bits), the full physical line address.
+      // wb_idx carries the FULL 40-bit byte PA of the committed line:
+      //   normal : {wline_pa[33:0], 6'b0}
+      //   boot   : 40'hfff0000000 + {wline_pa[13:0], 6'b0} (existing
+      //            boot/register-window special case, encoded directly)
       if (cmp_top.iop.dram02.aximem.l2mem_ad0.lm_wr_done) begin
          wb_vld[0]      <= 1'b1;
          wb_data[511:0] <= cmp_top.iop.dram02.aximem.l2mem_ad0.wshift;
          if (cmp_top.iop.dram02.aximem.l2mem_ad0.wline_pa[33:14] == 20'hFFF00) begin
             wb_reg[0]    <= 1'b1;
-            wb_idx[19:0] <= {6'b0, cmp_top.iop.dram02.aximem.l2mem_ad0.wline_pa[13:0]};
+            wb_idx[39:0] <= 40'hfff0000000 +
+                            {20'b0, cmp_top.iop.dram02.aximem.l2mem_ad0.wline_pa[13:0], 6'b0};
          end else begin
             wb_reg[0]    <= 1'b0;
-            wb_idx[19:0] <= cmp_top.iop.dram02.aximem.l2mem_ad0.wline_pa[19:0];
+            wb_idx[39:0] <= {cmp_top.iop.dram02.aximem.l2mem_ad0.wline_pa[33:0], 6'b0};
          end
       end
       if (cmp_top.iop.dram02.aximem.l2mem_ad1.lm_wr_done) begin
@@ -137,10 +144,11 @@ module dram_be_adapter(
          wb_data[1023:512]  <= cmp_top.iop.dram02.aximem.l2mem_ad1.wshift;
          if (cmp_top.iop.dram02.aximem.l2mem_ad1.wline_pa[33:14] == 20'hFFF00) begin
             wb_reg[1]    <= 1'b1;
-            wb_idx[39:20] <= {6'b0, cmp_top.iop.dram02.aximem.l2mem_ad1.wline_pa[13:0]};
+            wb_idx[79:40] <= 40'hfff0000000 +
+                             {20'b0, cmp_top.iop.dram02.aximem.l2mem_ad1.wline_pa[13:0], 6'b0};
          end else begin
             wb_reg[1]    <= 1'b0;
-            wb_idx[39:20] <= cmp_top.iop.dram02.aximem.l2mem_ad1.wline_pa[19:0];
+            wb_idx[79:40] <= {cmp_top.iop.dram02.aximem.l2mem_ad1.wline_pa[33:0], 6'b0};
          end
       end
       if (cmp_top.iop.dram13.aximem.l2mem_ad0.lm_wr_done) begin
@@ -148,10 +156,11 @@ module dram_be_adapter(
          wb_data[1535:1024] <= cmp_top.iop.dram13.aximem.l2mem_ad0.wshift;
          if (cmp_top.iop.dram13.aximem.l2mem_ad0.wline_pa[33:14] == 20'hFFF00) begin
             wb_reg[2]    <= 1'b1;
-            wb_idx[59:40] <= {6'b0, cmp_top.iop.dram13.aximem.l2mem_ad0.wline_pa[13:0]};
+            wb_idx[119:80] <= 40'hfff0000000 +
+                              {20'b0, cmp_top.iop.dram13.aximem.l2mem_ad0.wline_pa[13:0], 6'b0};
          end else begin
             wb_reg[2]    <= 1'b0;
-            wb_idx[59:40] <= cmp_top.iop.dram13.aximem.l2mem_ad0.wline_pa[19:0];
+            wb_idx[119:80] <= {cmp_top.iop.dram13.aximem.l2mem_ad0.wline_pa[33:0], 6'b0};
          end
       end
       if (cmp_top.iop.dram13.aximem.l2mem_ad1.lm_wr_done) begin
@@ -159,20 +168,34 @@ module dram_be_adapter(
          wb_data[2047:1536] <= cmp_top.iop.dram13.aximem.l2mem_ad1.wshift;
          if (cmp_top.iop.dram13.aximem.l2mem_ad1.wline_pa[33:14] == 20'hFFF00) begin
             wb_reg[3]    <= 1'b1;
-            wb_idx[79:60] <= {6'b0, cmp_top.iop.dram13.aximem.l2mem_ad1.wline_pa[13:0]};
+            wb_idx[159:120] <= 40'hfff0000000 +
+                               {20'b0, cmp_top.iop.dram13.aximem.l2mem_ad1.wline_pa[13:0], 6'b0};
          end else begin
             wb_reg[3]    <= 1'b0;
-            wb_idx[79:60] <= cmp_top.iop.dram13.aximem.l2mem_ad1.wline_pa[19:0];
+            wb_idx[159:120] <= {cmp_top.iop.dram13.aximem.l2mem_ad1.wline_pa[33:0], 6'b0};
          end
       end
 `else
+      // Legacy (non-AXI) dram_l2mem model: TRUNCATED address model.  It
+      // only keeps a 14/16-bit wline_idx (PA[19:6]/PA[21:6]) and a
+      // 1-bit wreg window flag; it models fixed 1 MB boot / 4 MB RAM
+      // windows, not the full 40-bit PA space.  Reconstruct the byte PA
+      // with the same fixed window bases the consumer used to apply so
+      // the full-PA port stays aligned for mapped legacy addresses:
+      //   wreg=1 -> 40'hfff0000000 + {14'b0, {4'b0,wline_idx}, 6'b0}
+      //   wreg=0 -> 40'h0f0000000  + {14'b0, {4'b0,wline_idx}, 6'b0}
+      if (!legacy_note_printed) begin
+         legacy_note_printed = 1'b1;
+         $display("[dram_be_adapter] NOTE: legacy TRUNCATED memory model (no full PA); wb PA reconstructed from wline_idx+wreg window base");
+      end
       if (cmp_top.iop.dram02.l2mem_ch0.wr_busy &&
           cmp_top.iop.dram02.l2mem_ch0.wr_data_vld &&
           cmp_top.iop.dram02.l2mem_ch0.wbeat == 3'd7 &&
           cmp_top.iop.dram02.l2mem_ch0.wvalid) begin
          wb_vld[0]      <= 1'b1;
          wb_reg[0]      <= cmp_top.iop.dram02.l2mem_ch0.wreg;
-         wb_idx[19:0]   <= {4'b0, cmp_top.iop.dram02.l2mem_ch0.wline_idx};
+         wb_idx[39:0]   <= (cmp_top.iop.dram02.l2mem_ch0.wreg ? 40'hfff0000000 : 40'h0f0000000) +
+                           {14'b0, {4'b0, cmp_top.iop.dram02.l2mem_ch0.wline_idx}, 6'b0};
          wb_data[511:0] <= {cmp_top.iop.dram02.l2mem_ch0.wshift[447:0],
                             cmp_top.iop.dram02.l2mem_ch0.wr_data};
       end
@@ -182,7 +205,8 @@ module dram_be_adapter(
           cmp_top.iop.dram02.l2mem_ch1.wvalid) begin
          wb_vld[1]        <= 1'b1;
          wb_reg[1]        <= cmp_top.iop.dram02.l2mem_ch1.wreg;
-         wb_idx[39:20]    <= {4'b0, cmp_top.iop.dram02.l2mem_ch1.wline_idx};
+         wb_idx[79:40]    <= (cmp_top.iop.dram02.l2mem_ch1.wreg ? 40'hfff0000000 : 40'h0f0000000) +
+                             {14'b0, {4'b0, cmp_top.iop.dram02.l2mem_ch1.wline_idx}, 6'b0};
          wb_data[1023:512] <= {cmp_top.iop.dram02.l2mem_ch1.wshift[447:0],
                                cmp_top.iop.dram02.l2mem_ch1.wr_data};
       end
@@ -192,7 +216,8 @@ module dram_be_adapter(
           cmp_top.iop.dram13.l2mem_ch0.wvalid) begin
          wb_vld[2]         <= 1'b1;
          wb_reg[2]         <= cmp_top.iop.dram13.l2mem_ch0.wreg;
-         wb_idx[59:40]     <= {4'b0, cmp_top.iop.dram13.l2mem_ch0.wline_idx};
+         wb_idx[119:80]    <= (cmp_top.iop.dram13.l2mem_ch0.wreg ? 40'hfff0000000 : 40'h0f0000000) +
+                              {14'b0, {4'b0, cmp_top.iop.dram13.l2mem_ch0.wline_idx}, 6'b0};
          wb_data[1535:1024] <= {cmp_top.iop.dram13.l2mem_ch0.wshift[447:0],
                                 cmp_top.iop.dram13.l2mem_ch0.wr_data};
       end
@@ -202,7 +227,8 @@ module dram_be_adapter(
           cmp_top.iop.dram13.l2mem_ch1.wvalid) begin
          wb_vld[3]         <= 1'b1;
          wb_reg[3]         <= cmp_top.iop.dram13.l2mem_ch1.wreg;
-         wb_idx[79:60]     <= {4'b0, cmp_top.iop.dram13.l2mem_ch1.wline_idx};
+         wb_idx[159:120]   <= (cmp_top.iop.dram13.l2mem_ch1.wreg ? 40'hfff0000000 : 40'h0f0000000) +
+                              {14'b0, {4'b0, cmp_top.iop.dram13.l2mem_ch1.wline_idx}, 6'b0};
          wb_data[2047:1536] <= {cmp_top.iop.dram13.l2mem_ch1.wshift[447:0],
                                 cmp_top.iop.dram13.l2mem_ch1.wr_data};
       end
@@ -212,7 +238,8 @@ module dram_be_adapter(
    initial begin
       wb_vld  = 4'b0;
       wb_reg  = 4'b0;
-      wb_idx  = 80'b0;
+      wb_idx  = 160'b0;
+      legacy_note_printed = 1'b0;
       wb_data = 2048'b0;
    end
 

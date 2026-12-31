@@ -573,7 +573,7 @@ module cmp_top;
   // commits; the consumer below now walks all four banks every clk.
   wire [3:0]    be_wb_vld;
   wire [3:0]    be_wb_reg;
-  wire [79:0]   be_wb_idx;
+  wire [159:0]  be_wb_idx;
   wire [2047:0] be_wb_data;
   dram_be_adapter u_dram_be(
      .wb_vld(be_wb_vld), .wb_reg(be_wb_reg), .wb_idx(be_wb_idx),
@@ -749,17 +749,17 @@ module cmp_top;
   always @(posedge cmp_top.iop.cmp_gclk) begin : wb_check
     reg [3:0]    evld;
     reg [3:0]    ereg;
-    reg [79:0]   eidx;
+    reg [159:0]  eidx;
     reg [2047:0] edata;
-    reg [39:0]  base;
-    reg [511:0] got;
-    reg [63:0]  wv;
-    reg [1:0]   ch;
-    reg         wbreg;
-    reg [19:0]  idx;
-    reg [511:0] data;
-    integer     bk, w, i, checked, bad, membad;
-    reg         hit;
+    reg [39:0]   base;
+    reg [511:0]  got;
+    reg [63:0]   wv;
+    reg [1:0]    ch;
+    reg          wbreg;
+    reg [19:0]   idx;
+    reg [511:0]  data;
+    integer      bk, w, i, checked, bad, membad;
+    reg          hit;
     begin
       evld  = be_wb_vld;
       ereg  = be_wb_reg;
@@ -769,14 +769,11 @@ module cmp_top;
         if (evld[bk] === 1'b1) begin
           ch    = bk[1:0];
           wbreg = ereg[bk];
-          idx   = eidx[20*bk +: 20];
+          // FULL 40-bit byte PA of the committed line, carried by the
+          // adapter.  No window-base guess or index truncation here.
+          base  = eidx[40*bk +: 40];
+          idx   = base[25:6];   // line-index bits kept for log labels
           data  = edata[512*bk +: 512];
-          // PA of the reported line: boot window 0xfff0_0000_00, RAM
-          // window 0x0f00_0000_00, both 64B lines.  idx is PA[25:6]
-          // (20 bits), so the RAM window covers 64 MiB (needed for the
-          // 17-alias 16-way L2 test: alias 16 is at PA 0xf0400000).
-          base = (wbreg ? 40'hfff0000000 : 40'h0f0000000)
-                 + ({14'b0, idx, 6'b0});
           $display("[cmp_top_env] WB ch=%0d idx=%0d reg=%b pa=%h data=%h t=%0t",
                    ch, idx, wbreg, base, data, $time);
 
@@ -805,8 +802,8 @@ module cmp_top;
           scb_word_n    = scb_word_n + checked;
           scb_bad_n     = scb_bad_n + bad;
           scb_mem_bad_n = scb_mem_bad_n + membad;
-          $display("[cmp_top_env] SCB WB ch=%0d idx=%0d words=%0d match=%0d mem=%0s",
-                   ch, idx, checked, bad,
+          $display("[cmp_top_env] SCB WB ch=%0d idx=%0d pa=%h words=%0d match=%0d mem=%0s",
+                   ch, idx, base, checked, bad,
                    membad ? "BAD" : "OK");
           if (bad != 0)
             $display("[cmp_top_env] SCB FAIL: committed data != recorded store, idx=%0d", idx);
@@ -822,8 +819,8 @@ module cmp_top;
 `endif
           end
           if (scb_on && checked == 0)
-            $display("[cmp_top_env] SCB NOTE: write-back idx=%0d has no recorded store (data %h)",
-                     idx, data);
+            $display("[cmp_top_env] SCB NOTE: write-back idx=%0d has no recorded store (data %h) pa=%h",
+                     idx, data, base);
         end
       end
     end
