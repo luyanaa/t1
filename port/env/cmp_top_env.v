@@ -2583,15 +2583,17 @@ module cmp_top;
   end
 
   // FPU input beat-pairing monitor: valid packet = rdy && vld bit123.
+  reg         fp_expect_b;
+  reg [4:0]   fp_expect_id;
+  integer     fp_pair_viol, fp_orphan_b;
+  initial begin fp_expect_b = 0; fp_expect_id = 0; fp_pair_viol = 0; fp_orphan_b = 0; end
+`ifdef RTL_FPU
+`ifndef SPARC_NO_FPU
   wire        fpin_rdy  = cmp_top.iop.fpu.fpu_in.pcx_fpio_data_rdy_px2;
   wire [123:0] fpin_pkt = cmp_top.iop.fpu.fpu_in.pcx_fpio_data_px2;
   wire        fpin_vld  = fpin_rdy && fpin_pkt[123];
   wire [4:0]  fpin_rq   = fpin_pkt[122:118];
   wire [4:0]  fpin_id   = fpin_pkt[116:112];
-  reg         fp_expect_b;
-  reg [4:0]   fp_expect_id;
-  integer     fp_pair_viol, fp_orphan_b;
-  initial begin fp_expect_b = 0; fp_expect_id = 0; fp_pair_viol = 0; fp_orphan_b = 0; end
   always @(posedge cmp_top.iop.cmp_gclk) begin
     if (fp_ret_trace && fpin_vld) begin
       if (fp_expect_b) begin
@@ -2610,6 +2612,8 @@ module cmp_top;
       end
     end
   end
+`endif
+`endif
 
   // ------------------------------------------------------------------
   // FRF write-suppression census (round-12 fp_smp anomaly hypothesis
