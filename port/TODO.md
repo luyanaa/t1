@@ -782,7 +782,7 @@ E. Round sequence of record (supersedes ad-hoc ordering):
                                                 25 MHz core limits documented;
                                                 shared FPU backend remains
                                                 open]
-   39  SPARC firmware and Linux boot env     -> sun4v boot interface, console
+   39  SPARC firmware boot env (not Linux)   -> sun4v boot interface, console
                                                 [CLOSED r39: polling UART
                                                 console in soc_boot.s after
                                                 selftest (help/status/version/
@@ -1568,10 +1568,113 @@ M. Post-P0/P1 enhancement phase (round 49 start):
          slack-based critical-path selection (half-cycle paths are not
          hidden behind longer full-cycle ones), and SHA-256 provenance
          for report/netlist/SDC/CST/build-config + tool version.
-       * [ ] Write-back scoreboard switched to the full 40-bit PA
-         (`dram_be_adapter.v` / `cmp_top_env.v`): in flight; the legacy
-         `dram_l2mem` model keeps its truncated 20-bit line index on
-         purpose (it models a 4 MiB RAM window, not the full PA space).
+       * [x] Write-back scoreboard switched to the full 40-bit PA
+         (`port/env/dram_be_adapter.v` / `port/env/cmp_top_env.v`):
+         `wb_idx` is now 160 bit (40 bit per bank = the full byte PA of
+         the committed line); the AXI backend carries the PA directly
+         (`{wline_pa[33:0], 6'b0}`, the boot-window case keeps its old
+         encoding) and the checker takes it as
+         `base = eidx[40*bk +: 40]` instead of guessing a window base
+         from a truncated index; the recorded-store lookup stays
+         `scb_pa[i] == base + 8*w`.  The legacy `dram_l2mem` model keeps
+         its truncated 20-bit line index on purpose (it models a fixed
+         boot/RAM window, not the full PA space) and the adapter prints
+         a one-time NOTE saying so.  Evidence: before/after on the same
+         `mem_evict` bench give the same verdict and the same counters
+         ("SCB SUMMARY write-backs=16 words-checked=16 data-mismatch=0
+         mem-mismatch=0 overflow=0", 0 SCB FAIL / 0 SCB NOTE), and the
+         after run prints the full PA per write-back ("WB ch=0 idx=0
+         reg=0 pa=00f0000000"); `make -C port regress-axi-stress` rc=0
+         (backpressure, retry recovery and the fatal-wedge case).
+    - [ ] P0b IRF half-cycle timing margin recovery (review item 4).
+      Facts measured on the on-disk reports, NOT assumptions:
+       * The target 16-way SoC build PASSES the 25 MHz gate:
+         `port/build/sparc-smt4-fpu1/l2_16way/soc_fpga/soc_fpga.report.json`
+         gives core_clk 25.893 MHz against the 25.000 MHz constraint
+         (+3.5% margin) and `clk_IBUF_I_O` 1044.932 MHz against 50 MHz;
+         `make -C port l2-16way-soc-timing-signoff` on that report prints
+         "SOC TIMING SIGNOFF PASS" with half-cycle slack +0.690 ns.  The
+         earlier "the target build fails the 25 MHz gate" wording was
+         WRONG and is corrected here: the target build passes, but with
+         almost no margin, and it is 28% below the R47 functional
+         baseline (36.067 MHz on the same board scope, whose worst path
+         is a FULL-cycle path).
+       * The worst path is a half-cycle path in the FPGA IRF model:
+         negedge core_clk -> posedge core_clk, start
+         `soc.u_cmp.sparc0.exu.irf.core.u_wr1_idx_neg.g_ff[3].u_ff`, end
+         `soc.u_cmp.sparc0.exu.irf.core.odds_w.0.12` (BRAM data input),
+         arrival 19.310 ns / required 20.000 ns, logic 1.848 ns (4 LUT
+         levels), ROUTING 17.197 ns (one 9.72 ns hop), setup 0.034 ns.
+         The dominant term is routing/fanout, not logic depth, but the
+         hop-by-hop decomposition of the netlist corrects the first
+         reading of it: the 7-bit index net `thr_rd_w_neg[3]` costs only
+         3.315 ns; the 9.72 ns hop is the FANOUT of a SHARED
+         PARTIAL-COMPARE result (a LUT3 that compares two index bits and
+         whose I0 is the negedge-staged write enable) driving the eight
+         per-slice combine LUTs of the 576-bit save-bypass mux
+         (`port/fpga/mem/t1mem_irf_core_fpga.v:487-517`).  Yosys folded
+         the staged enable into that compare LUT, so the enable and the
+         index share the same high-fanout net.  A plain "register the
+         index compare" therefore does NOT remove the hop from a
+         half-cycle - it only moves it to the posedge->negedge half.
+       * Leading candidate (design reviewed in full, NOT yet implemented):
+         NEGEDGE ONE-HOT PRE-DECODE of the staged write destination.
+         The 32 save slices have unique register offsets (globals gk=0..7,
+         odds 8+gk, locals 16+gk, evens 24+gk), so the 5-bit register field
+         of the staged write destination can be decoded into 32 one-hot
+         bits per write port at the negedge and REGISTERED; the save mux
+         then selects on the registered hit bit instead of comparing the
+         7-bit index on the half-cycle.  The tid part of the compare
+         stays exact by comparing against the ALREADY STAGED tid flops
+         (`thr_rd_w_neg[6:5]`), not the live ones, so the reset-replay
+         corner is preserved; under the board's `SPARC_1THREAD` build the
+         tid mask is 0 and the compare folds away.  `rst_tri_en` must
+         stay a LIVE gate at the commit edge (`~rst_tri_en |
+         ~rst_tri_en_neg`), and the `wr2 > wr1 > active_window` mux order
+         and the active-window commit order must not change.  Cost:
+         +64 DFF, ~+/-100-200 LUT4, 0 BSRAM (board budget today: LUT4
+         90,374/138,240, DFF 33,210/138,240, BSRAM 123/340, RAM16SDP4
+         223/17,280).  Runner-up alternatives, in order: O2 local
+         per-slice compare with duplicated index flops (risk: Yosys
+         re-shares the partial and erases the gain), O3 posedge
+         pre-decode of the hit (bigger gain but fans comparators onto
+         the EXU's combinational ECL/RML outputs), O4/O5 fanout and
+         commit-decode cleanups, O6 SMT1 compare-width cleanup.
+       * Expected effect and its uncertainty: the residual half-cycle
+         floor becomes the negedge-staged data/enable distribution to
+         32 spread slice muxes plus the active-window commit
+         CE/data network, which is the same family that measured
+         14.064 ns in the R47 seed-4 report
+         (`u_wr1_data_neg.g_ff[31]` -> `globals_w.0.10`).  So the
+         expectation is roughly 13-16 ns (about 31-38 MHz) instead of
+         19.31 ns (25.9 MHz) - but the report only exposes the single
+         worst path per clock and the next slack bin already starts at
+         2.636 ns with many endpoints, so a data/commit path could be
+         sitting near 18-19 ns in this placement, and fixing one
+         slice/port only exposes the next.  Only a P&R sweep can settle
+         it: the same target netlist already reported 27.112 MHz on one
+         run and 25.893 MHz on another, so a single seed proves nothing
+         (>=3 seeds, preferably 5, on the SAME seed set before/after).
+       * Coverage gap found in the same pass: `tb_t1mem_irf.v`'s
+         `do_gswap`/`do_lswap` clear all write enables before swapping,
+         so NO existing test commits a write on the same posedge as a
+         window save - i.e. the exact path being changed is untested.
+         New cases are required (write staged at the save-edge negedge
+         into the same thread/region, both ports on the save edge,
+         `rst_tri_en` gating, r0 write dropped, back-to-back same-thread
+         swap+write X) before the change is trusted.
+       * Decision: implement in a DEDICATED lane (not inside a closure
+         round).  The 16-way target already passes the strict signoff
+         gate (there is no failing gate to unblock), the change is
+         timing-motivated with a real behavioural risk surface (same-edge
+         save visibility, live `rst_tri_en` gating, `sehold` semantics,
+         reset-replay), and it needs a multi-seed x ~55 min P&R sweep to
+         prove anything.  Gates when it is taken up: `make -C port
+         sram-autodiff` (the `irf` case compares the FPGA model against
+         the behavioural model AND the golden), `make -C port
+         soc-sim-memimpl` in both SMT4 and SMT1 (the board image is
+         SMT1), `regress-core` with MEM_IMPL=fpga, then
+         `l2-16way-soc-timing-signoff` over at least three seeds.
    - [ ] A I$ 4->8 way, B DTLB 64->128 entry, E L2 4->8 bank remain
      queued per roadmap (B prerequisite replacement semantics closed in
      P1-1; A/E still wait on FPGA baseline/AXI backend stability).
