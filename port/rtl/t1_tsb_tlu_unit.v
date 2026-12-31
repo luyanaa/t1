@@ -162,11 +162,19 @@ module t1_tsb_tlu_unit #(
    reg [3:0]  thr_side;
    reg [3:0]  thr_valid;
    reg [3:0]  thr_done_tog;
-   reg [3:0]  thr_pending;
+   // Pending misses are tracked per thread AND per side so that a D-side
+   // miss and an I-side miss of the same thread are represented
+   // independently; capturing one side must not erase the other side's
+   // outstanding request.  Software trap/retry remains authoritative: this
+   // is bookkeeping only, with NO hardware request queue and NO
+   // starvation-free arbitration promise.
+   reg [3:0]  thr_pending_d;   // per-thread D-side pending
+   reg [3:0]  thr_pending_i;   // per-thread I-side pending
    reg        owner_valid_r;
    reg        dmmu_miss_q;
    reg        immu_miss_q;
    integer    si;
+   integer    rp;
 
    integer i;
    always @(posedge clk or negedge rst_l) begin
@@ -404,7 +412,8 @@ module t1_tsb_tlu_unit #(
          thr_side <= 4'd0;
          thr_valid <= 4'd0;
          thr_done_tog <= 4'd0;
-         thr_pending <= 4'd0;
+         thr_pending_d <= 4'd0;
+         thr_pending_i <= 4'd0;
          owner_valid_r <= 1'b0;
          dmmu_miss_q <= 1'b0;
          immu_miss_q <= 1'b0;
@@ -435,7 +444,9 @@ module t1_tsb_tlu_unit #(
                   real_r  <= dmmu_real_g;
                   entry_r <= {dmmu_tid_g, (d_ctxt_q != 13'd0), 1'b0};
                   walk_epoch_r <= epoch_d[dmmu_tid_g];
-                  thr_pending[dmmu_tid_g] <= 1'b0;
+                  // Capturing the D-side request clears only D-side
+                  // pending for that thread; any I-side pending stays.
+                  thr_pending_d[dmmu_tid_g] <= 1'b0;
                   miss_cnt_t[dmmu_tid_g] <= miss_cnt_t[dmmu_tid_g] + 8'd1;
                   thr_valid[dmmu_tid_g] <= 1'b1;
                   thr_hit[dmmu_tid_g] <= 1'b0;
@@ -454,7 +465,9 @@ module t1_tsb_tlu_unit #(
                   real_r  <= immu_real_m;
                   entry_r <= {immu_tid_m, (immu_ctxt_m != 13'd0), 1'b1};
                   walk_epoch_r <= epoch_i[immu_tid_m];
-                  thr_pending[immu_tid_m] <= 1'b0;
+                  // Capturing the I-side request clears only I-side
+                  // pending for that thread; any D-side pending stays.
+                  thr_pending_i[immu_tid_m] <= 1'b0;
                   miss_cnt_t[immu_tid_m] <= miss_cnt_t[immu_tid_m] + 8'd1;
                   thr_valid[immu_tid_m] <= 1'b1;
                   thr_hit[immu_tid_m] <= 1'b0;
@@ -467,7 +480,7 @@ module t1_tsb_tlu_unit #(
                last_desc_ok_r <= 1'b0;
                last_ps_r <= 3'd0;
                if (dmmu_miss_g && immu_miss_m)
-                  thr_pending[immu_tid_m] <= 1'b1;
+                  thr_pending_i[immu_tid_m] <= 1'b1;
                ustate <= U_DESC;
             end
          end else if (ustate == U_DESC) begin
@@ -601,14 +614,29 @@ module t1_tsb_tlu_unit #(
             end
          end
       end
-      // Track per-thread misses observed while the single walker is busy;
-      // pending clears when that thread's miss is accepted in U_IDLE.
-      // Only a new miss rising edge counts, not a held pipeline miss level.
+      // Track per-thread, per-side misses observed while the single walker
+      // is busy; that side's pending clears when that thread's miss is
+      // accepted in U_IDLE.  Only a new miss rising edge counts, not a held
+      // pipeline miss level.  A thread reset (mmu_rst_evt) kills that
+      // thread's in-flight walk (walk_rst_evt -> walk_kill_now) and must
+      // also drop that thread's pending bookkeeping, so a stale pending bit
+      // can never make a dead request look outstanding; the other threads'
+      // pending bits are untouched.  The clear is last so it wins for that
+      // thread.
       if (ustate != U_IDLE) begin
          if (dmmu_miss_rise)
-            thr_pending[dmmu_tid_g] <= 1'b1;
+            thr_pending_d[dmmu_tid_g] <= 1'b1;
          if (immu_miss_rise)
-            thr_pending[immu_tid_m] <= 1'b1;
+            thr_pending_i[immu_tid_m] <= 1'b1;
+      end
+      // Explicit thread-reset pending cleanup.  A thread reset has no new
+      // miss for that thread to accept in the same cycle, so this clear
+      // unconditionally wins for the reset thread.
+      for (rp = 0; rp < 4; rp = rp + 1) begin
+         if (mmu_rst_evt[rp]) begin
+            thr_pending_d[rp] <= 1'b0;
+            thr_pending_i[rp] <= 1'b0;
+         end
       end
    end
 
@@ -618,7 +646,12 @@ module t1_tsb_tlu_unit #(
                                busy_r};
    wire [3:0] active_owner_mask = busy_r ? (4'b0001 << tid_r) : 4'b0000;
    wire [3:0] last_owner_mask = owner_valid_r ? (4'b0001 << tid_r) : 4'b0000;
-   wire [31:0] status_word1 = {11'd0, last_reject_r, thr_pending,
+   // tsb_status[51:48] stays backward compatible with the per-thread
+   // "any side pending" summary; the per-side detail lives in the
+   // previously-unused bits [60:57] (I) and [56:53] (D).
+   wire [31:0] status_word1 = {3'd0, thr_pending_i[3:0], thr_pending_d[3:0],
+                               last_reject_r,
+                               (thr_pending_d | thr_pending_i),
                                last_owner_mask, active_owner_mask,
                                last_ps_r, cancel_r, side_r, tid_r, busy_r};
    wire [7:0] thr_flags0 = {thr_valid[0], thr_done_tog[0],

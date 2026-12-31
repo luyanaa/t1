@@ -8795,3 +8795,63 @@ functional baseline are untouched.
    full 40-bit PA space) and is NOT changed by this round; the write-back
    scoreboard's use of the full PA is recorded in the same round when it
    lands.
+
+=== ROUND 58: TSB pending per-thread AND per-side + explicit thread-reset cleanup ===
+Review item (P1, TSB pending): `t1_tsb_tlu_unit.v` tracked outstanding
+misses with ONE pending bit per thread, so an I-TLB miss and a D-TLB miss
+of the same thread could not be represented independently, and a thread
+reset had no explicit pending-cleanup protocol.  The review also noted
+that fairness currently relies on software re-submitting its misses, not
+on a hardware arbiter.
+
+1. `port/rtl/t1_tsb_tlu_unit.v`:
+   - `thr_pending[3:0]` (one bit per thread) is replaced by
+     `thr_pending_d[3:0]` and `thr_pending_i[3:0]` (per thread AND per
+     side).  A D-side miss observed while the single walker is busy sets
+     the D bit of that thread; an I-side miss sets the I bit.
+   - Capture clears only the captured side: a D-side capture clears
+     `thr_pending_d[tid]` and leaves `thr_pending_i[tid]` alone; an
+     I-side capture is the mirror image.  The old code cleared the whole
+     per-thread bit, which erased the other side's outstanding request.
+     When a D-side and an I-side miss are both present at capture time,
+     only the captured side is cleared and the other side stays pending.
+   - NEW explicit thread-reset cleanup: `mmu_rst_evt[tid]` (the per-thread
+     MMU reset event, which already kills that thread's in-flight walk via
+     `walk_rst_evt -> walk_kill_now`) now also drops that thread's D and
+     I pending bits, so a dead request can never look outstanding.  The
+     other threads' pending bits are untouched, and the clear wins over a
+     same-cycle set for the reset thread.
+   - Software-visible status: `tsb_status[51:48]` keeps its meaning (the
+     per-thread "any side pending" summary, now
+     `thr_pending_d | thr_pending_i`), and the per-side detail is exposed
+     in the previously unused bits of the same word:
+     `tsb_status[60:57]` = I-side pending, `tsb_status[56:53]` = D-side
+     pending, `tsb_status[63:61]` = 0, `tsb_status[52]` = last_reject_r
+     (unchanged).  The status bus width, the word count and the MMIO
+     decode in `t1_iob.v` are unchanged.
+   - UNCHANGED on purpose: the walker FSM, the epoch scheme, the bridge
+     and the fill handshake.  There is still NO request FIFO and NO
+     hardware starvation-free arbitration promise - software trap/retry
+     remains the authority for fairness.  The pending bits are
+     bookkeeping for diagnostics, not a queue.
+2. `port/tb/tb_tsb_tlu_unit.v` - three new checks plus the existing ones:
+   - per-side independence: thread 0 raises a D-side and an I-side miss
+     while thread 2 owns the walker; the D and I pending bits of thread 0
+     are both set (and the summary bit is set);
+   - a D-side capture of thread 0 clears ONLY thread 0's D pending and
+     leaves its I pending set (the old whole-thread clear is gone);
+   - thread-reset cleanup: with pending bits set for threads 0 and 1, a
+     `mmu_rst_evt` pulse for thread 0 clears thread 0's D and I pending
+     and leaves thread 1's bits untouched.
+3. Evidence:
+   - `make -C port tsb-tlu-unit-unit tsb-ps1-ecc-unit tsb-tlu-bridge-unit
+     tsb-pcx-unit tsb-walker-unit` PASS (rc=0), re-run independently by
+     the orchestrator after the change landed
+     (`port/build/sparc-smt4-fpu1/tsb_*_unit.log`).
+   - `make -C port regress-unit` PASS (rc=0) with the TSB lanes included
+     (`/tmp/opencode/p0_regress_unit.log`).
+4. Honest limits: the pending state is per-thread/per-side bookkeeping, not
+   a request queue - a thread can still have two outstanding requests of
+   the same side (the hardware does not track them separately), and the
+   TSB index width question (does the real OS MMU use pattern fit the
+   current index width?) is still open and needs an actual OS run.

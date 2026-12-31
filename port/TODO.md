@@ -1377,6 +1377,24 @@ M. Post-P0/P1 enhancement phase (round 49 start):
          arbiter; option C (dedicated transport with tagged shared queue)
          is the low-risk path, while per-thread trap retry + C1 pending
          contract remains authoritative.  No RTL change in this pass.
+       * [x] C1b per-thread AND per-side pending state + explicit
+         thread-reset cleanup (round 58, review P1 item):
+         `port/rtl/t1_tsb_tlu_unit.v` replaces the single per-thread
+         `thr_pending` bit with `thr_pending_d[3:0]` / `thr_pending_i[3:0]`
+         so an I-TLB and a D-TLB miss of the same thread are independent;
+         a capture clears only the captured side (the old whole-thread
+         clear is gone); `mmu_rst_evt[tid]` now explicitly drops that
+         thread's pending bits (a thread reset already killed its
+         in-flight walk); `tsb_status[60:57]`/`[56:53]` expose the
+         per-side pending detail while `[51:48]` keeps the per-thread
+         summary.  `port/tb/tb_tsb_tlu_unit.v` adds per-side
+         independence, capture-does-not-clear-the-other-side and
+         thread-reset-cleanup checks.  STILL OPEN: there is no request
+         FIFO and no hardware starvation-free arbitration promise
+         (software trap/retry stays authoritative, as in C1); two
+         outstanding requests of the SAME side of one thread are still
+         not distinguished; the TSB index width vs a real OS MMU usage
+         pattern is still unverified.
    - L2 12-way / 3 MiB -> 16-way / 4 MiB structural design (D) started:
        * [x] D0 geometry manifest + audit + design note:
          `port/l2_geometry.json`, `port/scripts/l2_geometry_audit.py`

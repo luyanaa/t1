@@ -262,6 +262,43 @@ module tb_tsb_tlu_unit;
       end
    endtask
 
+   // One-cycle I-side miss pulse while the walker is busy.
+   task pulse_imiss_while_busy;
+      input [1:0] tid;
+      begin
+         @(negedge clk);
+         immu_miss_m = 1'b1;
+         immu_va_m = va1;
+         immu_tid_m = tid;
+         immu_real_m = 1'b0;
+         @(posedge clk);
+         @(negedge clk);
+         immu_miss_m = 1'b0;
+         @(posedge clk);
+      end
+   endtask
+
+   // One-cycle simultaneous D-side and I-side miss pulse while busy.
+   task pulse_di_while_busy;
+      input [1:0] tid;
+      begin
+         @(negedge clk);
+         dmmu_miss_g = 1'b1;
+         dmmu_va_g = va1;
+         dmmu_tid_g = tid;
+         dmmu_real_g = 1'b0;
+         immu_miss_m = 1'b1;
+         immu_va_m = va1;
+         immu_tid_m = tid;
+         immu_real_m = 1'b0;
+         @(posedge clk);
+         @(negedge clk);
+         dmmu_miss_g = 1'b0;
+         immu_miss_m = 1'b0;
+         @(posedge clk);
+      end
+   endtask
+
    task wait_fill;
       integer t;
       begin
@@ -864,6 +901,84 @@ module tb_tsb_tlu_unit;
           tsb_status[223:192] !== 32'h0000_0000)
          fail("C1 fairness: per-thread miss/hit/fallback/cancel counters wrong");
       $display("TSB PENDING FAIR PASS: 4-thread pending service bounded<=4 completions, no pending loss");
+
+      // -----------------------------------------------------------------
+      // P1 per-side pending checks
+      // -----------------------------------------------------------------
+      // Check 1: D-side and I-side pending for the SAME thread are
+      // independent.  While thread 2 owns the walker, thread 0 raises
+      // both a D-side and an I-side miss.
+      reset_dut();
+      exp_base16 = {27'h0001234, 9'b0};
+      mra_write(4'b1000, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      send_dmiss(va1, ctxt1, 2'd2);
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      pulse_di_while_busy(2'd0);
+      if (tsb_status[56:53] !== 4'b0001)
+         fail("per-side pending: thread0 D pending not set");
+      if (tsb_status[60:57] !== 4'b0001)
+         fail("per-side pending: thread0 I pending not set");
+      if (tsb_status[51:48] !== 4'b0001)
+         fail("per-side pending: thread0 summary bit not set");
+
+      // Check 2: a D-side capture of thread 0 must clear only thread 0's
+      // D pending; its I pending must survive (old whole-thread clear gone).
+      reset_dut();
+      exp_base16 = {27'h0001234, 9'b0};
+      mra_write(4'b0000, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      mra_write(4'b0001, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      mra_write(4'b0100, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      send_dmiss(va1, ctxt1, 2'd1);
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      pulse_di_while_busy(2'd0);
+      if (tsb_status[56:53] !== 4'b0001 ||
+          tsb_status[60:57] !== 4'b0001)
+         fail("capture-other-side: thread0 D/I pending not both set");
+      respond(tag1, mk_data(40'h00_f000_3000));
+      wait_fill();
+      accept_fill();
+      // D-side capture for thread 0.
+      send_dmiss(va1, ctxt1, 2'd0);
+      if (tsb_status[53] !== 1'b0)
+         fail("capture-other-side: thread0 D pending not cleared by D capture");
+      if (tsb_status[57] !== 1'b1)
+         fail("capture-other-side: thread0 I pending wrongly cleared by D capture");
+      if (tsb_status[48] !== 1'b1)
+         fail("capture-other-side: thread0 summary cleared with I pending set");
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      respond(tag1, mk_data(40'h00_f000_3400));
+      wait_fill();
+      accept_fill();
+
+      // Check 3: thread-reset cleanup.  Pending set for threads 0 and 1;
+      // pulsing mmu_rst_evt for thread 0 only must clear thread 0's D and
+      // I pending and leave thread 1's pending untouched.
+      reset_dut();
+      exp_base16 = {27'h0001234, 9'b0};
+      mra_write(4'b1000, 1'b1, 1'b0, 1'b1, fld0, 48'd0, 6'b000_000);
+      send_dmiss(va1, ctxt1, 2'd2);
+      wait_req(exp_base16 + ((va1 >> 13) & 9'h1ff));
+      pulse_di_while_busy(2'd0);
+      pulse_di_while_busy(2'd1);
+      if (tsb_status[56:53] !== 4'b0011 ||
+          tsb_status[60:57] !== 4'b0011 ||
+          tsb_status[51:48] !== 4'b0011)
+         fail("thread-reset cleanup: D/I pending not set for threads 0,1");
+      @(negedge clk);
+      mmu_rst_evt = 4'b0001;
+      @(posedge clk);
+      @(negedge clk);
+      mmu_rst_evt = 4'b0000;
+      @(posedge clk);
+      if (tsb_status[56:53] !== 4'b0010)
+         fail("thread-reset cleanup: thread0 D pending not cleared");
+      if (tsb_status[60:57] !== 4'b0010)
+         fail("thread-reset cleanup: thread0 I pending not cleared");
+      if (tsb_status[51:48] !== 4'b0010)
+         fail("thread-reset cleanup: thread1 summary bit not preserved");
+      if (tsb_status[54] !== 1'b1 || tsb_status[58] !== 1'b1)
+         fail("thread-reset cleanup: thread1 D/I pending wrongly cleared");
+      reset_dut();
 
       if (errors == 0)
          $display("TSB TLU UNIT PASS: MRA shadow + D/I miss + split/ps1 + pgsz fallback + per-thread epoch cancel + fill/status handshake");
