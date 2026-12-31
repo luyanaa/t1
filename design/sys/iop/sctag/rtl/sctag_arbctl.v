@@ -39,6 +39,9 @@
 module sctag_arbctl( /*AUTOARG*/
    // Outputs
    arbctl_mbctl_inval_inst_c2, arbctl_acc_vd_c2, arbctl_acc_ua_c2, 
+`ifdef L2_GEOM_PRESET_TARGET
+   vuad_hi_bank_c2, vuad_hi_bank_c3, vuad_hi_bank_c4,
+`endif
    so, mux1_mbsel_px2, mux2_snpsel_px2, mux3_bufsel_px2, 
    mux4_c1sel_px2, data_ecc_idx_en, data_ecc_idx_reset, 
    sel_tecc_addr_px2, sel_decc_addr_px2, sel_diag_addr_px2, 
@@ -231,6 +234,12 @@ input	[`L2_RQTYP_HI:`L2_RQTYP_LO] arbdp_inst_rqtyp_c6 ; // NEW_PIN decode
 
  output	arbctl_acc_vd_c2 ; // NEW_PIN
  output	arbctl_acc_ua_c2 ; // NEW_PIN
+
+`ifdef L2_GEOM_PRESET_TARGET
+ output	vuad_hi_bank_c2 ; // VUAD high-bank diagnostic select
+ output	vuad_hi_bank_c3 ; // VUAD high-bank diagnostic select
+ output	vuad_hi_bank_c4 ; // VUAD high-bank diagnostic select
+`endif
 
  // csr inputs
  input	l2_bypass_mode_on;
@@ -1366,6 +1375,18 @@ assign	arbctl_fbctl_fbsel_c1 = fbsel_c1 ;
 
   dff_s_por0   #(1)  ff_inst_l2vuad_vld_c4  (.din(inst_l2vuad_vld_c3), .clk(rclk),
                  .q(inst_l2vuad_vld_c4), .se(se), .si(), .so());
+
+`ifdef L2_GEOM_PRESET_TARGET
+  // VUAD diagnostic address bank select: ioaddr[21:18] (the "way" field,
+  // unused for VUAD accesses) == 4'hF selects ways 12..15 instead of 0..11.
+  assign vuad_hi_bank_c2 = (arbdp_diag_wr_way_c2 == 4'hF) & inst_l2vuad_vld_c2 ;
+
+  dff_s_por0   #(1)  ff_vuad_hi_bank_c3  (.din(vuad_hi_bank_c2), .clk(rclk),
+                 .q(vuad_hi_bank_c3), .se(se), .si(), .so());
+
+  dff_s_por0   #(1)  ff_vuad_hi_bank_c4  (.din(vuad_hi_bank_c3), .clk(rclk),
+                 .q(vuad_hi_bank_c4), .se(se), .si(), .so());
+`endif
 
   dff_s_por0   #(1)  ff_inst_l2vuad_vld_c5  (.din(inst_l2vuad_vld_c4), .clk(rclk),
                  .q(inst_l2vuad_vld_c5), .se(se), .si(), .so());

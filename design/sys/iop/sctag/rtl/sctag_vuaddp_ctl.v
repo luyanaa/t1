@@ -29,6 +29,9 @@ module sctag_vuaddp_ctl
    bistordiag_wr_vd_c4, bistordiag_wr_ua_c4, sel_ua_wr_data_byp, 
    sel_vd_wr_data_byp, sel_diag0_data_wr_c3, sel_diag1_data_wr_c3, 
    vuad_array_wr_en0_c4, vuad_array_wr_en1_c4, vuad_idx_c4, 
+`ifdef L2_GEOM_PRESET_TARGET
+   hi_bank_ua_wr_c4, hi_bank_vd_wr_c4,
+`endif
    // Inputs
    rclk, si, se, bist_vuad_idx_c3, vuad_idx_c3, bist_wr_vd_c3, 
    tagctl_hit_way_vld_c3, lru_way_sel_c3, tagctl_st_to_data_array_c3, 
@@ -40,6 +43,9 @@ module sctag_vuaddp_ctl
    parity_c4, arbdp_inst_way_c2, arbdp_vuadctl_pst_no_ctrue_c2, 
    decdp_cas1_inst_c2, arbdp_pst_with_ctrue_c2, decdp_cas2_inst_c2, 
    arbdp_inst_mb_c2, vuadctl_no_bypass_px2
+`ifdef L2_GEOM_PRESET_TARGET
+   , vuad_hi_bank_c3
+`endif
    ) ;
 
 
@@ -89,6 +95,9 @@ input		decdp_cas2_inst_c2; // Top
 input		arbdp_inst_mb_c2; // Top
 
 input		vuadctl_no_bypass_px2; // Top
+`ifdef L2_GEOM_PRESET_TARGET
+input		vuad_hi_bank_c3; // Top
+`endif
 
 
 output		vuad_sel_c2;	// Bottom
@@ -125,6 +134,10 @@ output		vuad_array_wr_en0_c4; // Bottom // Change to C4
 output		vuad_array_wr_en1_c4; // Bottom // Change to C4
 
 output	[9:0]	vuad_idx_c4; // NEW PIN
+`ifdef L2_GEOM_PRESET_TARGET
+output		hi_bank_ua_wr_c4; // Bottom // high-bank diag write, UA half
+output		hi_bank_vd_wr_c4; // Bottom // high-bank diag write, VD half
+`endif
 
 wire 	vuad_array_wr_en0_c3, vuad_array_wr_en0_c5, vuad_array_wr_en0_c6;
 wire	vuad_array_wr_en1_c3, vuad_array_wr_en1_c5, vuad_array_wr_en1_c6;
@@ -328,9 +341,16 @@ dff_s_por0   #(1)    ff_bistordiag_wr_vd_c4
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
+`ifdef L2_GEOM_PRESET_TARGET
+wire	hi_bank_ua_wr_c3, hi_bank_vd_wr_c3;
+assign	hi_bank_ua_wr_c3 = sel_diag1_data_wr_c3 & vuad_hi_bank_c3;
+assign	hi_bank_vd_wr_c3 = sel_diag0_data_wr_c3 & vuad_hi_bank_c3;
+assign  vuad_array_wr_en1_c3 = ((inst_vld_c3 & ~wr_disable_c3) |  // normal write
+				bistordiag_wr_vd_c3) & ~hi_bank_vd_wr_c3;
+`else
 assign  vuad_array_wr_en1_c3 = (inst_vld_c3 & ~wr_disable_c3) |  // normal write
 				bistordiag_wr_vd_c3; // bist or diag write
-				
+`endif
 
 //////////////////////////
 // access  PU, PA, U, A
@@ -346,8 +366,13 @@ dff_s_por0   #(1)    ff_bistordiag_wr_ua_c4
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
 
+`ifdef L2_GEOM_PRESET_TARGET
+assign  vuad_array_wr_en0_c3 = (( inst_vld_c3 & ~wr_disable_c3) | // normal write
+				bistordiag_wr_ua_c3 ) & ~hi_bank_ua_wr_c3;
+`else
 assign  vuad_array_wr_en0_c3 = ( inst_vld_c3 & ~wr_disable_c3) | // normal write
 				bistordiag_wr_ua_c3 ; // bist or diag write
+`endif
 
 
 dff_s_por0     #(1)    ff_vuad_array_wr_en0_c4     
@@ -359,6 +384,17 @@ dff_s_por0     #(1)    ff_vuad_array_wr_en1_c4
 			(.din(vuad_array_wr_en1_c3), .clk(rclk),
                  	.q(vuad_array_wr_en1_c4), .se(se), .si(), .so()
 			);
+
+`ifdef L2_GEOM_PRESET_TARGET
+dff_s_por0     #(1)    ff_hi_bank_ua_wr_c4
+			(.din(hi_bank_ua_wr_c3), .clk(rclk),
+                 	.q(hi_bank_ua_wr_c4), .se(se), .si(), .so()
+			);
+dff_s_por0     #(1)    ff_hi_bank_vd_wr_c4
+			(.din(hi_bank_vd_wr_c3), .clk(rclk),
+                 	.q(hi_bank_vd_wr_c4), .se(se), .si(), .so()
+			);
+`endif
 
 dff_s_por0     #(1)    ff_vuad_array_wr_en0_c5     
 			(.din(vuad_array_wr_en0_c4), .clk(rclk),

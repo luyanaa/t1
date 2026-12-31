@@ -34,7 +34,8 @@ module sctag_ua_dp
    bistordiag_wr_ua_c4, sel_ua_wr_data_byp, alloc_set_cond_c3, 
    alloc_rst_cond_c3, fbctl_vuad_bypassed_c3, vuad_array_rd_data_c1,
 `ifdef L2_GEOM_PRESET_TARGET
-   hi_used_rd_c1, hi_alloc_rd_c1
+   hi_used_rd_c1, hi_alloc_rd_c1, vuad_hi_bank_c2, vuad_hi_bank_c4,
+   hi_used_rd_par_c1, hi_alloc_rd_par_c1
 `endif
    ) ;
 
@@ -83,6 +84,8 @@ output		alloc_rd_parity_c2; // Right
 output	[25:0]	diag_rd_ua_out ; // Right
 `ifdef L2_GEOM_PRESET_TARGET
 input	[3:0]	hi_used_rd_c1, hi_alloc_rd_c1 ;
+input		vuad_hi_bank_c2, vuad_hi_bank_c4 ;
+input		hi_used_rd_par_c1, hi_alloc_rd_par_c1 ;
 output	[3:0]	hi_used_wr_c4, hi_alloc_wr_c4 ;
 `endif
 
@@ -169,8 +172,25 @@ mux2ds #(`L2_WAYS+1)  mux_used_rd_c2	// rd data mux
 
 //Row 13
 // Combinational row. Use a 20x Buffer
+`ifdef L2_GEOM_PRESET_TARGET
+wire		hi_used_rd_par_c2, hi_alloc_rd_par_c2;
+wire	[3:0]	hi_used_rd_c2, hi_alloc_rd_c2;
+dff_s_por0   #(5)   ff_hi_used_rd_c2
+              (.q   ({hi_used_rd_par_c2, hi_used_rd_c2[3:0]}),
+               .din ({hi_used_rd_par_c1, hi_used_rd_c1[3:0]}),
+               .clk (rclk), .se(se), .si  (), .so  ()
+              ) ;
+dff_s_por0   #(5)   ff_hi_alloc_rd_c2
+              (.q   ({hi_alloc_rd_par_c2, hi_alloc_rd_c2[3:0]}),
+               .din ({hi_alloc_rd_par_c1, hi_alloc_rd_c1[3:0]}),
+               .clk (rclk), .se(se), .si  (), .so  ()
+              ) ;
+assign	diag_rd_ua_out[25] = vuad_hi_bank_c2 ? hi_used_rd_par_c2 : parity_rd_c2[1];
+assign	diag_rd_ua_out[23:12] = vuad_hi_bank_c2 ? {8'd0, hi_used_rd_c2[3:0]} : used_rd_c2[11:0];
+`else
 assign	diag_rd_ua_out[25] = parity_rd_c2[1];
 assign	diag_rd_ua_out[23:12] = used_rd_c2[11:0];
+`endif
 
 // Row 12
 mux2ds #(`L2_WAYS)  mux_used_byp_c2c3        // Bypass mux c2/c3 to c1
@@ -296,8 +316,13 @@ mux2ds #(`L2_WAYS+1)  mux_alloc_rd_c2   // rd data mux
 
 // Row13
 // Combinational row. Use a 20x Buffer
+`ifdef L2_GEOM_PRESET_TARGET
+assign	diag_rd_ua_out[24] = vuad_hi_bank_c2 ? hi_alloc_rd_par_c2 : parity_rd_c2[0];
+assign	diag_rd_ua_out[11:0] = vuad_hi_bank_c2 ? {8'd0, hi_alloc_rd_c2[3:0]} : alloc_rd_c2[11:0];
+`else
 assign	diag_rd_ua_out[24] = parity_rd_c2[0];
 assign	diag_rd_ua_out[11:0] = alloc_rd_c2[11:0];
+`endif
 
 // CHAnge: POST_3.4
 // IN the following mux2, alloc_byp_c2 was replaced by
@@ -396,74 +421,8 @@ dff_s_por0    #(`L2_WAYS+1)   ff_alloc_wr_c6   // Vuad C6 flop
 
 
 `ifdef L2_GEOM_PRESET_TARGET
-assign hi_used_wr_c4 = bistordiag_wr_ua_c4 ? 4'b0 : used_c4[15:12];
-assign hi_alloc_wr_c4 = bistordiag_wr_ua_c4 ? 4'b0 : alloc_c4[15:12];
+assign hi_used_wr_c4  = (bistordiag_wr_ua_c4 & vuad_hi_bank_c4) ? bistordiag_ua_data[15:12] : used_c4[15:12];
+assign hi_alloc_wr_c4 = (bistordiag_wr_ua_c4 & vuad_hi_bank_c4) ? bistordiag_ua_data[3:0]   : alloc_c4[15:12];
 `endif
 
 endmodule
-
-`ifdef L2_GEOM_PRESET_TARGET
-// Target-only high-way (ways 12..15) VUAD side storage.  The legacy 26-bit
-// VUAD macros keep ways 0..11 (plus their parity); this small register array
-// holds the extra used/alloc/valid/dirty bits with the same px2->C1 read and
-// C4 write timing as the macro path.
-module sctag_vuad_hi(
-   input          rclk,
-   input          arst_l,
-   input          sehold,
-   input  [9:0]   rd_addr1,
-   input  [9:0]   rd_addr2,
-   input          rd_addr_sel,
-   input          array_rd_en,
-   input  [9:0]   wr_addr,
-   input          wr_en_ua,
-   input          wr_en_vd,
-   input  [3:0]   used_hi_c4,
-   input  [3:0]   alloc_hi_c4,
-   input  [3:0]   valid_hi_c4,
-   input  [3:0]   dirty_hi_c4,
-   output [3:0]   used_hi_c1,
-   output [3:0]   alloc_hi_c1,
-   output [3:0]   valid_hi_c1,
-   output [3:0]   dirty_hi_c1
-);
-   reg [7:0] hi_ua [0:1023];
-   reg [7:0] hi_vd [0:1023];
-   reg [9:0] rd_idx_d1;
-   reg       rd_en_d1;
-   wire [9:0] rd_idx_sel = rd_addr_sel ? rd_addr1 : rd_addr2;
-   wire [7:0] rd_ua_w = (arst_l && rd_en_d1) ? hi_ua[rd_idx_d1] : 8'b0;
-   wire [7:0] rd_vd_w = (arst_l && rd_en_d1) ? hi_vd[rd_idx_d1] : 8'b0;
-
-   integer hi_i;
-   initial begin
-      for (hi_i = 0; hi_i < 1024; hi_i = hi_i + 1) begin
-         hi_ua[hi_i] = 8'b0;
-         hi_vd[hi_i] = 8'b0;
-      end
-      rd_idx_d1 = 10'b0;
-      rd_en_d1  = 1'b0;
-   end
-
-   always @(posedge rclk) begin
-      if (!arst_l) begin
-         rd_idx_d1 <= 10'b0;
-         rd_en_d1  <= 1'b0;
-      end else if (!sehold) begin
-         rd_idx_d1 <= rd_idx_sel;
-         rd_en_d1  <= array_rd_en;
-      end
-      if (arst_l && !sehold) begin
-         if (wr_en_ua)
-           hi_ua[wr_addr] <= {alloc_hi_c4[3:0], used_hi_c4[3:0]};
-         if (wr_en_vd)
-           hi_vd[wr_addr] <= {dirty_hi_c4[3:0], valid_hi_c4[3:0]};
-      end
-   end
-
-   assign used_hi_c1  = rd_ua_w[3:0];
-   assign alloc_hi_c1 = rd_ua_w[7:4];
-   assign valid_hi_c1 = rd_vd_w[3:0];
-   assign dirty_hi_c1 = rd_vd_w[7:4];
-endmodule
-`endif

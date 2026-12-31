@@ -71,6 +71,7 @@ sctag_vuaddp_ctl.v
 sctag_vuad_dpm.v
 sctag_vd_dp.v
 sctag_ua_dp.v
+sctag_vuad_hi.v
 
 sctag_sig_rptr.v
 sctag_slow_rptr.v

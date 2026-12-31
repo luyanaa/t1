@@ -1400,6 +1400,12 @@ wire [`L2_WAY_HI:0]             vuad_dp_valid_c2;       // From vd_dp of sctag_v
 `ifdef L2_GEOM_PRESET_TARGET
 wire [3:0]              hi_used_rd_c1, hi_alloc_rd_c1, hi_valid_rd_c1, hi_dirty_rd_c1;
 wire [3:0]              hi_used_wr_c4, hi_alloc_wr_c4, hi_valid_wr_c4, hi_dirty_wr_c4;
+wire                    hi_used_rd_par_c1, hi_alloc_rd_par_c1;
+wire                    hi_valid_rd_par_c1, hi_dirty_rd_par_c1;
+wire                    vuad_hi_bank_c2, vuad_hi_bank_c3, vuad_hi_bank_c4;
+wire                    hi_bank_ua_wr_c4, hi_bank_vd_wr_c4;
+wire                    vuad_hi_norm_wr_ua_c4, vuad_hi_norm_wr_vd_c4;
+wire                    vuad_hi_diag_wr_ua_c4, vuad_hi_diag_wr_vd_c4;
 `endif
 wire                    vuad_error_c8;          // From vuaddp_ctl of sctag_vuaddp_ctl.v
 wire                    vuad_evict_c3;          // From vuaddp_ctl of sctag_vuaddp_ctl.v
@@ -2098,6 +2104,10 @@ sctag_vuaddp_ctl	vuaddp_ctl(.so             (scannet_92),
                              .vuad_array_wr_en0_c4(vuad_array_wr_en0_c4),
                              .vuad_array_wr_en1_c4(vuad_array_wr_en1_c4),
                              .vuad_idx_c4(vuad_idx_c4[9:0]),
+`ifdef L2_GEOM_PRESET_TARGET
+                             .hi_bank_ua_wr_c4(hi_bank_ua_wr_c4),
+                             .hi_bank_vd_wr_c4(hi_bank_vd_wr_c4),
+`endif
                              // Inputs
                              .rclk      (rclk),
                              .bist_vuad_idx_c3(bist_vuad_index[9:0]), // Templated
@@ -2128,7 +2138,11 @@ sctag_vuaddp_ctl	vuaddp_ctl(.so             (scannet_92),
                              .arbdp_pst_with_ctrue_c2(arbdp_pst_with_ctrue_c2),
                              .decdp_cas2_inst_c2(decdp_cas2_inst_c2),
                              .arbdp_inst_mb_c2(arbdp_inst_mb_c2),
-                             .vuadctl_no_bypass_px2(vuadctl_no_bypass_px2));
+                             .vuadctl_no_bypass_px2(vuadctl_no_bypass_px2)
+`ifdef L2_GEOM_PRESET_TARGET
+                             , .vuad_hi_bank_c3(vuad_hi_bank_c3)
+`endif
+                             );
 
 sctag_vuad_dpm		vuad_dpm(	.so             (scannet_90),
                         .si             (scannet_89),
@@ -2182,6 +2196,10 @@ sctag_vd_dp		vd_dp(	.so             (scannet_91),
                     .bistordiag_wr_vd_c4(bistordiag_wr_vd_c4),
                     .sel_vd_wr_data_byp (sel_vd_wr_data_byp),
 `ifdef L2_GEOM_PRESET_TARGET
+                    .vuad_hi_bank_c2     (vuad_hi_bank_c2),
+                    .vuad_hi_bank_c4     (vuad_hi_bank_c4),
+                    .hi_valid_rd_par_c1  (hi_valid_rd_par_c1),
+                    .hi_dirty_rd_par_c1  (hi_dirty_rd_par_c1),
                     .hi_valid_rd_c1     (hi_valid_rd_c1[3:0]),
                     .hi_dirty_rd_c1     (hi_dirty_rd_c1[3:0]),
                     .hi_valid_wr_c4     (hi_valid_wr_c4[3:0]),
@@ -2219,6 +2237,10 @@ sctag_ua_dp		ua_dp(	.so             (scannet_89),
                     .alloc_rst_cond_c3  (alloc_rst_cond_c3),
                     .fbctl_vuad_bypassed_c3(fbctl_vuad_bypassed_c3),
 `ifdef L2_GEOM_PRESET_TARGET
+                    .vuad_hi_bank_c2     (vuad_hi_bank_c2),
+                    .vuad_hi_bank_c4     (vuad_hi_bank_c4),
+                    .hi_used_rd_par_c1   (hi_used_rd_par_c1),
+                    .hi_alloc_rd_par_c1  (hi_alloc_rd_par_c1),
                     .hi_used_rd_c1      (hi_used_rd_c1[3:0]),
                     .hi_alloc_rd_c1     (hi_alloc_rd_c1[3:0]),
                     .hi_used_wr_c4      (hi_used_wr_c4[3:0]),
@@ -2227,6 +2249,16 @@ sctag_ua_dp		ua_dp(	.so             (scannet_89),
                     .vuad_array_rd_data_c1(vuad_array_rd_data_c1[51:26]));
 
 `ifdef L2_GEOM_PRESET_TARGET
+assign vuad_hi_norm_wr_ua_c4 = vuad_array_wr_en0_c4 & ~(bistordiag_wr_ua_c4 & ~vuad_hi_bank_c4);
+assign vuad_hi_norm_wr_vd_c4 = vuad_array_wr_en1_c4 & ~(bistordiag_wr_vd_c4 & ~vuad_hi_bank_c4);
+// The high-bank diagnostic write strobes come from sctag_vuaddp_ctl
+// (a diagnostic write whose address selected the high bank).  They are
+// used INSTEAD of "bistordiag_wr_*_c4 & vuad_hi_bank_c4" so that an MBIST
+// write can never be mistaken for a high-bank diagnostic write, even if
+// the MBIST address happened to carry the bank nibble.
+assign vuad_hi_diag_wr_ua_c4 = hi_bank_ua_wr_c4;
+assign vuad_hi_diag_wr_vd_c4 = hi_bank_vd_wr_c4;
+
 sctag_vuad_hi		vuad_hi(
                           .rclk          (rclk),
                           .arst_l        (arst_l),
@@ -2236,16 +2268,26 @@ sctag_vuad_hi		vuad_hi(
                           .rd_addr_sel   (arbctl_vuad_idx2_sel_px2_n),
                           .array_rd_en   (arbctl_vuad_acc_px2),
                           .wr_addr       (vuad_idx_c4[9:0]),
-                          .wr_en_ua      (vuad_array_wr_en0_c4),
-                          .wr_en_vd      (vuad_array_wr_en1_c4),
+                          .wr_en_ua      (vuad_hi_norm_wr_ua_c4),
+                          .wr_en_vd      (vuad_hi_norm_wr_vd_c4),
                           .used_hi_c4    (hi_used_wr_c4[3:0]),
                           .alloc_hi_c4   (hi_alloc_wr_c4[3:0]),
                           .valid_hi_c4   (hi_valid_wr_c4[3:0]),
                           .dirty_hi_c4   (hi_dirty_wr_c4[3:0]),
+                          .hi_diag_wr_ua (vuad_hi_diag_wr_ua_c4),
+                          .hi_diag_wr_vd (vuad_hi_diag_wr_vd_c4),
+                          .diag_used_hi_c4 (bistordiag_ua_data[15:12]),
+                          .diag_alloc_hi_c4(bistordiag_ua_data[3:0]),
+                          .diag_valid_hi_c4(bistordiag_vd_data[15:12]),
+                          .diag_dirty_hi_c4(bistordiag_vd_data[3:0]),
                           .used_hi_c1    (hi_used_rd_c1[3:0]),
                           .alloc_hi_c1   (hi_alloc_rd_c1[3:0]),
                           .valid_hi_c1   (hi_valid_rd_c1[3:0]),
-                          .dirty_hi_c1   (hi_dirty_rd_c1[3:0]));
+                          .dirty_hi_c1   (hi_dirty_rd_c1[3:0]),
+                          .used_par_hi_c1  (hi_used_rd_par_c1),
+                          .alloc_par_hi_c1 (hi_alloc_rd_par_c1),
+                          .valid_par_hi_c1 (hi_valid_rd_par_c1),
+                          .dirty_par_hi_c1 (hi_dirty_rd_par_c1));
 `endif
 
 
@@ -3393,6 +3435,11 @@ sctag_arbctl	arbctl(
                      .arbctl_mbctl_inval_inst_c2(arbctl_mbctl_inval_inst_c2),
                      .arbctl_acc_vd_c2  (arbctl_acc_vd_c2),
                      .arbctl_acc_ua_c2  (arbctl_acc_ua_c2),
+`ifdef L2_GEOM_PRESET_TARGET
+                     .vuad_hi_bank_c2   (vuad_hi_bank_c2),
+                     .vuad_hi_bank_c3   (vuad_hi_bank_c3),
+                     .vuad_hi_bank_c4   (vuad_hi_bank_c4),
+`endif
                      .mux1_mbsel_px2    (mux1_mbsel_px2),
                      .mux2_snpsel_px2   (mux2_snpsel_px2),
                      .mux3_bufsel_px2   (mux3_bufsel_px2),

@@ -129,6 +129,7 @@ ASIC_DIR := $(ROOT)/port/asic
 	l2-geometry-audit l2-16way-unit l2-16way-core-build l2-16way-diag \
 	l2-16way-soc-flist l2-16way-soc-synth l2-16way-soc-pnr \
 	l2-16way-soc-timing-signoff l2-16way-l2-synth vis2-unit \
+	vuad-hi-unit \
 	vis2-diag vis2-diag-target \
 	uart-cdc-unit axi-ecc-policy-unit frf-audit \
 	axi-mem-store-unit axi-mem-store-overflow \
@@ -1684,6 +1685,25 @@ l2-16way-unit:
 		{ cat $(BUILD)/l2_16way_unit.log; exit 1; }
 	@cat $(BUILD)/l2_16way_unit.log
 	@grep -q "L2 16-WAY UNIT PASS" $(BUILD)/l2_16way_unit.log
+
+# D3 high-way (ways 12..15) VUAD sidecar unit test.  The sidecar only exists
+# in the target (16-way) geometry, so the target header must come first on the
+# include path; the baseline header (L2_GEOM_PRESET_BASELINE) leaves the module
+# empty, which is why this lane is target-only and not part of regress-unit.
+$(BUILD)/l2_16way/tb_vuad_hi.vvp: $(ROOT)/design/sys/iop/sctag/rtl/sctag_vuad_hi.v \
+		$(ROOT)/port/tb/tb_sctag_vuad_hi.v $(L2T16_HEADER)
+	@mkdir -p $(BUILD)/l2_16way
+	cd $(ROOT) && $(IVERILOG) -g2005 -I $(L2T16_INC) -I $(ROOT)/design/sys/iop/include \
+		-s tb_sctag_vuad_hi -o $@ \
+		$(ROOT)/design/sys/iop/sctag/rtl/sctag_vuad_hi.v \
+		$(ROOT)/port/tb/tb_sctag_vuad_hi.v
+vuad-hi-unit: $(BUILD)/l2_16way/tb_vuad_hi.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/l2_16way/tb_vuad_hi.vvp \
+		> $(BUILD)/l2_16way/vuad_hi_unit.log 2>&1 || \
+		{ cat $(BUILD)/l2_16way/vuad_hi_unit.log; exit 1; }
+	@grep -q "VUAD HI PASS" $(BUILD)/l2_16way/vuad_hi_unit.log || \
+		{ cat $(BUILD)/l2_16way/vuad_hi_unit.log; exit 1; }
+	@cat $(BUILD)/l2_16way/vuad_hi_unit.log
 
 $(BUILD)/tb_vis2_unit.vvp: $(ROOT)/port/rtl/t1_vis2_int.v \
 		$(ROOT)/port/rtl/t1_vis2_decode.v $(ROOT)/port/tb/tb_vis2_unit.v

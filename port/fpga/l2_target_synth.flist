@@ -44,6 +44,7 @@ design/sys/iop/sctag/rtl/sctag_vuaddp_ctl.v
 design/sys/iop/sctag/rtl/sctag_vuad_dpm.v
 design/sys/iop/sctag/rtl/sctag_vd_dp.v
 design/sys/iop/sctag/rtl/sctag_ua_dp.v
+design/sys/iop/sctag/rtl/sctag_vuad_hi.v
 design/sys/iop/sctag/rtl/sctag_sig_rptr.v
 design/sys/iop/sctag/rtl/sctag_slow_rptr.v
 design/sys/iop/sctag/rtl/sctag_min_rptr.v
