@@ -18,13 +18,15 @@
 // Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
 // 
 // ========== Copyright Header End ============================================
+`include "t1_l2_geometry.vh"
 module sctag_vuad_dpm
  (/*AUTOARG*/
    // Outputs
    so, bistordiag_ua_data, bistordiag_vd_data, vuad_dp_diag_data_c7, 
-   vuad_syndrome_c9, parity_c4, 
+   vuad_dp_hi_diag_c8, vuad_syndrome_c9, parity_c4,
    // Inputs
-   rclk, si, se, diag_rd_ua_out, diag_rd_vd_out, arbctl_acc_ua_c2, 
+   rclk, si, se, diag_rd_ua_out, diag_rd_vd_out, hi_rd_ua_c2, hi_rd_vd_c2,
+   arbctl_acc_ua_c2,
    valid_rd_parity_c2, dirty_rd_parity_c2, used_rd_parity_c2, 
    alloc_rd_parity_c2, arbdata_wr_data_c2, bist_vuad_data_in, 
    sel_diag1_data_wr_c3, sel_diag0_data_wr_c3
@@ -43,9 +45,12 @@ output	[25:0]	bistordiag_vd_data; // Right
 
 input	[25:0]	diag_rd_ua_out ; // Left
 input	[25:0]	diag_rd_vd_out ; // Right
+input	[9:0]	hi_rd_ua_c2 ; // parallel high-bank read word (target only)
+input	[9:0]	hi_rd_vd_c2 ; // parallel high-bank read word (target only)
 input		arbctl_acc_ua_c2; // TOP
 
 output   [25:0] vuad_dp_diag_data_c7;
+output   [9:0]  vuad_dp_hi_diag_c8; // parallel high-bank C8 word (target only)
 output	 [3:0]	vuad_syndrome_c9; // Bottom
 output	 [3:0]	parity_c4; // Top
 
@@ -143,6 +148,68 @@ dff_s_por0   #(26)   ff_diag_out_c8
 // requesting sparc in the next cycle.
 
 assign  vuad_dp_diag_data_c7 = diag_out_c8 ;
+
+// Parallel 10-bit high-bank (ways 12..15) diagnostic pipe.  Mirrors the
+// 26-bit pipe above exactly: combinational 2:1 UA/VD mux at C2 (its select
+// arbctl_acc_ua_c2 already follows mbist_l2vuad_vd during an MBIST read),
+// then six flops C3..C8 so the word is valid at the same C8 stage as the
+// legacy 26-bit diag bus (the MBIST comparator consumes both at PIPE C8).
+`ifdef L2_GEOM_PRESET_TARGET
+wire    [9:0]   hi_diag_out_c2;
+wire    [9:0]   hi_diag_out_c3;
+wire    [9:0]   hi_diag_out_c4;
+wire    [9:0]   hi_diag_out_c5;
+wire    [9:0]   hi_diag_out_c6;
+wire    [9:0]   hi_diag_out_c7;
+wire    [9:0]   hi_diag_out_c8;
+
+mux2ds #(10)  mux_hi_diag_out_c2
+	 (	.dout (hi_diag_out_c2[9:0]),
+			.in0(hi_rd_ua_c2[9:0]),
+			.in1(hi_rd_vd_c2[9:0]),
+			.sel0(arbctl_acc_ua_c2),
+			.sel1(~arbctl_acc_ua_c2)
+	);
+dff_s_por0   #(10)   ff_hi_diag_out_c3
+              (.q   (hi_diag_out_c3[9:0]),
+               .din (hi_diag_out_c2[9:0]),
+               .clk (rclk),
+               .se(se), .si  (), .so  ()
+              ) ;
+dff_s_por0   #(10)   ff_hi_diag_out_c4
+              (.q   (hi_diag_out_c4[9:0]),
+               .din (hi_diag_out_c3[9:0]),
+               .clk (rclk),
+               .se(se), .si  (), .so  ()
+              ) ;
+dff_s_por0   #(10)   ff_hi_diag_out_c5
+              (.q   (hi_diag_out_c5[9:0]),
+               .din (hi_diag_out_c4[9:0]),
+               .clk (rclk),
+               .se(se), .si  (), .so  ()
+              ) ;
+dff_s_por0   #(10)   ff_hi_diag_out_c6
+              (.q   (hi_diag_out_c6[9:0]),
+               .din (hi_diag_out_c5[9:0]),
+               .clk (rclk),
+               .se(se), .si  (), .so  ()
+              ) ;
+dff_s_por0   #(10)   ff_hi_diag_out_c7
+              (.q   (hi_diag_out_c7[9:0]),
+               .din (hi_diag_out_c6[9:0]),
+               .clk (rclk),
+               .se(se), .si  (), .so  ()
+              ) ;
+dff_s_por0   #(10)   ff_hi_diag_out_c8
+              (.q   (hi_diag_out_c8[9:0]),
+               .din (hi_diag_out_c7[9:0]),
+               .clk (rclk),
+               .se(se), .si  (), .so  ()
+              ) ;
+assign  vuad_dp_hi_diag_c8 = hi_diag_out_c8;
+`else
+assign  vuad_dp_hi_diag_c8 = 10'b0;
+`endif
 
 
 

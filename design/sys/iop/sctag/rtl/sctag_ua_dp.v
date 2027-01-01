@@ -23,7 +23,7 @@ module sctag_ua_dp
  (/*AUTOARG*/
    // Outputs
    so, vuad_array_wr_data_c4, vuad_dp_used_c2, vuad_dp_alloc_c2, 
-   used_rd_parity_c2, alloc_rd_parity_c2, diag_rd_ua_out, 
+   used_rd_parity_c2, alloc_rd_parity_c2, diag_rd_ua_out, hi_rd_ua_c2,
 `ifdef L2_GEOM_PRESET_TARGET
    hi_used_wr_c4, hi_alloc_wr_c4, hi_used_wr_par_c4, hi_alloc_wr_par_c4,
 `endif
@@ -82,6 +82,13 @@ output	[`L2_WAY_HI:0]	vuad_dp_alloc_c2; // Top
 output		used_rd_parity_c2; // Right
 output		alloc_rd_parity_c2; // Right
 output	[25:0]	diag_rd_ua_out ; // Right
+
+// Parallel 10-bit high-bank read word for the MBIST comparator:
+// {used_par, used[3:0], alloc_par, alloc[3:0]}.  Taken from the same C2
+// (post C6 write-data bypass) values the functional diagnostic path merges
+// in sctag.v.  Meaningful only in the target geometry; tied to 0 in the
+// baseline geometry so the port and its instantiation are geometry-neutral.
+output	[9:0]	hi_rd_ua_c2 ;
 `ifdef L2_GEOM_PRESET_TARGET
 input	[3:0]	hi_used_rd_c1, hi_alloc_rd_c1 ;
 input		vuad_hi_bank_c2, vuad_hi_bank_c4 ;
@@ -190,9 +197,14 @@ dff_s_por0   #(5)   ff_hi_alloc_rd_c2
                .din ({hi_alloc_rd_par_c1, hi_alloc_rd_c1[3:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
+assign	hi_rd_ua_c2[9]   = hi_used_rd_par_c2_mux;
+assign	hi_rd_ua_c2[8:5] = hi_used_rd_c2_mux;
+assign	hi_rd_ua_c2[4]   = hi_alloc_rd_par_c2_mux;
+assign	hi_rd_ua_c2[3:0] = hi_alloc_rd_c2_mux;
 assign	diag_rd_ua_out[25] = vuad_hi_bank_c2 ? hi_used_rd_par_c2_mux : parity_rd_c2[1];
 assign	diag_rd_ua_out[23:12] = vuad_hi_bank_c2 ? {8'd0, hi_used_rd_c2_mux} : used_rd_c2[11:0];
 `else
+assign	hi_rd_ua_c2 = 10'b0;
 assign	diag_rd_ua_out[25] = parity_rd_c2[1];
 assign	diag_rd_ua_out[23:12] = used_rd_c2[11:0];
 `endif

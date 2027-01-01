@@ -28,7 +28,7 @@ module sctag_vuaddp_ctl
    vuad_error_c8, hit_wayvld_c3, fill_way_c3, lru_way_c3, 
    bistordiag_wr_vd_c4, bistordiag_wr_ua_c4, sel_ua_wr_data_byp, 
    sel_vd_wr_data_byp, sel_diag0_data_wr_c3, sel_diag1_data_wr_c3, 
-   vuad_array_wr_en0_c4, vuad_array_wr_en1_c4, vuad_idx_c4, 
+   bist_vuad_wr_c4, vuad_array_wr_en0_c4, vuad_array_wr_en1_c4, vuad_idx_c4,
 `ifdef L2_GEOM_PRESET_TARGET
    hi_bank_ua_wr_c4, hi_bank_vd_wr_c4,
 `endif
@@ -129,6 +129,11 @@ output		sel_vd_wr_data_byp;	// Bottom
 
 output		sel_diag0_data_wr_c3; // Bottom  sel between diagnostic and bist data
 output		sel_diag1_data_wr_c3; // Bottom  sel between diagnostic and bist data
+
+// C4 registered copy of the MBIST VUAD write strobe.  This is what
+// distinguishes an MBIST write from a SOFTWARE diagnostic write on the
+// VUAD high-bank sidecar (sctag.v).
+output		bist_vuad_wr_c4; // Bottom // MBIST-only VUAD write qualifier
 
 output		vuad_array_wr_en0_c4; // Bottom // Change to C4
 output		vuad_array_wr_en1_c4; // Bottom // Change to C4
@@ -365,6 +370,19 @@ dff_s_por0   #(1)    ff_bistordiag_wr_ua_c4
               (.q   (bistordiag_wr_ua_c4), .din (bistordiag_wr_ua_c3),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
+
+// Same pipeline position as bistordiag_wr_*_c4 / vuad_array_wr_en*_c4.
+// Only an MBIST write asserts bist_vuad_wr_en; a software diagnostic write
+// has bist_vuad_wr_en = 0, so this qualifier preserves the round-59
+// no-clobber property for the high ways.
+`ifdef L2_GEOM_PRESET_TARGET
+dff_s_por0   #(1)    ff_bist_vuad_wr_c4
+              (.q   (bist_vuad_wr_c4), .din (bist_vuad_wr_en),
+               .clk (rclk), .se(se), .si  (), .so  ()
+              ) ;
+`else
+assign bist_vuad_wr_c4 = 1'b0;
+`endif
 
 `ifdef L2_GEOM_PRESET_TARGET
 assign  vuad_array_wr_en0_c3 = (( inst_vld_c3 & ~wr_disable_c3) | // normal write

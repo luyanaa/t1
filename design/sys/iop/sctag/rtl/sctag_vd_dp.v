@@ -23,7 +23,7 @@ module sctag_vd_dp
  (/*AUTOARG*/
    // Outputs
    so, vuad_array_wr_data_c4, dirty_evict_c3, vuad_dp_valid_c2, 
-   valid_rd_parity_c2, dirty_rd_parity_c2, diag_rd_vd_out, 
+   valid_rd_parity_c2, dirty_rd_parity_c2, diag_rd_vd_out, hi_rd_vd_c2,
 `ifdef L2_GEOM_PRESET_TARGET
    hi_valid_wr_c4, hi_dirty_wr_c4, hi_valid_wr_par_c4, hi_dirty_wr_par_c4,
 `endif
@@ -79,6 +79,11 @@ output	[`L2_WAY_HI:0]	vuad_dp_valid_c2; // Top
 output		valid_rd_parity_c2; // Left
 output		dirty_rd_parity_c2; // Left 
 output	[25:0]	diag_rd_vd_out ; // Left
+
+// Parallel 10-bit high-bank read word for the MBIST comparator:
+// {valid_par, valid[3:0], dirty_par, dirty[3:0]}.  Same source/geometry
+// contract as hi_rd_ua_c2 in sctag_ua_dp.v.
+output	[9:0]	hi_rd_vd_c2 ;
 `ifdef L2_GEOM_PRESET_TARGET
 input	[3:0]	hi_valid_rd_c1, hi_dirty_rd_c1 ;
 input		vuad_hi_bank_c2, vuad_hi_bank_c4 ;
@@ -186,9 +191,14 @@ dff_s_por0   #(5)   ff_hi_dirty_rd_c2
                .din ({hi_dirty_rd_par_c1, hi_dirty_rd_c1[3:0]}),
                .clk (rclk), .se(se), .si  (), .so  ()
               ) ;
+assign	hi_rd_vd_c2[9]   = hi_valid_rd_par_c2_mux;
+assign	hi_rd_vd_c2[8:5] = hi_valid_rd_c2_mux;
+assign	hi_rd_vd_c2[4]   = hi_dirty_rd_par_c2_mux;
+assign	hi_rd_vd_c2[3:0] = hi_dirty_rd_c2_mux;
 assign	diag_rd_vd_out[25] = vuad_hi_bank_c2 ? hi_valid_rd_par_c2_mux : parity_rd_c2[3];
 assign	diag_rd_vd_out[23:12] = vuad_hi_bank_c2 ? {8'd0, hi_valid_rd_c2_mux} : valid_rd_c2[11:0];
 `else
+assign	hi_rd_vd_c2 = 10'b0;
 assign	diag_rd_vd_out[25] = parity_rd_c2[3];
 assign	diag_rd_vd_out[23:12] = valid_rd_c2[11:0];
 `endif

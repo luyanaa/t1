@@ -47,7 +47,7 @@ module sctag_mbist(/*AUTOARG*/
    rclk, si, se, arst_l, grst_l, mbist_start, mbist_userdata_mode, 
    mbist_bisi_mode, mbist_loop_mode, mbist_loop_on_address, 
    mbist_stop_on_fail, mbist_stop_on_next_fail, mbist_l2data_data_in, 
-   mbist_l2tag_data_in, mbist_l2vuad_data_in
+   mbist_l2tag_data_in, mbist_l2vuad_data_in, mbist_l2vuad_hi_data_in
    );
 
 
@@ -104,6 +104,7 @@ module sctag_mbist(/*AUTOARG*/
    input[38:0]        mbist_l2data_data_in;
    input[27:0]        mbist_l2tag_data_in;
    input[25:0]        mbist_l2vuad_data_in;
+   input[9:0]         mbist_l2vuad_hi_data_in;
 
 // /////////////////////////////////////////////////////////////////////////////
 // Wires
@@ -199,6 +200,8 @@ module sctag_mbist(/*AUTOARG*/
   wire l2vuad_fail;     
   wire qual_fail;       
   wire mismatch;        
+  wire l2vuad_hi_mismatch;
+  wire [9:0] l2vuad_hi_expect;
   wire [38:0] expect_data;      
   wire [38:0] compare_data;     
   wire [17:0] fail_add_reg_in;  
@@ -913,7 +916,24 @@ assign  mbist_l2tag_dec_way[15] = dec_hi_way_sel_c1[3] &
                                                                   39'b0;
   assign    l2data_fail_p           =    l2data_piped_read  &&  mismatch;
   assign    l2tag_fail_p            =    l2tag_piped_read   &&  mismatch;
-  assign    l2vuad_fail_p           =    l2vuad_piped_read  &&  mismatch;
+
+  // Target-geometry high-bank (ways 12..15) VUAD compare.  The legacy VUAD
+  // march already walks every set; the sidecar supplies the parallel 10-bit
+  // {used_par, used[3:0], alloc_par, alloc[3:0]} (or VD mirror) word at the
+  // same C8 stage as the 26-bit legacy diag bus.  The expected word is the
+  // MBIST pattern's projection onto that storage layout:
+  //   {d[1], d[7:4], d[0], d[3:0]} = {used_par, used, alloc_par, alloc}.
+  // Baseline geometry has no high bank; l2vuad_hi_mismatch is tied low.
+`ifdef L2_GEOM_PRESET_TARGET
+  assign    l2vuad_hi_expect        =    {l2vuad_piped_data[1], l2vuad_piped_data[7:4],
+                                           l2vuad_piped_data[0], l2vuad_piped_data[3:0]};
+  assign    l2vuad_hi_mismatch      =    (l2vuad_hi_expect != mbist_l2vuad_hi_data_in);
+`else
+  assign    l2vuad_hi_expect        =    10'b0;
+  assign    l2vuad_hi_mismatch      =    1'b0;
+`endif
+
+  assign    l2vuad_fail_p           =    l2vuad_piped_read  &&  (mismatch || l2vuad_hi_mismatch);
 
 
   dff_s_por0 #(1) ff_l2vuad_fail       (

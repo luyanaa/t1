@@ -1395,6 +1395,10 @@ wire                    vuad_array_wr_en0_c4;   // From vuaddp_ctl of sctag_vuad
 wire                    vuad_array_wr_en1_c4;   // From vuaddp_ctl of sctag_vuaddp_ctl.v
 wire [`L2_WAY_HI:0]             vuad_dp_alloc_c2;       // From ua_dp of sctag_ua_dp.v
 wire [25:0]             vuad_dp_diag_data_c7;   // From vuad_dpm of sctag_vuad_dpm.v
+wire [9:0]              vuad_dp_hi_diag_c8;     // From vuad_dpm of sctag_vuad_dpm.v (target only)
+wire [9:0]              hi_rd_ua_c2;            // From ua_dp of sctag_ua_dp.v (target only)
+wire [9:0]              hi_rd_vd_c2;            // From vd_dp of sctag_vd_dp.v (target only)
+wire                    bist_vuad_wr_c4;        // From vuaddp_ctl of sctag_vuaddp_ctl.v (MBIST VUAD write at C4)
 wire [`L2_WAY_HI:0]             vuad_dp_used_c2;        // From ua_dp of sctag_ua_dp.v
 wire [`L2_WAY_HI:0]             vuad_dp_valid_c2;       // From vd_dp of sctag_vd_dp.v
 `ifdef L2_GEOM_PRESET_TARGET
@@ -2106,6 +2110,7 @@ sctag_vuaddp_ctl	vuaddp_ctl(.so             (scannet_92),
                              .vuad_array_wr_en0_c4(vuad_array_wr_en0_c4),
                              .vuad_array_wr_en1_c4(vuad_array_wr_en1_c4),
                              .vuad_idx_c4(vuad_idx_c4[9:0]),
+                             .bist_vuad_wr_c4(bist_vuad_wr_c4),
 `ifdef L2_GEOM_PRESET_TARGET
                              .hi_bank_ua_wr_c4(hi_bank_ua_wr_c4),
                              .hi_bank_vd_wr_c4(hi_bank_vd_wr_c4),
@@ -2155,11 +2160,14 @@ sctag_vuad_dpm		vuad_dpm(	.so             (scannet_90),
                            .bistordiag_ua_data(bistordiag_ua_data[25:0]),
                            .bistordiag_vd_data(bistordiag_vd_data[25:0]),
                            .vuad_dp_diag_data_c7(vuad_dp_diag_data_c7[25:0]),
+                           .vuad_dp_hi_diag_c8(vuad_dp_hi_diag_c8[9:0]),
                            .vuad_syndrome_c9(vuad_syndrome_c9[3:0]),
                            // Inputs
                            .rclk        (rclk),
                            .diag_rd_ua_out(diag_rd_ua_out[25:0]),
                            .diag_rd_vd_out(diag_rd_vd_out[25:0]),
+                           .hi_rd_ua_c2 (hi_rd_ua_c2[9:0]),
+                           .hi_rd_vd_c2 (hi_rd_vd_c2[9:0]),
                            .arbctl_acc_ua_c2(arbctl_acc_ua_c2),
                            .valid_rd_parity_c2(valid_rd_parity_c2),
                            .dirty_rd_parity_c2(dirty_rd_parity_c2),
@@ -2181,6 +2189,7 @@ sctag_vd_dp		vd_dp(	.so             (scannet_91),
                     .valid_rd_parity_c2 (valid_rd_parity_c2),
                     .dirty_rd_parity_c2 (dirty_rd_parity_c2),
                     .diag_rd_vd_out     (diag_rd_vd_out[25:0]),
+                    .hi_rd_vd_c2        (hi_rd_vd_c2[9:0]),
                     // Inputs
                     .rclk               (rclk),
                     .lru_way_c3         (lru_way_c3[`L2_WAY_HI:0]),
@@ -2222,6 +2231,7 @@ sctag_ua_dp		ua_dp(	.so             (scannet_89),
                     .used_rd_parity_c2  (used_rd_parity_c2),
                     .alloc_rd_parity_c2 (alloc_rd_parity_c2),
                     .diag_rd_ua_out     (diag_rd_ua_out[25:0]),
+                    .hi_rd_ua_c2        (hi_rd_ua_c2[9:0]),
                     // Inputs
                     .rclk               (rclk),
                     .lru_way_sel_c3     (lru_way_sel_c3[`L2_WAY_HI:0]),
@@ -2257,13 +2267,22 @@ sctag_ua_dp		ua_dp(	.so             (scannet_89),
 `ifdef L2_GEOM_PRESET_TARGET
 assign vuad_hi_norm_wr_ua_c4 = vuad_array_wr_en0_c4 & ~(bistordiag_wr_ua_c4 & ~vuad_hi_bank_c4);
 assign vuad_hi_norm_wr_vd_c4 = vuad_array_wr_en1_c4 & ~(bistordiag_wr_vd_c4 & ~vuad_hi_bank_c4);
-// The high-bank diagnostic write strobes come from sctag_vuaddp_ctl
-// (a diagnostic write whose address selected the high bank).  They are
-// used INSTEAD of "bistordiag_wr_*_c4 & vuad_hi_bank_c4" so that an MBIST
-// write can never be mistaken for a high-bank diagnostic write, even if
-// the MBIST address happened to carry the bank nibble.
-assign vuad_hi_diag_wr_ua_c4 = hi_bank_ua_wr_c4;
-assign vuad_hi_diag_wr_vd_c4 = hi_bank_vd_wr_c4;
+// High-bank (ways 12..15) diagnostic write strobes.
+//   hi_bank_*_wr_c4            : SOFTWARE diagnostic write whose address
+//                                selected the high bank (ioaddr[21:18] == 4'hF).
+//   bistordiag_wr_*_c4 & bist_vuad_wr_c4 : MBIST VUAD march write.  The
+//                                MBIST march exercises the same set/UA/VD
+//                                walk as the legacy macro and writes the
+//                                same pattern, so it must overwrite the
+//                                high ways too.
+// bist_vuad_wr_c4 is asserted ONLY during an MBIST VUAD write, so a
+// SOFTWARE diagnostic write to the legacy bank never clobbers the high
+// ways (the round-59 no-clobber property).  bistordiag_wr_*_c4 already
+// carries the UA/VD split.  The two terms are mutually exclusive: the
+// hi_bank term needs a diagnostic instruction (sel_diag*, impossible during
+// MBIST), and bist_vuad_wr_c4 needs an MBIST write.
+assign vuad_hi_diag_wr_ua_c4 = hi_bank_ua_wr_c4 | (bistordiag_wr_ua_c4 & bist_vuad_wr_c4);
+assign vuad_hi_diag_wr_vd_c4 = hi_bank_vd_wr_c4 | (bistordiag_wr_vd_c4 & bist_vuad_wr_c4);
 
 sctag_vuad_hi		vuad_hi(
                           .rclk          (rclk),
@@ -2778,6 +2797,7 @@ test_stub_bist	test_stub(
                      .grst_l            (greset_l_0_buf_g),
 
                   .mbist_l2vuad_data_in    (vuad_dp_diag_data_c7[25:0]),
+                  .mbist_l2vuad_hi_data_in (vuad_dp_hi_diag_c8[9:0]),
                      .mbist_l2data_fail (mbist_l2data_fail),
                      .mbist_l2tag_fail  (mbist_l2tag_fail),
                      .mbist_l2vuad_fail (mbist_l2vuad_fail),

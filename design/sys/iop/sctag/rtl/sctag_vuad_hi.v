@@ -29,10 +29,24 @@
 //   hi_ua[addr] = {used_par,  used[3:0],  alloc_par, alloc[3:0]}
 //   hi_vd[addr] = {valid_par, valid[3:0], dirty_par, dirty[3:0]}
 //
+// Write sources (sctag.v):
+//  - SOFTWARE diagnostic write to the high bank (ioaddr[21:18] == 4'hF):
+//    hi_diag_wr_*_c4 = hi_bank_*_wr_c4.  A software diagnostic write to the
+//    LEGACY bank never asserts either strobe, so it never clobbers the high
+//    ways (round-59 no-clobber property).
+//  - MBIST VUAD march write: sctag.v also asserts hi_diag_wr_*_c4 from
+//    bistordiag_wr_*_c4 & bist_vuad_wr_c4.  The MBIST march therefore
+//    DELIBERATELY overwrites the high ways with test patterns (a destructive
+//    march), and the MBIST comparator reads them back through the parallel
+//    10-bit bus (hi_rd_ua_c2 / hi_rd_vd_c2 -> sctag_vuad_dpm).
+//  - Functional (non-diagnostic) write: wr_en_*_c4 with the functional data
+//    and legacy 16-way parity.
+//
 // Parity contract:
-//  - a diagnostic write stores the software-supplied parity bit verbatim
-//    (bistordiag_*_data[25] / [12]), exactly like the legacy 12-way macro
-//    path, so a parity fault can be injected in the high bank;
+//  - a diagnostic write -- software diagnostic OR MBIST march write --
+//    stores the supplied diagnostic parity bit verbatim (bistordiag_*_data
+//    [25]/[12] in the legacy layout), so a parity fault can be injected in
+//    the high bank and the MBIST expected word includes that parity bit;
 //  - a functional write stores the legacy 16-way array parity
 //    (parity_wr_data_c4 from ua_dp/vd_dp), so the low and high banks report
 //    one consistent parity value for the same functional state.
