@@ -125,7 +125,8 @@ run_cell() {
               CMP_MEM="$TOP/port/build/$bid/diag/$dname/$dname.mem" \
               CMP_LOG="$cellout/$dname.log" \
               CMP_THREADS="$thr" \
-              CMP_MAXCYCLE="$cyc" CMP_TIMEOUT=2700 \
+              CMP_MAXCYCLE="$cyc" \
+              CMP_TIMEOUT=$(( cyc >= 100000 ? 7200 : cyc >= 52000 ? 5400 : 2700 )) \
               EXTRA_PLUSARGS="$pa" ) \
               >> "$cellout/$dname.build.log" 2>&1 || lrc=$?
         fi

@@ -1185,7 +1185,13 @@ regress-smp52-legacy: $(BUILD)/diag/smp_stinv/smp_stinv.mem \
 #                      mutation control (sensitivity evidence is the
 #                      twin DIVERGENCE, extracted post-pass from the
 #                      result matrix - see DIAG_STATUS round 8)
+# SMP53_TIMEOUT: smp_casx finishes at ~t=51M (quiet machine ~30-45 min)
+# and the 2400 s shell budget already produced two false reds under a
+# loaded machine (round 59 and round 62 system lanes, both killed
+# mid-run with no error line).  5400 covers the measured worst case
+# with margin; the lane is still bounded by CMP_MAXCYCLE=60000.
 # ---------------------------------------------------------------------------
+SMP53_TIMEOUT ?= 5400
 .PHONY: regress-smp53 regress-smp53-legacy
 
 regress-smp53: $(BUILD)/diag/smp_fshare/smp_fshare.mem \
@@ -1196,19 +1202,19 @@ regress-smp53: $(BUILD)/diag/smp_fshare/smp_fshare.mem \
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_fshare/smp_fshare.mem \
 		CMP_LOG=$(REGRESS_C2)/smp_fshare.log \
-		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=$(SMP53_TIMEOUT)
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_casx/smp_casx.mem \
 		CMP_LOG=$(REGRESS_C2)/smp_casx.log \
-		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=$(SMP53_TIMEOUT)
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_tso/smp_tso.mem \
 		CMP_LOG=$(REGRESS_C2)/smp_tso.log \
-		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=$(SMP53_TIMEOUT)
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_tso_nomembar/smp_tso_nomembar.mem \
 		CMP_LOG=$(REGRESS_C2)/smp_tso_nomembar.log \
-		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=$(SMP53_TIMEOUT)
 	@echo "REGRESSION PASS (smp53: fshare+casx+tso+tso_nomembar proto)"
 
 regress-smp53-legacy: $(BUILD)/diag/smp_fshare/smp_fshare.mem \
@@ -1219,22 +1225,22 @@ regress-smp53-legacy: $(BUILD)/diag/smp_fshare/smp_fshare.mem \
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_fshare/smp_fshare.mem \
 		CMP_LOG=$(REGRESS_C2)/smp_fshare_legacy.log \
-		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=$(SMP53_TIMEOUT) \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_casx/smp_casx.mem \
 		CMP_LOG=$(REGRESS_C2)/smp_casx_legacy.log \
-		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=$(SMP53_TIMEOUT) \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_tso/smp_tso.mem \
 		CMP_LOG=$(REGRESS_C2)/smp_tso_legacy.log \
-		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=$(SMP53_TIMEOUT) \
 		CMP_MODE=legacy
 	@$(MAKE) -C $(ROOT)/port cmp-diag CORES=2 \
 		CMP_MEM=$(BUILD)/diag/smp_tso_nomembar/smp_tso_nomembar.mem \
 		CMP_LOG=$(REGRESS_C2)/smp_tso_nomembar_legacy.log \
-		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=2400 \
+		CMP_THREADS=8 CMP_MAXCYCLE=60000 CMP_TIMEOUT=$(SMP53_TIMEOUT) \
 		CMP_MODE=legacy
 	@echo "REGRESSION PASS (smp53: fshare+casx+tso+tso_nomembar legacy)"
 
