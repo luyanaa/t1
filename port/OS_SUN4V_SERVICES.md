@@ -157,6 +157,38 @@ CONFIG_SPARC64, sun4v hypervisor console (sunhv), HVC drivers off,
 SMP on for the ladder stages.  Recorded with evidence at kernel-build
 time, never assumed.
 
+### 4.5 mdesc: the machine description channel (extracted round 63)
+
+The machine description does NOT travel in the OF device tree.  It is
+fetched through a hypercall:
+
+* HV_FAST_MACH_DESC = 0x01.  Calling convention (hvcalls.S:335):
+  ARG0=real-address buffer, ARG1=length, RET0=status, RET1=actual
+  length.  Zero-length probe first, allocate, re-fetch (mdesc.c:509,
+  1330).  Buffer must be 16-byte aligned; errors HV_EBADALIGN /
+  HV_ENORADDR / HV_EINVAL (hypervisor.h:105-126).
+* On success-or-EINVAL the actual size is always returned.
+* The blob is a tagged DAG (mdesc.c:37-66): header
+  {version,node_sz,name_sz,data_sz} then elements tagged
+  MD_NODE(0x4e)/MD_NODE_END(0x45)/MD_PROP_VAL(0x76)/MD_PROP_STR(0x73)/
+  MD_PROP_DATA(0x64)/MD_PROP_ARC(0x61)/MD_NOOP(0x20)/MD_LIST_END(0x00),
+  each {tag,name_len,name_offset,{val | {data_len,data_offset}}}.
+  PROP_ARC elements create back-pointers (cycles) - that is how the
+  kernel discovers cpu->cache relationships.
+* Hypercall address arguments are REAL addresses, not physical; the
+  mdesc mblock table carries an RA-to-PA offset per memory block
+  (init_64.c:940).  For this platform RA==PA is the honest simplification
+  (offset 0 in every mblock) - recorded, never hidden.
+* Node content the kernel actually parses:
+  - "cpu" nodes (cpuid) back-pointed by "cache" nodes with
+    level/type properties ("instn" in type, mdesc.c:911-917) - this
+    is the core/cpu enumeration path;
+  - "memory" mblock/mlgroup nodes: base+size+offset per block -
+    the memory the kernel will manage.  The firmware/OS memory and
+    device windows must be EXCLUDED from these blocks;
+  - platform/console identity nodes feed /chosen and the sunhv
+    console binding.
+
 ## 5. Validation strategy
 
 1. unit: firmware self-test hyperpriv-calls each implemented service

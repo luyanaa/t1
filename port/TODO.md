@@ -1748,10 +1748,11 @@ M. Post-P0/P1 enhancement phase (round 49 start):
        * [x] Lane-parameter corrections (mmu_shoot is CORES=2/8-thread
          only; ras_4bank_clr needs 100000 cycles on the AXI backend)
          commits b0a2a8d/b1563fa - run-level, not design reds.
-       * [~] The final authoritative full-matrix re-run on the settled
-         tree is in flight at the time of writing (7 cells, fail-closed
-         hardened script, corrected ras_4bank_clr); its verdict table
-         lands in port/DIAG_STATUS.md round 60 C when it completes.
+       * [x] The final authoritative full-matrix re-run COMPLETE
+         (matrix3 rc=0: 52/52 lanes PASS across 7 cells, zero
+         red/timeout/infra/not-run; verdict table in DIAG_STATUS.md
+         round 60 C).  Regression chain rc=0 end-to-end and P0b seed
+         sweep verdicts recorded in round 62 amendment D.
        * [x] round-62 review: matrix script fake-PASS hole CLOSED
          (commit a7ef990) - worker-abnormality detection, exact-one-
          record accounting, PASS/FAIL/TIMEOUT/INFRA_ERROR/NOT_RUN

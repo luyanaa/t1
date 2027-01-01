@@ -9473,9 +9473,27 @@ What the FIRST full run already proved before the final re-run:
    parameter errors; core2 additionally PASSes smp_xcore 8-thread.
 
 The FINAL re-run (fixed env + fixed script + the MBIST RTL of round 61)
-is in progress at the time of writing; its verdict table is appended
-here when it completes, and this section is updated with it.  Until
-then the matrix claims are exactly the ones of this section, no more.
+COMPLETE (matrix3, rc=0; /tmp/opencode/config_matrix3/results.txt +
+/tmp/opencode/cfgmatrix3.rc):
+
+  7 cells x lanes = 52/52 PASS, 0 red / 0 timeout / 0 infra / 0 not-run.
+
+  Every lane in the 52-record table (/tmp/opencode/config_matrix3/
+  results.txt) reads PASS, including:
+  - base/smt1/smt2/nofpu/vis2/memlegacy x {diag-smoke, mmu_xlate,
+    atomic_l2, ifill_l2, mem_evict, ras_ceue, ras_4bank_clr} - 42 lanes;
+  - vis2 extra: vis2-diag-target (VIS2_SUBSET=1 full-chip lane);
+  - core2 extra: smp_xcore and mmu_shoot, both 8-thread (corrected
+    lane parameters of the first run, commits b0a2a8d/b1563fa);
+  - ras_4bank_clr PASSes on BOTH backend shapes: the AXI backend
+    (single tt 0x32 delivery, ue78=0) and the memlegacy backend
+    (double-delivery shape) - the two backend-difference tests the
+    review required to keep are both present in the matrix and green;
+    the reduced poll budget does not mask late duplicate traps because
+    the acceptance criteria still FORBID extra repetitions rather than
+    merely stopping polling early (round-62 A design, validated on the
+    AXI backend base cell and re-verified in the matrix).
+
 
 
 F. HONEST LIMITS
@@ -10110,5 +10128,40 @@ D. REGRESSION CLOSURE (review P1)
     (all six violation classes must die with their named fatal).
   - vis2-g2-ecc-diag is now a dependency of vis2-g2-diag (and builds
     its own image); the Makefile no longer describes it as RED.
-  - Matrix verdict table, regression chain verdicts and the final P0b
-    seed table are appended when the in-flight runs settle.
+  - FINAL VERDICTS (all in-flight runs settled):
+
+    Matrix (round 60 C): matrix3 rc=0, 52/52 lanes PASS across 7
+    cells, zero red/timeout/infra/not-run records.
+
+    Regression chain (round62_regress2, relaunched with fixed
+    timeouts): system rc=0, axi rc=0, axistress rc=0 - CHAIN DONE.
+    axi-stress detail: mem_evict_stall30 CMP-DIAG PASS (write-backs=16,
+    backpressure shape), mem_evict_werr20 CMP-DIAG PASS (write-backs=16,
+    20% write-error retry recovery), mem_evict_werr100 CMP-DIAG-MEMFATAL
+    PASS - the 100% write-error lane wedges observably at the watchdog
+    with exactly 1 MEMFATAL line and zero DIAG PASS, which is the lane's
+    designed acceptance shape, not a failure.
+
+    P0b seed sweep (signoff v2.3.0, l2-16way-soc target, Fmax =
+    achieved core_clk MHz against the 25 MHz constraint):
+      tree    seed2      seed3        seed4      seed5
+      before  13.481 F   NONCONV      27.347 P   32.914 P
+      after   34.667 P   11.347 F     27.809 P   TIMEOUT(no report)
+    Reading: clk_IBUF_I_O passes everywhere (~1000 MHz slack path);
+    the core_clk outcome is strongly bimodal across seeds on BOTH
+    trees (passing seeds reach 27-35 MHz, failing seeds collapse to
+    11-13 MHz) - a router seed-variance signature, not evidence of a
+    systematic timing advantage or regression from the P0b change.
+    before/seed3 routing oscillated at ~1200 overused wires for 6.5+
+    hours without converging and was declared nonconvergent;
+    after/seed5 hit the wall-clock timeout without producing a report.
+    Both inconclusive cells are recorded as such; no frequency claim
+    is made from this sweep beyond the honest spread.
+
+    Signoff gate hardening evidence (v2.3.0, this round): all-field
+    pre-validation rejects non-critical-path NaN delay, missing delay
+    fields, missing critical_paths wholesale, and --require-clk NaN,
+    each with a named failure; cross-clock paths are strict-mode FAIL
+    / standard-mode named warning since the Gowin report carries no
+    clock-relationship data (10+ fixtures green, real report still
+    PASSes; fixture set /tmp/opencode/signoff_fixtures).
