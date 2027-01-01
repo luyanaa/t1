@@ -96,17 +96,66 @@ content below is what must exist regardless of encoding:
 * soft-state/reset services beyond PLATFORM_RESET exit;
 * any performance or virtualization feature.
 
-## 4. Interface extraction record (filled at kernel-build time)
+## 4. Interface extraction record (Linux 6.12.58 source, round 63)
 
-For each sun4v service the kernel actually invokes, this table records
-the exact encoding extracted from the kernel source/binary, the
-implementation location in the firmware image, and the validation
-evidence.  Empty until the kernel build exists - entries are never
-written from memory or assumption.
+Extracted directly from the kernel tree (arch/sparc/kernel/head_64.S,
+hvcalls.S, hvapi.c, arch/sparc/include/asm/hypervisor.h,
+drivers/tty/serial/sunhv.c).  This section replaces speculation with
+kernel-source evidence.
 
-| service | kernel call site | encoding | implementation | validation |
-|---|---|---|---|---|
-| (pending kernel build) | | | | |
+### 4.1 Boot contract discovered (head_64.S)
+
+* the kernel image carries a HdrS header (version 0x0301) compatible
+  with SILO-style boot loaders; entry at `_start` flushes the register
+  windows and immediately expects the boot environment to be live;
+* `%o4` at entry is the OpenFirmware client-interface handler entry
+  point (saved in %l7, used for ALL early firmware calls);
+* the kernel probes the firmware DEVICE TREE through the OF1275 client
+  interface: root node via "peer"(0), "compatible" property lookup -
+  the strings "sun4v" and "SUNW,UltraSPARC-T" drive is_sun4v and the
+  chip-type detection.  Consequence: the firmware must implement an
+  OF1275 client interface with a real device tree, not only sun4v
+  hypercalls.  This widens C5: the original mini-OpenFirmware layer is
+  the actual centerpiece, hypercalls are the second layer;
+* trap-table installation goes through the client interface service
+  "SUNW,set-trap-table" (sun4v variant passes the fault-info scratchpad
+  address too);
+* hypercalls are `ta` fast traps: HV_FAST_TRAP-based numbering, exact
+  numbers in arch/sparc/include/asm/hypervisor.h (330 defines);
+* console: HV_FAST_CONS_GETCHAR=0x60, HV_FAST_CONS_PUTCHAR=0x61,
+  HV_FAST_CONS_READ=0x62 (sunhv.c) - the minimum console triple.
+
+### 4.2 OF1275 client-interface services the boot path requires
+
+Extracted from arch/sparc/prom/*.c usage (boot-relevant subset):
+tree navigation: peer, child, parent, nextprop/proplen/getprop,
+finddevice, instance-to-path; memory/VM: the kernel installs its own
+MMU state early but still queries memory layout and mmu instances;
+control: SUNW,set-trap-table, exit/boot for the reset path; console
+through the OF console device before sunhv initializes.
+The device tree content the kernel parses: /cpus entries with
+compatible/clock-frequency, /memory with reg, /chosen with bootargs,
+console/stdout-path.  All original content authored for this platform.
+
+### 4.3 sun4v hypercall groups the boot-to-shell path touches
+
+CORE group: cpu-start/stop/yield/state (smp_64.c, process_64.c);
+console: 0x60-0x62 plus the CONS_READ/WRITE buffer variants;
+TOD: time-of-day get/set (used for clocksource calibration);
+MMU: demap-map services IF the kernel's sun4v MMU init path uses them
+  (arch/sparc/mm/init_64.c - exact list at implementation time; the
+  kernel prefers direct TLB access when the platform allows);
+INTR: interrupt state/target/cookie services for device interrupts;
+HVAPI versioning: the kernel negotiates API group versions via
+hvapi_get_version at init (hvapi.c group list extracted: CORE, INTR,
+CONSOLE-era groups must be present with versions the kernel accepts).
+
+### 4.4 kernel config requirements (to be validated at build time)
+
+sparc64 defconfig is the starting point; expected critical options:
+CONFIG_SPARC64, sun4v hypervisor console (sunhv), HVC drivers off,
+SMP on for the ladder stages.  Recorded with evidence at kernel-build
+time, never assumed.
 
 ## 5. Validation strategy
 

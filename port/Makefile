@@ -35,7 +35,7 @@ endif
 # (DIMM/IOBDG/L2MEM/EXTRA_*/ENV_SRC/tool version) is covered by the
 # .cmp_env.args fingerprint stamp on the vvp rule: coexistence from the
 # directory, correctness from the stamp.
-BUILD_ID ?= $(TOP)-smt$(SMT)-fpu$(FPU)$(if $(filter 2,$(CORES)),-c2,)$(if $(filter fpga,$(MEM_IMPL)),-memfpga,)$(if $(filter 1,$(VIS2_SUBSET)),-vis2,)
+BUILD_ID ?= $(TOP)-smt$(SMT)-fpu$(FPU)$(if $(filter 2,$(CORES)),-c2,)$(if $(filter fpga,$(MEM_IMPL)),-memfpga,)$(if $(filter 1,$(VIS2_SUBSET)),-vis2,)$(if $(filter 1,$(MEM_SPARSE)),-sparsemem,)
 BUILD := $(ROOT)/port/build/$(BUILD_ID)
 
 ifneq ($(filter-out 1 2 4,$(SMT)),)
@@ -2511,8 +2511,13 @@ L2MEM_DEF ?= -DRTL_L2MEM_DRAM
 # both modes (round 15, 32/32), and the old line model remains
 # selectable with AXI_DRAM=0 for reference/diff debugging.
 AXI_DRAM ?= 1
-AXI_MEM_DEFS := $(if $(filter 1,$(AXI_DRAM)),-DRTL_L2MEM_DRAM -DRTL_AXI_DRAM,)
-AXI_MEM_SRCS := $(if $(filter 1,$(AXI_DRAM)),port/rtl/t1_axi_mem.v port/rtl/t1_l2mem_axi_ch.v port/rtl/t1_axi_line_master.v port/rtl/dram_axi.v port/env/axi_sram_model.v,)
+AXI_MEM_DEFS := $(if $(filter 1,$(AXI_DRAM)),-DRTL_L2MEM_DRAM -DRTL_AXI_DRAM,)$(if $(filter 1,$(MEM_SPARSE)), -DSPARSE_AXI_MEM,)
+# round-63 OS platform: MEM_SPARSE=1 substitutes the page-granular sparse
+# memory endpoint (axi_sram_sparse, 256 MiB/channel) for the diagnostic
+# 2 MiB line pool.  Compile-time because the bench must carry one memory
+# type per image; BUILD_ID carries the tag so trees coexist.
+AXI_MEM_MODEL_SRC := $(if $(filter 1,$(MEM_SPARSE)),port/env/axi_sram_sparse.v,port/env/axi_sram_model.v)
+AXI_MEM_SRCS := $(if $(filter 1,$(AXI_DRAM)),port/rtl/t1_axi_mem.v port/rtl/t1_l2mem_axi_ch.v port/rtl/t1_axi_line_master.v port/rtl/dram_axi.v $(AXI_MEM_MODEL_SRC),)
 AXI_MEM_PREREQS := $(addprefix $(ROOT)/,$(AXI_MEM_SRCS))
 # iobdg select: IOBDG=1 compiles the real I/O bridge (`-DRTL_IOBDG`), which
 # gives the real PCX->i2c->jbi->JBus boot-fetch path and the genuine iobdg

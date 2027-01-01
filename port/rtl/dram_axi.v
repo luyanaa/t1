@@ -456,7 +456,18 @@ input			ctu_tst_short_chain;
 
    // The two AXI SRAM models stay at dram level with their load-bearing
    // instance names (bench XMR back-door access: dramNN.l2mem_chN).
+   // SPARSE_AXI_MEM (round-63 OS platform): substitute the page-granular
+   // sparse memory (axi_sram_sparse, 65536 x 4KiB pages = 256 MiB guest
+   // capacity per channel, host cost proportional to the page working
+   // set).  Instance names, ports and backdoor task names are identical,
+   // so every bench XMR is unaffected.  Default remains the small
+   // deterministic 2 MiB line pool - diagnostics stay on the memory they
+   // were characterized on.
+`ifdef SPARSE_AXI_MEM
+   axi_sram_sparse #(.POOLPAGES(65536), .NSETS(32768), .NSETBITS(15)) l2mem_ch0 (
+`else
    axi_sram_model l2mem_ch0 (
+`endif
       .clk             (cmp_gclk),
       .rst_l           (cmp_grst_l),
       .awid            (m0_awid),
@@ -492,7 +503,11 @@ input			ctu_tst_short_chain;
       .rready          (m0_rready)
    );
 
+`ifdef SPARSE_AXI_MEM
+   axi_sram_sparse #(.POOLPAGES(65536), .NSETS(32768), .NSETBITS(15)) l2mem_ch1 (
+`else
    axi_sram_model l2mem_ch1 (
+`endif
       .clk             (cmp_gclk),
       .rst_l           (cmp_grst_l),
       .awid            (m1_awid),
