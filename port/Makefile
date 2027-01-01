@@ -129,7 +129,10 @@ ASIC_DIR := $(ROOT)/port/asic
 	l2-geometry-audit l2-16way-unit l2-16way-core-build l2-16way-diag \
 	l2-16way-soc-flist l2-16way-soc-synth l2-16way-soc-pnr \
 	l2-16way-soc-timing-signoff l2-16way-l2-synth vis2-unit \
-	vuad-hi-unit vuad-hi-integ-unit \
+	vuad-hi-unit vuad-hi-integ-unit mbist-vuad-hi-unit \
+	l2-bank4 regress-bank4 \
+	vis2-g2-diag vis2-g2-ecc-diag vis2-g2-l2t16-diag \
+	ospg-diag ospg-unit regress-ospg \
 	vis2-diag vis2-diag-target \
 	uart-cdc-unit axi-ecc-policy-unit frf-audit \
 	axi-mem-store-unit axi-mem-store-overflow \
@@ -1735,6 +1738,33 @@ vuad-hi-integ-unit: $(BUILD)/l2_16way/tb_vuad_hi_integ.vvp
 		{ cat $(BUILD)/l2_16way/vuad_hi_integ_unit.log; exit 1; }
 	@cat $(BUILD)/l2_16way/vuad_hi_integ_unit.log
 
+# Target-only MBIST high-bank (ways 12..15) VUAD compare bench (round 61
+# part B).  Drives the real sctag_mbist (target geometry) with modelled
+# legacy + high-bank VUAD arrays and checks: clean march pass,
+# high-bank-only mismatch detection on the real mbist_l2vuad_fail output,
+# legacy-only mismatch detection.  Target-only (the parallel high-bank
+# compare exists only under L2_GEOM_PRESET_TARGET), so it is NOT part of
+# regress-unit.  -DRTL_ANY_POR_INIT because the engine's config flops are
+# POR-zero only.
+$(BUILD)/l2_16way/tb_mbist_vuad_hi.vvp: \
+		$(ROOT)/design/sys/iop/sctag/rtl/sctag_mbist.v \
+		$(ROOT)/design/sys/iop/common/rtl/swrvr_clib.v \
+		$(ROOT)/port/tb/tb_sctag_mbist_vuad_hi.v $(L2T16_HEADER)
+	@mkdir -p $(BUILD)/l2_16way
+	cd $(ROOT) && $(IVERILOG) -g2005 -DRTL_ANY_POR_INIT \
+		-I $(L2T16_INC) -I $(ROOT)/design/sys/iop/include \
+		-s tb_sctag_mbist_vuad_hi -o $@ \
+		$(ROOT)/design/sys/iop/sctag/rtl/sctag_mbist.v \
+		$(ROOT)/design/sys/iop/common/rtl/swrvr_clib.v \
+		$(ROOT)/port/tb/tb_sctag_mbist_vuad_hi.v
+mbist-vuad-hi-unit: $(BUILD)/l2_16way/tb_mbist_vuad_hi.vvp
+	cd $(ROOT) && $(VVP) $(BUILD)/l2_16way/tb_mbist_vuad_hi.vvp \
+		> $(BUILD)/l2_16way/mbist_vuad_hi_unit.log 2>&1 || \
+		{ cat $(BUILD)/l2_16way/mbist_vuad_hi_unit.log; exit 1; }
+	@grep -q "MBIST VUAD HI PASS" $(BUILD)/l2_16way/mbist_vuad_hi_unit.log || \
+		{ cat $(BUILD)/l2_16way/mbist_vuad_hi_unit.log; exit 1; }
+	@cat $(BUILD)/l2_16way/mbist_vuad_hi_unit.log
+
 $(BUILD)/tb_vis2_unit.vvp: $(ROOT)/port/rtl/t1_vis2_int.v \
 		$(ROOT)/port/rtl/t1_vis2_decode.v $(ROOT)/port/tb/tb_vis2_unit.v
 	$(IVERILOG) -g2005 -s tb_vis2_unit -o $@ \
@@ -2675,6 +2705,172 @@ l2-16way-diag: $(L2T16_ENV_VVP) \
 	@grep -q "SCB SUMMARY write-backs=17 words-checked=17 data-mismatch=0 mem-mismatch=0 overflow=0" $(L2T16_INC)/mem_evict17_rt.log || \
 		{ tail -30 $(L2T16_INC)/mem_evict17_rt.log; echo "L2-16WAY DIAG FAIL (roundtrip write-back/check census)"; exit 1; }
 	@echo "L2-16WAY DIAG PASS: capacity write-backs=1, round-trip 17/17 words checked"
+
+# ---------------------------------------------------------------
+# Round 61 part C: L2 data/tag path consistency across the four banks.
+# port/diag/l2_bank4.s runs four sub-tests in one image:
+#   A same tag+set, banks 0..3 (PA[7:6] = 0..3) with distinct values,
+#     read back - the aliasing detector
+#   B same bank+tag, four sets (PA[17]/PA[16] differ)
+#   C cross-bank, same set, four different tags
+#   D 32 congruent fills per bank force the dirty eviction of all four A
+#     lines, then DRAM read-back - the write-back path of each bank
+# The SAME image runs in the default 12-way env and the 16-way target
+# env (the address->bank/set/tag mapping is identical; only the WAY
+# count differs).  The verdict requires DIAG PASS and exactly the four
+# clean write-backs (one per bank).
+# ---------------------------------------------------------------
+BANK4_MEM := $(BUILD)/diag/l2_bank4/l2_bank4.mem
+BANK4_MAXCYCLE ?= 40000
+l2-bank4: $(BUILD)/cmp_top_env.vvp $(L2T16_ENV_VVP) $(BANK4_MEM) \
+		$(ROOT)/port/pli/init_jbus_model_vpi.vpi $(ROOT)/port/pli/dispmon.vpi
+	@mkdir -p $(SJM_RUNDIR) $(L2T16_INC)
+	@cp -u $(ROOT)/$(SJM_FIXDIR)/sjm_4.cmd $(SJM_RUNDIR)/
+	@cp -u $(ROOT)/$(SJM_FIXDIR)/sjm_5.cmd $(SJM_RUNDIR)/
+	@echo "== l2-bank4 12-way: sub-tests A/B/C/D =="
+	@cd $(SJM_RUNDIR) && timeout --kill-after=10 $(L2T16_TIMEOUT) $(VVP) -n \
+		-M $(ROOT)/port/pli -m dispmon \
+		-M $(ROOT)/port/pli -m init_jbus_model_vpi \
+		$(BUILD)/cmp_top_env.vvp \
+		+boot_mem=$(BANK4_MEM) +threads=1 \
+		+sjm_trigger_force=1200000 +no_smoke_finish +realmem +finish_on_diag +scb \
+		+max_cycle=$(BANK4_MAXCYCLE) +tb_lsu_protocol \
+		> $(BUILD)/l2_16way/l2_bank4_12way.log 2>&1 || \
+		{ tail -30 $(BUILD)/l2_16way/l2_bank4_12way.log; echo "L2-BANK4 12WAY FAIL (exit/timeout)"; exit 1; }
+	@if grep -qE "$(CMP_ERR_RE)" $(BUILD)/l2_16way/l2_bank4_12way.log; then \
+		grep -nE "$(CMP_ERR_RE)" $(BUILD)/l2_16way/l2_bank4_12way.log | head -10; \
+		echo "L2-BANK4 12WAY FAIL (error line above)"; exit 1; fi
+	@grep -q "DIAG PASS (1 thread(s))" $(BUILD)/l2_16way/l2_bank4_12way.log || \
+		{ tail -30 $(BUILD)/l2_16way/l2_bank4_12way.log; echo "L2-BANK4 12WAY FAIL (no PASS)"; exit 1; }
+	@grep -q "SCB SUMMARY write-backs=4 words-checked=4 data-mismatch=0 mem-mismatch=0 overflow=0" $(BUILD)/l2_16way/l2_bank4_12way.log || \
+		{ tail -30 $(BUILD)/l2_16way/l2_bank4_12way.log; echo "L2-BANK4 12WAY FAIL (write-back census != 4)"; exit 1; }
+	@echo "L2-BANK4 12WAY PASS: 4 banks distinct, write-back census 4/4 clean"
+	@echo "== l2-bank4 16-way target: same image =="
+	@cd $(SJM_RUNDIR) && timeout --kill-after=10 $(L2T16_TIMEOUT) $(VVP) -n \
+		-M $(ROOT)/port/pli -m dispmon \
+		-M $(ROOT)/port/pli -m init_jbus_model_vpi \
+		$(L2T16_ENV_VVP) \
+		+boot_mem=$(BANK4_MEM) +threads=1 \
+		+sjm_trigger_force=1200000 +no_smoke_finish +realmem +finish_on_diag +scb \
+		+max_cycle=$(BANK4_MAXCYCLE) +tb_lsu_protocol \
+		> $(BUILD)/l2_16way/l2_bank4_16way.log 2>&1 || \
+		{ tail -30 $(BUILD)/l2_16way/l2_bank4_16way.log; echo "L2-BANK4 16WAY FAIL (exit/timeout)"; exit 1; }
+	@if grep -qE "$(CMP_ERR_RE)" $(BUILD)/l2_16way/l2_bank4_16way.log; then \
+		grep -nE "$(CMP_ERR_RE)" $(BUILD)/l2_16way/l2_bank4_16way.log | head -10; \
+		echo "L2-BANK4 16WAY FAIL (error line above)"; exit 1; fi
+	@grep -q "DIAG PASS (1 thread(s))" $(BUILD)/l2_16way/l2_bank4_16way.log || \
+		{ tail -30 $(BUILD)/l2_16way/l2_bank4_16way.log; echo "L2-BANK4 16WAY FAIL (no PASS)"; exit 1; }
+	@grep -q "SCB SUMMARY write-backs=4 words-checked=4 data-mismatch=0 mem-mismatch=0 overflow=0" $(BUILD)/l2_16way/l2_bank4_16way.log || \
+		{ tail -30 $(BUILD)/l2_16way/l2_bank4_16way.log; echo "L2-BANK4 16WAY FAIL (write-back census != 4)"; exit 1; }
+	@echo "L2-BANK4 16WAY PASS: 4 banks distinct, write-back census 4/4 clean"
+
+regress-bank4: l2-bank4
+
+# ---------------------------------------------------------------
+# Round 62: VIS2 G2 closure diags (full-chip cmp_top_env, VIS2_SUBSET=1).
+#   vis2_g2_smoke  - G2-a real L1/L2 CMP validation vehicle
+#     (vis2_subset.s is NOT runnable in cmp_top_env: its operands sit in
+#     the boot window .data and land in the zeroed RAM window through the
+#     core's truncated 32-bit address; the smoke diag uses .drambuf +
+#     membar #Sync instead - documented in round 62)
+#   vis2_g2_fpu    - G2-b PEF/FEF four-combination legality
+#   vis2_g2_dep    - G2-d BMASK->BSHUFFLE tight dependency + 2-thread
+#     cross-thread isolation
+#   vis2_g2_ecc    - G2-c ECC rollback vehicle, RED BY DESIGN: records the
+#     measured gap (tt 0x63 observed once, correct retry result, but the
+#     trap PC is the NEXT instruction and the destination FRF is already
+#     committed at trap time).  Not in regress lanes; see round 62.
+# ---------------------------------------------------------------
+vis2-g2-diag:
+	@mkdir -p $(BUILD)/vis2g2
+	@$(MAKE) -C $(ROOT)/port BUILD_ID=vis2g2 VIS2_SUBSET=1 \
+		$(ROOT)/port/build/vis2g2/cmp_top_env.vvp \
+		$(ROOT)/port/build/vis2g2/diag/vis2_g2_smoke/vis2_g2_smoke.mem \
+		$(ROOT)/port/build/vis2g2/diag/vis2_g2_fpu/vis2_g2_fpu.mem \
+		$(ROOT)/port/build/vis2g2/diag/vis2_g2_dep/vis2_g2_dep.mem
+	@$(MAKE) -C $(ROOT)/port BUILD_ID=vis2g2 VIS2_SUBSET=1 cmp-diag \
+		CMP_MEM=$(ROOT)/port/build/vis2g2/diag/vis2_g2_smoke/vis2_g2_smoke.mem \
+		CMP_THREADS=4 CMP_LOG=$(ROOT)/port/build/vis2g2/vis2_g2_smoke.log \
+		CMP_MAXCYCLE=52000 CMP_TIMEOUT=2400
+	@$(MAKE) -C $(ROOT)/port BUILD_ID=vis2g2 VIS2_SUBSET=1 cmp-diag \
+		CMP_MEM=$(ROOT)/port/build/vis2g2/diag/vis2_g2_fpu/vis2_g2_fpu.mem \
+		CMP_THREADS=1 CMP_LOG=$(ROOT)/port/build/vis2g2/vis2_g2_fpu.log \
+		CMP_MAXCYCLE=52000 CMP_TIMEOUT=2400
+	@$(MAKE) -C $(ROOT)/port BUILD_ID=vis2g2 VIS2_SUBSET=1 cmp-diag \
+		CMP_MEM=$(ROOT)/port/build/vis2g2/diag/vis2_g2_dep/vis2_g2_dep.mem \
+		CMP_THREADS=2 CMP_LOG=$(ROOT)/port/build/vis2g2/vis2_g2_dep.log \
+		CMP_MAXCYCLE=52000 CMP_TIMEOUT=2400
+	@echo "VIS2-G2 DIAG PASS (smoke 4t + fpu 1t + dep 2t)"
+
+# G2-c vehicle.  Currently RED by design - it records the measured RTL
+# gap rather than hiding it: tt 0x63 fires exactly once and retry leaves
+# the correct result, but the trap PC is the next instruction (BSHUFFLE
+# at ...0100, tpc ...0104) and the destination FRF is committed when the
+# handler runs (fail_code=00000021).  Keep it out of every regression.
+vis2-g2-ecc-diag:
+	@$(MAKE) -C $(ROOT)/port BUILD_ID=vis2g2 VIS2_SUBSET=1 cmp-diag \
+		CMP_MEM=$(ROOT)/port/build/vis2g2/diag/vis2_g2_ecc/vis2_g2_ecc.mem \
+		CMP_THREADS=1 CMP_LOG=$(ROOT)/port/build/vis2g2/vis2_g2_ecc.log \
+		CMP_MAXCYCLE=52000 CMP_TIMEOUT=2400
+
+# G2-e closest approximation: 16-way L2 + VIS2 through the target env.
+# There is NO harness that enables TSB_HW_EN inside the full-chip iop
+# (TSB_HW_EN is a sparc parameter only wired through the small-SoC
+# tb_soc_top lanes), so this is explicitly the 16-way+VIS2 half only.
+vis2-g2-l2t16-diag:
+	@$(MAKE) -C $(ROOT)/port BUILD_ID=vis2g2l2 VIS2_SUBSET=1 \
+		$(ROOT)/port/build/vis2g2l2/cmp_top_env_l2t16.vvp \
+		$(ROOT)/port/build/vis2g2l2/diag/vis2_g2_smoke/vis2_g2_smoke.mem
+	@mkdir -p $(ROOT)/port/build/vis2g2l2/sjm_run
+	@cp -u $(ROOT)/$(SJM_FIXDIR)/sjm_4.cmd $(ROOT)/$(SJM_FIXDIR)/sjm_5.cmd \
+		$(ROOT)/port/build/vis2g2l2/sjm_run/
+	@cd $(ROOT)/port/build/vis2g2l2/sjm_run && timeout --kill-after=10 2400 \
+		vvp -n -M $(ROOT)/port/pli -m dispmon -M $(ROOT)/port/pli -m init_jbus_model_vpi \
+		$(ROOT)/port/build/vis2g2l2/cmp_top_env_l2t16.vvp \
+		+boot_mem=$(ROOT)/port/build/vis2g2l2/diag/vis2_g2_smoke/vis2_g2_smoke.mem \
+		+threads=4 +sjm_trigger_force=1200000 +no_smoke_finish +realmem \
+		+finish_on_diag +scb +max_cycle=52000 +tb_lsu_protocol \
+		> $(ROOT)/port/build/vis2g2l2/l2t16_smoke.log 2>&1 || \
+		{ tail -30 $(ROOT)/port/build/vis2g2l2/l2t16_smoke.log; echo "VIS2-G2 L2T16 FAIL (exit/timeout)"; exit 1; }
+	@if grep -qE "$(CMP_ERR_RE)" $(ROOT)/port/build/vis2g2l2/l2t16_smoke.log; then \
+		grep -nE "$(CMP_ERR_RE)" $(ROOT)/port/build/vis2g2l2/l2t16_smoke.log | head -10; \
+		echo "VIS2-G2 L2T16 FAIL (error line above)"; exit 1; fi
+	@grep -q "DIAG PASS (4 thread(s)): seen=00001111" $(ROOT)/port/build/vis2g2l2/l2t16_smoke.log || \
+		{ tail -30 $(ROOT)/port/build/vis2g2l2/l2t16_smoke.log; echo "VIS2-G2 L2T16 FAIL (no 4-thread PASS)"; exit 1; }
+	@echo "VIS2-G2 L2T16 PASS (16-way target L2 + VIS2 subset smoke, no TSB)"
+
+# ---------------------------------------------------------------
+# Round 62: OS-style page-table workload + TSB/TLB corner
+# characterization (synthetic diagnostics; NOT an OS boot).
+#   ospg_oswalk    software TSB walk hit/fallback measurement over 8K /
+#     64K / 4M pages (W1)
+#   ospg_tsb_idxw  TSB index width > 512 entries characterization (W2)
+#   ospg_pgszill   512 KiB / 32 MiB illegality through the TSB walk
+#     path - measured trap is tt 0x30 (data_access_exception), not
+#     tt 0x10 (W3)
+#   ospg_lockall   all-64-locked DTLB fill behaviour (W4, documented
+#     measurement: the software data-in fill does NOT reject the
+#     all-locked TLB; it overwrites slot 63)
+# ---------------------------------------------------------------
+OSPG_DIAGS := ospg_oswalk ospg_tsb_idxw ospg_pgszill ospg_lockall
+ospg-diag: $(BUILD)/cmp_top_env.vvp \
+		$(ROOT)/port/pli/init_jbus_model_vpi.vpi $(ROOT)/port/pli/dispmon.vpi \
+		$(foreach d,$(OSPG_DIAGS),$(BUILD)/diag/$(d)/$(d).mem)
+	@mkdir -p $(BUILD)/ospg_logs
+	@for d in $(OSPG_DIAGS); do \
+	  if [ "$$d" = "ospg_lockall" ]; then mc=80000; else mc=60000; fi; \
+	  $(MAKE) -C $(ROOT)/port cmp-diag \
+	    CMP_MEM=$(BUILD)/diag/$$d/$$d.mem \
+	    CMP_THREADS=1 CMP_LOG=$(BUILD)/ospg_logs/$$d.log \
+	    CMP_MAXCYCLE=$$mc CMP_TIMEOUT=2400 || exit 1; \
+	done
+	@echo "OSPG-DIAG PASS (synthetic OS-style page-table workload + TSB corners; NOT an OS boot)"
+
+ospg-unit: tsb-walker-unit tsb-tlu-bridge-unit tsb-tlb-fill-unit tsb-tlu-unit-unit
+	@echo "OSPG-UNIT PASS (existing TSB walker/bridge/TLB-fill unit cross-checks)"
+
+regress-ospg: ospg-unit ospg-diag
+	@echo "REGRESSION PASS (ospg: hardware-walker unit cross-checks + full-chip OS-style page-table and TSB corner diagnostics)"
 
 # ---------------------------------------------------------------
 # D3 target 16-way board-SoC synth/PnR flow (target header first).
