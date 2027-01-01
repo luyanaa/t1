@@ -60,6 +60,10 @@ mkdir -p "$OUT"
 #   ifill_l2    regress-memif  : 20000 cycles, 1 thread
 #   mem_evict   regress-memif  : 20000 cycles, 1 thread
 #   ras_ceue    regress-ras     : 52000 cycles, 1 thread, +ras_inject
+#   ras_4bank_clr               : 100000 cycles - the first matrix run showed
+#               the AXI backend run hits the 52000 cap mid-diag (memlegacy
+#               finishes at ~32500000 ps), so this budget is 2x the cap the
+#               diag actually needs on the slower backend.
 #   mmu_shoot   regress-shoot   : 60000 cycles, 8 threads, CORES=2  ->
 #               the cross-core shootdown vehicle needs TWO cores and its
 #               8 threads, so it belongs to the core2 cell ONLY.  Running it
@@ -67,7 +71,7 @@ mkdir -p "$OUT"
 #               the matrix, not a design failure.
 COMMON="make:diag-smoke diag:mmu_xlate:28000:1: diag:atomic_l2:40000:1: \
 diag:ifill_l2:20000:1: diag:mem_evict:20000:1: \
-diag:ras_ceue:52000:1:+ras_inject diag:ras_4bank_clr:52000:1:+ras_inject"
+diag:ras_ceue:52000:1:+ras_inject diag:ras_4bank_clr:100000:1:+ras_inject"
 
 # name|cores|smt|fpu|vis2|memimpl|axidram|extra lanes
 ALL_CELLS=(
