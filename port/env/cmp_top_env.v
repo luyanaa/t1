@@ -3186,13 +3186,34 @@ module cmp_top;
   wire [3:0] p5_core_idle = {
     (cmp_top.iop.sparc0.ifu.ifqctl.mil_valid_s === 4'b0000),
     (cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.dfq_vld_entry_exists === 1'b0) && (cmp_top.iop.sparc0.lsu.`LSUX_B2.qctl2.lsu_dfq_vld === 1'b0),
+    // SMT=1: the T1..T3 store buffers do not exist.  In the SMT1 branch
+    // of lsu.v (g_b6) stb_ctl1..3 leave .lsu_stb_empty() OPEN
+    // (lsu.v:4220/4310/4400), so lsu_stb_empty[3:1] is Z in that build
+    // (only bit 0 is driven, lsu.v:4126) and the `=== 4'b1111` test can
+    // never be true - the quiescence detector then reports a DRAIN
+    // TIMEOUT on a run whose core is genuinely idle (the SMT=1 cell of
+    // the configuration matrix hit exactly that: DIAG PASS followed by
+    // "DRAIN TIMEOUT ... core=1101").  The upstream RTL is frozen, so the
+    // bench checks only the bit that EXISTS in this configuration; the
+    // Z is reported as an upstream output-hygiene defect
+    // (design/sys/iop/sparc/lsu/rtl/lsu.v, SMT1 g_b0: tie
+    // lsu_stb_empty[3:1] = 3'b111 next to the lsu_stbcnt1..3 tie-offs).
+`ifdef SPARC_1THREAD
+    (cmp_top.iop.sparc0.lsu.lsu_stb_empty[0] === 1'b1),
+`else
     (cmp_top.iop.sparc0.lsu.lsu_stb_empty === 4'b1111),
+`endif
     (cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.ld0_pkt_vld === 1'b0) && (cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.ld1_pkt_vld === 1'b0) && (cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.ld2_pkt_vld === 1'b0) && (cmp_top.iop.sparc0.lsu.`LSUX_QCTL.qctl1.ld3_pkt_vld === 1'b0)};
 `ifdef RTL_SPARC1
   wire [3:0] p5_core1_idle = {
     (cmp_top.iop.sparc1.ifu.ifqctl.mil_valid_s === 4'b0000),
     (cmp_top.iop.sparc1.lsu.`LSUX_B2.qctl2.dfq_vld_entry_exists === 1'b0) && (cmp_top.iop.sparc1.lsu.`LSUX_B2.qctl2.lsu_dfq_vld === 1'b0),
+    // mirror of the SMT=1 store-buffer-empty treatment above
+`ifdef SPARC_1THREAD
+    (cmp_top.iop.sparc1.lsu.lsu_stb_empty[0] === 1'b1),
+`else
     (cmp_top.iop.sparc1.lsu.lsu_stb_empty === 4'b1111),
+`endif
     (cmp_top.iop.sparc1.lsu.`LSUX_QCTL.qctl1.ld0_pkt_vld === 1'b0) && (cmp_top.iop.sparc1.lsu.`LSUX_QCTL.qctl1.ld1_pkt_vld === 1'b0) && (cmp_top.iop.sparc1.lsu.`LSUX_QCTL.qctl1.ld2_pkt_vld === 1'b0) && (cmp_top.iop.sparc1.lsu.`LSUX_QCTL.qctl1.ld3_pkt_vld === 1'b0)};
 `else
   wire [3:0] p5_core1_idle = 4'b1111;
