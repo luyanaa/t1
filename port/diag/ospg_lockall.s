@@ -30,6 +30,19 @@
 ! locked: reject hardware fill"); this bench has TSB_HW_EN=0, so the fill
 ! exercised here is the software-walk data-in ASI path.
 !
+! Round-62 review correction (UltraSPARC T1 Supplement D2.1 Table 13-2
+! p.183): the software contract REQUIRES software performing automatic
+! replacement to keep at least one entry unlocked; overwriting the last
+! TLB entry when all are locked is the DOCUMENTED architectural behavior
+! of the software data-in ASI path (the supplement even records the
+! corner case where entry 63 can be overwritten with other entries
+! unlocked, via the used-bit clearing process).  The hardware walker's
+! lock-aware rejection is a deliberately safer policy of the NEW
+! extension, and the semantic difference between the two paths is
+! intended: the software ASI is a legacy interface whose original
+! behavior must be preserved, the walker is new hardware with no legacy
+! contract.  Neither path is a defect.
+!
 ! TSB   PA 0x00f0000000: idx 0 -> VA_M 0x06400000 -> PA 0x00f0006000
 !                         idx 63 zero (old locked VA 0x0807e000 is absent)
 ! patterns: PA 0x00f0008000 dummy (entry30),

@@ -24,6 +24,24 @@
 // line.  If the pool ever runs out of entries the model stops with a
 // FATAL overflow message instead of dropping the write.
 //
+// WRITE CONTRACT (round-62 review hardening): this model is a FULL-LINE
+// write-back memory.  The write engine assembles a fresh 64B line image
+// starting from zeros at AW accept and commits it whole - it does NOT
+// read-merge the previous line content, so a partial-strobe burst would
+// silently zero the unwritten bytes.  Because no current master ever
+// issues partial writes (t1_axi_line_master is the only write master and
+// it is full-line by construction), the correct hardening is to make the
+// contract EXPLICIT and enforced rather than to implement partial-write
+// read-merge + ECC regenerate that nothing needs: every accepted write
+// burst must be AxLEN=3/AxSIZE=4/AxBURST=INCR, every W beat must carry
+// WSTRB=16'hffff, and WLAST must fall exactly on the 4th beat.  Any
+// violation dies with a named $fatal - a future master that needs
+// sub-line writes must extend this model deliberately, not inherit a
+// silent data-loss path.  Capacity note: the pool is 32768 lines x 64B =
+// 2 MiB of distinct line storage per instance, which suffices for the
+// diagnostic suite; the OS-stage replacement (sparse dynamic page
+// memory, hundreds of MiB) is recorded in TODO, not implemented here.
+//
 // Verilog-2005, single clock, no async reset dependency.
 // Backdoor tasks for the bench: mem_write64/mem_read64/mem_flip/mem_clear
 // with the same names/semantics as dram_l2mem's, so dram_be_adapter's
@@ -494,9 +512,10 @@ module axi_sram_model (
 
    // ----------------------------------------------------------------
    // write engine: accept AW when idle, then 4 W beats, then BRESP.
-   // WSTRB is expected all-ones (full-line writes); partial strobes are
-   // honored per-byte anyway.  Random stalls gate the ready outputs and
-   // defer BVALID assertion (never deassert an asserted BVALID).
+   // Full-line writes ONLY - AxLEN/AxSIZE/AxBURST/WSTRB/WLAST violations
+   // are fatal (see the write contract in the header).  Random stalls
+   // gate the ready outputs and defer BVALID assertion (never deassert
+   // an asserted BVALID).
    // ----------------------------------------------------------------
    reg        w_busy;
    reg        wpend;     // commit armed, fires next cycle
@@ -591,6 +610,15 @@ module axi_sram_model (
             bresp  <= b_pend_resp;
          end
          if (awvalid && awready) begin
+            // round-62: the full-line write contract is ENFORCED, not
+            // assumed - a burst that does not cover exactly one 64B line
+            // would be committed as a full line with zero-filled holes.
+            if (awlen !== 8'd3)
+               $fatal(1, "axi_sram_model: write contract violation - AWLEN=%0d, must be 3 (4 beats x 16B = one 64B line; no partial/sub-line writes are supported)", awlen);
+            if (awsize !== 3'd4)
+               $fatal(1, "axi_sram_model: write contract violation - AWSIZE=%0d, must be 4 (16B beats)", awsize);
+            if (awburst !== 2'b01)
+               $fatal(1, "axi_sram_model: write contract violation - AWBURST=%b, must be INCR (01)", awburst);
             aw_en  <= 1'b0;
             w_en   <= 1'b1;
             w_busy <= 1'b1;
@@ -605,6 +633,14 @@ module axi_sram_model (
                w_randerr <= (axi_werr_pct >= 100);
          end
          if (wvalid && wready) begin
+            // round-62: full strobes on every beat - a partial beat would
+            // silently zero the unstrobed bytes of the committed line.
+            if (wstrb !== 16'hffff)
+               $fatal(1, "axi_sram_model: write contract violation - WSTRB=%h on beat %0d, must be ffff (full-line writes only; no read-merge exists)", wstrb, w_beat);
+            if (wlast && (w_beat !== 2'd3))
+               $fatal(1, "axi_sram_model: write contract violation - WLAST arrived on beat %0d, must be beat 3", w_beat);
+            if (!wlast && (w_beat === 2'd3))
+               $fatal(1, "axi_sram_model: write contract violation - beat 3 without WLAST (burst longer than one line)");
             // merge the beat (full strobes in practice)
             for (bi = 0; bi < 16; bi = bi + 1) begin
                if (wstrb[bi]) begin

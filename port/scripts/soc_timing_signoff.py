@@ -28,10 +28,28 @@ Usage:
 import argparse
 import hashlib
 import json
+import math
 import os
 import sys
 
-SCRIPT_VERSION = "2.1.0"
+SCRIPT_VERSION = "2.2.0"
+
+
+def finite_float(value):
+    """float() that returns None for non-finite or unparseable values.
+
+    Round-62 review hardening: nextpnr (or a synthetic/corrupt report) can
+    emit Infinity/NaN or drop fields entirely.  Every number this gate
+    consumes must be finite; anything else is a named failure, never a
+    silent pass.
+    """
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(v):
+        return None
+    return v
 
 
 def parse_endpoint(endpoint):
@@ -50,12 +68,16 @@ def path_clock(endpoint):
 def summarize_path(path):
     by_type = {}
     total = 0.0
+    nonfinite = False
     for item in path:
-        delay = float(item.get("delay", 0.0))
+        delay = finite_float(item.get("delay", 0.0))
+        if delay is None:
+            nonfinite = True
+            delay = 0.0
         total += delay
         kind = item.get("type", "other")
         by_type[kind] = by_type.get(kind, 0.0) + delay
-    return total, by_type
+    return total, by_type, nonfinite
 
 
 def file_provenance(path):
@@ -95,7 +117,7 @@ def parse_required(specs):
 def analyze_path(cp, fmax, launch_clk):
     """Compute arrival, required time, slack and edge relationship for a path."""
     p = cp.get("path", [])
-    arrival, by_type = summarize_path(p)
+    arrival, by_type, nonfinite = summarize_path(p)
     launch_pol, launch_clk_e = parse_endpoint(cp.get("from", ""))
     capture_pol, capture_clk_e = parse_endpoint(cp.get("to", ""))
     if not launch_clk_e:
@@ -105,12 +127,27 @@ def analyze_path(cp, fmax, launch_clk):
                       launch_pol != capture_pol)
     path_type = "half-cycle" if opposite_edges else "full-cycle"
 
-    period_ns = None
-    info = fmax.get(launch_clk_e)
-    if isinstance(info, dict):
-        constraint = float(info.get("constraint", 0.0))
-        if constraint > 0.0:
-            period_ns = 1000.0 / constraint
+    def _period_ns(clk):
+        info = fmax.get(clk)
+        if not isinstance(info, dict):
+            return None
+        constraint = finite_float(info.get("constraint", 0.0))
+        if constraint is None or constraint <= 0.0:
+            return None
+        return 1000.0 / constraint
+
+    period_ns = _period_ns(launch_clk_e)
+    if not same_clock:
+        # Cross-clock path: constrain against the tighter of the two
+        # periods (conservative bound - the real launch/capture edge
+        # alignment is unknown without the waveform, and no positive
+        # slack may be inferred from the launch period alone).
+        cap_period = _period_ns(capture_clk_e)
+        if period_ns is None or (cap_period is not None and
+                                 cap_period < period_ns):
+            period_ns = cap_period
+        opposite_edges = False  # edge meaning is per-clock here
+        path_type = "cross-clock"
     required_ns = None
     slack_ns = None
     if period_ns is not None:
@@ -122,6 +159,7 @@ def analyze_path(cp, fmax, launch_clk):
         "arrival_ns": arrival,
         "required_ns": required_ns,
         "slack_ns": slack_ns,
+        "nonfinite": nonfinite,
         "path_type": path_type,
         "launch_edge": cp.get("from", ""),
         "capture_edge": cp.get("to", ""),
@@ -243,20 +281,55 @@ def main():
     clocks = {}
     for clk in sorted(fmax):
         info = fmax[clk]
-        constraint = float(info.get("constraint", 0.0))
-        achieved = float(info.get("achieved", 0.0))
+        raw_constraint = info.get("constraint") if isinstance(info, dict) else None
+        raw_achieved = info.get("achieved") if isinstance(info, dict) else None
+        constraint = finite_float(raw_constraint)
+        achieved = finite_float(raw_achieved)
+        field_bad = False
+        if constraint is None:
+            failures.append(
+                "clock %s constraint missing/non-finite (%r) - cannot sign off" %
+                (clk, raw_constraint))
+            failed_clocks.add(clk)
+            field_bad = True
+            constraint = 0.0
+        if achieved is None:
+            failures.append(
+                "clock %s achieved missing/non-finite (%r) - cannot sign off" %
+                (clk, raw_achieved))
+            failed_clocks.add(clk)
+            field_bad = True
+            achieved = 0.0
         margin = achieved - constraint
-        ok = constraint > 0.0 and achieved >= constraint - 1e-6
-        if constraint <= 0.0:
+        ok = (not field_bad and constraint > 0.0 and
+              achieved >= constraint - 1e-6)
+        if not field_bad and constraint <= 0.0:
             msg = "clock %s has non-positive constraint %.3f MHz (unconstrained)" % (
                 clk, constraint)
             failures.append(msg)
             failed_clocks.add(clk)
+        cp = paths_by_clock.get(clk)
+        if cp is not None:
+            if cp.get("nonfinite"):
+                failures.append(
+                    "clock %s critical path carries non-finite delay entries" % clk)
+                failed_clocks.add(clk)
+                ok = False
+            elif (cp["slack_ns"] is not None and cp["slack_ns"] < -1e-9):
+                # A negative-slack critical path is a setup violation by
+                # construction.  If the fmax fields above simultaneously
+                # claim a pass, the report is internally contradictory -
+                # either way this clock cannot be signed off.
+                contradicts = " (contradicts passing fmax fields - inconsistent report)" if ok else ""
+                failures.append(
+                    "clock %s critical path slack %.3f ns < 0%s" %
+                    (clk, cp["slack_ns"], contradicts))
+                failed_clocks.add(clk)
+                ok = False
         if not ok:
             failed_clocks.add(clk)
         print("%-20s %14.3f %14.3f %12.3f  %s" %
               (clk, constraint, achieved, margin, "PASS" if ok else "FAIL"))
-        cp = paths_by_clock.get(clk)
         clocks[clk] = {
             "constraint_mhz": constraint,
             "achieved_mhz": achieved,
@@ -313,6 +386,21 @@ def main():
                 "SOC TIMING SIGNOFF FAIL: hold report %s has no "
                 '"hold" section\n' % args.hold_report)
             return 2
+        # Round-62 review hardening: a hold report that is EMPTY or that
+        # omits clocks the signoff requires is contradictory input (a
+        # partial analysis presented as complete) - fail closed instead
+        # of silently passing zero clocks.
+        if not hold:
+            sys.stderr.write(
+                "SOC TIMING SIGNOFF FAIL: hold report %s hold section is "
+                "empty - no clock is covered\n" % args.hold_report)
+            return 2
+        hold_missing = [c for c in sorted(required) if c not in hold]
+        if hold_missing:
+            sys.stderr.write(
+                "SOC TIMING SIGNOFF FAIL: hold report %s misses required "
+                "clock(s) %s\n" % (args.hold_report, ", ".join(hold_missing)))
+            return 2
         hold_summary["analyzed"] = True
         hold_summary["report"] = args.hold_report
         print("hold: analyzed from %s" % args.hold_report)
@@ -321,13 +409,13 @@ def main():
             slack = None
             if isinstance(entry, dict):
                 if "worst_slack_ns" in entry:
-                    slack = float(entry["worst_slack_ns"])
+                    slack = finite_float(entry["worst_slack_ns"])
                 elif "slack_ns" in entry:
-                    slack = float(entry["slack_ns"])
+                    slack = finite_float(entry["slack_ns"])
             if slack is None:
                 sys.stderr.write(
                     "SOC TIMING SIGNOFF FAIL: hold report %s clock %s has no "
-                    "worst_slack_ns/slack_ns\n" % (args.hold_report, clk))
+                    "finite worst_slack_ns/slack_ns\n" % (args.hold_report, clk))
                 return 2
             ok = slack >= -1e-9
             hold_summary["clocks"][clk] = {
@@ -344,6 +432,8 @@ def main():
     else:
         print("hold: NOT ANALYZED (nextpnr gowin report carries no min-delay "
               "data)")
+        print("signoff scope: setup/Fmax only - this is NOT a complete STA "
+              "signoff (no hold/min-delay evidence)")
         if args.strict and not args.allow_missing_hold:
             failures.append("hold not analyzed (strict mode without "
                             "--allow-missing-hold)")
@@ -403,6 +493,8 @@ def main():
         summary = {
             "report": args.report,
             "label": args.label,
+            "signoff_scope": ("setup/fmax" if not hold_summary["analyzed"]
+                              else "setup/fmax+hold"),
             "pass": not failures and not failed_clocks,
             "failed_clocks": sorted(failed_clocks),
             "clocks": clocks,

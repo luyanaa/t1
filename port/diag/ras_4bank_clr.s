@@ -254,43 +254,51 @@ ce_quiet:
 	set	0x00f0000840, %l0
 	ldx	[%l0], %l1		! victim read - expect tt 0x32 (or 0x78)
 	membar	#Sync
-	! wait for exactly one UE trap in EITHER slot
-	set	0x2000, %l4
+	! The poll budget is a settling window, not a timeout-fail: after
+	! it drains, the exact checks below decide.  Exit early only when
+	! both counters are already in their final state (dual delivery).
+	set	0x40, %l4
 ue_poll:
 	set	0x00f0000508, %l2
 	ldx	[%l2], %l5		! ue32_count
 	ldx	[%l2+8], %l0		! ue78_count
 	add	%l5, %l0, %l5
 	cmp	%l5, 2
-	be	%xcc, ue_got
+	be	%xcc, ue_got		! dual delivery observed: settle now
 	 nop
 	sub	%l4, 1, %l4
 	cmp	%l4, 0
-	be	%xcc, fail
+	be	%xcc, ue_got		! window drained: single delivery
 	 nop
 	ba	ue_poll
 	 nop
 ue_got:
-	! The D-side UE is delivered TWICE by design of this RTL: the L2
-	! fill error report (ERR_RET) is generated unconditionally for the
-	! fill and the IFU's ue_rep_i2 takes the async tt 0x78 trap, while
-	! the demand load return carries the same UE in its error field and
-	! the LSU takes the precise deferred tt 0x32.  There is no
-	! ownership interlock suppressing either path (spec SS9.4.4
-	! describes precise-only intent; the RTL implements both and is the
-	! silicon truth here - the disambiguation this lane set out to
-	! document).  Exactly-once-per-mechanism: ue32_count==1,
-	! ue78_count==1, total frozen at 2.
+	! Round-62 amendment (same change ras_ceue.s already carries since
+	! round 14/15 - this lane was missed and is why every AXI-backend
+	! matrix cell polled forever): the D-side UE CAN be delivered
+	! twice by this RTL, but dual delivery is a fast-memory artifact,
+	! not silicon truth.  The async leg (L2 fill error report ERR_RET
+	! -> IFU ue_rep_i2 -> tt 0x78) exists only when fill-decode C3
+	! wins the race against the demand load's fill-buffer hit: the
+	! hit CLEARS fb_uerr (sctag_fbctl.v clear_err_c3), and only the
+	! surviving flag at fill decode generates the report.  The
+	! outcome is memory-latency dependent: the fixed-latency legacy
+	! reference memory fills fast enough for the async leg to win;
+	! realistic AXI latency delivers tt 0x32 only.  The invariant
+	! guarantee is exactly-once delivery with tt 0x32 ALWAYS present
+	! (the architecturally intended path per spec SS9.4.4).  Checks:
+	! ue32 exactly once (architectural), ue78 0-or-1 (latency race),
+	! total frozen within the settle window (no THIRD trap ever).
 	set	0x20, %l4
 ue_quiet:
 	set	0x00f0000508, %l2
 	ldx	[%l2], %l5
-	cmp	%l5, 1		! ue32 exactly once
+	cmp	%l5, 1		! ue32 exactly once - architectural
 	bne	%xcc, fail
 	 nop
 	ldx	[%l2+8], %l0
-	cmp	%l0, 1		! ue78 exactly once
-	bne	%xcc, fail
+	cmp	%l0, 1		! ue78 at most once (0 or 1, latency race)
+	bgu	%xcc, fail
 	 nop
 	sub	%l4, 1, %l4
 	cmp	%l4, 0
@@ -342,7 +350,7 @@ ue_quiet:
 ! ---- helpers ------------------------------------------------------
 ! wait_count: poll [%l2] == %l3, bounded.  clobbers %l4,%l5.
 wait_count:
-	set	0x2000, %l4
+	set	0x40, %l4
 wc_poll:
 	ldx	[%l2], %l5
 	cmp	%l5, %l3
