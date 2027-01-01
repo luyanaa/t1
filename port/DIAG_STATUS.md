@@ -8855,3 +8855,1131 @@ on a hardware arbiter.
    the same side (the hardware does not track them separately), and the
    TSB index width question (does the real OS MMU use pattern fit the
    current index width?) is still open and needs an actual OS run.
+
+
+=== ROUND 59: D3 high-way VUAD diagnostic closure (ways 12-15) + full-PA write-back scoreboard + full-configuration regression ===
+Review items covered: P1 "high-way VUAD diagnostic semantic closure" (the
+diagnostic read-back exposed only 12 ways, the BIST/diagnostic write path
+cleared the high four ways, the sidecar's ASIC reset/initialization
+semantics were undefined), P0 "the write-back scoreboard must use the full
+PA, not the truncated 20-bit line index", and item 2 "full-configuration
+combination regression".
+
+A. HIGH-WAY (ways 12..15) VUAD DIAGNOSTIC ADDRESS SPACE
+---------------------------------------------------------------
+1. Where the high ways live.  In the target 16-way geometry the L2 VUAD
+   state of ways 12..15 (used/alloc for the UA array, valid/dirty for the
+   VD array) does not fit the legacy 12-way SRAM macro, so it lives in a
+   NEW sidecar module:
+   `design/sys/iop/sctag/rtl/sctag_vuad_hi.v` - two 1024-entry x 10-bit
+   register arrays (`hi_ua[]`, `hi_vd[]`), one entry per L2 set.  Each
+   entry holds two 4-bit fields plus one parity bit each:
+     UA entry = {used_parity, used[3:0], alloc_parity, alloc[3:0]}
+     VD entry = {valid_parity, valid[3:0], dirty_parity, dirty[3:0]}
+   The parity bit is stored WITH the data, so a later read-back can be
+   checked without re-deriving the parity from a (possibly already
+   corrupted) data word.
+2. Address decode.  The high bank is selected by the way nibble of the
+   diagnostic address, which is UNUSED for VUAD accesses:
+     diagnostic space   ioaddr[39:37] == 3'h5
+     VUAD               ioaddr[35:33] == 3'b011
+     set index         ioaddr[17:8]
+     UA / VD            ioaddr[22]
+     high bank (new)    ioaddr[21:18] == 4'hF   -> ways 12..15
+   Software addresses:
+     high UA   0xA6_003C_0000 | (set << 8)
+     high VD   0xA6_007C_0000 | (set << 8)
+     legacy UA 0xA6_0000_0000 | (set << 8)
+     legacy VD 0xA6_0040_0000 | (set << 8)
+   The bank select is generated in `sctag_arbctl.v` (`vuad_hi_bank_c2`,
+   registered to `_c3`/`_c4`) from the diagnostic decode
+   (`arbdp_diag_wr_way_c2`) ANDed with `inst_l2vuad_vld_c2`.
+3. Read-back.  The high bank uses the SAME 26-bit diagnostic word format
+   as the legacy bank, so the existing software decoders keep working:
+     UA  [25]=used parity, [24]=alloc parity, [23:12]=used[11:0],
+         [11:0]=alloc[11:0]
+     VD  [25]=valid parity, [24]=dirty parity, [23:12]=valid[11:0],
+         [11:0]=dirty[11:0]
+   In the HIGH bank only bits [15:12] (used / valid) and [3:0]
+   (alloc / dirty) are meaningful; every other bit of the word reads 0.
+   The mux is in `sctag_ua_dp.v` / `sctag_vd_dp.v` and is selected by
+   `vuad_hi_bank_c2`.
+4. Write.  A high-bank diagnostic write writes ONLY the sidecar (the two
+   4-bit fields and their parity) and does not touch the legacy 12-way
+   array.  The legacy array write is suppressed for that case in
+   `sctag_vuaddp_ctl.v` (`vuad_array_wr_en0/1_c3` is ANDed with
+   `~hi_bank_*_wr_c3`).
+5. NO-CLOBBER of the high state (the explicit review requirement).  The
+   legacy VUAD and BIST write paths no longer clear ways 12..15 at all:
+     `vuad_hi_norm_wr_ua_c4 = vuad_array_wr_en0_c4 & ~(bistordiag_wr_ua_c4 & ~vuad_hi_bank_c4)`
+     `vuad_hi_norm_wr_vd_c4 = vuad_array_wr_en1_c4 & ~(bistordiag_wr_vd_c4 & ~vuad_hi_bank_c4)`
+   i.e. a legacy (non-high-bank) diagnostic or MBIST write leaves the high
+   ways untouched, so a valid high-way dirty line can no longer be erased
+   by an unrelated legacy operation.  In the sidecar the diagnostic write
+   has priority over the normal write (`if (hi_diag_wr_ua) ... else if
+   (wr_en_ua) ...`).
+6. Why the high-bank write strobe comes from sctag_vuaddp_ctl.  It is
+   generated in `sctag_vuaddp_ctl.v` (`hi_bank_ua_wr_c4`,
+   `hi_bank_vd_wr_c4`) from the diagnostic-write address decode, NOT from
+   `bistordiag_wr_*_c4 & bank`.  With the latter form an MBIST write whose
+   address happened to carry the bank nibble would be misread as a
+   high-bank diagnostic write.
+7. Sidecar initialization semantics.  The sidecar arrays are initialized by
+   an `initial` block (all entries zero) and have NO synchronous clear, so
+   the arrays stay inferable as block RAM.  This is a MODEL
+   initialization, not a silicon reset: the sidecar is outside the
+   `t1_cache_init` POR-scrub scope, so on an ASIC flow the high-way state
+   after POR is undefined unless that flow initializes the arrays.  The
+   read path returns zeros while `arst_l` is low, and the stored state
+   survives a warm reset.  Recorded as an open item below.
+
+A.1 REVIEW FINDING IN ROUND 59 AND ITS CORRECTION
+--------------------------------------------------
+An independent review of the round-59 RTL found that the high-bank
+diagnostic write used the WRONG bit slice of the internal diagnostic bus,
+and that the high-bank parity bit was computed instead of taken from the
+write word.  Both were real defects in the code committed in ed1af22; they
+were found by review, not by the round-59 bench, because that bench drove
+the sidecar primitive directly and therefore never exercised the
+slice mapping.
+
+The internal diagnostic bus `bistordiag_ua_data` / `bistordiag_vd_data` is
+a PERMUTED form of the software word W (permutation in
+`sctag_vuad_dpm.v:225-231`):
+
+   internal[25]    = W[25]     used / valid parity
+   internal[24:13] = W[23:12]  used / valid[11:0]   (internal[13]=used[0])
+   internal[12]    = W[24]     alloc / dirty parity
+   internal[11:0]  = W[11:0]  alloc / dirty[11:0]
+
+so the high bank's used/valid nibble is W[15:12] = internal[16:13] and the
+high bank's alloc/dirty nibble is W[3:0] = internal[3:0].  The committed
+code took internal[15:12] for the used/valid nibble, i.e.
+{used[2:0], alloc_parity}: it dropped used[3] and leaked the alloc parity
+bit into the data.  The read-back side was already correct, so the
+high-bank diagnostic write/read-back pair did not round-trip.
+
+Corrections (commit 3217996):
+   - the high-bank diagnostic used/valid nibble now comes from
+     internal[16:13] in `sctag_ua_dp.v`, `sctag_vd_dp.v` and in the two
+     sidecar connections in `sctag.v`;
+   - the high-bank parity bit is no longer an XOR reduction computed by the
+     sidecar: a DIAGNOSTIC write stores the software-supplied parity
+     (W[25] / W[24]), exactly like the legacy 12-way diagnostic write
+     path, so a high-bank parity fault can be injected and read back; a
+     FUNCTIONAL write stores the legacy 16-way parity bit (the same bit the
+     legacy macro stores), so the two banks report one consistent parity
+     for the same functional state;
+   - the high-bank diagnostic read now uses the same C6 write-data
+     forwarding as the low bank, so a read issued while a VUAD write to the
+     same set is in flight returns the forwarded (new) value on both
+     banks instead of a stale high-bank value;
+   - the sidecar's header comment now states the real parity contract
+     instead of the old (incorrect) "same convention as the legacy
+     zzpar32" claim.
+
+Evidence for the correction:
+   - `make -C port vuad-hi-unit` rc=0:
+     "VUAD HI PASS: normal write + supplied parity + legacy no-clobber +
+      hi-bank diag override + UA/VD independence + arst_l warm reset +
+      read mux/gating"
+   - `make -C port vuad-hi-integ-unit` rc=0:
+     "VUAD HI PASS: integrated ua_dp/vd_dp/sidecar slice + supplied diag
+      parity + functional 16-way parity + C6 bypass"
+     (new bench `port/tb/tb_sctag_vuad_hi_integ.v`; it instantiates
+     `sctag_ua_dp` + `sctag_vd_dp` + `sctag_vuad_hi` together, so the
+     wrong-slice class of bug cannot hide behind a sidecar-only model)
+   - MUTATION CHECK (the property that matters): reverting the
+     `sctag_ua_dp.v` slice back to `[15:12]` makes the integrated bench
+     fail with
+       "VUAD HI FAIL: UA diag read addr=155 got=3009003 exp=300c003"
+     so the new bench really does detect this defect class.
+   - `iverilog -g2005 -s sctag` rc=0 in the baseline geometry and rc=0 with
+     `-DL2_GEOM_PRESET_TARGET` (the baseline build preprocesses the whole
+     sidecar away: 0 `vuad_hi` occurrences in the baseline vvp vs 27 in
+     the target vvp).
+   - `make -C port l2-16way-l2-synth` rc=0:
+     "L2T16 L2 SYNTH PASS (target 16-way scdata_subbank + sctag Gowin
+     synthesis)", 174,638 local cells / 257,084 flattened total cells,
+     32 DPX9B, 1,442 RAM16SDP4, 115,832 LUT4, 613.67 s.
+     (Previous round: 175,200 / 257,645, 115,877 LUT4 - the correction is
+     562 local cells and 45 LUT4 CHEAPER, because the sidecar no longer
+     computes an XOR reduction and the high-bank read mux is shared.)
+   - `make -C port l2-geometry-audit` rc=0:
+     "L2 GEOMETRY AUDIT PASS (baseline 12-way anchors match; 16-way target
+     manifest consistent)" + "L2 16-way elaboration PASS (t1mem_l2t_core,
+     t1mem_l2d_core)".
+   - `git diff --check` on every touched file: clean.
+
+B. WRITE-BACK SCOREBOARD ON THE FULL 40-BIT PA
+---------------------------------------------------------------
+1. `port/env/dram_be_adapter.v`: the per-bank write-back report port
+   `wb_idx` is widened from 80 bits (20 bits per bank = the truncated
+   PA[25:6] line index) to 160 bits (40 bits per bank = the FULL 40-bit
+   byte PA of the committed line).
+     AXI backend (`RTL_AXI_DRAM`): normal commit ->
+       `wb_idx[39:0] <= {wline_pa[33:0], 6'b0}`  (wline_pa is PA[39:6]);
+       boot-window special case -> `40'hfff0000000 + {20'b0, wline_pa[13:0], 6'b0}`.
+     Legacy backend (`design/sys/iop/dram/rtl/dram_l2mem.v`): that model
+     keeps only a 20-bit `wline_idx` and a 1-bit `wreg` window flag -
+     it models a fixed boot/RAM window, not the 40-bit PA space - so the
+     byte PA is reconstructed with the SAME window bases the consumer
+     used to apply:
+       wreg=1 -> 40'hfff0000000 + {14'b0, {4'b0, wline_idx}, 6'b0}
+       wreg=0 -> 40'h0f0000000  + {14'b0, {4'b0, wline_idx}, 6'b0}
+     and the adapter prints a one-time NOTE that the legacy model is a
+     TRUNCATED address model.  The truncation is intentional and
+     documented; the legacy model itself is NOT changed by this round.
+2. `port/env/cmp_top_env.v`: the write-back checker no longer guesses a
+   window base from a truncated index.  It takes the carried PA directly:
+   `base = eidx[40*bk +: 40]`, and the recorded-store lookup becomes
+   `scb_pa[i] == base + 8*w` (the 8-byte word address inside the line).
+   The log lines now print `pa=%h` so a report can be tied to an address.
+3. Why it matters: with the truncated index, a commit was reported at a
+   GUESSED address that could belong to a different line (or a different
+   window), and the "memory after commit != committed line" check read
+   that guessed address back.  With the full PA the scoreboard compares
+   against exactly the address the memory model committed, which is what
+   the sparse AXI model is keyed on (`byte_pa[39:6]`).
+
+Evidence:
+  - Before/after on the same bench (`mem_evict`), identical verdict and
+    identical counters:
+      before (pristine copy of HEAD at /tmp/opencode/t1_base):
+        "CMP-DIAG PASS: mem_evict.mem  write-backs=16"
+        "SCB SUMMARY write-backs=16 words-checked=16 data-mismatch=0
+         mem-mismatch=0 overflow=0"      (0 SCB FAIL, 0 SCB NOTE)
+      after:
+        "CMP-DIAG PASS: mem_evict.mem  write-backs=16"
+        "SCB SUMMARY write-backs=16 words-checked=16 data-mismatch=0
+         mem-mismatch=0 overflow=0"      (0 SCB FAIL, 0 SCB NOTE)
+    and the after run prints the full PA per write-back, e.g.
+      "WB ch=0 idx=0 reg=0 pa=00f0000000 data=... t=7262500"
+      "SCB WB ch=0 idx=0 pa=00f0000000 words=1 match=0 mem=OK"
+  - `make -C port regress-axi-stress` rc=0: backpressure, retry-recovery
+    and the fatal-wedge case all PASS, each with
+    "SCB SUMMARY write-backs=16 words-checked=16 data-mismatch=0
+     mem-mismatch=0 overflow=0".
+  - `git diff --check` on the two touched files: exit 0.
+
+C. FULL-CONFIGURATION COMBINATION REGRESSION
+---------------------------------------------------------------
+This round re-ran the profile regression set (part 1: lanes that do not
+rebuild the shared environment image) on the final tree:
+
+   make -C port regress-unit     rc=0   (fpu+l2mem+proto+dimm+axi-l2mem+
+                                         axi-mem-store+axi-stress+sram-
+                                         autodiff+uart-cdc+axi-ecc-policy+
+                                         frf-full+frf-post-synth+tsb+tlu)
+   make -C port regress-core     rc=0   (smoke x2 simulators + multi-thread
+                                         diag + FPU unit + L2 model unit)
+   make -C port regress-modern   rc=0   (core + memif + store + store-
+                                         negative + ccx)
+   make -C port vis2-unit        rc=0
+
+   make -C port regress-system   rc=2   - TIMEOUT under machine
+     contention, not a functional red: the failing lane is smp_casx
+     (CMP_MAXCYCLE=60000, CMP_TIMEOUT=2400), which previously finishes at
+     t=50940500 (round-15 table); the run was killed at the 2400 s shell
+     timeout at t=46009500 with NO error line and NO max-cycle termination
+     in the log - the vvp simply starved while the configuration matrix,
+     two P&R jobs and four other lanes were running.  The same warning is
+     already documented for regress-axi (round 15: vvp instances
+     over-subscribe each other; lanes must run serially).  regress-system
+     is re-run serially in round 62 and its verdict is recorded there.
+
+   The full-configuration COMBINATION regression (different build
+   configurations, not just different lanes) is round 60's item and is
+   documented there.
+
+
+D. HONEST LIMITS OF THIS ROUND
+---------------------------------------------------------------
+  - The high four ways are still NOT covered by MBIST.  The MBIST VUAD
+    march addresses one set per step ({vd, index[9:0]}), the 26-bit
+    compare covers the 12 legacy ways only, there is no way-select field
+    in the MBIST address path, and `test_stub_bist` has no per-array
+    enable bit for a fourth array.  Closing this needs a parallel
+    high-bank compare bus in the existing march (no new FSM, no address
+    generator change) plus a high-bank expected-value form, and it needs
+    a MBIST bench that does not exist in this repo yet.  Tracked as an
+    explicit open item, NOT claimed as done.
+  - Because legacy/MBIST writes are now no-clobber, MBIST/BIST cannot
+    inject a fault into the high ways; only the high-bank diagnostic
+    write can (that is the intended fault-injection path).
+  - The sidecar is outside the `t1_cache_init` POR scrub scope, so its
+    ASIC reset/initialization contract is still open.
+  - The high bank has no extra tag/valid interaction with the L2 tag
+    array: the sidecar tracks the ways' own valid/dirty bits only.
+  - The legacy (non-AXI) DRAM backend remains a truncated address model by
+    design; only the AXI backend is full-PA native.
+  - The full-configuration regression covers the simulation lanes listed
+    in section C; it is NOT a board, DDR, PHY, UART, payload-loader,
+    Linux/hypervisor or full-RAS validation.
+
+
+=== ROUND 59b: OS-boot readiness gap map (review item 5 reconnaissance, no implementation) ===
+This section is a READ-ONLY reconnaissance of how far the platform is from
+booting a real OS, with file:line anchors.  No OS image, loader, kernel or
+device model was added in this round, and nothing here changes the
+existing claims: there is still no real OS boot, no real DDR/PHY, no
+payload loader, no Linux/hypervisor and no physical-board validation.
+
+1. THERE ARE TWO DIFFERENT "BOOTS" IN THIS TREE
+---------------------------------------------------------------
+   - The synthesizable small SoC / FPGA platform:
+     `port/rtl/t1_soc_top.v` (one `t1_cmp` cluster + `t1_iob` + an AXI
+     memory master) and `port/fpga/t1_soc_fpga_top.v` (the board top:
+     25 MHz UART, GPIO/LEDs and a 32x64B on-chip AXI line-RAM stub).
+     The boot ROM is GENERATED from `port/scripts/soc_boot.s` by
+     `port/scripts/soc_romgen.py` into a sparse 64 KiB ROM window at PA
+     0xfff0000000..0xfff000ffff (`port/rtl/t1_boot_rom.v`, 838 non-zero
+     words) and the link map is `port/scripts/soc_boot.ld`.
+     There is NO L2/sctag/ccx in this top and the board image is SMT1
+     (`SOC_FPGA_SMT ?= 1`, `port/Makefile:73-78`), so the platform is
+     effectively a uniprocessor.
+   - The full-chip verification bench:
+     `port/env/cmp_top_env.v` instantiates the UNMODIFIED chip (`iop`),
+     the behavioural `cmp_dram` + `dram_be_adapter`/`t1_axi_mem`, and the
+     `sjm` VPI shim.  Its first-thread reset is BENCH-EMULATED (the bench
+     forces the POR `INT_RET` CPX packet onto sparc0/sparc1 and stubs the
+     missing UCB/JTAG/CTU chain, `port/env/cmp_top_env.v:1938`,
+     `:2103-2106`, `:1416-1420`), and the boot fetch is answered by the
+     bench (`boot_mem_read`, `boot_load_image` at
+     `port/env/cmp_top_env.v:1549-1716`) unless `+realmem` is used.
+     The flags `+realmem`, `+scb`, `+sjm_trigger_force`, `+boot_mem=`,
+     `+no_smoke_finish`, `+finish_on_diag` are bench
+     correctness/efficiency controls, not properties of a real machine.
+
+2. WHAT THE HARDWARE MMU/TRAP/SMP ALREADY IS
+---------------------------------------------------------------
+   - The core MMU is the complete original OpenSPARC T1 (sun4v) MMU:
+     `tlu_mmu_dp.v`, `tlu_mmu_ctl.v`, `tlu_tdp.v`/`tlu_tcl.v`/
+     `tlu_hyperv.v`, `lsu_asi_decode.v`, `lsu_excpctl.v`, the TLB models
+     and the optional hardware TSB walker (`port/rtl/t1_tsb_walker.v` and
+     friends).  Per-thread primary/secondary context, TSB pointer ASIs,
+     DMMU/IMMU sync ASIs, PID (ASI 0x80) and VA watchpoints (ASI 0x38)
+     are present; the legal page sizes are 8K/64K/4M/256M and 512K/32M/
+     2G/16G are illegal in RTL (`lsu_excpctl.v:884-892`).
+   - The hardware TSB walker is OPTIONAL and OFF by default
+     (`TSB_HW_EN=0`, `port/rtl/t1_soc_top.v:42`); when enabled it fills
+     the real D/I TLBs and falls back to the software trap
+     (`port/TSB_WALKER.md:29-95`).  Its documented limits are unchanged:
+     512 TSB entries max (`TSB_IDX_W=9`), the page-size subset
+     {8K,64K,4M,256M}, split descriptors are skipped, a single global
+     outstanding walk, no request FIFO and no starvation-free arbitration
+     promise, and no trap suppression / hardware auto-retry.
+   - The trap machinery is the full T1 trap unit: the trap vector is
+     `TBA + tt*0x20` (or `HTBA`, or `RSTVADDR_BASE` for reset) and the
+     hardware trap types (illegal instruction 0x010, FP disabled 0x020,
+     data access 0x030/0x032/0x034, privileged action 0x037, DMMU miss
+     0x03f/0x068, watchpoint 0x062, data access protection 0x06c, IMMU
+     miss 0x064, and the hypervisor traps 0x7c/0x7d/0x5f) all exist in
+     RTL.  What is MISSING is the OS-side environment: the firmware
+     vector tables are diagnostic shims whose hardware tt slots mostly
+     point at a "bad trap" handler (`port/scripts/t1boot_min.s:88-223`,
+     `port/scripts/soc_boot.s:52-96`).
+   - Consistency: T1 is fixed-TSO (`PSTATE.MM` tied 0 in
+     `tlu_tdp.v:3605`), `membar #StoreLoad` drains the per-thread STB
+     (`lsu_dctl.v:3794-3860`) and there is NO cross-thread STB
+     forwarding; the relaxed store-buffering outcome is therefore
+     impossible for THIS implementation and bench, which is a scoped
+     claim, not a general memory-model proof.  There is NO hardware
+     cross-core TLB invalidation: the demap ASIs are local to the issuing
+     core and the shootdown is a software contract (update the TSB, IPI
+     via ASI 0x73, remote handler demaps).
+   - SMP/coherence exists only in the full-chip bench (the real sctag
+     directory, `CORES=2` build); the synthesizable SoC has one core and
+     no L2 at all.
+
+3. RANKED GAP LIST ("what done looks like")
+---------------------------------------------------------------
+   P0-1  No OS/hypervisor payload, loader, image format or boot contract.
+         The only handoff is a custom 64-byte descriptor at PA 0x00f0000000
+         (magic T1SOC1, version, entry, base/size, console, flags, XOR
+         checksum) validated in `port/scripts/soc_boot.s:465-511` and
+         jumped to with %o0/%o1/%o2.  DONE = a real sun4v-format OS image
+         loaded by a defined loader and running its own console and
+         scheduler.
+   P0-2  No real platform memory/peripheral backend: the board uses the
+         32x64B AXI line-RAM stub
+         (`port/fpga/t1_soc_fpga_top.v:27-29`, `:277-452`), the bench uses
+         behavioural models.  DONE = a real DDR controller/PHY with a
+         driver-visible device set (at minimum timer + UART + storage).
+   P0-3  No synthesizable SMP platform: no L2/CCX in the SoC, SMT1 on the
+         board.  DONE = a board image with more than one active
+         thread/core and a real directory, plus SMP validation.
+   P0-4  The MMU/TSB path has never been exercised by an OS page-table
+         workload and several T1 corner cases stay open (TSB index width
+         vs a real OS MMU usage pattern, 512K-page illegality, locked-all
+         TLB fill rejection, no trap suppression).  DONE = an OS with
+         real mappings, demand paging, context switches and shootdowns
+         running on the T1 TSB/TTE format with measured hit/fallback
+         behaviour.
+   P1-1  No OS trap/interrupt vector table or driver layer; the small SoC
+         exposes only three IRQ sources (timer, UART, error) and does not
+         wire the core's internal async errors into the SoC.
+   P1-2  No sustained multi-threaded workload in the open-source flow:
+         the legacy C/PAL benches (`verif/diag/assembly/c/factorial.s`,
+         `mixer.c`, `perf/chase.pal`) need the old Midas flow and are not
+         directly runnable here (`port/scripts/build_diag.py:150-158`).
+   P1-3  The memory-ordering evidence is bench-scoped and there are no
+         MEMBAR retirement / STB-drain assertions yet.
+   P2-1  No payload loader / boot media / persistence, and the console is
+         a single-byte polled UART with a 7-character line buffer (not a
+         tty).
+   P2-2  The verification gates are bench-scoped, not OS-scoped.
+
+4. AVAILABLE WORKLOAD HOOKS (what could be ported)
+---------------------------------------------------------------
+   - `port/tb/`: the SoC firmware benches (`soc_fw_payload.s` +
+     `tb_soc_fw.v`, `tb_soc_top.v`, `tb_soc_mt.v`, `tb_soc_fpga_*.v`),
+     the TSB benches (`tb_tsb_*`), the VIS2/L2/FRF/AXI unit benches.
+   - `port/diag/`: 106 hand-written assembly diagnostics (coherence/SMP,
+     MMU, memory, MT, IRQ/IPI, RAS, TSB, FPU, VIS2) - small deterministic
+     stimuli, not sustained workloads.
+   - `verif/diag/`: the original Sun/Midas corpus (1507 .s plus PAL and
+     C); the C/benchmark-like subset is the realistic workload source,
+     but it needs porting out of the Midas flow.
+
+5. OVER-CLAIM CHECK ON THE EXISTING DOCS
+---------------------------------------------------------------
+   - The only concrete over-worded heading found is TODO item 39, whose
+     title said "SPARC firmware and Linux boot env"; the body only ever
+     implemented a sun4v-style boot interface plus a console.  The title
+     was corrected in this round to
+     "SPARC firmware boot env (not Linux)".
+   - The MMU/SMP/ordering items marked "[x] CLOSED" are closed FOR THE
+     DIAGNOSTIC VEHICLES IN THE FULL-CHIP BENCH, not for a real OS or an
+     SMP-capable synthesizable platform; the scoping text inside those
+     items says so, and the headings must not be read as an OS-level
+     claim.
+   - `port/DIAG_STATUS.md` and `port/TODO.md` otherwise consistently
+     disclaim the real OS boot, real DDR/PHY, Linux/hypervisor and
+     physical-board validation; no such claim was found.
+
+6. EXPLICITLY UNVERIFIED
+---------------------------------------------------------------
+   - Whether a real OS image (Linux/Solaris sun4v, or a minimal kernel
+     using the T1 TSB/TTE format) would boot and run at all: no image, no
+     kernel, no hypervisor and no loader exist in this tree.
+   - Whether the TSB index width and the walker ABI fit a real OS MMU
+     usage pattern (open at `port/DIAG_STATUS.md:8854-8857`).
+   - Whether SMP coherence and ordering hold on the board: the SoC has no
+     L2, the board is SMT1, and all coherence evidence is simulation-only.
+   - Physical electrical/timing behaviour, real DDR/PHY, external UART
+     console capture, reset-button/Vcc ramp and payload loading through
+     real media: all out of scope here.
+
+
+=== ROUND 60: P0b IRF half-cycle timing recovery (negedge one-hot pre-decode) + full-configuration combination matrix ===
+Two items: the P0b timing-motivated IRF optimization (review item 4) and
+the full-configuration COMBINATION regression (review item 2), which the
+round-58/59 profile sweep did not cover (every profile runs in ONE
+configuration).
+
+A. WHAT THE MEASUREMENT ACTUALLY SAID
+--------------------------------------
+1. The target 16-way board SoC build PASSES the 25 MHz strict signoff
+   gate, with a thin margin:
+       core_clk  25.893 MHz  (constraint 25.000 MHz)  -> +0.893 MHz
+       half-cycle slack +0.690 ns
+   It is NOT a failing gate.  The gap is margin, and the margin is thin:
+   the same target netlist reported 27.112 MHz on one P&R run and
+   25.893 MHz on another, and the R47 12-way baseline reached 36.067 MHz
+   on the same device, so the 16-way target sits ~28% below the baseline
+   frequency.
+2. The worst path is a HALF-CYCLE (negedge core_clk -> posedge core_clk)
+   path in the FPGA IRF memory model:
+       start  soc.u_cmp.sparc0.exu.irf.core.u_wr1_idx_neg.g_ff[3].u_ff
+       end    soc.u_cmp.sparc0.exu.irf.core.odds_w.0.12   (BRAM data input)
+       arrival 19.310 ns / required 20.000 ns
+       logic 1.848 ns (4 LUT levels), routing 17.197 ns
+   The hop-by-hop decomposition of that netlist is the part that matters:
+       route thr_rd_w_neg[3] (122,71)->(120,71)                  3.315 ns
+       LUT3 (I0 = the negedge-staged write enable, I1/I2 = index bits) 0.462 ns
+       route of that LUT3 output to the 8 per-slice combine LUTs  9.722 ns  <-- the problem
+       LUT4 slice combine/select                                    0.462 ns
+       route select -> mux                                          1.439 ns
+       two LUT3 mux levels                                          0.924 ns
+       route mux -> BRAM DI                                         2.721 ns
+   So the 9.72 ns hop is the FANOUT (8) of a SHARED PARTIAL-COMPARE
+   result into which Yosys folded the negedge-staged write enable - NOT
+   the 7-bit index net (3.315 ns).  "Register the index compare" would
+   therefore NOT have removed it from a half-cycle; it would only have
+   moved it to the other half.
+3. The next-worst slack bin already starts at 2.636 ns and holds many
+   endpoints, so fixing one slice/port exposes the next one: a change
+   that only repairs the reported path proves nothing on its own, which
+   is why this round also runs a MULTI-SEED sweep.
+
+B. THE CHANGE (RTL) - negedge one-hot pre-decode
+------------------------------------------------
+File: `port/fpga/mem/t1mem_irf_core_fpga.v`.
+The 32 save slices have unique register offsets (globals gk = 0..7,
+odds 8+gk, locals 16+gk, evens 24+gk), so the 5-bit register field of
+the staged write destination can be decoded into 32 one-hot bits per
+write port and REGISTERED at the negedge.  The save mux then selects on
+the registered hit bit instead of comparing a live 7-bit index, which
+takes the shared partial-compare fanout out of the half-cycle.
+
+   - new: `t1mem_irf_negff #(.WIDTH(32)) u_wr1_hit_neg` / `u_wr2_hit_neg`
+     (one-hot decode of `thr_rd_w[4:0]` / `thr_rd_w2[4:0]`).
+   - new per-slice select: `wr*_oh_q[<slice reg>] & wr*_en & <tid match>`.
+   - the tid half of the original compare is kept against the STAGED tid
+     flops (`thr_rd_w*_neg[6:5]`) versus the LIVE save target, and folds
+     to a generated constant under SPARC_1THREAD (IRF_NTHREADS == 1).
+   - the mux priority `wr2 > wr1 > active_window` is unchanged, and the
+     select still includes `wr*_en`, so a stale hit can never select.
+
+Semantics preserved exactly (each of these is a documented contract):
+   * the hit flops use the SAME enable as the staged-index flops
+     (`reset_l & wr*_stage_cond`), so hit and staged index can never
+     disagree, including in the reset-replay corner;
+   * `rst_tri_en` stays a LIVE gate at the commit edge - `wr*_en` is
+     unchanged byte-for-byte (`active_win_thr_rd_w_neg_wr_en &
+     (~rst_tri_en | ~rst_tri_en_neg)`), so a write staged at a negedge
+     where `rst_tri_en_neg` was 0 still lands even if `rst_tri_en`
+     asserts before the commit edge;
+   * `sehold` semantics, the active-window commit / load / restore order,
+     the kill_restore behaviour, the X-injection behaviour, the 576-bit
+     data path and the r0 exclusion (`wr*_stage_cond` already tests
+     `thr_rd_w[4:0] != 0`) are untouched;
+   * the staged index flops stay, because the active-window COMMIT address
+     still uses them.  Moving the commit address was a separate, riskier
+     option and is explicitly out of scope.
+
+Cost: +64 DFF, ~0 BSRAM (the backing memories are unchanged).
+
+C. THE TEST GAP THIS PATH HAD
+------------------------------
+`port/tb/t1mem/tb_t1mem_irf.v`'s `do_gswap` / `do_lswap` call `clr`
+before and after the P0 tick, and `clr` clears `ecl_irf_wen_w/w2`, so NO
+existing test ever staged a write at the save-edge negedge: the path
+being changed had ZERO coverage.  The bench now sets BOTH the swap
+controls and the write controls before the P0 tick (P0 captures the
+destination and stages the write at the negedge, P1 commits the write AND
+performs the save), and adds:
+   1. globals same-cycle, wr1 (write to the same tid/reg the swap saves)
+   2. globals same-cycle, wr2
+   3. the wr2-over-wr1 priority when both ports write the same
+      destination
+   4. cross-thread NEGATIVE: swap thread 2 while writing thread 0 to the
+      same register - the saved value must NOT take the written data
+      (this is what protects the tid path; the board image is SMT1 but the
+      golden is SMT4, so this case is the only guard for the tid compare)
+   5. different-register negative
+   6. locals / odds / evens same-cycle (the 16+RG / 8+RG / 24+RG bases)
+   7. kill_restore + same-cycle write
+   8. `rst_tri_en` on the save edge, both the high-throughout case and
+      the "asserted after the P0 tick" case (the latter is the case that
+      protects the live `rst_tri_en` gate)
+   9. an r0 write dropped on the save edge
+  10. a back-to-back same-thread swap + write on the conflict edge
+All new display lines use the `@<cycle> <TAG>` keyed convention so
+`port/fpga/mem/autodiff_cmp.py` can compare them.
+
+D. EVIDENCE
+------------
+1. Behavioural gates on the AFTER tree, all green:
+   - `make -C port sram-autodiff` PASS (the irf case compares the FPGA
+     model against the behavioural model AND the golden; the ten new
+     same-cycle-save cases of section C are part of the compare);
+   - `make -C port regress-unit` rc=0 / `make -C port regress-core` rc=0
+     (the round-58/59 part-1 sweep, includes sram-autodiff).
+2. Multi-seed timing sweep - PARTIAL evidence (the sweep is still in
+   progress at the time of writing; only seed pairs that have FINISHED
+   are listed, and no final claim is made until both sides complete the
+   same seed set):
+   seed | BEFORE core_clk              | AFTER core_clk
+   2    | 13.481 MHz  SIGNOFF FAIL     | 34.667 MHz  SIGNOFF PASS
+        |  (neg->pos IRF half-cycle,   |  (pos->pos FULL-cycle
+        |   arrival 37.090 ns,         |   arrival 28.846 ns,
+        |   routing 34.890 ns)         |   slack +11.154 ns;
+        |                              |   worst path is now the
+        |                              |   ALU bypass -> ITLB
+        |                              |   tte_data_ram full-cycle
+        |                              |   path, NOT the IRF)
+   BEFORE at seed 2 does NOT pass the gate: the IRF negedge->posedge
+   half-cycle is the critical path (start u_wr1_idx_neg.g_ff[4], end
+   locals_w.0.1), exactly the structure this round changed.
+   AFTER at seed 2 passes with +9.667 MHz margin, and the IRF half-cycle
+   no longer appears in the worst-path report at all.
+   IMPORTANT honest framing: the earlier single seed-2 measurement of
+   25.893 MHz (round 58/59) was on a different netlist generation (the
+   tree before the round-58 TSB change); on the SAME seed=2 the before
+   tree now measures 13.481 MHz - a placement-noise swing of almost
+   2x.  That swing is exactly why this round refuses any single-seed
+   frequency claim, and why the before/after comparison is only valid
+   per-seed on the same seed.
+   Remaining seeds 3..6 on both trees are in progress and their numbers
+   are appended below when they exist.
+
+
+E. FULL-CONFIGURATION COMBINATION MATRIX
+----------------------------------------
+The matrix script is `port/scripts/run_config_matrix.sh`; every cell
+gets its own build tree (BUILD_ID=cfgmatrix-<cell>) so cells never share
+a compiled environment, and lane parameters are the proven regression
+ones (mmu_xlate 28000c/1t, atomic_l2 40000c/1t, ifill_l2 20000c/1t,
+mem_evict 20000c/1t, ras_ceue 52000c/1t/+ras_inject, ras_4bank_clr
+100000c/1t/+ras_inject, mmu_shoot 60000c/8t in the CORES=2 cell only,
+smp_xcore 60000c/8t).
+
+Cells: base (1c/4t/fpu1), smt1 (1c/1t/fpu1), smt2 (1c/2t/fpu1),
+nofpu (1c/4t/fpu0), core2 (2c/4t/fpu1), vis2 (1c/4t/fpu1/VIS2_SUBSET=1),
+memlegacy (1c/4t/fpu1, AXI_DRAM=0).  MEM_IMPL=fpga is deliberately NOT a
+cell: it does not change the full-chip netlist (it selects the small-SoC
+memory model compared by soc-sim-memimpl), so such a cell would only
+duplicate base.
+
+What the FIRST full run already proved before the final re-run:
+1. It found TWO real configuration holes that had never been exercised:
+   a. The FPU=0 configuration did not ELABORATE the full-chip bench at
+      all: cmp_top_env.v referenced the shared FPU instance in the
+      FPU-input beat-pairing monitor, and iop.v omits that instance
+      under SPARC_NO_FPU.  Fixed in cmp_top_env.v (guard + counter
+      placement), verified: check_elab PASS, 139579 instances.  Commit
+      2df3841.
+   b. The SMT=1 configuration reported a false RED on every lane - a
+      real bench defect that is also an upstream output-hygiene defect
+      in the frozen RTL: in the SMT1 branch of the LSU
+      (design/sys/iop/sparc/lsu/rtl/lsu.v, g_b6) the T1..T3 store
+      buffer instances leave .lsu_stb_empty() OPEN (lsu.v:4220/4310/
+      4400), so lsu_stb_empty[3:1] is Z in that build and the
+      quiescence detector's `lsu_stb_empty === 4'b1111` can never be
+      true.  The core is genuinely idle (probe: dfq_vld_entry_exists=0,
+      lsu_dfq_vld=0, all four DFQ pointers equal, stb counts 0, every
+      other deep-idle bit 1); the diag itself PASSES.  The bench now
+      checks only the bits that exist in the configuration
+      (lsu_stb_empty[0] under SPARC_1THREAD); the Z is reported as an
+      upstream defect (tie lsu_stb_empty[3:1]=3'b111 in the SMT1 g_b0
+      branch), NOT fixed in the frozen RTL.  Commit fc68b93.  Verified
+      end-to-end: BUILD_ID=smt1fix mmu_xlate rc=0, CMP-DIAG PASS,
+      drained census "core=1111 ... deepq=1".
+2. One run-level correction: the first run's lane parameters were
+   matrix-side guesses - mmu_shoot in the 1-core cells with 1 thread is
+   a configuration error (the vehicle needs CORES=2/8 threads), and
+   ras_4bank_clr needed a bigger cycle budget on the AXI backend
+   (it hits a 52000-cycle cap mid-diag; memlegacy finishes at
+   ~32500000 ps).  Both fixed in the script (commits b0a2a8d, b1563fa);
+   neither is a design red.
+3. Lane coverage of the first run, in configuration dimensions the
+   default regression never exercises: the vis2 cell (VIS2_SUBSET=1
+   full-chip) ran the complete MMU/AXI/atomic/L2/ECC lane set plus
+   vis2-diag-target - ALL PASS; the memlegacy cell (AXI_DRAM=0) ran the
+   same set - ALL PASS except the mmu_shoot parameter error; the
+   base/smt2/core2 cells PASS every lane except the two corrected
+   parameter errors; core2 additionally PASSes smp_xcore 8-thread.
+
+The FINAL re-run (fixed env + fixed script + the MBIST RTL of round 61)
+is in progress at the time of writing; its verdict table is appended
+here when it completes, and this section is updated with it.  Until
+then the matrix claims are exactly the ones of this section, no more.
+
+
+F. HONEST LIMITS
+-----------------
+  - No frequency claim is made from a single P&R run.  The same target
+    netlist reported 27.112 MHz on one run and 25.893 MHz on another, so
+    the sweep uses several seeds on BOTH sides of the change with the
+    build conditions held fixed.
+  - The change creates a NEW posedge->negedge path (the 5-bit one-hot
+    decode feeding the hit flops).  That is a different half-cycle from
+    the one that was fixed; whether it becomes the next critical path is
+    exactly what the sweep measures, and it is reported whatever the
+    result is.
+  - The MBIST/BIST behaviour, the L2 geometry and the OS boot state are
+    unchanged by this round.
+  - The configuration matrix is a SIMULATION matrix.  It is not a board,
+    DDR, PHY, UART, payload-loader, Linux/hypervisor or full-RAS
+    validation, and it does not cover every point of the
+    (CORES, SMT, FPU, VIS2, MEM_IMPL, AXI_DRAM) cross-product.
+
+
+=== ROUND 61: MBIST high-bank (ways 12..15) VUAD coverage + 4-bank L2 data-path consistency + reduced-geometry L2 harness feasibility ===
+Three items from the D3 residual list: the high four ways were not covered
+by MBIST (write or compare), the L2 data/tag path consistency across the
+four banks had no direct evidence at all (only the CSR side had it), and
+the "scaled-down FPGA validation harness" needed a feasibility answer.
+
+A. MBIST HIGH-BANK VUAD COVERAGE
+---------------------------------
+1. Before this round: the MBIST VUAD march addresses one set per step
+   ({vd, index[9:0]}), its 26-bit compare covers the 12 legacy ways only,
+   there is no way-select field in the MBIST address path, and - since
+   round 59 made software/MBIST legacy writes no-clobber on purpose - the
+   high four ways could not even be WRITTEN by the BIST/diagnostic path.
+   The high ways therefore had zero MBIST coverage: no write path, no read
+   path, no compare.
+2. The change (target geometry only; baseline ties the new paths to 0 and
+   is bit-identical in behaviour - verified by elaborating the full sctag
+   in both geometries):
+   - `sctag_vuaddp_ctl.v`: new unconditional output `bist_vuad_wr_c4`,
+     flopped at the same edge as the existing C4 write strobes;
+   - `sctag_ua_dp.v` / `sctag_vd_dp.v`: new unconditional 10-bit read-back
+     `hi_rd_*_c2` from the sidecar C1 outputs (the same C2 data the
+     functional high-way path merges - NOT the 26-bit diagnostic word
+     whose high nibble is gated by the functional-diagnostic-only
+     `vuad_hi_bank_c2`);
+   - `sctag_vuad_dpm.v`: combinational C2 mux selected by
+     `arbctl_acc_ua_c2` (the same select the 26-bit path uses; follows
+     the MBIST vd bit) plus exactly six 10-bit pipeline flops C3..C8, so
+     the high-bank word arrives in the same 10-stage pipe alignment as
+     the legacy compare;
+   - `sctag_mbist.v`: the high-bank expected value is the march word
+     permuted into the sidecar layout {d[1], d[7:4], d[0], d[3:0]} and
+     `l2vuad_fail_p` becomes (legacy mismatch OR high-bank mismatch) -
+     no new CSR bit, no FSM change, no address-generator change;
+   - `sctag.v`: the sidecar write strobes are
+     `hi_bank_*_wr_c4 | (bistordiag_wr_*_c4 & bist_vuad_wr_c4)`, which
+     makes the two write paths mutually exclusive and incapable of
+     firing on functional traffic.
+3. Behavioural contract, stated precisely:
+   - a SOFTWARE diagnostic write to the legacy bank never touches the
+     high ways (the round-59 no-clobber semantics are preserved exactly);
+   - an MBIST march write deliberately overwrites the high ways with the
+     march test patterns (destructive march - that is what MBIST is);
+   - a high-bank mismatch sets the EXISTING VUAD fail flag (CSR A8
+     bit 9).
+4. Known diagnostic limitation (documented, deliberately not fixed): the
+   fail-capture registers describe the LOW bank only.  On a high-bank-only
+   failure `fail_data_reg` holds the matching legacy word, and
+   `fail_add_reg` has no bank field, so software cannot distinguish a
+   low-bank failure from a high-bank-only failure through the capture
+   registers.  A second high-bank capture register would cost ~10 flops
+   but is software-invisible anyway - the fail-capture registers have no
+   CSR read path in this RTL at all - so adding one changes nothing
+   observable and is rejected as dead logic.  Software CAN still see the
+   fail flag itself.
+5. Bench and evidence:
+   - NEW unit bench `port/tb/tb_sctag_mbist_vuad_hi.v` drives the REAL
+     `sctag_mbist` engine (target geometry) with modelled legacy +
+     high-bank VUAD arrays; the engine's control register is deposited
+     at the start of the VUAD array phase so only the real VUAD march
+     runs (the comparator, expected-value logic, read pipe, address and
+     pattern generator, and fail path are all real RTL).
+   - Lane target `mbist-vuad-hi-unit`.  Verified in the working tree:
+       MBIST VUAD HI: clean -> l2vuad_fail=0 l2data_fail=0 l2tag_fail=0 (OK)
+       MBIST VUAD HI: high-bank-only corruption -> l2vuad_fail=1 ... (OK)
+       MBIST VUAD HI: legacy-only corruption -> l2vuad_fail=1 ... (OK)
+       MBIST VUAD HI PASS: clean + high-bank mismatch detected + legacy mismatch detected
+     983101 cycles, bench run rc=0.
+   - Full `sctag` elaboration is clean in BOTH geometries (iverilog
+     -g2005, 92-file fileset, target header first on the include path
+     vs baseline header): target_rc=0, base_rc=0.
+   - The atomic apply used pre-image/post-image sha256 verification for
+     every file and was rehearsed in a scratch tree first (all-or-nothing,
+     idempotent, fails loudly on any tampered pre-image).
+   - Honest limits: the full-chip bench hard-ties ctu_sctag*_mbisten = 0,
+     so this is the modelled-array unit-vehicle evidence, not
+     integrated-sctag MBIST signoff and not board/ASIC MBIST signoff.
+     The captured fail address/data on a high-bank-only failure describe
+     the low bank (see 4).
+
+B. FOUR-BANK L2 DATA/TAG PATH CONSISTENCY
+------------------------------------------
+1. Before this round the only all-banks evidence was on the CSR side
+   (per-bank ESR reads, bank0/bank1 CSR-header equality); there was NO
+   test that stores into banks 1..3 and reads the data back, and the
+   eviction vehicles used set0/bank0 only.
+2. New diagnostic `port/diag/l2_bank4.s` (lane target `l2-bank4`), four
+   sub-tests in one image, each mismatching to `ta 0x01`:
+   - A: same tag+set, banks 0..3 (PA[7:6] = 0..3) with distinct values
+     0x1111.../0x2222.../0x3333.../0x4444... read back - if the banks
+     aliased into one array, the four stores would collide and at least
+     three of the four read-backs would fail;
+   - B: same bank+tag, four sets (PA[17]/PA[16] differ);
+   - C: cross-bank, same set, four different tags;
+   - D: 32 congruent fills per bank force the dirty eviction of all four
+     A lines, then DRAM read-back - the write-back path of each bank.
+     (13 fills on the 12-way triad pseudo-LRU measured write-backs=3;
+     32 fills produce all four, and 32 also rotates the 16-way
+     replacement past every way.)
+3. Verified on BOTH geometries with the SAME image (the address ->
+   bank/set/tag mapping is identical; only the WAY count differs):
+   - default 12-way full-chip env: rc=0, "CMP-DIAG PASS: l2_bank4.mem
+     write-backs=4", per-bank write-back lines carry the four distinct
+     patterns
+       SCB WB ch=0 pa=00f0000000 ... (data 1111...)
+       SCB WB ch=2 pa=00f0000040 ... (data 2222...)
+       SCB WB ch=1 pa=00f0000080 ... (data 3333...)
+       SCB WB ch=3 pa=00f00000c0 ... (data 4444...)
+       SCB SUMMARY write-backs=4 words-checked=4 data-mismatch=0
+       mem-mismatch=0 overflow=0;
+   - 16-way TARGET env (cmp_top_env_l2t16.vvp): same verdict, same
+     write-back census.  This is also the first real L2 DATA-PATH vehicle
+     exercised on the target geometry (round 56/59 evidence was
+     capacity/eviction and the VUAD sidecar, not the banked data path).
+4. Honest limits: single-thread single-core (no SMP/coherence traffic);
+   sub-test D is per-bank sequential pressure, not 4-bank SIMULTANEOUS
+   replacement pressure; B/C are verified through the L2 hit/read path
+   only; the legacy AXI_DRAM=0 backend cannot host sub-test D (the
+   congruent-fills footprint exceeds the legacy 4 MiB RAM window);
+   detection is structural (aliasing would fail at least three of the
+   four comparisons), not a forced-bug negative control.
+
+C. REDUCED-GEOMETRY L2 VALIDATION HARNESS - FEASIBILITY ANALYSIS
+------------------------------------------------------------------
+                                 sets x 64 B).  Nothing in this section
+                                 changes it.
+  FPGA validation configuration: 16-way semantics, reduced sets/capacity.
+                                 NOT BUILDABLE from the current tree
+                                 without new RTL work (see 4/5).
+  FPGA board configuration     : the existing light memory backend
+                                 (32x64B AXI line-RAM stub), unchanged.
+
+1. THE RESOURCE ARITHMETIC, CORRECTED
+--------------------------------------
+The earlier estimate "4 x 4 x 144 = 2304 DPX9B" was right in the total but
+wrong in the per-block unit: 144 DPX9B is the cost of ONE
+`scdata_subbank` (`port/build/sparc-smt4-fpu1/l2_16way/l2_synth/
+scdata_subbank.json`), and a BANK contains FOUR `scdata_subbank`
+instances (`design/sys/iop/scdata/rtl/scdata.v:301,339,377,415`), one per
+16 B slice of the 64 B line.  So, for 16 ways:
+
+  data   : 4 banks x 16 ways x 144 DPX9B = 2304 DPX9B
+  tag    : 4 banks x  8 subbanks x  4 DPX9B =  128 DPX9B
+  total                                                        2432 DPX9B
+
+(the tag figure: `bw_r_l2t_subbank` holds 2 ways x 28 b, i.e. 2 DPX9B
+deep-1-wide per 512 entries, and the target geometry has 8 subbanks per
+sctag - `design/sys/iop/sctag/rtl/sctag.v:2349` and the target `ifdef`
+blocks listed in `port/L2_GEOMETRY_PLAN.md`).
+
+The device has 340 BSRAM.  The board top already uses 123 of them
+(`soc_fpga.report.json`: BSRAM 123/340, LUT4 90,374/138,240, DFF
+33,210/138,240, RAM16SDP4 223/17,280).  A full 4-bank 16-way L2 needs
+2432 BSRAM = 7.2x the whole device, so "the full L2 on this board" was never
+possible - the number is not a new finding, it only fixes the unit.
+
+2. WHAT THE GEOMETRY SYSTEM ACTUALLY PARAMETERIZES
+----------------------------------------------------
+`port/l2_geometry.json` + `port/scripts/gen_l2_geometry.py` emit a set of
+macros, but the audit of every reference in `design/sys/iop/` and
+`port/fpga/` shows that ONLY the WAY-related macros are read by RTL:
+
+  read by RTL      : L2_WAYS (95 refs, 11 files), L2_WAY_HI (394 refs),
+                     L2_TAG_SUBBANKS (2 refs, width only),
+                     L2_FUSE_WREN_BITS (67 refs, width only),
+                     L2_LRU_GROUP_WAYS (32 refs), L2_LRU_GROUP_HI (130 refs),
+                     L2_MBIST_CTRL_HI (22 refs), L2_MBIST_WAY_LO (2 refs)
+  read by NO RTL   : L2_BANKS, L2_SETS, L2_WAY_IDX_W, L2_LINE_BYTES,
+                     L2_TAG_BITS, L2_DATA_BITS, L2_DATA_SLICES,
+                     L2D_WAYS_PER_CORE, L2_LRU_GROUPS, L2_SIZE_BYTES,
+                     L2_SIZE_MIB
+
+So the set count is NOT parameterized: the set index is 10 bits and the
+arrays are 1024 deep EVERYWHERE (`sctag_arbaddrdp.v:139-141` `addr[17:8]`,
+`sctag.v:68` `sctag_scdata_set_c2[9:0]`, `scdata_ctr_io.v:103-105`
+`dff_s_por0 #(10) ff_cache_set_c3`, `t1mem_l2d_core.v:348-349`
+`way0_decc[1023:0]`, `t1mem_l2t_core.v:794-795` `way0[1023:0]`,
+`bw_r_l2d.v:65,93` `input [9:0] set`, `bw_r_l2t.v:44-45` `input [9:0] index`,
+`sctag_vuad_ctl.v:48-51` + `:180-249` the 10-bit VUAD column/row decode,
+`sctag_mbist.v:66-72,504-512` the 10-bit MBIST index fields,
+`sctag_csr.v:119` `data_ecc_idx[9:0]`, and the new sidecar
+`sctag_vuad_hi.v:77-78` `hi_ua[0:1023]` / `hi_vd[0:1023]`).
+The BANK count is not parameterized either: the 4 banks are 4 explicit
+instances under `ifdef RTL_SCTAG0..3` / `RTL_SCDATA0..3` / `RTL_SCBUF0..3`
+(`design/sys/iop/rtl/iop.v:5031-6109`) plus the hard-wired 4-sctag port
+list of the crossbar (`design/sys/iop/rtl/ccx.v:29-57`).
+
+Consequence: a "reduced sets" preset is NOT a header change.  It is a
+parameterization project across roughly 20-24 files (the list above, plus
+the FPGA twins `port/fpga/mem/t1mem_l2d_core_fpga.v`,
+`t1mem_l2t_core_fpga.v`, `t1mem_rf32x108_core_fpga.v`, plus the harness),
+and the generator itself needs a fix: `gen_l2_geometry.py:47` requires
+`size_bytes == size_mib * 1 MiB`, which cannot express a 1-bank x 256-set
+x 16-way x 64 B = 256 KiB preset.
+
+3. THE REAL BLOCKER IS NOT BRAM - IT IS THE DIRECTORY CAM FABRIC
+------------------------------------------------------------------
+Measured per-bank cost of the UNMODIFIED target-geometry `sctag`
+(`port/build/sparc-smt4-fpu1/l2_16way/l2_synth/sctag.json`):
+
+  LUT cells 170,617 (of which LUT4 115,832, LUT3 37,892, LUT2 16,314,
+             ALU 543)
+  DFF        81,903
+  BSRAM       32
+  RAM16SDP4 1,442
+
+The dominant term is NOT the arrays: it is the EIGHT `bw_r_dcm` directory
+CAM instances per sctag (`sctag.v:5321,5615,5902,6189,6263,6554,6841,
+7129`), each ~13.8k LUT + 8.5k DFF in fabric (~110k LUT and ~68k DFF per
+bank), and that cost is INDEPENDENT of the set count and of the way count.
+The device has 138,240 LUT4 and 138,240 DFF; the board core already uses
+90,374 LUT4 and 33,210 DFF, so only ~48k LUT4 of headroom remain.  ONE
+unmodified `sctag` does not fit in that headroom.
+
+4. THE RESOURCE TABLE FOR THE CANDIDATE PRESETS (16 ways)
+------------------------------------------------------------
+  (banks,sets,ways) | data BSRAM | tag BSRAM | total | RAM16SDP4 | LUT | DFF | verdict
+  (4,1024,16)       |     2304   |    128    | 2432  |    5768   | 780k| 408k| 7.2x BSRAM, 5.6x LUT - impossible
+  (4, 128,16)       |     1152   |     64    | 1216  |    5768   | 780k| 408k| 3.6x BSRAM, 5.6x LUT - impossible
+  (4,  64,16)       |     1152   |     64    | 1216  |    5768   | 780k| 408k| width-bound floor (18 BSRAM wide) - impossible
+  (2, 128,16)       |      576   |     32    |  608  |    2884   | 390k| 204k| 1.8x BSRAM, 2.8x LUT - impossible
+  (1, 256,16)       |      288   |     16    |  304  |    1442   | 195k| 102k| BSRAM/DFF/RAM16SDP4 fit; LUT 141% - does NOT fit
+
+Note the floor: the data macro is 4 ways x 156 b = 624 b wide per
+`bw_r_l2d`, i.e. 18 BSRAMs wide even at 64 sets.  Reducing SETS below 512
+saves only the DEPTH factor (2 -> 1); only reducing WAYS reduces the
+width.  A 1-bank / <=512-set / 16-way L2 fits BRAM (304/340), DFF
+(102k/138k) and RAM16SDP4 (~1.4k/17k) but still not the device's LUT
+budget, even before the core is added.
+
+5. WHAT A HARNESS WOULD ACTUALLY NEED
+---------------------------------------
+  (a) the geometry parameterization of section 2 (sets and banks), i.e. the
+      ~20-24 file change;
+  (b) a NEW harness top: the board top `port/fpga/t1_soc_fpga_top.v` ->
+      `port/rtl/t1_soc_top.v` instantiates only `t1_cmp` + `t1_iob` (a PCX
+      responder STUB, `t1_soc_top.v:8-29,318-331`) + an AXI master.  There
+      is no `iop`, no `ccx`, no `sctag`/`scdata` in it, so appending an L2
+      instance is not possible - the L2-facing protocol slot is occupied by
+      the stub.  The interface to the L2 is T1 PCX/CPX plus the
+      `scdata`/`scbuf` fill-buffer seam and the DRAM/JBus request/ack
+      handshakes (`sctag.v` / `scdata.v` port lists), not AXI;
+  (c) a backing memory model for the bench (the full-chip bench has
+      `cmp_dram` + `dram_be_adapter` + `axi_sram_model`, but the bench's
+      `iop` instance is the 4-bank one - a 1-bank harness must tie off or
+      re-map three of them);
+  (d) a device with more LUT (the CAM fabric), or a blackboxed/reduced
+      directory CAM, which changes the architecture under test and is
+      therefore NOT a validation of the real L2.
+
+6. DECISION AND SCOPE BOUNDARY
+---------------------------------
+  * The "FPGA validation configuration" (16-way semantics, reduced sets) is
+    NOT opened as a work item in this round.  It is a P2-scale project
+    (parameterization + a new harness top + a larger device), and building
+    it with a reduced/blackboxed directory CAM would stop being a
+    validation of the real L2.
+  * What IS proven today for the 16-way target geometry:
+      - `l2-16way-l2-synth`: the target `scdata_subbank` (144 DPX9B) and the
+        full target `sctag` (32 DPX9B, 1,442 RAM16SDP4, 170,617 LUT cells,
+        81,903 DFF) synthesize (613.67 s);
+      - `l2-16way-diag`: the full-chip bench with the target geometry
+        (`cmp_top_env_l2t16.vvp`) runs the 17-alias eviction vehicle
+        (`write-backs=17 words-checked=17`, PASS);
+      - the high-way (ways 12..15) VUAD diagnostic closure (round 59) and
+        its MBIST coverage (round 61 part B);
+      - the per-bank L2 data-path consistency vehicle (round 61 part C).
+  * The three configurations are therefore distinguished EXPLICITLY:
+      ASIC full        - real 4 MiB L2, 2432 DPX9B, no FPGA claim;
+      FPGA validation  - NOT AVAILABLE (this analysis says why);
+      FPGA board       - the existing light backend, CPU + peripherals only.
+  * NO claim is made about an L2-inclusive FPGA timing signoff.  The
+    board-level target PnR (`l2-16way-soc-pnr` /
+    `l2-16way-soc-timing-signoff`) is signoff of the SAME board-top scope
+    as R45/R47 (the board top does not contain the L2), so its frequency
+    number says nothing about the 16-way L2.
+
+
+=== ROUND 62: VIS2 G2 closure + OS-style page-table workload & TSB corner characterization + system/AXI regression re-run ===
+Three items: the open VIS2 G2 gates (real L1/L2 CMP validation, FPU-enable
+legality, ECC rollback, BMASK->BSHUFFLE dependency, TSB+16-way joint),
+the achievable part of OS-boot gap item P0-4 (an OS-style page-table
+workload plus three T1 TSB/TLB corner cases), and the serial re-run of the
+system/AXI regressions after the round-58/59 contention timeouts.
+
+A. VIS2 G2 CLOSURE
+-------------------
+All diags are new files under port/diag/ (the pre-existing vis2_subset.s
+and vis2_illegal.s are untouched); lane targets vis2-g2-diag /
+vis2-g2-ecc-diag / vis2-g2-l2t16-diag.  The `T1_VIS2_SUBSET` switch stays
+exactly as it was: every G2 lane is explicit about running VIS2_SUBSET=1.
+
+1. G2-a real L1/L2 CMP validation - CLOSED.
+   New diag `vis2_g2_smoke.s`: 4-thread GSR/BSHUFFLE + EDGE/ARRAY/BMASK
+   through the full-chip `cmp_top_env` bench.  rc=0,
+   "DIAG PASS (4 thread(s)): seen=00001111".
+   Measured bench-compatibility note: the pre-existing `vis2_subset.s`
+   is NOT runnable in cmp_top_env - its operands sit in `.data` at VA
+   0xfff0_xxxxxx (the boot window), and the core's 32-bit truncated
+   address lands in the RAM window 0x00f0_xxxxxx, which the bench's
+   mem_clear zeroed, so `bshuf_data` reads zero and all four threads
+   fail (fail_code=0xf).  It was never a cmp-env baseline (only the
+   tb_diag bench).  `vis2_g2_smoke.s` is the same instruction content
+   in `.drambuf` plus `membar #Sync` - a bench/artifact difference, not
+   a VIS2 RTL failure.  Documented; vis2_subset.s is deliberately not
+   rewritten.
+2. G2-b FPU-enable / PEF legality - CLOSED with an architecture note.
+   New diag `vis2_g2_fpu.s`, rc=0, "DIAG PASS (1 thread(s))":
+   - EDGE8/ARRAY8/BMASK/rd %gsr/wr %gsr EXECUTE correctly under
+     PEF=1/FEF=1 (the int-class opcodes are decode-gated through the
+     fp-enable path - sparc_ifu_dec.v:719-726/766-775 puts visop_d in
+     fpdis_trap_d without a v2_int_d exclusion - and this is now the
+     documented, measured behaviour);
+   - PEF=0/FEF=1 and PEF=1/FEF=0 BOTH trap tt 0x20 (fp_disabled) with
+     destination and GSR unchanged (10 traps counted exactly);
+   - inside the trap handler the live PSTATE.PEF is 1 (matches the
+     ntrap_pstate* force at tlu_tdp.v:3316/3348/3380/3412).
+   Measured architecture note (reported, not fixed): after `done`,
+   PSTATE is restored from the saved TSTATE whose PSTATE.PEF is the
+   PRE-TRAP value (tlu_tdp.v:727-731 copies true_pstate0 without
+   forcing PEF), so software that wants PEF=1 back must re-establish it
+   itself.  FEF is not in TSTATE and stays cleared in the PEF=1/FEF=0
+   case.  If the T1 contract intended "trap return restores the forced
+   PEF", that is an architecture discrepancy - the RTL behaviour is
+   what it is, and this is what OS/firmware must handle.
+3. G2-c ECC rollback / precise exception / flush - PARTIAL, and the
+   measured gap is real.  New diag `vis2_g2_ecc.s`, which is RED BY
+   DESIGN (it encodes the architecturally required behaviour and the
+   RTL does not meet it), deliberately kept out of every regression
+   lane.  Software-driven injection works exactly as documented (LSU
+   ASI 0x43 ctl[31:30]=2'b11, vec=FRF, ecc_mask=0x01 ->
+   0xC1010001, stxa %l1, [%g0] 0x43), the FRF write of the VIS2
+   BSHUFFLE consumes the injection, and:
+   - tt 0x63 (corrected ECC error) fires EXACTLY ONCE
+     (pa=00f0000608 data=...0063);
+   - handler `retry` leaves the CORRECT result in %f6;
+   - BUT the trap PC is the NEXT instruction: BSHUFFLE is at ...0100,
+     the trapped tpc is ...0104 (pa=00f0000610);
+   - AND the destination FRF is ALREADY COMMITTED when the handler
+     runs (captured %f6 = 0011223344556677, the post-shuffle value,
+     at pa=00f0000618).
+   Root cause (measured, with the RTL citation): the FFU internal
+   reissue path (rollback_c3 -> issue_visop_e, sparc_ffu_ctl.v:1851-1859,
+   sparc_ffu_ctl_visctl.v:269-270) completes the reissued op BEFORE the
+   IFU/TLU delivers the tt 0x63 trap, so the precise-exception contract
+   for a VIS FP-class op on an FRF correctable error is NOT met: the
+   trap is imprecise (PC+4) and non-suppressing (the result commits).
+   The diag fails with fail_code=00000021 exactly as designed.  This is
+   a REAL RTL gap in the rollback/precise-exception path, reported with
+   evidence; the fix is an owner decision (it touches the FFU rollback
+   FSM) and is NOT applied in this round.
+   Honest limits: only the BSHUFFLE rs1 FRF-write injection path was
+   tested (the EXU IRF injection fallback was not needed); other VIS
+   ops were not injected.
+4. G2-d BMASK->BSHUFFLE dependency + cross-thread isolation - CLOSED.
+   New diag `vis2_g2_dep.s`, rc=0, "DIAG PASS (2 thread(s)):
+   seen=00000011": adjacent BMASK->BSHUFFLE, not-annulled and annulled
+   delay-slot BSHUFFLE, 2-thread different-mask rendezvous, and a
+   second rendezvous with swapped masks (thread-id selection).  Cross-
+   thread GSR.MASK isolation holds; the annulled case leaves the
+   destination unchanged while GSR.MASK updates.
+   Honest limit: 2 threads were used for the cross-thread rounds, not 4.
+5. G2-e TSB walker + 16-way L2 + VIS2 joint - BLOCKED, harness does not
+   exist (and this is now the recorded, evidence-backed answer):
+   - design/sys/iop/sparc/rtl/sparc.v:28 `parameter integer TSB_HW_EN
+     = 0` and the walker generate sits at sparc.v:3538;
+   - TSB_HW_EN is only propagated through the SMALL-SOC wrappers
+     (port/rtl/t1_cmp.v:12,77, t1_soc_top.v:42,200,267,310,363,
+     port/tb/tb_soc_top.v:17,78) and only set by port/Makefile:1919-1921/
+     1945-1946/1972-1973 for soc-tsb-core/smp/hw;
+   - design/sys/iop/rtl/iop.v instantiates `sparc sparc0` with
+     /*AUTOINST*/ and no .TSB_HW_EN parameter binding, and iop.v has NO
+     tsb_* ports at all (grep count = 0);
+   - the 16-way full-chip target uses the same iop/cmp_top_env, so no
+     harness enables TSB walker + 16-way L2 + VIS2 together.  Building
+     one needs an iop-level parameter/port wiring change in the frozen
+     design tree - an owner decision, not a lane change.
+   What WAS run (the closest approximation, lane vis2-g2-l2t16-diag):
+   VIS2_SUBSET=1 on the 16-way target full-chip netlist - smoke 4t PASS
+   and dep 2t PASS.  This is 16-way+VIS2 WITHOUT the TSB walker, and is
+   labeled exactly that way.
+
+B. OS-STYLE PAGE-TABLE WORKLOAD + TSB CORNERS (NOT an OS boot)
+-----------------------------------------------------------------
+Everything in this section is synthetic diagnostics in the full-chip
+bench.  There is no OS image, no loader, no kernel, no Linux, no
+hypervisor, no board claim - this section does not change the round-59b
+gap map, it fills the MEASUREMENT holes of item P0-4.
+
+1. W1 software TSB walk workload - new diag `ospg_oswalk.s`, rc=0,
+   "DIAG PASS (1 thread(s))".  The full-chip bench runs with
+   TSB_HW_EN=0, so the walk is what a T1 OS does: a tt 0x68 DMMU-miss
+   handler that reads the TSB in the documented software-TTE format,
+   fills the DTLB through the data-in ASI and retries.  Physical
+   layout: 8K TSB at 0x00f0000000, 64K TSB at 0x00f0002000, 4M TSB at
+   0x00f0004000, pgsz descriptor ps0=8K/ps1=64K then ps0=4M.  Measured
+   from the run's own counters (not hand-written expectations):
+       phase                              accesses traps hits  hit/fallback
+       1 sequential over one 8K page          8      1     7    7.0
+       2 interleaved A/B/C/D + 64K +0x2000   20      4    16    4.0
+       3 repeated re-access loop             20      0    20    no fallback
+       4 4M page (re-programmed ps0)          5      1     4    4.0
+       total                                 53      6    47    7.83
+   Handler fills = 6 (= traps), no-TTE fallbacks = 0.  Trap cost:
+   mean 1534.7 %tick units/miss (raw %tick, not calibrated to core
+   cycles).  Every mapped VA returned its own distinct physical
+   pattern - a wrong index or a wrong tag would have been a visible
+   data error.
+2. W2 TSB index width characterization - new diag `ospg_tsb_idxw.s`,
+   rc=0, DIAG PASS.  Measured: the software walk honours the documented
+   (9+N)-bit descriptor mask and distinguishes entries at index 0/511/
+   512/513 correctly; a 9-bit indexer (the hardware walker's
+   TSB_IDX_W=9) aliases 512->0 and 513->1, BUT the TTE tag comparison
+   catches every alias as a miss/fallback - never wrong physical data.
+   The measured constraint: the hardware walker
+   (port/rtl/t1_tsb_tlu_bridge.v:85) has `desc_supported = (9+size <= 9)
+   && pgsz_ok`, so size=1 (1024 entries) is unsupported and falls back -
+   an OS using the hardware-walk assist MUST keep tsb_size=0 (512
+   entries).  The two walk paths are therefore NOT the same width, and
+   that difference is now measured, not assumed.
+3. W3 illegal page sizes through the TSB walk - new diag
+   `ospg_pgszill.s`, rc=0, DIAG PASS.  Both a 512 KiB TTE (pgsz code 2)
+   and a 32 MiB TTE (pgsz code 4) sourced from the TSB are
+   architecturally rejected when the fill is attempted: the measured
+   trap is tt 0x30 (data_access_exception, consistent with
+   lsu_excpctl.v:887-903 and the existing mmu_pgszill direct-fill
+   coverage), NOT tt 0x10 illegal-instruction as the corner-case list
+   hypothesized.  Repeat accesses still miss - there is no silent
+   treatment as 8 KiB.  Totals: tt30=2, tt10=0.
+4. W4 all-locked DTLB fill behaviour - new diag `ospg_lockall.s`,
+   rc=0, DIAG PASS as a MEASUREMENT, and the measurement contradicts
+   the documented rule for the software path:
+   - with all 64 DTLB entries valid+locked, a miss on a mapped VA takes
+     the trap, the handler's software data-in fill SUCCEEDS, and the
+     data is correct on retry;
+   - the fill OVERWRITES SLOT 63 (the replacement policy's `used`
+     fallback slot): the old entry-63 locked mapping is gone afterwards
+     (re-access falls back to the handler, outcome code 2);
+   - entry 30 (a control locked entry) survives intact.
+   CONCLUSION: in the full-chip bench the software-walk D-TLB data-in
+   fill does NOT reject an all-locked TLB; it overwrites a locked entry
+   and loses its lock.  The documented all-locked rejection belongs to
+   the hardware-walker `hw_fill` sideband only (proven separately by
+   the unit bench tb_tsb_tlb_fill.v test 9 "all entries locked: reject
+   hardware fill", PASS).  This is a real full-chip-path vs
+   hardware-walker-path inconsistency - reported with evidence, NOT
+   fixed in this round (the fix is an owner decision: either accept
+   the lock-loss as architectural for the software path, or gate
+   data-in fills on the all-locked condition in the RTL).
+5. W5 existing-lane cross-check: soc-tsb-core PASS (30911 cycles),
+   soc-tsb-hw PASS (7412 cycles, hw-walk counters dumps consistent),
+   soc-tsb-smp PASS (52640 cycles); unit benches tsb-walker-unit /
+   tsb-tlu-bridge-unit / tsb-tlb-fill-unit / tsb-tlu-unit-unit all PASS.
+   Lane target `regress-ospg` now carries all of it.
+
+C. SYSTEM/AXI REGRESSION RE-RUN
+--------------------------------
+1. regress-system in the round-58/59 sweep was red by TIMEOUT under
+   machine contention (smp_casx starved at the 2400 s shell timeout,
+   no error line, no max-cycle termination - see round 59 section C).
+   The serial re-run verdict is appended here when it completes, with
+   per-lane rc.
+2. regress-axi and regress-axi-stress are run serially after it (they
+   rebuild the shared environment image), and their verdicts are
+   appended in the same way.  No lane status is claimed before the
+   evidence exists.
+
+D. HONEST LIMITS OF THIS ROUND
+--------------------------------
+  - None of the OS section is an OS boot; the TSB/MMU numbers are
+    synthetic single-thread measurements in the full-chip bench.
+  - The VIS2 G2-c ECC rollback gap is a REAL, measured RTL defect-class
+    finding (imprecise trap PC + non-suppressed commit for the VIS
+    FRF-write CE rollback), not a bench artifact: the injection path is
+    software-reachable and the trap/rollback order is an RTL property.
+    It is reported, not fixed.
+  - The ospg_lockall lock-loss is likewise a real RTL behaviour of the
+    software data-in fill path; reported, not fixed.
+  - The vis2 cell of the configuration matrix uses the tb_diag bench
+    (vis2-diag-target) for the legacy vis2_subset/vis2_illegal vehicles
+    and the full-chip bench for the new G2 vehicles; vis2_subset.s
+    itself remains tb_diag-only.
+  - Everything VIS2 remains behind the T1_VIS2_SUBSET switch; the
+    switch is load-bearing and stays.
+DOC
+echo "written"; grep -c "" /tmp/opencode/round62_full.md

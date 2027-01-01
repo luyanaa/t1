@@ -1500,10 +1500,19 @@ M. Post-P0/P1 enhancement phase (round 49 start):
          DPX9B (baseline 108) in 21.31 s, full `sctag` 256,421 cells /
          32 DPX9B / 1,314 RAM16SDP4 in 698.72 s.  Target seed-pinned
          board PnR evidence is in `port/DIAG_STATUS.md` round 56.
-         Still open: target high-way VUAD/MBIST diagnostic readback
-         (`diag_rd_*` still 12 columns), L2-inclusive timing harness,
-         and board candidate decision keeping R45 candidate / R47
-         functional baselines unchanged.
+         Closed since then: target high-way VUAD diagnostic readback is
+         CLOSED (round 59, high-bank diag space + no-clobber contract)
+         and its MBIST coverage is CLOSED (round 61 A: march write +
+         parallel 10-bit compare, `mbist-vuad-hi-unit` PASS - known
+         documented limitation: fail-capture registers describe the low
+         bank only and have no CSR read path).  L2 data/tag path
+         consistency across all four banks is CLOSED (round 61 B,
+         `l2-bank4` PASS on both geometries).  Still open: L2-inclusive
+         timing harness (the round-61 C feasibility analysis says the
+         reduced-geometry harness is NOT economically buildable - see
+         port/DIAG_STATUS.md round 61 C), and the board candidate
+         decision keeping R45 candidate / R47 functional baselines
+         unchanged.
    - VIS 2.0 subset independent lane (G) started:
        * [x] G0 standalone integer helper `port/rtl/t1_vis2_int.v`:
          EDGE8/16/32 (+N/L/LN) masks/CC, ARRAY8/16/32, BMASK
@@ -1544,8 +1553,34 @@ M. Post-P0/P1 enhancement phase (round 49 start):
            000000000000000f` + illegal tt=0x10 trap); target SMT1
            compile + legal diag PASS
            (`/tmp/opencode/G1b_vis2_smt1_*.log`).
-       * [ ] G2 full-core VIS2 subset diagnostics and removal of the
-         subset build flag once validated.
+       * [x] G2 full-core VIS2 subset diagnostics - CLOSED round 62 A
+         with measured findings; the subset build flag `T1_VIS2_SUBSET`
+         STAYS deliberately (it is load-bearing and the removal clause
+         is withdrawn):
+         G2-a real L1/L2 CMP validation PASS (`vis2_g2_smoke.s`,
+         4-thread, cmp_top_env); G2-b PEF/FEF legality PASS
+         (`vis2_g2_fpu.s` - int-class opcodes are fp-enable-gated as
+         designed, both PEF=0 and FEF=0 trap tt 0x20 with unchanged
+         dest/GSR; measured architecture note: post-done PSTATE.PEF
+         restores the PRE-TRAP value from TSTATE, tlu_tdp.v:727-731);
+         G2-d BMASK->BSHUFFLE tight dependency + 2-thread cross-thread
+         isolation PASS (`vis2_g2_dep.s`); G2-e joint TSB walker +
+         16-way L2 + VIS2 BLOCKED - no harness exists and cannot exist
+         without an owner-level iop.v change (TSB_HW_EN never reaches
+         the full-chip iop; iop.v has no tsb_* ports); the 16-way+VIS2
+         half alone PASSes (`vis2-g2-l2t16-diag`).
+         OPEN measured RTL gaps, reported with evidence, NOT fixed
+         (owner decisions): G2-c VIS FRF-write CE rollback is imprecise
+         AND non-suppressing - tt 0x63 fires exactly once and retry
+         yields the correct value, but the trap PC is the next
+         instruction and the destination FRF is already committed when
+         the handler runs (the FFU internal reissue path completes the
+         reissued op before the trap is delivered; red-by-design
+         vehicle `vis2_g2_ecc.s`, kept out of regressions).
+         Also measured: the pre-existing vis2_subset.s is not
+         cmp_top_env-compatible (boot-window operands land in the
+         zeroed RAM window through the truncated 32-bit address) - it
+         remains a tb_diag-only vehicle, documented round 62.
    - P0 simulation main-memory store fix (round 57, review item 1):
        * [x] `port/env/axi_sram_model.v` rewritten from a 1024-set x
          8-way set-associative hash to a chained hash over the FULL
@@ -1586,8 +1621,24 @@ M. Post-P0/P1 enhancement phase (round 49 start):
          after run prints the full PA per write-back ("WB ch=0 idx=0
          reg=0 pa=00f0000000"); `make -C port regress-axi-stress` rc=0
          (backpressure, retry recovery and the fatal-wedge case).
-    - [ ] P0b IRF half-cycle timing margin recovery (review item 4).
-      Facts measured on the on-disk reports, NOT assumptions:
+    - [x] P0b IRF half-cycle timing margin recovery (review item 4) -
+      IMPLEMENTED round 60 as the negedge one-hot pre-decode in
+      port/fpga/mem/t1mem_irf_core_fpga.v (commit a23867f), with the
+      same-cycle-save coverage that the path never had (tb_t1mem_irf
+      cases 1-10).  Behavioural gates green: sram-autodiff in
+      regress-unit rc=0, regress-core rc=0.  Multi-seed timing sweep:
+      per-seed before/after at seed 2 - BEFORE 13.481 MHz SIGNOFF FAIL
+      (negedge->posedge IRF half-cycle critical path, arrival 37.090 ns,
+      routing-dominated), AFTER 34.667 MHz SIGNOFF PASS (+9.667 MHz
+      margin; the worst path moved to the ALU-bypass->ITLB
+      tte_data_ram FULL-cycle path and the IRF half-cycle no longer
+      appears in the worst-path report).  The sweep across seeds 3-6 on
+      both trees is finishing; the before/after pair on the same seed
+      is the only valid comparison, and a single-seed number is
+      explicitly not a frequency claim (seed-2 alone swung 13.5 -> 25.9
+      MHz across netlist generations).  Full evidence in
+      port/DIAG_STATUS.md round 60.  Original facts measured on the
+      on-disk reports, kept below for the record:
        * The target 16-way SoC build PASSES the 25 MHz gate:
          `port/build/sparc-smt4-fpu1/l2_16way/soc_fpga/soc_fpga.report.json`
          gives core_clk 25.893 MHz against the 25.000 MHz constraint
@@ -1678,3 +1729,48 @@ M. Post-P0/P1 enhancement phase (round 49 start):
    - [ ] A I$ 4->8 way, B DTLB 64->128 entry, E L2 4->8 bank remain
      queued per roadmap (B prerequisite replacement semantics closed in
      P1-1; A/E still wait on FPGA baseline/AXI backend stability).
+
+   - Full-configuration combination regression (review item 2) -
+     IMPLEMENTED round 60 C / round 62:
+       * [x] `port/scripts/run_config_matrix.sh` + lane targets: 7 build
+         configurations x the full MMU/AXI/atomic/L2/ECC lane set, each
+         cell in its own build tree (BUILD_ID=cfgmatrix-<cell>), lane
+         parameters are the proven regression ones.  MEM_IMPL=fpga is
+         deliberately not a cell (it does not change the full-chip
+         netlist).
+       * [x] Matrix-found configuration holes, now CLOSED:
+         FPU=0 full-chip env did not elaborate (commit 2df3841);
+         SMT=1 false RED from the undriven lsu_stb_empty[3:1] Z in the
+         SMT1 LSU branch - bench made configuration-correct (commit
+         fc68b93), upstream RTL tie-off reported not fixed.  With the
+         fix the smt1 lanes pass end-to-end (mmu_xlate rc=0, drained
+         census core=1111 deepq=1).
+       * [x] Lane-parameter corrections (mmu_shoot is CORES=2/8-thread
+         only; ras_4bank_clr needs 100000 cycles on the AXI backend)
+         commits b0a2a8d/b1563fa - run-level, not design reds.
+       * [ ] The final authoritative full-matrix re-run on the settled
+         tree is in progress at the time of writing; its verdict table
+         lands in port/DIAG_STATUS.md round 60 C when it completes.
+   - OS-boot gap item P0-4 synthetic workload half (review item 5) -
+     IMPLEMENTED round 62 B (NOT an OS boot; no OS image/loader/kernel
+     exists or is claimed):
+       * [x] `ospg_oswalk` software TSB walk over 8K/64K/4M pages:
+         53 accesses, 6 DMMU-miss traps, 47 TLB hits, hit/fallback
+         7.83, every mapped VA returns its own pattern.
+       * [x] `ospg_tsb_idxw`: software walk honours the (9+N)-bit
+         descriptor; the HARDWARE walker is fixed at TSB_IDX_W=9 and
+         falls back for size>0 - an OS using hw-walk assist must keep
+         tsb_size=0.  Aliasing caught by TTE tag compare, never wrong
+         data.
+       * [x] `ospg_pgszill`: 512 KiB/32 MiB through the TSB walk reject
+         with tt 0x30 (data_access_exception), not tt 0x10.
+       * [x] `ospg_lockall` MEASUREMENT finding, reported not fixed
+         (owner decision): the software data-in fill does NOT reject
+         an all-locked DTLB - it overwrites slot 63 and loses its
+         lock; the documented all-locked rejection is hardware-walker
+         hw_fill sideband only.
+       * [x] lane targets `ospg-diag` / `ospg-unit` / `regress-ospg`;
+         soc-tsb-core/hw/smp and the unit benches cross-checked PASS.
+       * [ ] The OS-boot gap-map P0 items that require real platform
+         work remain open exactly as round 59b states: payload loader,
+         DDR/PHY, physical board, Linux/hypervisor - none claimed.
