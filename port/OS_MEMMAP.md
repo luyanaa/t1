@@ -54,9 +54,15 @@ PA range                        size      content
                                            alignment inside this window
 0xfff0_0000_0000 - 0xfff0_3fffff   4 MiB   RED boot window (reset/vectors,
                                            firmware entry, early handoff)
-0xfff0_0200_0000 page                      platform MMIO (bench-answered):
+0x0000_00ff_f002_1000 page                platform MMIO (bench-answered):
                                            console data/status, platform
-                                           reset, tick calibration data
+                                           reset, tick calibration data.
+                                           NOTE: 0xfff0020000 itself is the
+                                           full-chip bench DIAG status sink
+                                           (boot_store_record) - the OS
+                                           device page MUST NOT overlap it,
+                                           hence base 0xfff0021000 matching
+                                           the small-SoC UART page layout
 ```
 
 Rationale and honesty notes:
