@@ -9981,5 +9981,134 @@ D. HONEST LIMITS OF THIS ROUND
     itself remains tb_diag-only.
   - Everything VIS2 remains behind the T1_VIS2_SUBSET switch; the
     switch is load-bearing and stays.
-DOC
-echo "written"; grep -c "" /tmp/opencode/round62_full.md
+
+=== ROUND 62 AMENDMENT (user review): reclassifications, fail-closed gates, regression closure ===
+User review of the round-60/62 state against the UltraSPARC T1
+Supplement (D2.1, 2007) corrected two defect classifications and found
+fail-open holes in two gates.  All corrections are in commit a7ef990
+(and its follow-ups); validation evidence is cited per item.
+
+A. RECLASSIFICATIONS - the RTL was correct, the tests were wrong
+-----------------------------------------------------------------
+1. VIS2 G2-c FRF CE trap: NOT an RTL defect.  Supplement ch.12 p.118
+   distinguishes FP store from other FP operations for FRF correctable
+   ECC errors: a store may trap before completion, other FP ops raise
+   the CE trap AFTER completion - a DISRUPTING trap, not a precise
+   exception.  The measured shape (exactly one tt 0x63, tpc = victim+4,
+   destination FRF already committed at handler entry, correct result
+   after retry) is the documented original behavior.  The round-60
+   reading of sections A3/D above ("REAL RTL gap in the rollback/
+   precise-exception path") is hereby REVERSED: the defect was in the
+   test expectation.  vis2_g2_ecc.s now encodes the spec-conformant
+   contract (a wild or victim-precise PC still fails; an uncommitted/
+   sentinel FRF still fails) and is GREEN end-to-end: cmp-diag rc=0,
+   CMP-DIAG PASS.  The lane is part of vis2-g2-diag.  FFU rollback FSM
+   is deliberately untouched.  Open follow-ups (not defects): UE
+   injection, FP-store-before-completion behavior, persistent-ECC
+   repeat injection.
+2. ospg_lockall slot-63 overwrite: NOT an RTL defect.  Supplement
+   Table 13-2 p.183 REQUIRES software performing automatic replacement
+   to keep at least one entry unlocked; overwriting the last TLB entry
+   with all entries locked is the documented architectural behavior of
+   the software data-in ASI path (including the recorded used-bit corner
+   case where entry 63 can be overwritten even with other entries
+   unlocked).  The hardware walker's lock-aware hw_fill rejection is a
+   deliberate safer policy of the NEW extension; the semantic
+   difference between the legacy software path and the new hardware
+   path is intended and both are preserved.  TLB RTL untouched.
+   Sections B4/D above are corrected accordingly (the behavior is
+   confirmed real and measured exactly as documented there - only the
+   defect classification was wrong).
+
+B. GATE HARDENING (fail-open holes closed, negative-test validated)
+--------------------------------------------------------------------
+1. run_config_matrix.sh fake-PASS (review P0): the matrix counted only
+   '|FAIL' lines, so killed workers or never-started lanes were
+   invisible - the review's mock worker-launch failure printed "1
+   cells, 0 failing lanes" rc=0.  Now: workers always return 0 on
+   completion (lane verdicts are data, xargs rc is meaningful only for
+   worker abnormality); verdicts classify PASS/FAIL/TIMEOUT/
+   INFRA_ERROR/NOT_RUN by line-start-anchored log inspection (make
+   echoes recipe text containing the FAIL strings - naive substring
+   matching is wrong); the summary requires exact-one-terminal-record
+   per scheduled lane and xargs rc=0 plus zero non-PASS records.
+   Validated: positive mock rc=0/7 PASS; launch-failure mock red;
+   killed-worker mock -> 7xNOT_RUN + xargs rc=143 + nonzero verdict;
+   classifier verified against real artifacts (original timeout kill ->
+   TIMEOUT, watchdog poll-forever -> FAIL).
+2. soc_timing_signoff.py fail-open hardening v1+v2 (review P1 x2):
+   (a) finite-float on every consumed number - Infinity/NaN in fmax,
+   critical-path delays, hold slacks or --require-clk is a named FAIL;
+   (b) missing constraint/achieved/delay fields FAIL (no silent 0.0);
+   (c) negative critical-path slack FAILS even when fmax fields pass -
+   the contradiction is named;
+   (d) empty hold section or hold missing a required clock fails
+   closed;
+   (e) ALL critical-path entries are validated BEFORE worst-path
+   selection (round-62 v2: a NaN/missing delay in a non-worst path is
+   still invalid evidence);
+   (f) missing critical_paths section entirely is a FAIL (a timing
+   report without path evidence cannot be signed off);
+   (g) cross-clock critical paths are UNSIGNABLE evidence: the gowin
+   report carries no clock-relationship data (synchronous/generated/
+   asynchronous domains indistinguishable), and min(period) is not a
+   valid capture window - strict mode FAILs, standard mode names the
+   warning.  Output and JSON carry the explicit "setup/Fmax only, NOT
+   a complete STA signoff" scope classification.  Validated against the
+   real passing seed-2 report (PASS preserved) plus 10 negative
+   fixtures (inf fmax, negative slack contradiction, missing achieved,
+   empty/partial hold, NaN in non-worst path, missing delay field, no
+   critical_paths, require-clk NaN, cross-clock strict/non-strict) -
+   each fails with a named reason.
+3. axi_sram_model.v write contract (review P1): the model is a
+   full-line write-back memory and now ENFORCES it - AWLEN!=3,
+   AWSIZE!=4, AWBURST!=INCR, partial WSTRB, misplaced WLAST and
+   64B-unaligned AWADDR all die with a named $fatal, closing the
+   silent zero-fill data-loss path.  Validated: the new negative bench
+   tb_axi_mem_partial_neg.v (+viol=wstrb/awlen/awsize/awburst/wlast/
+   align) dies with the exact contract message for every class;
+   axi-mem-store-unit rc=0; full-chip cmp-diag mem_evict rc=0 - no
+   existing traffic trips the contract.  Capacity limit (32768 lines
+   x 64B = 2 MiB/instance) and the OS-stage sparse-page replacement
+   are documented in the model header and TODO.
+
+C. ras_4bank_clr AXI-BACKEND ROOT CAUSE AND CORRECTION
+-------------------------------------------------------
+The lane's AXI-backend failures were NEVER a design red and, after the
+timeout fix, not a shell artifact either: the diagnosis chain is
+  1. the round-14/15 probe evidence (+tt78_probe) already proved dual
+     trap delivery is a fast-memory artifact: the async ERR_RET leg
+     exists only if fill-decode C3 wins the race against the demand
+     load's fill-buffer hit, which CLEARS fb_uerr (sctag_fbctl.v); at
+     realistic AXI latency the architectural delivery is exactly-once
+     tt 0x32 only.  ras_ceue.s was amended for this in round 14/15;
+     ras_4bank_clr.s was missed.
+  2. the first correction kept the legacy 0x2000-iteration poll budget;
+     at AXI latency each uncached poll iteration costs ~295 core cycles,
+     so draining it needs ~2.4M cycles against the 100k max-cycle budget
+     - the sim was not hung, it was polling at DRAM latency.  The
+     budget is now the ras_ceue reference 0x40 with the early-exit on
+     dual delivery intact, so the legacy backend still observes and
+     verifies BOTH traps when they race in.
+  3. backend-difference coverage is preserved by construction: the
+     memlegacy matrix cell exercises the dual-delivery shape (ue78=1)
+     and the six AXI cells exercise the single-delivery shape (ue78=0),
+     both against the same exact checks: ue32 exactly once
+     (architectural), ue78 at most once, and a post-poll settle window
+     catching any third trap.  Settle-window margin analysis: the
+     window is 32 iterations x ~295 cycles/iteration at AXI latency
+     (~9400 cycles, ~28x the measured single-trap latency of ~340
+     cycles after counter visibility) - and no mechanism exists for a
+     late third trap because the first handler deasserts nceen.
+Validated end-to-end on the AXI backend (base cell): cmp-diag rc=0,
+exactly one tt 0x32, ue78=0, all exact checks green.  The final
+7-cell matrix verdict (next section) re-verifies all shapes.
+
+D. REGRESSION CLOSURE (review P1)
+----------------------------------
+  - tb_axi_mem_partial_neg.v is in regress-unit as axi-mem-contract-neg
+    (all six violation classes must die with their named fatal).
+  - vis2-g2-ecc-diag is now a dependency of vis2-g2-diag (and builds
+    its own image); the Makefile no longer describes it as RED.
+  - Matrix verdict table, regression chain verdicts and the final P0b
+    seed table are appended when the in-flight runs settle.

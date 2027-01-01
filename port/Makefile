@@ -382,6 +382,33 @@ $(BUILD)/tb_axi_mem_store.vvp: $(ROOT)/port/tb/tb_axi_mem_store.v \
 	cd $(ROOT) && $(IVERILOG) -g2005 \
 		-o $@ port/tb/tb_axi_mem_store.v port/env/axi_sram_model.v
 
+$(BUILD)/tb_axi_mem_partial_neg.vvp: $(ROOT)/port/tb/tb_axi_mem_partial_neg.v \
+		$(ROOT)/port/env/axi_sram_model.v
+	@mkdir -p $(BUILD)
+	cd $(ROOT) && $(IVERILOG) -g2005 \
+		-o $@ port/tb/tb_axi_mem_partial_neg.v port/env/axi_sram_model.v
+
+# round-62: the full-line write contract must kill every violation class
+# with its named fatal - AWLEN/AWSIZE/AWBURST/WSTRB/WLAST/alignment.
+axi-mem-contract-neg: $(BUILD)/tb_axi_mem_partial_neg.vvp
+	@echo "== axi-mem write-contract negative matrix =="
+	@for v in wstrb awlen awsize awburst wlast align; do \
+		cd $(ROOT) && $(VVP) $(BUILD)/tb_axi_mem_partial_neg.vvp +viol=$$v \
+			> $(BUILD)/axi_mem_neg_$$v.log 2>&1; \
+		rc=$$?; \
+		if [ $$rc -eq 0 ]; then \
+			cat $(BUILD)/axi_mem_neg_$$v.log; \
+			echo "axi-mem-contract-neg FAIL: $$v accepted silently"; exit 1; \
+		fi; \
+		grep -q "write contract violation" $(BUILD)/axi_mem_neg_$$v.log || \
+			{ cat $(BUILD)/axi_mem_neg_$$v.log; \
+			  echo "axi-mem-contract-neg FAIL: no contract message for $$v"; exit 1; }; \
+		if grep -q "TB-NEG-UNENFORCED" $(BUILD)/axi_mem_neg_$$v.log; then \
+			echo "axi-mem-contract-neg FAIL: $$v reached the unenforced end"; exit 1; \
+		fi; \
+	done
+	@echo "AXI-MEM-CONTRACT-NEG PASS (wstrb+awlen+awsize+awburst+wlast+align all fatal)"
+
 axi-mem-store-unit: $(BUILD)/tb_axi_mem_store.vvp
 	cd $(ROOT) && $(VVP) $(BUILD)/tb_axi_mem_store.vvp > $(BUILD)/axi_mem_store_unit.log 2>&1 || \
 		{ cat $(BUILD)/axi_mem_store_unit.log; exit 1; }
@@ -801,7 +828,7 @@ regress-legacy: regress-memif-legacy
 # Round 35: include the round-29 SRAM auto-diff + committed-golden lane
 # and the round-30 AXI memory stress lanes in the unit profile.
 regress-unit: fpu-unit l2mem-unit proto-unit dimm-unit \
-		axi-l2mem-unit axi-mem-store-unit axi-mem-store-overflow \
+		axi-l2mem-unit axi-mem-store-unit axi-mem-store-overflow axi-mem-contract-neg \
 		axi-stress-unit axi-stress-configs sram-autodiff \
 		uart-cdc-unit axi-ecc-policy-unit frf-full-unit frf-post-synth-unit \
 		tsb-walker-unit tsb-tlu-bridge-unit tsb-pcx-unit tsb-tlu-unit-unit \
@@ -2787,7 +2814,7 @@ regress-bank4: l2-bank4
 #     trap PC is the NEXT instruction and the destination FRF is already
 #     committed at trap time).  Not in regress lanes; see round 62.
 # ---------------------------------------------------------------
-vis2-g2-diag:
+vis2-g2-diag: vis2-g2-ecc-diag
 	@mkdir -p $(BUILD)/vis2g2
 	@$(MAKE) -C $(ROOT)/port BUILD_ID=vis2g2 VIS2_SUBSET=1 \
 		$(ROOT)/port/build/vis2g2/cmp_top_env.vvp \
@@ -2806,14 +2833,19 @@ vis2-g2-diag:
 		CMP_MEM=$(ROOT)/port/build/vis2g2/diag/vis2_g2_dep/vis2_g2_dep.mem \
 		CMP_THREADS=2 CMP_LOG=$(ROOT)/port/build/vis2g2/vis2_g2_dep.log \
 		CMP_MAXCYCLE=52000 CMP_TIMEOUT=2400
-	@echo "VIS2-G2 DIAG PASS (smoke 4t + fpu 1t + dep 2t)"
+	@echo "VIS2-G2 DIAG PASS (smoke 4t + fpu 1t + dep 2t + ecc 1t)"
 
-# G2-c vehicle.  Currently RED by design - it records the measured RTL
-# gap rather than hiding it: tt 0x63 fires exactly once and retry leaves
-# the correct result, but the trap PC is the next instruction (BSHUFFLE
-# at ...0100, tpc ...0104) and the destination FRF is committed when the
-# handler runs (fail_code=00000021).  Keep it out of every regression.
+# G2-c vehicle.  Round-62 GREEN: per the UltraSPARC T1 Supplement D2.1
+# ch.12 p.118 the FRF correctable-error trap of a non-store FP op is a
+# DISRUPTING trap raised after the instruction completes - tpc=victim+4
+# and the destination FRF committed at handler time are the documented
+# original behavior.  The round-60 "RTL defect" reading was a wrong test
+# expectation; the diag now verifies the spec-conformant shape (a wild
+# or victim-precise PC and an uncommitted FRF both still fail) and is
+# part of the vis2-g2-diag regression chain.
 vis2-g2-ecc-diag:
+	@$(MAKE) -C $(ROOT)/port BUILD_ID=vis2g2 VIS2_SUBSET=1 \
+		$(ROOT)/port/build/vis2g2/diag/vis2_g2_ecc/vis2_g2_ecc.mem
 	@$(MAKE) -C $(ROOT)/port BUILD_ID=vis2g2 VIS2_SUBSET=1 cmp-diag \
 		CMP_MEM=$(ROOT)/port/build/vis2g2/diag/vis2_g2_ecc/vis2_g2_ecc.mem \
 		CMP_THREADS=1 CMP_LOG=$(ROOT)/port/build/vis2g2/vis2_g2_ecc.log \

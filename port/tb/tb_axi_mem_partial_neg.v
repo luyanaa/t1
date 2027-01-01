@@ -1,14 +1,19 @@
 // ---------------------------------------------------------------------
-// tb_axi_mem_partial_neg.v - round-62 NEGATIVE unit test: a partial-
-// strobe write burst against axi_sram_model MUST die with the named
-// write-contract $fatal.  A silent acceptance here means the round-62
-// full-line write contract is unenforced and partial writes would
-// silently zero unstrobed bytes of the committed line (the exact
-// data-loss path the review flagged).
+// tb_axi_mem_partial_neg.v - round-62 NEGATIVE unit test matrix for the
+// axi_sram_model full-line write contract.  One plusarg selects the
+// violation to inject; the expected outcome of every run is the model's
+// own named $fatal killing the simulation.  If the bench reaches its
+// final $display the contract is unenforced.
 //
-// This bench never prints PASS: the expected outcome is the model's
-// own $fatal killing the simulation.  If the bench reaches its final
-// $display the contract is broken.
+//   +viol=wstrb    partial WSTRB on a W beat            (default)
+//   +viol=awlen    AWLEN != 3
+//   +viol=awsize   AWSIZE != 4
+//   +viol=awburst  AWBURST != INCR
+//   +viol=wlast    WLAST on the wrong beat (early)
+//   +viol=align    64B-unaligned AWADDR
+//
+// Round-62 review coverage requirement: AWLEN, AWSIZE, AWBURST, WSTRB,
+// WLAST and 64-byte address alignment all negative-tested.
 // ---------------------------------------------------------------------
 `timescale 1ns/1ps
 
@@ -63,37 +68,62 @@ module tb_axi_mem_partial_neg;
       .rlast(rlast), .rvalid(rvalid), .rready(rready)
    );
 
+   reg [8*16-1:0] viol;
    integer b;
+
+   // one W beat with the test-controlled strobe/last
+   task wbeat;
+      input [15:0] strobe;
+      input        last;
+      begin
+         wdata  = 128'hdeadbeef;
+         wstrb  = strobe;
+         wlast  = last;
+         wvalid = 1'b1;
+         while (!wready) @(negedge clk);
+         @(posedge clk);
+         @(negedge clk);
+         wvalid = 1'b0;
+         wstrb  = 16'd0;
+         wlast  = 1'b0;
+      end
+   endtask
+
    initial begin
+      if (!$value$plusargs("viol=%s", viol)) viol = "wstrb";
       repeat (4) @(negedge clk);
       rst_l = 1'b1;
       repeat (2) @(negedge clk);
 
-      // legal AW for one full line...
+      // AW phase: legal full-line values except for the injected violation.
       awaddr  = 40'h0000010000;
       awlen   = 8'd3;
       awsize  = 3'd4;
       awburst = 2'b01;
+      if (viol == "awlen")   awlen   = 8'd2;
+      if (viol == "awsize")  awsize  = 3'd3;
+      if (viol == "awburst") awburst = 2'b10;
+      if (viol == "align")   awaddr  = 40'h0000010008;   // 64B-unaligned
       awvalid = 1'b1;
       while (!awready) @(negedge clk);
       @(posedge clk);
       @(negedge clk);
       awvalid = 1'b0;
+      // AWLEN/AWSIZE/AWBURST/ALIGN violations die at the AW accept above;
+      // anything below only executes for the W-phase violations.
 
-      // ...but the FIRST W beat carries a PARTIAL strobe: the model
-      // must $fatal right here.
-      wdata  = 128'hdeadbeef;
-      wstrb  = 16'h00ff;          // PARTIAL - contract violation
-      wlast  = 1'b0;
-      wvalid = 1'b1;
-      while (!wready) @(negedge clk);
-      @(posedge clk);
-      @(negedge clk);
-      wvalid = 1'b0;
+      if (viol == "wstrb") begin
+         wbeat(16'h00ff, 1'b0);      // partial strobe: must fatal here
+      end else if (viol == "wlast") begin
+         wbeat(16'hffff, 1'b1);      // WLAST on beat 0: must fatal here
+      end else begin
+         // unreachable for a correct run of an AW-phase violation
+         wbeat(16'hffff, 1'b0);
+      end
 
       // if we ever get here the contract is unenforced:
       repeat (10) @(negedge clk);
-      $display("TB-NEG-UNENFORCED: partial WSTRB write was accepted silently");
+      $display("TB-NEG-UNENFORCED: violation '%0s' was accepted silently", viol);
       $finish;
    end
 

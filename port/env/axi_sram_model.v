@@ -619,6 +619,8 @@ module axi_sram_model (
                $fatal(1, "axi_sram_model: write contract violation - AWSIZE=%0d, must be 4 (16B beats)", awsize);
             if (awburst !== 2'b01)
                $fatal(1, "axi_sram_model: write contract violation - AWBURST=%b, must be INCR (01)", awburst);
+            if (awaddr[5:0] !== 6'b0)
+               $fatal(1, "axi_sram_model: write contract violation - AWADDR=%h is not 64-byte aligned (the model commits whole lines keyed on PA[39:6]; an unaligned burst would silently relocate to the truncated line)", awaddr);
             aw_en  <= 1'b0;
             w_en   <= 1'b1;
             w_busy <= 1'b1;

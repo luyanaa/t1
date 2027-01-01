@@ -1748,9 +1748,14 @@ M. Post-P0/P1 enhancement phase (round 49 start):
        * [x] Lane-parameter corrections (mmu_shoot is CORES=2/8-thread
          only; ras_4bank_clr needs 100000 cycles on the AXI backend)
          commits b0a2a8d/b1563fa - run-level, not design reds.
-       * [ ] The final authoritative full-matrix re-run on the settled
-         tree is in progress at the time of writing; its verdict table
+       * [~] The final authoritative full-matrix re-run on the settled
+         tree is in flight at the time of writing (7 cells, fail-closed
+         hardened script, corrected ras_4bank_clr); its verdict table
          lands in port/DIAG_STATUS.md round 60 C when it completes.
+       * [x] round-62 review: matrix script fake-PASS hole CLOSED
+         (commit a7ef990) - worker-abnormality detection, exact-one-
+         record accounting, PASS/FAIL/TIMEOUT/INFRA_ERROR/NOT_RUN
+         verdict classes, mock-validated fail-closed.
    - OS-boot gap item P0-4 synthetic workload half (review item 5) -
      IMPLEMENTED round 62 B (NOT an OS boot; no OS image/loader/kernel
      exists or is claimed):
@@ -1764,13 +1769,44 @@ M. Post-P0/P1 enhancement phase (round 49 start):
          data.
        * [x] `ospg_pgszill`: 512 KiB/32 MiB through the TSB walk reject
          with tt 0x30 (data_access_exception), not tt 0x10.
-       * [x] `ospg_lockall` MEASUREMENT finding, reported not fixed
-         (owner decision): the software data-in fill does NOT reject
-         an all-locked DTLB - it overwrites slot 63 and loses its
-         lock; the documented all-locked rejection is hardware-walker
-         hw_fill sideband only.
+       * [x] `ospg_lockall` MEASUREMENT, round-62 RECLASSIFIED as
+         spec-conformant (Supplement Table 13-2 p.183): overwriting
+         the last entry with all entries locked is the documented
+         architectural software-contract behavior; the hardware
+         walker's lock-aware rejection is the deliberate safer policy
+         of the new extension.  No RTL defect; both paths preserved.
        * [x] lane targets `ospg-diag` / `ospg-unit` / `regress-ospg`;
          soc-tsb-core/hw/smp and the unit benches cross-checked PASS.
        * [ ] The OS-boot gap-map P0 items that require real platform
          work remain open exactly as round 59b states: payload loader,
          DDR/PHY, physical board, Linux/hypervisor - none claimed.
+
+## Round-62 amendment status (user review corrections, commit a7ef990+)
+
+- [x] VIS2 G2-c reclassified: spec-conformant disrupting after-completion
+  CE trap (Supplement ch.12 p.118); test expectation fixed, RTL
+  untouched; vis2-g2-ecc-diag GREEN and now inside vis2-g2-diag.
+- [x] ospg_lockall reclassified: spec-conformant (see above).
+- [x] ras_4bank_clr AXI root cause closed: stale dual-delivery
+  expectation (fast-memory artifact, round-14/15 evidence) plus a
+  0x2000-iteration poll budget that costs ~2.4M cycles at AXI latency;
+  now the ras_ceue contract + 0x40 budget.  Validated rc=0 on AXI.
+- [x] timing signoff fail-open holes closed (v1+v2): finite-float
+  everywhere, missing/empty/contradictory report fields fail closed,
+  all-path validation before worst-path selection, cross-clock paths
+  unsignable in strict mode, setup/Fmax-only scope classification.
+  10 negative fixtures + real report validated.
+- [x] AXI write contract enforced: AWLEN/AWSIZE/AWBURST/WSTRB/WLAST/
+  64B-alignment violations fatal; negative matrix in regress-unit as
+  axi-mem-contract-neg.
+- [ ] sparse dynamic page memory (hundreds of MiB) for the OS stage -
+  replaces the 2 MiB line pool; prerequisite for the OS simulation
+  platform.
+- [ ] OS simulation platform (next major phase): sparse memory, ELF
+  loader, real firmware entry, platform memory map, sun4v hypervisor
+  basic services, UART console; TSB_HW_EN=0 for first Linux boot;
+  Linux-compatible TSB mode (tag/ctx/lock/invalid ABI per Linux
+  sparc64 tsb.h) is a separate later item - do not widen TSB_IDX_W as
+  a substitute.
+- [ ] follow-up ECC lanes: UE injection, FP-store-before-completion,
+  persistent-ECC repeat injection.

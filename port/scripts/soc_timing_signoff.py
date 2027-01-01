@@ -32,7 +32,7 @@ import math
 import os
 import sys
 
-SCRIPT_VERSION = "2.2.0"
+SCRIPT_VERSION = "2.3.0"
 
 
 def finite_float(value):
@@ -108,6 +108,8 @@ def parse_required(specs):
             mhz = float(value)
         except ValueError:
             raise ValueError("bad frequency %r in %r" % (value, spec))
+        if not math.isfinite(mhz):
+            raise ValueError("frequency must be finite in %r" % spec)
         if mhz <= 0.0:
             raise ValueError("frequency must be > 0 in %r" % spec)
         required[name] = mhz
@@ -138,15 +140,21 @@ def analyze_path(cp, fmax, launch_clk):
 
     period_ns = _period_ns(launch_clk_e)
     if not same_clock:
-        # Cross-clock path: constrain against the tighter of the two
-        # periods (conservative bound - the real launch/capture edge
-        # alignment is unknown without the waveform, and no positive
-        # slack may be inferred from the launch period alone).
-        cap_period = _period_ns(capture_clk_e)
-        if period_ns is None or (cap_period is not None and
-                                 cap_period < period_ns):
-            period_ns = cap_period
-        opposite_edges = False  # edge meaning is per-clock here
+        # Cross-clock path: NO slack is computed at all.  nextpnr's gowin
+        # report carries no clock-relationship data (synchronous integer-
+        # related, generated, or asynchronous domains are indistinguishable),
+        # so a numeric slack would be invented evidence in every case:
+        #   - async domains: no static check applies, synchronization is a
+        #     design property, not a timing number;
+        #   - generated/integer-related domains: the true launch/capture
+        #     edge alignment needs the waveforms the report does not carry;
+        #     min(periods) is NOT a valid substitute (it is neither the
+        #     capture window nor a sound bound for non-integer ratios).
+        # The caller treats the presence of any cross-clock critical path
+        # as un-signable-off evidence (strict: failure; standard: named
+        # warning), which is the only honest classification available.
+        period_ns = None
+        opposite_edges = False
         path_type = "cross-clock"
     required_ns = None
     slack_ns = None
@@ -226,11 +234,47 @@ def main():
     failures = []
     failed_clocks = set()
 
-    critical = report.get("critical_paths", [])
+    critical = report.get("critical_paths")
+    if not isinstance(critical, list) or not critical:
+        sys.stderr.write(
+            "SOC TIMING SIGNOFF FAIL: %s has no critical_paths evidence - "
+            "a timing report without path data cannot be signed off "
+            "(missing section is not a clean report)\n" % args.report)
+        return 2
+
+    # Round-62 hardening v2: validate EVERY path entry BEFORE any
+    # worst-path selection.  A corrupt or partial path that never becomes
+    # the slack-selected worst still invalidates the evidence it sits in;
+    # selecting first and checking only the winner let non-finite or
+    # missing delay fields hide in the tail.
+    validation_errors = []
+    for idx, cp in enumerate(critical):
+        p = cp.get("path")
+        if not isinstance(p, list) or not p:
+            validation_errors.append(
+                "critical_paths[%d] has no path entries" % idx)
+            continue
+        for hop, item in enumerate(p):
+            if "delay" not in item:
+                validation_errors.append(
+                    "critical_paths[%d] hop %d misses the delay field" %
+                    (idx, hop))
+            elif finite_float(item.get("delay")) is None:
+                validation_errors.append(
+                    "critical_paths[%d] hop %d delay is missing/non-finite "
+                    "(%r)" % (idx, hop, item.get("delay")))
+    if validation_errors:
+        sys.stderr.write("SOC TIMING SIGNOFF FAIL: invalid critical-path "
+                         "evidence: %s\n" % "; ".join(validation_errors[:6]))
+        return 2
+
     paths_by_clock = {}
+    cross_clock_paths = []
     for cp in critical:
         launch_clk = path_clock(cp.get("from", ""))
         cand = analyze_path(cp, fmax, launch_clk)
+        if cand["path_type"] == "cross-clock":
+            cross_clock_paths.append(cand)
         prev = paths_by_clock.get(launch_clk)
         # Select the path with the SMALLEST slack (not the longest delay).
         if prev is None:
@@ -276,6 +320,23 @@ def main():
             failures.append("unconstrained clock %s (not in --require-clk)" % clk)
             failed_clocks.add(clk)
 
+    # Cross-clock critical paths are unsignable evidence regardless of
+    # whether they win the per-clock slack selection (the gowin report
+    # carries no clock-relationship data: synchronous integer-related,
+    # generated and asynchronous domains are indistinguishable, and
+    # min(period) is not a valid capture window).
+    for cand in cross_clock_paths:
+        msg = ("cross-clock critical path %s -> %s (%s -> %s): no clock-"
+               "relationship data in the report, no valid static slack "
+               "exists - cannot sign off" %
+               (cand["launch_edge"], cand["capture_edge"],
+                cand["launch_clock"], cand["capture_clock"]))
+        if args.strict:
+            failures.append(msg)
+            failed_clocks.add(cand["launch_clock"])
+        else:
+            print("CROSS-CLOCK PATH UNSIGNABLE: %s" % msg)
+
     print("%-20s %14s %14s %12s  %s" %
           ("clock", "constraint_MHz", "achieved_MHz", "margin_MHz", "status"))
     clocks = {}
@@ -315,6 +376,17 @@ def main():
                     "clock %s critical path carries non-finite delay entries" % clk)
                 failed_clocks.add(clk)
                 ok = False
+            elif cp["path_type"] == "cross-clock":
+                msg = ("clock %s critical path is cross-clock (%s -> %s): "
+                       "the gowin report carries no clock-relationship data, "
+                       "so no valid static slack exists - cannot sign off" %
+                       (clk, cp["launch_clock"], cp["capture_clock"]))
+                if args.strict:
+                    failures.append(msg)
+                    failed_clocks.add(clk)
+                    ok = False
+                else:
+                    print("  CROSS-CLOCK PATH UNSIGNABLE: %s" % msg)
             elif (cp["slack_ns"] is not None and cp["slack_ns"] < -1e-9):
                 # A negative-slack critical path is a setup violation by
                 # construction.  If the fmax fields above simultaneously
