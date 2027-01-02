@@ -29,6 +29,15 @@
 	 nop
 	.endm
 
+	! tt witness (round 63): kboot27-29 all died through fw_bad_trap
+	! with NO way to know which trap type or at which PC.  The probe
+	! infrastructure exists only in the hyperprivileged table and
+	! never fired - the observed deaths ARE privileged-table traps.
+	! fw_bad_trap now parks tt[8:0]<<32 | tpc[31:0] into the mdesc
+	! scratch cell (PA 0x1000 - inside seeded granule 0, uncached
+	! physical store, safe pre/post MMU-enable) before the fatal
+	! write; the bench reads it at PLATFORM RESET.
+
 	.org 0x0			! tt 0x00 - reserved
 	FW_SLOT_BAD
 
@@ -237,6 +246,17 @@ fw_spin:
 	 nop
 
 fw_bad_trap:
+	! witness first: tt + tpc into PA 0x1000 (uncached physical).
+	! tt extraction shape copied from t1boot_min.s proc_bad_trap.
+	rdpr	%tstate, %l5
+	srlx	%l5, 20, %l5
+	and	%l5, 0x1ff, %l5		! tt[8:0]
+	rdpr	%tpc, %l6
+	sllx	%l5, 32, %l5
+	or	%l5, %l6, %l5
+	setx	0x1000, %l1, %l6
+	stxa	%l5, [%l6] 0x14		! ASI_PHYS_USE_EC physical store
+	membar	#Sync
 	! fatal: write '!' to console then spin
 	setx	0xfff0021000, %l1, %l2
 	mov	0x21, %l4
@@ -266,9 +286,17 @@ fw_stack_top:
 ! registers are NOT switched and must be saved/restored by hand.
 ! =====================================================================
 
+	! NOTE: every slot in this table must be exactly 8 instructions
+	! (0x20 bytes) - the hardware vector is HTBA + tt*0x20.  The
+	! original probe slot was SEVEN instructions; each slot drifted
+	! 4 bytes further off the vector grid, so hypervisor trap entries
+	! landed in mid-slot garbage.  Live evidence kboot30: tt=0x08
+	! (instruction_access_exception) at a nop-slide pc deep inside
+	! the table.  One nop fixes the alignment of the entire table.
 	.macro HV_PROBE_SLOT
 	rd	%pc, %l0
 	ba	fw_hv_probe
+	 nop
 	 nop
 	 nop
 	 nop
