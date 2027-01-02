@@ -189,6 +189,18 @@ static struct fw_node n_cpus = {
 	"cpus", 0, 0, 0, cpus_props,
 	sizeof(cpus_props) / sizeof(cpus_props[0]), 3, 0,
 };
+/* /openprom: prom_init halts without it (prom/init_64.c) - requires a
+ * "version" string property.  Original content for this platform. */
+static const char openprom_version[] = "T1-OSFW 1.0";
+static struct fw_prop openprom_props[] = {
+	{ "name", "openprom", sizeof("openprom") },
+	{ "version", openprom_version, sizeof(openprom_version) },
+};
+static struct fw_node n_openprom = {
+	"openprom", 0, 0, 0, openprom_props,
+	sizeof(openprom_props) / sizeof(openprom_props[0]), 9, 0
+};
+
 static struct fw_node n_chosen = {
 	"chosen", 0, 0, 0, chosen_props,
 	sizeof(chosen_props) / sizeof(chosen_props[0]), 2, 0,
@@ -220,6 +232,8 @@ static void fw_tree_init(void)
 	n_vmem.parent = &fw_tree_root;
 	n_vmem.sibling = &n_cpualias;
 	n_cpualias.parent = &fw_tree_root;
+	n_cpualias.sibling = &n_openprom;
+	n_openprom.parent = &fw_tree_root;
 
 	fw_chosen_stdout_ihandle = (n_console.phandle << 8) | 1;
 	chosen_stdout_cell = fw_chosen_stdout_ihandle;

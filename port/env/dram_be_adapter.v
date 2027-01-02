@@ -57,6 +57,31 @@ module dram_be_adapter(
          cmp_top.iop.dram13.l2mem_ch1.mem_write64(pa, val);
       end
    endtask
+   // round-63 OS-platform fast preload: whole 64B line per call.
+   // ~8x cheaper than preload_write per byte covered because the
+   // endpoint performs one wide store instead of 8 RMWs.
+   task preload_line;
+      input [39:0] pa;          // line base (64B aligned)
+      input [511:0] line_image;
+      begin
+         cmp_top.iop.dram02.l2mem_ch0.mem_write_line(pa, line_image);
+         cmp_top.iop.dram02.l2mem_ch1.mem_write_line(pa, line_image);
+         cmp_top.iop.dram13.l2mem_ch0.mem_write_line(pa, line_image);
+         cmp_top.iop.dram13.l2mem_ch1.mem_write_line(pa, line_image);
+      end
+   endtask
+   // precomputed-ECC variant: see axi_sram_sparse.mem_write_line_ecc
+   task preload_line_ecc;
+      input [39:0] pa;
+      input [511:0] line_image;
+      input [111:0] ecc_image;
+      begin
+         cmp_top.iop.dram02.l2mem_ch0.mem_write_line_ecc(pa, line_image, ecc_image);
+         cmp_top.iop.dram02.l2mem_ch1.mem_write_line_ecc(pa, line_image, ecc_image);
+         cmp_top.iop.dram13.l2mem_ch0.mem_write_line_ecc(pa, line_image, ecc_image);
+         cmp_top.iop.dram13.l2mem_ch1.mem_write_line_ecc(pa, line_image, ecc_image);
+      end
+   endtask
 
    // R14: flip data bits in the RAM window without touching the stored
    // ECC - the way a failing DDR part would (dram_l2mem mem_flip).

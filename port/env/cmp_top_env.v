@@ -1852,8 +1852,133 @@ module cmp_top;
     end
   endtask
 
+  // ----------------------------------------------------------------
+  // Fast dense image loader (round 63 F4): the fscanf-per-word sparse
+  // loader measures ~17us/word (2.6M-word kernel image = ~45 min of
+  // pure parsing).  +boot_dense=<base> loads a $readmemh-consumable
+  // file whose FIRST record corresponds to word index <base> (PA/8
+  // units) and whose subsequent words advance one index each.
+  // $readmemh loads the whole body in milliseconds.  The sparse
+  // +boot_mem path is unchanged; the two may be combined (firmware
+  // sparse + kernel dense), with dense writes ordered first.
+  // ----------------------------------------------------------------
+  // dense-preload ECC spot-check helper: bit-identical reimplementation
+  // of axi_sram_sparse.ecc28_of (mask form).  Existence justified in the
+  // loader comment: sidecar-vs-model divergence must be fatal at load.
+  function [6:0] fw_ecc7;
+    input [31:0] d;
+    reg [6:0] c;
+    reg x;
+    begin
+      c[0] = ^(d & 32'h56aaad5b);
+      c[1] = ^(d & 32'h9b33366d);
+      c[2] = ^(d & 32'he3c3c78e);
+      c[3] = ^(d & 32'h03fc07f0);
+      c[4] = ^(d & 32'h03fff800);
+      c[5] = ^(d & 32'hfc000000);
+      x    = ^(d & 32'ha95552a4);
+      c[6] = c[1]^c[2]^c[3]^c[4]^c[5]^x;
+      fw_ecc7 = c;
+    end
+  endfunction
+  function [111:0] fw_dense_ecc_check;
+    input [511:0] line_image;
+    integer chunk;
+    reg [27:0] ne;
+    begin
+      fw_dense_ecc_check = 112'd0;
+      for (chunk = 0; chunk < 4; chunk = chunk + 1) begin
+        ne = {fw_ecc7(line_image[511 - chunk*128 -: 32]),
+              fw_ecc7(line_image[511 - chunk*128 - 32 -: 32]),
+              fw_ecc7(line_image[511 - chunk*128 - 64 -: 32]),
+              fw_ecc7(line_image[511 - chunk*128 - 96 -: 32])};
+        case (chunk)
+          0: fw_dense_ecc_check[111:84] = ne;
+          1: fw_dense_ecc_check[83:56]  = ne;
+          2: fw_dense_ecc_check[55:28]  = ne;
+          default: fw_dense_ecc_check[27:0] = ne;
+        endcase
+      end
+    end
+  endfunction
+
+  reg [63:0] dense_staging [0:4194303];   // 32 MB worth of words max
+  reg [111:0] dense_ecc [0:524287];       // one 112-bit ECC per 64B line
+  task boot_load_dense;
+    input [256*8-1:0] path;
+    input [63:0] base_idx;
+    integer i, n;
+    reg [39:0] pa;
+    reg [511:0] dense_line;
+    begin
+      $display("[cmp_top_env] dense: readmemh start t=%0t", $time);
+      $readmemh(path, dense_staging);
+      $display("[cmp_top_env] dense: readmemh done t=%0t", $time);
+      // ECC sidecar: generated next to the image as <file>.ecc by
+      // elf2dense.py.  A missing sidecar is fatal - silent zero-ECC
+      // preload would corrupt every read with false UE storms.
+      begin : dense_ecc_load
+        reg [256*8-1:0] eccpath;
+        integer efid;
+        eccpath = {path, ".ecc"};
+        efid = $fopen(eccpath, "r");
+        if (efid == 0) begin
+          $display("[cmp_top_env] BENCH ERROR: dense image %0s has no ECC sidecar %0s",
+                   path, eccpath);
+          $finish;
+        end
+        $fclose(efid);
+        $readmemh(eccpath, dense_ecc);
+      end
+      // walk the staging array: entries beyond the image body read X;
+      // the image generator must emit the exact span, so a fixed scan
+      // bound is not knowable here - the staging tail trick is used:
+      // index 4194303 is pre-seeded X-safe and detection stops at the
+      // first X word after at least one valid word.
+      n = 0;
+      // line-batched fast path: the generator emits a 64B-aligned span
+      // (elf2dense pads), so groups of 8 consecutive words form complete
+      // lines.  Data words go through the whole-line endpoint store
+      // (~8x cheaper per byte than the per-word RMW path); the low
+      // shadow is written per word (cheap flat array).  RED-window
+      // overlap is impossible for the kernel PA range by construction.
+      for (i = 0; i < 4194304; i = i + 8) begin
+        if (^dense_staging[i] === 1'bx) begin
+          if (n > 0) i = 4194304;   // first X after content: end of image
+        end else begin
+          pa = {base_idx[36:0] + i, 3'b000};
+          // big-endian line image: word 0 occupies bits [511:448]
+          dense_line = {dense_staging[i],   dense_staging[i+1],
+                        dense_staging[i+2], dense_staging[i+3],
+                        dense_staging[i+4], dense_staging[i+5],
+                        dense_staging[i+6], dense_staging[i+7]};
+          if (pa[39:25] == 15'h0) begin : dense_low_copy
+            integer j;
+            for (j = 0; j < 8; j = j + 1)
+              boot_mem_low[(pa[24:3]) + j] = dense_staging[i+j];
+          end
+          u_dram_be.preload_line_ecc({pa[39:6], 6'b000000}, dense_line,
+                                     dense_ecc[i/8]);
+          // spot-check: every 65536th line, recompute ECC in-model and
+          // compare against the sidecar value actually stored.  A
+          // generator/model divergence dies here, loudly, once per boot.
+          if ((i[17:0] == 18'h0) && (dense_ecc[i/8] !== fw_dense_ecc_check(dense_line))) begin
+            $display("[cmp_top_env] BENCH ERROR: dense ECC sidecar mismatch at line %0d (sidecar %h model %h) - memory image ECC is corrupt",
+                     i/8, dense_ecc[i/8], fw_dense_ecc_check(dense_line));
+            $finish;
+          end
+          n = n + 8;
+        end
+      end
+      $display("[cmp_top_env] dense image: %0d words from %0s base_idx=%h done t=%0t",
+               n, path, base_idx, $time);
+    end
+  endtask
+
   initial begin : boot_image_init
     reg [256*8-1:0] boot_mem_path;
+    reg [256*8-1:0] boot_dense_path;
+    reg [63:0] boot_dense_base;
     reg [63:0]      chk64;
     integer         por_w;
     boot_image_words = 0;
@@ -1880,12 +2005,21 @@ module cmp_top;
       boot_mem_low[por_w] = 64'b0;
     for (por_w = 0; por_w < BOOT_RED_WORDS; por_w = por_w + 1)
       boot_mem_red[por_w] = 64'b0;
+    $display("[cmp_top_env] boot init: shadows zeroed, clearing backends t=%0t", $time);
     // one owner: clear the L2 model and then load it, in this block only
     u_dram_be.clear_all();
+    $display("[cmp_top_env] boot init: backends cleared t=%0t", $time);
 `ifdef RTL_IOBDG
     // same single-owner ordering for the SPI ROM (oracle pass-1 gate)
     u_spi_rom.clear_all();
 `endif
+    // dense image first: the firmware sparse image may then overlay
+    // disjoint RED-window words without ordering hazards
+    if ($value$plusargs("boot_dense=%s", boot_dense_path)) begin
+      boot_dense_base = 64'h80000;   // default: kernel at PA 0x400000
+      if (!$value$plusargs("boot_dense_base=%h", boot_dense_base)) ;
+      boot_load_dense(boot_dense_path, boot_dense_base);
+    end
     if ($value$plusargs("boot_mem=%s", boot_mem_path))
       boot_load_image(boot_mem_path);
 

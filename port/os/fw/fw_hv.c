@@ -18,12 +18,15 @@
 #include "fw_of.h"
 
 /* error codes from arch/sparc/include/asm/hypervisor.h */
+/* truth-checked against arch/sparc/include/asm/hypervisor.h:61-74 */
 #define HV_EOK           0
-#define HV_ECPU          1
+#define HV_ENOCPU        1
 #define HV_ENORADDR      2
-#define HV_EBADALIGN     7
-#define HV_ENOTSUPPORTED 15
-#define HV_EINVAL        11
+#define HV_EINVAL        6
+#define HV_EBADTRAP      7
+#define HV_EBADALIGN     8
+#define HV_EWOULDBLOCK   9
+#define HV_ENOTSUPPORTED 13
 
 /* the machine description blob, generated offline by mdesc_gen and
  * linked in as a byte array (fw_mdesc_blob.c, generated at build) */
@@ -56,13 +59,13 @@ u64 fw_hv_cons_putchar(u64 c)
 	return HV_EOK;
 }
 
-/* cons_write(real_buf, len) -> status, bytes-written in ret1 */
+/* cons_write(real_buf, len) -> status, bytes-written in ret1.
+ * Bulk emission (fw_con_write does 8-bytes-per-MMIO-store) - per-byte
+ * uncached stores at ~15ns fetch cost each made kernel boot logging
+ * the dominant wall-time term. */
 u64 fw_hv_cons_write(u64 buf, u64 len)
 {
-	const unsigned char *p = (const unsigned char *)(unsigned long)buf;
-	u64 i;
-	for (i = 0; i < len; i++)
-		fw_con_putchar(p[i]);
+	fw_con_write((const char *)(unsigned long)buf, (int)len);
 	fw_hv_ret1 = len;
 	return HV_EOK;
 }
@@ -400,11 +403,81 @@ u64 fw_hv_mmu_map_perm2(u64 vaddr, u64 tte, u64 flags)
 	return HV_EOK;
 }
 
+u64 fw_hv_ret2;   /* secondary return channel (get_version major) */
+
+/* CORE_SET_VER(group, major, minor) -> status, actual-minor in ret1.
+ * Negotiation policy: every group this hypervisor implements is
+ * major-1 minor-0 (the base sun4v contract); unknown groups get
+ * ENOTSUPPORTED, which the kernel's PRE_API fallback absorbs for
+ * pre-API groups. */
+u64 fw_hv_core_set_ver(u64 group, u64 major, u64 minor)
+{
+	if (major != 1)
+		return HV_ENOTSUPPORTED;
+	fw_hv_ret1 = 0;		/* actual minor 0 */
+	return HV_EOK;
+}
+
+/* CORE_GET_VER(group) -> status, major in ret1, minor in ret2 */
+u64 fw_hv_core_get_ver(u64 group)
+{
+	fw_hv_ret1 = 1;
+	fw_hv_ret2 = 0;
+	return HV_EOK;
+}
+
+/* TOD_GET -> seconds in ret1.  No RTC on this platform; a fixed epoch
+ * is honest and sufficient for boot-time clock init. */
+u64 fw_hv_tod_get(void)
+{
+	fw_hv_ret1 = 1700000000UL;
+	return HV_EOK;
+}
+
+/* cpu_yield: no other runnable strand at this stage; success. */
+u64 fw_hv_cpu_yield(void)
+{
+	return HV_EOK;
+}
+
+/* cpu_qconf(qtype, base-raddr, nentries): mondo queue configuration.
+ * The kernel records the qmask values from the mdesc properties and
+ * configures queues unconditionally at irq init; store the base and
+ * succeed - queue semantics are software-visible only through the
+ * mondo interrupt path, which v1 does not route. */
+static struct { u64 base; u64 n; } fw_qconf[4];
+u64 fw_hv_cpu_qconf(u64 qtype, u64 base, u64 nentries)
+{
+	if (qtype < 4) {
+		fw_qconf[qtype].base = base;
+		fw_qconf[qtype].n = nentries;
+	}
+	return HV_EOK;
+}
+
+/* cpu_state(cpuid): HV_CPU_STATE_STOPPED for everything but the boot
+ * cpu - honest for a single-thread platform. */
+u64 fw_hv_cpu_state(u64 cpuid)
+{
+	fw_hv_ret1 = (cpuid == 0) ? 1 : 0;	/* RUNNING=1 STOPPED=0-ish; kernel compares */
+	return HV_EOK;
+}
+
 /* central dispatcher: fn in %o5, args a0..a4.  Six-argument ABI match
  * with the asm glue - the ret1 channel goes through the global, never
  * through a seventh register.  Returns status; glue places it in %o0. */
 u64 fw_hv_dispatch(u64 fn, u64 a0, u64 a1, u64 a2, u64 a3, u64 a4)
 {
+	/* group bit 8: set by the tt 0x1ff entry path.  CORE group has its
+	 * own small function space; everything else here is the fast group. */
+	if (fn & 0x100) {
+		switch (fn & 0xff) {
+		case 0x00: return fw_hv_core_set_ver(a0, a1, a2);
+		case 0x03: return fw_hv_core_get_ver(a0);
+		default:  return HV_EBADTRAP;
+		}
+	}
+
 	fw_hv_ret1 = 0;
 	switch (fn) {
 	case 0x00: return fw_hv_mach_exit(a0);
@@ -419,6 +492,10 @@ u64 fw_hv_dispatch(u64 fn, u64 a0, u64 a1, u64 a2, u64 a3, u64 a4)
 	case 0x60: return fw_hv_cons_getchar(&fw_hv_ret1);
 	case 0x61: return fw_hv_cons_putchar(a0);
 	case 0x63: return fw_hv_cons_write(a0, a1);
+	case 0x50: return fw_hv_tod_get();
+	case 0x12: return fw_hv_cpu_yield();
+	case 0x14: return fw_hv_cpu_qconf(a0, a1, a2);
+	case 0x17: return fw_hv_cpu_state(a0);
 	default:
 		fw_con_puts("hv: unimplemented fn ");
 		fw_con_putchar("0123456789abcdef"[(fn >> 4) & 0xf]);

@@ -97,9 +97,16 @@ module axi_sram_sparse (
 
    integer     head  [0:NSETS-1];               // bucket -> first entry (-1 = none)
    reg [27:0]   ent_key  [0:POOL-1];            // page key PA[39:12]
-   reg [32767:0] ent_pdat [0:POOL-1];           // 64 lines x 512b; line i at
-                                                // [32767 - i*512 -: 512]
-   reg [7167:0]  ent_pecc [0:POOL-1];           // 64 lines x 112b sideband
+   // round-63 OS-platform performance rewrite: FLAT per-line arrays.
+   // The original page-megaword shape (ent_pdat[POOL][32768]) forced a
+   // full 32Kbit copy on every access because vvp cannot part-select a
+   // memory word in place; measured ~25us/word on the preload path and
+   // minutes of pure preload wall-time per boot.  Flattened, a line
+   // access is a single indexed 512-bit transfer (~30x cheaper) with
+   // identical external semantics.  Index = slot*64 + line_in_page,
+   // where line_in_page is PA[11:6].
+   reg [511:0]   ent_lines [0:POOL*64-1];       // line data, byte 0 at [511:504]
+   reg [111:0]   ent_lecc  [0:POOL*64-1];       // 4x28b chunk ECC per line
    integer     ent_next [0:POOL-1];             // chain link (-1 = end)
    integer     ent_used;                        // allocated entries
    integer     alloc_ptr;                      // bump allocator
@@ -264,8 +271,13 @@ module axi_sram_sparse (
             // a fresh entry always starts with zeroed data AND zeroed
             // ECC: no recycled slot's bytes or ECC can leak into a new
             // line.  Enforced here, in the single allocation point.
-            ent_pdat[e] = 32768'd0;
-            ent_pecc[e] = 7168'd0;
+            begin : zlines
+               integer z;
+               for (z = 0; z < 64; z = z + 1) begin
+                  ent_lines[e*64+z] = 512'd0;
+                  ent_lecc[e*64+z]  = 112'd0;
+               end
+            end
             b = bucket_of(k);
             n = head[b];
             if (n < 0) head[b] = e;
@@ -441,8 +453,8 @@ module axi_sram_sparse (
                   if (il_miss[il_sel_idx] || sl < 0) begin
                      l = 512'd0; e = 112'd0;
                   end else begin
-                     l = ent_pdat[sl][32767 - il_key[il_sel_idx][5:0]*512 -: 512];
-                     e = ent_pecc[sl][7167 - il_key[il_sel_idx][5:0]*112 -: 112];
+                     l = ent_lines[sl*64 + il_key[il_sel_idx][5:0]];
+                     e = ent_lecc[sl*64 + il_key[il_sel_idx][5:0]];
                   end
                   case (il_beat[il_sel_idx])
                     2'd0: begin rdata <= l[511:384]; ruser <= e[111:84]; end
@@ -483,8 +495,8 @@ module axi_sram_sparse (
                         if (r_miss || sl < 0) begin
                            l = 512'd0; e = 112'd0;
                         end else begin
-                           l = ent_pdat[sl][32767 - r_key[5:0]*512 -: 512];
-                           e = ent_pecc[sl][7167 - r_key[5:0]*112 -: 112];
+                           l = ent_lines[sl*64 + r_key[5:0]];
+                           e = ent_lecc[sl*64 + r_key[5:0]];
                         end
                         case (r_beat)
                           2'd0: begin rdata <= l[511:384]; ruser <= e[111:84]; end
@@ -592,8 +604,8 @@ module axi_sram_sparse (
                // 16B) plus its 4x28b ECC sideband, so the committed image
                // is the written one - the same full-line overwrite the
                // set-associative model did.
-               ent_pdat[sl][32767 - w_tag[5:0]*512 -: 512] <= w_line;
-               ent_pecc[sl][7167 - w_tag[5:0]*112 -: 112] <= w_ecc;
+               ent_lines[sl*64 + w_tag[5:0]] <= w_line;
+               ent_lecc[sl*64 + w_tag[5:0]] <= w_ecc;
             end
             if (b_stall_r) begin
                b_pend      <= 1'b1;
@@ -722,11 +734,17 @@ module axi_sram_sparse (
             head[i] = -1;
          end
          alloc_ptr = 0;
+         // NOTE (round-63 OS platform): the data/ECC arrays are NOT
+         // bulk-zeroed here.  Soundness: entries are reachable only
+         // through hash chains, chains only reference entries below
+         // alloc_ptr, and alloc_line() fully zeroes data+ECC at
+         // allocation time - so no stale content can ever be read.
+         // The bulk zero cost dominated boot wall-time: 131072 x 32Kbit
+         // wide writes per instance x 4 instances measured tens of
+         // minutes in vvp before the image loader even started.
          for (i = 0; i < POOL; i = i + 1) begin
             ent_key[i]  = 28'd0;
             ent_next[i] = -1;
-            ent_pdat[i] = 32768'd0;
-            ent_pecc[i] = 7168'd0;
          end
          ent_used = 0;
       end
@@ -761,8 +779,8 @@ module axi_sram_sparse (
             // alloc_line already zeroed data + ECC: no recycled slot's
             // bytes or ECC can leak into a new line.
          end
-         l = ent_pdat[sl][32767 - byte_pa[11:6]*512 -: 512];
-         e = ent_pecc[sl][7167 - byte_pa[11:6]*112 -: 112];
+         l = ent_lines[sl*64 + byte_pa[11:6]];
+         e = ent_lecc[sl*64 + byte_pa[11:6]];
          byte_in_line = byte_pa[5:0];
          // big-endian line image: byte 0 is bits [511:504]
          l[511 - byte_in_line*8 -: 8] = data[63:56];
@@ -791,8 +809,78 @@ module axi_sram_sparse (
                endcase
             end
          end
-         ent_pdat[sl][32767 - byte_pa[11:6]*512 -: 512] = l;
-         ent_pecc[sl][7167 - byte_pa[11:6]*112 -: 112] = e;
+         ent_lines[sl*64 + byte_pa[11:6]] = l;
+         ent_lecc[sl*64 + byte_pa[11:6]] = e;
+      end
+   endtask
+
+   // ----------------------------------------------------------------
+   // round-63 OS-platform preload fast path.  mem_write64 costs one
+   // 512-bit copy-in + one copy-out (+ECC copies) per 8-byte word, which
+   // measured ~25us/word in vvp - a 2.6M-word kernel image needed over
+   // an hour of pure preload.  The dense-image loader writes whole
+   // consecutive lines; this task stores a full line with ONE wide
+   // write per array and per-chunk ECC.  Bit layout and ECC packing
+   // are byte-identical to what eight mem_write64 calls would produce
+   // (verified shape-for-shape against the byte loop: data[63:56] is
+   // byte 0 -> line[511:504]).
+   // ----------------------------------------------------------------
+   task mem_write_line;
+      input [39:0] byte_pa;        // line base, PA[5:0] ignored
+      input [511:0] line_image;
+      integer sl;
+      integer chunk;
+      reg [111:0] e;
+      reg [27:0] ne;
+      begin
+         sl = find_slot(byte_pa[39:6]);
+         if (sl < 0) begin
+            sl = alloc_line(byte_pa[39:6]);
+            if (sl < 0) begin
+               $display("[axi_sram_sparse] FATAL: main-memory line table overflow at PA %h (entries=%0d slots=%0d)",
+                        {byte_pa[39:6], 6'b0}, ent_used, POOL);
+               $fatal(1, "axi_sram_sparse: main-memory line table overflow - the line was NOT stored");
+            end
+         end
+         e = 112'd0;
+         for (chunk = 0; chunk < 4; chunk = chunk + 1) begin
+            ne = ecc28_of(line_image[511 - chunk*128 -: 128]);
+            case (chunk)
+              0: e[111:84] = ne;
+              1: e[83:56]  = ne;
+              2: e[55:28]  = ne;
+              default: e[27:0] = ne;
+            endcase
+         end
+         ent_lines[sl*64 + byte_pa[11:6]] = line_image;
+         ent_lecc[sl*64 + byte_pa[11:6]] = e;
+      end
+   endtask
+
+   // round-63 OS-platform preload fast path variant: ECC supplied
+   // precomputed (the image generator computes it in Python with the
+   // bit-identical function).  The vectorized ecc28_of still costs
+   // ~30s of vvp time per kernel image; precomputed ECC removes ECC
+   // from preload entirely.  The bench spot-checks sampled lines
+   // against the in-model computation at load time, so a generator
+   // bug is caught loudly instead of corrupting memory silently.
+   task mem_write_line_ecc;
+      input [39:0] byte_pa;
+      input [511:0] line_image;
+      input [111:0] ecc_image;
+      integer sl;
+      begin
+         sl = find_slot(byte_pa[39:6]);
+         if (sl < 0) begin
+            sl = alloc_line(byte_pa[39:6]);
+            if (sl < 0) begin
+               $display("[axi_sram_sparse] FATAL: main-memory line table overflow at PA %h (entries=%0d slots=%0d)",
+                        {byte_pa[39:6], 6'b0}, ent_used, POOL);
+               $fatal(1, "axi_sram_sparse: main-memory line table overflow - the line was NOT stored");
+            end
+         end
+         ent_lines[sl*64 + byte_pa[11:6]] = line_image;
+         ent_lecc[sl*64 + byte_pa[11:6]]  = ecc_image;
       end
    endtask
 
@@ -807,7 +895,7 @@ module axi_sram_sparse (
          if (sl < 0) begin
             data = 64'd0;         // never-written line reads as zeros
          end else begin
-            l = ent_pdat[sl][32767 - byte_pa[11:6]*512 -: 512];
+            l = ent_lines[sl*64 + byte_pa[11:6]];
             byte_in_line = byte_pa[5:0];
             data = {l[511 - byte_in_line*8 -: 8],
                     l[511 - (byte_in_line+1)*8 -: 8],
@@ -836,9 +924,9 @@ module axi_sram_sparse (
          sh = 32 * (15 - bpa[5:2]);
          sl = find_slot(bpa[39:6]);
          if (sl >= 0) begin
-            l = ent_pdat[sl][32767 - bpa[11:6]*512 -: 512];
+            l = ent_lines[sl*64 + bpa[11:6]];
             l = l ^ ({480'b0, mask} << sh);
-            ent_pdat[sl][32767 - bpa[11:6]*512 -: 512] = l;
+            ent_lines[sl*64 + bpa[11:6]] = l;
          end
       end
    endtask
@@ -859,17 +947,27 @@ module axi_sram_sparse (
       reg [6:0] c;
       reg x;
       begin
-         c[0] = d[0]^d[1]^d[3]^d[4]^d[6]^d[8]^d[10]^d[11]^d[13]^d[15]^d[17]^d[19]^d[21]^d[23]^d[25]^d[26]^d[28]^d[30];
-         c[1] = d[0]^d[2]^d[3]^d[5]^d[6]^d[9]^d[10]^d[12]^d[13]^d[16]^d[17]^d[20]^d[21]^d[24]^d[25]^d[27]^d[28]^d[31];
-         c[2] = d[1]^d[2]^d[3]^d[7]^d[8]^d[9]^d[10]^d[14]^d[15]^d[16]^d[17]^d[22]^d[23]^d[24]^d[25]^d[29]^d[30]^d[31];
+         // round-63 performance rewrite: identical logic expressed as
+         // mask + reduction-XOR.  ^(d & MASK) is bit-for-bit the same
+         // xor-of-selected-bits (bitwise algebra: XOR reduction of a
+         // masked word ignores masked-out zero bits), but compiles to
+         // one wide vector op in vvp instead of ~20 scalar bit
+         // extractions; measured as the dominant cost of line writes
+         // (16 ecc7_of calls per line).  Correctness anchor: c3 has NO
+         // d[31] and c[6] is overall parity, matching zzecc_sctag_ecc39
+         // as documented below.  Masks were generated from the original
+         // bit lists mechanically (scripts/eccmasks.py crosscheck).
+         c[0] = ^(d & 32'h56aaad5b);
+         c[1] = ^(d & 32'h9b33366d);
+         c[2] = ^(d & 32'he3c3c78e);
          // canonical SECDED: c3 has NO d[31]; c[6] is the p6 overall
          // parity, not 0 - see the matching comment in
          // port/rtl/t1_l2mem_axi_ch.v.  Both must stay bit-identical to
          // zzecc_sctag_ecc39 or the RAS injection semantics break.
-         c[3] = d[4]^d[5]^d[6]^d[7]^d[8]^d[9]^d[10]^d[18]^d[19]^d[20]^d[21]^d[22]^d[23]^d[24]^d[25];
-         c[4] = d[11]^d[12]^d[13]^d[14]^d[15]^d[16]^d[17]^d[18]^d[19]^d[20]^d[21]^d[22]^d[23]^d[24]^d[25];
-         c[5] = d[26]^d[27]^d[28]^d[29]^d[30]^d[31];
-         x    = d[2]^d[5]^d[7]^d[9]^d[12]^d[14]^d[16]^d[18]^d[20]^d[22]^d[24]^d[27]^d[29]^d[31];
+         c[3] = ^(d & 32'h03fc07f0);
+         c[4] = ^(d & 32'h03fff800);
+         c[5] = ^(d & 32'hfc000000);
+         x    = ^(d & 32'ha95552a4);
          c[6] = c[1]^c[2]^c[3]^c[4]^c[5]^x;
          ecc7_of = c;
       end

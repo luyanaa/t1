@@ -142,6 +142,35 @@ fw_start:
 	wrpr	%g0, 0, %wstate
 	wr	%g0, 0, %fprs
 
+	! hypervisor scratchpad CPUID (ASI 0x20 va 0x08, scratchpad.h):
+	! the kernel's __GET_CPUID reads it once sun4v_patch installs the
+	! sun4v variant.  Thread 0 boots as cpu 0.  Written explicitly -
+	! the RTL reset value of the scratchpad array is not assumed.
+	mov	0x08, %l0
+	stxa	%g0, [%l0] 0x20
+	membar	#Sync
+
+	! RED-window identity mappings, LOCKED (L=1, bit 6 of the TTE).
+	! While the firmware runs, the MMU is off and these are inert; the
+	! moment the kernel enables its own MMU every hypercall/CIF entry
+	! into this code needs translation.  The lock bit is the sun4v
+	! permanence mechanism proven in mmu_lock.s: hardware demap-all
+	! spares L=1 entries, so kernel demap sequences cannot strip the
+	! firmware's own window (one 4MB page covers firmware text AND the
+	! console/platform MMIO page 0xfff0021000).  TTE shape copied from
+	! the proven RED data TTE of mmu_ctx.s with the lock bit added.
+	! Entries: ITLB 0 / DTLB 0 (the hypervisor's permanent entries
+	! descend from 63, no collision).
+	mov	0x30, %l3
+	setx	0x0000fffff0000000, %l4, %l5
+	stxa	%l5, [%l3] 0x50		! ITLB tag: VA=RED window, ctx 0
+	setx	0xe00000fff0000042, %l4, %l6	! RED data TTE + L
+	stxa	%l6, [%g0] 0x55		! ITLB entry 0
+	setx	0x0000fffff0000000, %l4, %l5
+	stxa	%l5, [%l3] 0x58		! DTLB tag
+	stxa	%l6, [%g0] 0x5d		! DTLB entry 0
+	membar	#Sync
+
 	! %tba = our vector table base (PA == VA here, sign-extended)
 	setx	0xfffff0000000, %l1, %l0
 	wrpr	%l0, %g0, %tba
@@ -226,10 +255,28 @@ fw_htable:
 	.endr
 	! tt 0x180: `ta 0x80` fast hypercall entry
 	HV_JUMP_SLOT fw_hv_fast_body
-	! tt 0x181 .. 0x1ff: probes
-	.rept 0x7f
+	! tt 0x181 .. 0x1fe: probes
+	.rept 0x7e
 	HV_PROBE_SLOT
 	.endr
+	! tt 0x1ff: `ta 0xff` CORE hypercall group entry - same register ABI
+	! as the fast group (sun4v_get_version/set_version use it) except
+	! overlapping function numbers, disambiguated by the %g1 marker the
+	! fast body folds into fn bit 8.
+	ba	fw_hv_core_entry
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+
+	.text
+fw_hv_core_entry:
+	mov	1, %g1
+	ba	fw_hv_fast_body
+	 nop
 
 	.text
 	! ------------------------------------------------ hv probe ----------
@@ -269,6 +316,10 @@ fw_hv_probe_spin:
 	! fw_hv_ret1 global.  Restore everything, place status in %o0 and
 	! ret1 in %o1, return with done (resumes at tnpc = ta+4).
 fw_hv_fast_body:
+	! group tag: core entry set %g1=1; fold into fn bit 8 then clear
+	sllx	%g1, 8, %g2
+	or	%o5, %g2, %o5
+	mov	0, %g1
 	setx	fw_hv_save, %g1, %g2
 	stx	%o2, [%g2 + 0x10]
 	stx	%o3, [%g2 + 0x18]
@@ -308,7 +359,8 @@ fw_hv_fast_body:
 	ldx	[%g2 + 0x80], %l5
 	ldx	[%g2 + 0x88], %l6
 	ldx	[%g2 + 0x90], %l7
-	ldx	[%g2 + 0x10], %o2
+	setx	fw_hv_ret2, %g1, %l2
+	ldx	[%l2], %o2			! ret2 (C-written; default 0)
 	ldx	[%g2 + 0x18], %o3
 	ldx	[%g2 + 0x20], %o4
 	ldx	[%g2 + 0x28], %o5

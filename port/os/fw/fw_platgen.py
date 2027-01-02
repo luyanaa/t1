@@ -17,6 +17,13 @@ def build_blob(ncpus=1, memblocks=((0x0, 0x08000000),)):
     # platform node: identity + max-cpus (mdesc.c:795-810 reads it)
     md.node("platform")
     md.prop_str("name", "t1-osplat")
+    # REQUIRED by report_platform_properties(): banner-name and
+    # stick-frequency are dereferenced unconditionally - missing means
+    # a NULL printk and boot death.  stick-frequency drives the kernel
+    # tick comparison logic; 1 GHz cpu clock / stick at the classic
+    # sun4v 1 GHz ratio is not required, any consistent value works.
+    md.prop_str("banner-name", "T1 OpenSPARC OS Simulation Platform")
+    md.prop_val("stick-frequency", 100000000)
     md.prop_val("max-cpus", ncpus)
     md.end_node()
 
@@ -24,36 +31,64 @@ def build_blob(ncpus=1, memblocks=((0x0, 0x08000000),)):
     md.node("cpus")
     md.end_node()
 
-    # one cpu node per thread id; core enumeration uses L1-instn cache
-    # back-arcs, so each cpu gets a fwd arc to its cache node
-    cpu_ordinals = []
+    # node ordinal map (0-based order of md.node() calls):
+    #   0=platform 1=cpus 2..2+n-1=cpus 2+n..2+2n-1=l1i 2+2n..2+3n-1=l1d
+    #   2+3n=l2(shared)
+    # the kernel walker (fill_in_one_cpu, mdesc.c) follows cpu ->fwd->
+    # cache nodes, and recurses through a level-1 cache's fwd arcs to
+    # find the level-2 node.  Geometry is the real UltraSPARC-T1:
+    # I$ 16 KB/32 B line, D$ 8 KB/16 B line, L2 3 MB/64 B line.
+    # dcache_line_size feeds kernel cache-flush math, so these values
+    # are correctness-relevant, not cosmetic.
+    l2_ord = 2 + 3 * ncpus
     for i in range(ncpus):
-        cpu_ordinals.append(len(md.node_elem_indices))
         md.node("cpu")
         md.prop_val("id", i)
         md.prop_val("cpuid", i)
         md.prop_val("clock-frequency", 1000000000)
-        # fwd arc to the l1 instruction cache node (ordinal assigned below:
-        # cache nodes come right after all cpus)
-        md.arc("fwd", ncpus + 2 + i)     # placeholder, fixed below
+        md.arc("fwd", 2 + ncpus + i)      # l1i
+        md.arc("fwd", 2 + 2 * ncpus + i)  # l1d
         md.end_node()
 
-    # cache nodes: one L1 instn per cpu (back arc to the cpu) + one L2 shared
-    l1i_first_ordinal = 2 + ncpus
     for i in range(ncpus):
         md.node("cache")
         md.prop_val("level", 1)
         md.prop_str("type", "instn")
         md.prop_val("size", 16384)
         md.prop_val("line-size", 32)
-        md.arc("back", 2 + i)            # back-pointer to cpu i
+        md.arc("back", 2 + i)
+        md.arc("fwd", l2_ord)
+        md.end_node()
+    for i in range(ncpus):
+        md.node("cache")
+        md.prop_val("level", 1)
+        md.prop_str("type", "data")
+        md.prop_val("size", 8192)
+        md.prop_val("line-size", 16)
+        md.arc("back", 2 + i)
+        md.arc("fwd", l2_ord)
         md.end_node()
 
-    # memory: mblock nodes with base/size/offset(RA-to-PA=0)
-    md.node("memory")
-    for base, size in memblocks:
-        md.prop_data("mblock", base.to_bytes(8, "big") + size.to_bytes(8, "big") + (0).to_bytes(8, "big"))
+    md.node("cache")
+    md.prop_val("level", 2)
+    md.prop_str("type", "unified")
+    md.prop_val("size", 3145728)
+    md.prop_val("line-size", 64)
+    for i in range(ncpus):
+        md.arc("back", 2 + ncpus + i)
     md.end_node()
+
+    # memory: the kernel scans NODEs named "mblock" (grab_mblocks,
+    # init_64.c:1272) each with u64 val props base/size/optional
+    # address-congruence-offset.  An earlier draft emitted a "memory"
+    # node with a packed "mblock" data property - nothing in the kernel
+    # reads that shape and memory discovery would have failed silently.
+    for base, size in memblocks:
+        md.node("mblock")
+        md.prop_val("base", base)
+        md.prop_val("size", size)
+        md.prop_val("address-congruence-offset", 0)
+        md.end_node()
 
     return md.finish()
 
