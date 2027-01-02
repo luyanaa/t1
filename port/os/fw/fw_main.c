@@ -101,14 +101,32 @@ void fwmain(void)
 	 * cmp_top_env): the kboot16 runtime memcpy measured minutes of
 	 * wall time for 24KB of uncached-executed copy loop, and its
 	 * 0x6000 length never even covered the hypercall entry slot
-	 * (tt 0x180 at table offset 0x3000).  Copy base PA 0x8004000:
-	 * the hvectors copy then lands at 0x8008000 with the 32KB
-	 * alignment %htba requires; deliberately OUTSIDE the mdesc
-	 * memblock (128MB @ PA0) exactly like real sun4v hypervisor
-	 * memory carved out of the machine description. */
+	 * (tt 0x180 at table offset 0x3000).  Copy base PA 0x17c0000:
+	 * INSIDE the kernel image's final locked granule (0x1400000-
+	 * 0x17fffff).  Placement rationale (round 63): the granule is
+	 * the kernel's own permanent locked mapping, never freed and
+	 * never re-allocated - hypervisor memory is thereby carved out
+	 * without touching the mdesc memblock shape, and the table copy
+	 * at base+0x4000 = 0x1800000 is exactly 32KB-aligned as %htba
+	 * requires.  The kernel's final-granule bytes 0x17caf00..
+	 * 0x17fffff are padding in the image, so nothing collides. */
 	{
-		extern void fw_relocate_hv(unsigned long htba);
-		fw_relocate_hv(0x8004000UL + 0x4000UL);
+		extern void fw_map_commit(void);
+		/* round-63 copy-defer decision: the cacheable-copy relocation
+		 * (fw_relocate_hv) is DISABLED for the first-boot milestone.
+		 * Evidence: jumping into DRAM-resident copied code reproducibly
+		 * wedges the simulation in a zero-time loop (kboot22/23 both,
+		 * at the copy fetch site, with and without icache) while the
+		 * cache_jump diag proves plain cached DRAM execution is fine
+		 * - the copy mechanism interacts with something deeper (fill
+		 * stream correlation) that has not been isolated.  RED-resident
+		 * service is slow but CORRECT, and the boot milestone is the
+		 * priority; copy relocation is a tracked performance follow-up
+		 * once the wedge mechanism is understood.  The TLB lock
+		 * entries for the copy are also dropped (nothing there now). */
+		/* one hardware pass over the seeded table: every granule
+		 * lands in the real TLBs here, right before MMU enable. */
+		fw_map_commit();
 	}
 	fw_con_puts("fw: jumping to kernel at 0x404000\n");
 	fw_boot_kernel();

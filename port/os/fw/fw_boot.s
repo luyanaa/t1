@@ -180,6 +180,32 @@ fw_start:
 	setx	fw_htable, %l1, %l0
 	wrhpr	%l0, %g0, %htba
 
+	! round-63 iteration-cost fix: jump into the cacheable DRAM copy
+	! of this same image before any heavy C work.  kboot21 evidence:
+	! the 32-granule full-memblock seeding runs UNCACHED in the RED
+	! window at ~1.5M sim-ticks per granule (membar+TLB-write cost
+	! amplified by uncached fetch), stretching every boot iteration
+	! by tens of minutes of wall time.  The bench preloads an exact
+	! byte copy of the service image at PA 0x8004000 (+hv_copy), so
+	! %l0 = copy_addr(fw_start) - and everything after the jump
+	! executes cacheable.  Cache enables (LSU CR bits 0/1 = IC/DC,
+	! lsu_dctl.v:1791) are turned on first; with the MMU off cache
+	! indexing is physical and the copy is the only content at its
+	! PA, so no coherence question exists.  Data references stay
+	! absolute-RED by design (fw_mm, fw_cif_cached, fw_stack all
+	! live in the original copy - single owners, zero divergence).
+	! A/B experiment round 63: the early IC/DC enable (bits 0/1) is
+	! REMOVED in this iteration to isolate the kboot22 zero-time wedge
+	! (froze mid third cached-copy fill).  If the wedge disappears,
+	! the icache-enable path itself is implicated and gets its own
+	! focused diag; if it persists, the L2 fill path for the copy
+	! memory region is the suspect.  Execution from the copy is then
+	! uncached - same cost class as RED execution, but the committed
+	! seeding restructure (bookkeeping-only + one commit pass) is the
+	! real wall-cost fix and is independent of fetch caching.
+	! copy-jump removed: see the copy-defer rationale in fwmain.  The
+	! fw_cif_cached cell is no longer patched, so fw_boot_kernel falls
+	! back to the RED-resident dispatcher naturally.
 	! stack for the C firmware: the bss-resident fw_stack region,
 	! SPARCv9 stack bias 2047 applied (a 64-bit %sp must be biased).
 	! Keep 16-byte alignment through the bias.
@@ -470,26 +496,26 @@ fw_relocate_hv:
 	! %htba = copy base + 0x4000 (argument), must be 32KB-aligned
 	wrhpr	%o0, %g0, %htba
 	! CIF handler: fw_cif_dispatch lives at image offset
-	! (fw_cif_dispatch - 0xfffff0004000); copy base = 0x8004000.
-	! pa_copy_of(sym) = sym - 0xfffff0004000 + 0x8004000
+	! (fw_cif_dispatch - 0xfffff0004000); copy base = 0x17c0000.
+	! pa_copy_of(sym) = sym - 0xfffff0004000 + 0x17c0000
 	setx	fw_cif_dispatch, %g1, %l0
 	setx	0xfffff0004000, %g1, %l1
 	sub	%l0, %l1, %l0
-	setx	0x8004000, %g1, %l1
+	setx	0x17c0000, %g1, %l1
 	add	%l0, %l1, %l0
 	setx	fw_cif_cached, %g1, %l2
 	stx	%l0, [%l2]
-	! locked identity TLB entries for the copy 4MB granule 0x8000000
-	! (covers the copy body at 0x8004000..0x800c000):
+	! locked identity TLB entries for the copy 4MB granule 0x1400000
+	! (covers the copy body at 0x17c0000..0x17c8000):
 	! TTE shape mirrors the RED lock (valid, 4MB, cp/cv, priv+exec+w,
 	! lock bit) - cacheable bits set, which is the point of the copy.
 	mov	0x30, %l3
-	setx	0x0000000001800000, %l4, %l5
+	setx	0x0000000001400000, %l4, %l5
 	stxa	%l5, [%l3] 0x50		! ITLB tag
-	setx	0xe000000008000042, %l4, %l6	! TTE: valid+4M+cpcv+pew+L
+	setx	0xe000000001400042, %l4, %l6	! TTE: valid+4M+cpcv+pew+L
 	mov	8, %l0				! entry 1: indexed write VA = idx<<3
 	stxa	%l6, [%l0] 0x55		! ITLB entry 1 (entry 0 = RED lock)
-	setx	0x0000000001800000, %l4, %l5
+	setx	0x0000000001400000, %l4, %l5
 	stxa	%l5, [%l3] 0x58		! DTLB tag
 	mov	8, %l0
 	stxa	%l6, [%l0] 0x5d		! DTLB entry 1
@@ -499,8 +525,13 @@ fw_relocate_hv:
 
 	.section .data
 	.global fw_cif_cached
+	! statically initialized to the RED-resident dispatcher: with copy
+	! relocation deferred this IS the correct handler address, and when
+	! relocation is re-enabled fw_relocate_hv overwrites the cell with
+	! the copy-based address.  A zero here once meant the kernel would
+	! prom-call into address 0 - caught before it cost an iteration.
 fw_cif_cached:
-	.xword 0
+	.xword fw_cif_dispatch
 	.text
 
 fw_boot_kernel:

@@ -318,9 +318,26 @@ int fw_map_install(u64 va, u64 phys, u64 size)
 		fw_mm[slot].va = va + off;
 		fw_mm[slot].phys = phys + off;
 		fw_mm[slot].inuse = 1;
-		fw_mm_write_tlb(va + off, phys + off, slot);
+		/* bookkeeping only: hardware TLB writes during seeding are
+		 * pointless (the MMU is off) and DOMINANT in wall cost -
+		 * kboot21 measured ~1.5M sim-ticks per granule for the
+		 * membar+write sequence in uncached execution and the
+		 * whole 32-granule seed never even completed before a
+		 * wedge.  fw_map_commit() walks the table once before
+		 * MMU enable and performs the real writes then. */
 	}
 	return 0;
+}
+/* fw_map_commit(): write every inuse bookkeeping entry into the real
+ * TLBs.  Called exactly once, right before translation is enabled at
+ * kernel handoff. */
+void fw_map_commit(void)
+{
+	int i;
+	for (i = 0; i < FW_MM_GRANULES; i++)
+		if (fw_mm[i].inuse)
+			fw_mm_write_tlb(fw_mm[i].va, fw_mm[i].phys, i);
+	fw_membar_sync();
 }
 
 const struct fw_mapping *fw_map_lookup(u64 va)
