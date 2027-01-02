@@ -203,9 +203,26 @@ fw_start:
 	! uncached - same cost class as RED execution, but the committed
 	! seeding restructure (bookkeeping-only + one commit pass) is the
 	! real wall-cost fix and is independent of fetch caching.
-	! copy-jump removed: see the copy-defer rationale in fwmain.  The
-	! fw_cif_cached cell is no longer patched, so fw_boot_kernel falls
-	! back to the RED-resident dispatcher naturally.
+	! cacheable-copy jump, round-63 corrected: the kboot22/23 freezes
+	! were NEVER a memory-system wedge - the first draft jumped to
+	! copy_addr(fw_start), the very BEGINNING of this init sequence,
+	! so execution re-ran init in the copy, reached the copy of this
+	! same jmp, and looped forever.  The repeated identical fetches
+	! in the log were the self-loop, not a stall; cache_jump body A
+	! independently proved cached DRAM execution works.  The target
+	! must be the copy's image of the instruction AFTER this jump.
+	! Copy base restored to 0x8004000 (outside the 128MB memblock,
+	! exactly at its end +32KB): the inside-granule placement was
+	! both collision-prone (image end 0x17caf00) and unprotected
+	! (memblock allocates the free tail of the final granule).
+	mov	3, %l3
+	stxa	%l3, [%g0] 0x45		! icache+dcache on (MMU still off)
+	membar	#Sync
+	setx	0x8004000 - 0xfffff0004000 + fw_copy_entry, %l3, %l0
+	jmp	%l0
+	 nop
+fw_copy_entry:
+	! execution continues here - in the copy, at memory speed
 	! stack for the C firmware: the bss-resident fw_stack region,
 	! SPARCv9 stack bias 2047 applied (a 64-bit %sp must be biased).
 	! Keep 16-byte alignment through the bias.
@@ -383,13 +400,24 @@ fw_hv_fast_body:
 	stx	%l7, [%g2 + 0x90]
 	stx	%sp, [%g2 + 0x98]
 	! the dispatch arguments: fn + a0..a4 are still live in o5,o0..o4;
-	! marshal BEFORE they get clobbered by the call sequence
-	mov	%o0, %l0			! a0
-	mov	%o1, %l1			! a1
+	! marshal BEFORE they get clobbered by the call sequence.  NOTE:
+	! hypercall inputs a0..a4 sit in o0..o4 - EVERY register must
+	! rotate forward one position to the C convention (o0=fn, o1=a0,
+	! o2=a1, o3=a2, o4=a3, o5=a4).  The first draft assumed o3/o4/o5
+	! 'already held a2/a3/a4' and passed a1/dup-a2/garbage for
+	! demap_page(4 args) and map_perm(3 args) - live evidence audit
+	! before kboot24 seeding completion, caught in review.
+	mov	%o2, %l2			! input a2 (reg-swap order matters)
+	mov	%o3, %l3			! input a3
+	mov	%o4, %l4			! input a4
+	mov	%o1, %l1			! input a1
+	mov	%o0, %l0			! input a0
 	mov	%o5, %o0			! fn -> arg0
 	mov	%l0, %o1			! a0 -> arg1
 	mov	%l1, %o2			! a1 -> arg2
-	! o3/o4/o5 already hold a2/a3/a4
+	mov	%l2, %o3			! a2 -> arg3
+	mov	%l3, %o4			! a3 -> arg4
+	mov	%l4, %o5			! a4 -> arg5
 	setx	fw_stack_top, %g1, %l0
 	sub	%l0, 2047, %sp
 	call	fw_hv_dispatch
@@ -496,26 +524,26 @@ fw_relocate_hv:
 	! %htba = copy base + 0x4000 (argument), must be 32KB-aligned
 	wrhpr	%o0, %g0, %htba
 	! CIF handler: fw_cif_dispatch lives at image offset
-	! (fw_cif_dispatch - 0xfffff0004000); copy base = 0x17c0000.
-	! pa_copy_of(sym) = sym - 0xfffff0004000 + 0x17c0000
+	! (fw_cif_dispatch - 0xfffff0004000); copy base = 0x8004000.
+	! pa_copy_of(sym) = sym - 0xfffff0004000 + 0x8004000
 	setx	fw_cif_dispatch, %g1, %l0
 	setx	0xfffff0004000, %g1, %l1
 	sub	%l0, %l1, %l0
-	setx	0x17c0000, %g1, %l1
+	setx	0x8004000, %g1, %l1
 	add	%l0, %l1, %l0
 	setx	fw_cif_cached, %g1, %l2
 	stx	%l0, [%l2]
-	! locked identity TLB entries for the copy 4MB granule 0x1400000
-	! (covers the copy body at 0x17c0000..0x17c8000):
+	! locked identity TLB entries for the copy 4MB granule 0x8000000
+	! (covers the copy body at 0x8004000..0x800c000):
 	! TTE shape mirrors the RED lock (valid, 4MB, cp/cv, priv+exec+w,
 	! lock bit) - cacheable bits set, which is the point of the copy.
 	mov	0x30, %l3
-	setx	0x0000000001400000, %l4, %l5
+	setx	0x0000000001800000, %l4, %l5
 	stxa	%l5, [%l3] 0x50		! ITLB tag
-	setx	0xe000000001400042, %l4, %l6	! TTE: valid+4M+cpcv+pew+L
+	setx	0xe000000008000042, %l4, %l6	! TTE: valid+4M+cpcv+pew+L
 	mov	8, %l0				! entry 1: indexed write VA = idx<<3
 	stxa	%l6, [%l0] 0x55		! ITLB entry 1 (entry 0 = RED lock)
-	setx	0x0000000001400000, %l4, %l5
+	setx	0x0000000001800000, %l4, %l5
 	stxa	%l5, [%l3] 0x58		! DTLB tag
 	mov	8, %l0
 	stxa	%l6, [%l0] 0x5d		! DTLB entry 1

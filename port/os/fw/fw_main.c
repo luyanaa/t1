@@ -79,11 +79,20 @@ void fwmain(void)
 		 * cover the kernel image end 0x17caec8 with margin; the
 		 * kernel's own map() calls merge onto these entries. */
 		int gsi;
-		/* seed the FULL memblock identity-mapped (32 x 4MB): not
-		 * just the kernel image - every memblock allocation the
-		 * kernel makes before its own translations exist must
-		 * resolve.  See FW_MM_GRANULES sizing comment. */
-		for (gsi = 0; gsi < 32; gsi++)
+		/* seed coverage re-analysis (round 63): identity translations
+		 * only matter BEFORE the kernel registers its TSBs - after
+		 * that, kernel-linear-map accesses are high-VA and miss
+		 * regardless (the hypervisor TSB walk is the S4 boundary,
+		 * planned).  The pre-registration identity touches are the
+		 * kernel image itself plus early memblock allocations, and
+		 * memblock allocates bottom-up right after the image end.
+		 * Eight granules = 32MB covers the image (~20MB) with
+		 * allocation margin; the kboot25 32-granule seed was
+		 * over-insurance at 4x the wall cost of this one.  If a
+		 * later boot experiment dies on an identity access above
+		 * 32MB before tsb registration, THAT is the evidence to
+		 * widen again - not speculation. */
+		for (gsi = 0; gsi < 8; gsi++)
 			fw_map_install((u64)gsi * 0x400000UL,
 			               (u64)gsi * 0x400000UL,
 			               0x400000UL);
@@ -111,19 +120,15 @@ void fwmain(void)
 	 * requires.  The kernel's final-granule bytes 0x17caf00..
 	 * 0x17fffff are padding in the image, so nothing collides. */
 	{
+		extern void fw_relocate_hv(unsigned long htba);
 		extern void fw_map_commit(void);
-		/* round-63 copy-defer decision: the cacheable-copy relocation
-		 * (fw_relocate_hv) is DISABLED for the first-boot milestone.
-		 * Evidence: jumping into DRAM-resident copied code reproducibly
-		 * wedges the simulation in a zero-time loop (kboot22/23 both,
-		 * at the copy fetch site, with and without icache) while the
-		 * cache_jump diag proves plain cached DRAM execution is fine
-		 * - the copy mechanism interacts with something deeper (fill
-		 * stream correlation) that has not been isolated.  RED-resident
-		 * service is slow but CORRECT, and the boot milestone is the
-		 * priority; copy relocation is a tracked performance follow-up
-		 * once the wedge mechanism is understood.  The TLB lock
-		 * entries for the copy are also dropped (nothing there now). */
+		/* copy relocation re-enabled: the kboot22/23 freezes turned
+		 * out to be an infinite self-loop in the copy-jump target
+		 * (jumped to the copy of fw_start itself), not a memory
+		 * system wedge - see fw_boot.s.  Copy base 0x8004000:
+		 * outside the memblock, table copy at 0x8008000 32KB
+		 * aligned. */
+		fw_relocate_hv(0x8004000UL + 0x4000UL);
 		/* one hardware pass over the seeded table: every granule
 		 * lands in the real TLBs here, right before MMU enable. */
 		fw_map_commit();

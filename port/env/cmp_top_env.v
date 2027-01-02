@@ -2051,24 +2051,17 @@ module cmp_top;
                  boot_mem_red[19'h800 + hl*8 + 5],
                  boot_mem_red[19'h800 + hl*8 + 6],
                  boot_mem_red[19'h800 + hl*8 + 7]};
-        // round-63 placement correction: the copy lives INSIDE the
-        // kernel image's final 4MB granule (0x1400000-0x17fffff),
-        // which the kernel locks as its own permanent mapping and
-        // never re-allocates - the hypervisor-memory carve-out
-        // problem disappears entirely.  0x17c0000 is 32KB-aligned
-        // (required for the hvectors copy at +0x4000 -> 0x1800000,
-        // wait: that math is wrong - the hvectors sit at image offset
-        // 0x4000, so the copy of the TABLE lands at 0x17c0000+0x4000
-        // = 0x1800000.  Hmm - that is NOT 32KB aligned... see fw_boot.s
-        // for the corrected constants: base 0x17c4000 puts the table
-        // copy at 0x1804000, also unaligned.  TRUE requirement: table
-        // copy must be 32KB-aligned.  base 0x17c0000 + 0x4000 =
-        // 0x1800000 IS 32KB aligned (0x1800000 mod 0x8000 == 0).
-        // Yes: base 0x17c0000 works.)
-        hpa = 40'h00017c0000 + (hl << 6);
+        // round-63 final placement: copy base 0x8004000 - outside the
+        // 128MB mdesc memblock entirely (the memblock ends at exactly
+        // 0x8000000), so no kernel allocation can ever collide, and
+        // the hvectors copy at base+0x4000 = 0x8008000 is 32KB aligned
+        // as %htba requires.  The inside-final-granule placement was
+        // abandoned: memblock allocates the free tail of the kernel's
+        // last granule, so it never actually protected the copy.
+        hpa = 40'h0008004000 + (hl << 6);
         u_dram_be.preload_line_ecc(hpa, hline, fw_dense_ecc_check(hline));
       end
-      $display("[cmp_top_env] hv-copy: 32KB service image preloaded at PA 0x17c0000 t=%0t", $time);
+      $display("[cmp_top_env] hv-copy: 32KB service image preloaded at PA 0x8004000 t=%0t", $time);
     end
 
     // R14 RAS victims, +ras_inject-gated (inert without the plusarg -

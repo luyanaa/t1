@@ -17,7 +17,14 @@ else
   EXTRAFLAGS=""
 fi
 CFLAGS="-ffreestanding -fno-builtin -nostdlib -nostdinc -fno-pic -fno-pie \
-        -m64 -mcpu=niagara -mcmodel=medany -O2 -Wall"
+        -m64 -mcpu=niagara -mcmodel=medany -O2 -Wall -fno-jump-tables"
+# -fno-jump-tables (round 63): gcc compiled fw_hv_dispatch's switch as a
+# jump table of ABSOLUTE RED-window addresses; copy-executed code then
+# pinballed back into slow uncached RED fetches on every dispatch,
+# defeating the copy relocation.  Data references legitimately stay
+# absolute (single uniform RED data world - audited: no rd %pc in the
+# image), but control flow must stay PC-relative inside the copy.
+# if-conversion cascades are longer but correct everywhere.
 
 "$AS" -Av9b -o "$WORK/fw_boot.o" "$D/fw_boot.s"
 python3 "$D/fw_platgen.py" "$WORK/fw_mdesc_blob.c" >/dev/null

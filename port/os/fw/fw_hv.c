@@ -287,7 +287,13 @@ static void fw_mm_write_tlb(u64 va, u64 phys, int slot)
 	fw_tlb_write_data(tte, idx, 0);
 	fw_tlb_write_tag(va, 1);
 	fw_tlb_write_data(tte, idx, 1);
-	fw_membar_sync();
+	/* no per-entry membar: TLB-register writes are not memory-order
+	 * consumers of each other, and the architecture only requires
+	 * the barrier before the translation is first USED.  The single
+	 * membar at the end of fw_map_commit (and in the map_perm path)
+	 * covers that.  In uncached RED execution each membar costs
+	 * ~hundreds of thousands of sim-ticks of pipeline drain, and the
+	 * per-entry form was the dominant seeding wall cost in kboot25. */
 }
 
 int fw_map_install(u64 va, u64 phys, u64 size)
