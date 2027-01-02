@@ -58,6 +58,22 @@ void fwmain(void)
 	*(volatile u64 *)(0xfff0021000UL + 0x20) = 1;
 	for (;;) ;
 #else
+	/* seed the boot translation: the kernel's first act after entry is
+	 * translate(PC-in-kernel) through the mmu instance, followed by
+	 * map(KERNBASE, ksize).  translate must succeed or the boot dies
+	 * before the first console line.  Six 4MB granules cover the
+	 * kernel image extent (0x400000 + ~20MB); the kernel's own map()
+	 * then merges onto the same entries.  These OF-instance mappings
+	 * are translations OF is contracted to publish for the boot
+	 * client; the kernel replaces them with its own locked entries
+	 * as it comes up. */
+	{
+		int gsi;
+		for (gsi = 0; gsi < 6; gsi++)
+			fw_map_install(0x400000UL + (u64)gsi * 0x400000UL,
+			               0x400000UL + (u64)gsi * 0x400000UL,
+			               0x400000UL);
+	}
 	fw_con_puts("fw: jumping to kernel at 0x404000\n");
 	fw_boot_kernel();
 	fw_con_puts("fw: kernel returned - impossible\n");

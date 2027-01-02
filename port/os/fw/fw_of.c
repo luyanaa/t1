@@ -201,7 +201,7 @@ static u32 cpu_clock[1] = { 1000000000U };	/* nominal; informational */
 static struct fw_prop cpu_props[] = {
 	{ "name", "cpu", sizeof("cpu") },
 	{ "device_type", "cpu", sizeof("cpu") },
-	{ "compatible", "sun4v", 6 },
+	{ "compatible", "SUNW,UltraSPARC-T1", 19 },
 	{ "clock-frequency", cpu_clock, 4 },
 	{ "cpuid", &one_cell, 4 },	/* patched to 0 at init */
 };
@@ -534,10 +534,15 @@ void fw_cif_dispatch(u64 *args)
 		 * translation the hardware does not have. */
 		fw_phys_readstr(FW_AIN(0), s1, sizeof(s1));
 		if (fw_lstr_eq(s1, "translate")) {
-			/* ret1=status ret2=mode ret3=phys.hi ret4=phys.lo
-			 * per the layout the kernel decodes in head_64.S.
+			/* call-method layout (head_64.S:261-284): in[0]=method,
+			 * in[1]=mmu-ihandle, in[2]=vaddr.  Return layout the
+			 * kernel decodes: res1=status res2=(unused) res3=mode
+			 * res4=phys.hi res5=phys.lo - mode is ret-cell index 2,
+			 * NOT 1; an earlier version shifted everything by one
+			 * and the kernel read phys.hi as the mode and phys.lo
+			 * as phys.hi, corrupting the boot mapping base.
 			 * Backed by real TLB content installed by map. */
-			u64 va = FW_AIN(1);
+			u64 va = FW_AIN(2);
 			const struct fw_mapping *m = fw_map_lookup(va);
 			if (!m) {
 				if (nret) FW_AOUT(0, (u64)-1);
@@ -545,17 +550,21 @@ void fw_cif_dispatch(u64 *args)
 			}
 			if (nret > 0) FW_AOUT(0, 0);
 			if (nret > 1) FW_AOUT(1, 0);
-			if (nret > 2) FW_AOUT(2, 0);
-			if (nret > 3) FW_AOUT(3, m->phys | (va & (m->size - 1)));
+			if (nret > 2) FW_AOUT(2, 0);            /* mode: 0 = default */
+			if (nret > 3) FW_AOUT(3, 0);            /* phys.hi */
+			if (nret > 4) FW_AOUT(4, m->phys | (va & (m->size - 1)));
 			return;
 		}
 		if (fw_lstr_eq(s1, "map")) {
-			/* kernel arg order (head_64.S): mode(-1), size,
-			 * vaddr, empty(0), phys_addr after the ihandle -
-			 * i.e. A_IN(1..5) = mode,size,va,x,phys. */
-			u64 size = FW_AIN(2);
-			u64 va = FW_AIN(3);
-			u64 phys = FW_AIN(5);
+			/* kernel arg order (head_64.S:294-321): in[0]=method,
+			 * in[1]=mmu-ihandle, in[2]=mode(-1), in[3]=size,
+			 * in[4]=vaddr(KERNBASE), in[5]=empty(0), in[6]=phys.
+			 * An earlier version dropped the ihandle position and
+			 * read size=ihandle, va=mode(-1), phys=empty(0) -
+			 * garbage in, no real mapping out. */
+			u64 size = FW_AIN(3);
+			u64 va = FW_AIN(4);
+			u64 phys = FW_AIN(6);
 			if (fw_map_install(va, phys, size) != 0) {
 				if (nret) FW_AOUT(0, (u64)-1);
 				return;
@@ -564,8 +573,10 @@ void fw_cif_dispatch(u64 *args)
 			return;
 		}
 		if (fw_lstr_eq(s1, "unmap")) {
-			u64 size = FW_AIN(1);
-			u64 va = FW_AIN(2);
+			/* prom_unmap (misc_64.c:263): in[1]=ihandle,
+			 * in[2]=size, in[3]=vaddr. */
+			u64 size = FW_AIN(2);
+			u64 va = FW_AIN(3);
 			fw_map_remove(va, size);
 			if (nret) FW_AOUT(0, 0);
 			return;

@@ -277,7 +277,21 @@ int fw_map_install(u64 va, u64 phys, u64 size)
 	if ((phys | va) & (FW_MM_PGSZ - 1))
 		return -1;
 	for (off = 0; off < size; off += FW_MM_PGSZ) {
-		int slot = fw_mm_alloc_slot();
+		int slot, k;
+		/* merge semantics: re-mapping an already-mapped granule
+		 * updates it in place.  The kernel boot sequence first
+		 * translate()s then map()s the same range the firmware
+		 * seeds; without merging, the second install consumed
+		 * duplicate granules AND wrote a second TLB tag for the
+		 * same VA+ctx - architecturally undefined double-match. */
+		slot = -1;
+		for (k = 0; k < FW_MM_GRANULES; k++)
+			if (fw_mm[k].inuse && fw_mm[k].va == va + off) {
+				slot = k;
+				break;
+			}
+		if (slot < 0)
+			slot = fw_mm_alloc_slot();
 		if (slot < 0)
 			return -1;
 		fw_mm[slot].va = va + off;

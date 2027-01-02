@@ -5042,6 +5042,20 @@ end
           $display("[cmp_top_env] Q IFILL  t=%0t pa=%h thr=%b",
                    $time, pk_hold[`PCX_AD_HI:`PCX_AD_LO],
                    pk_hold[`PCX_TH_HI:`PCX_TH_LO]);
+          // cached-window ifill observability (round-63 kboot): L2-routed
+          // kernel fetches never appear in the uncached stream, so a
+          // boot that runs into cached memory goes dark.  Trace ifill
+          // requests whose PA is below the uncached window boundary
+          // in the kernel image range 0x400000..0x2000000 only - the
+          // firmware's own cached-free execution makes this quiet
+          // until the kernel starts, exactly the boot-progress signal
+          // needed.  +trace_kif suppresses everything if absent.
+          if ($test$plusargs("trace_kif") &&
+              (pk_hold[`PCX_AD_HI:`PCX_AD_LO] >= 40'h0000400000) &&
+              (pk_hold[`PCX_AD_HI:`PCX_AD_LO] <  40'h0002000000))
+            $display("[cmp_top_env] K IFILL  t=%0t pa=%h thr=%b",
+                     $time, pk_hold[`PCX_AD_HI:`PCX_AD_LO],
+                     pk_hold[`PCX_TH_HI:`PCX_TH_LO]);
           if (!realmem_mode || (pk_hold[`PCX_AD_HI] === 1'b1))
             q_push2(q_mk_ifill(pk_hold[`PCX_AD_HI:`PCX_AD_LO],
                               pk_hold[`PCX_TH_HI:`PCX_TH_LO]),
