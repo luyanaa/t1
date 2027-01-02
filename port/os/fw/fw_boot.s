@@ -568,7 +568,6 @@ fw_boot_kernel:
 	! only matters pre-relocation, which the boot flow never does.
 	setx	fw_cif_cached, %g1, %l0
 	ldx	[%l0], %o4
-	setx	0x404000, %g1, %g2
 	! sun4v handoff contract correction (round-63 head_64.S audit):
 	! the kernel NEVER enables the MMU or caches itself on the sun4v
 	! path - BRANCH_IF_SUN4V jumps straight from the chip-detect to
@@ -597,21 +596,40 @@ fw_boot_kernel:
 	mov	0xf, %l1
 	stxa	%l1, [%g0] 0x45
 	membar	#Sync
-	! sun4v execution-state handoff (round-63): the guest kernel runs
-	! PRIVILEGED but NOT hyperprivileged - hpstate PRIV clears while
-	! ENB stays set, so every future kernel trap (window spill/fill,
-	! TLB miss) vectors to %htba hypervisor service instead of %tba.
-	! pstate carries the OF entry contract (head_64.S:541): PRIV(bit1)
-	! + PEF(bit4) + IE(bit2).  Order matters: wrpr pstate is legal at
-	! either state, but wrhpr must execute while still hyperprivileged.
+	! sun4v execution-state handoff, round-63 final form: trap-state
+	! composition + done.  The direct wrhpr-then-jmp sequence was
+	! IMPOSSIBLE by construction (hvhandoff/hpsxor diags, live
+	! evidence): dropping hpstate.PRIV kills the very next RED
+	! fetch even with translation entries in place - firmware
+	! memory cannot execute in guest state at all, so there is no
+	! sequence of plain instructions that reaches the kernel jump.
+	! The architected mechanism is what real hypervisors use:
+	! compose %tstate/%htstate/%tpc/%tnpc at TL=1 and let `done`
+	! atomically enter guest state AT the kernel entry PC - no
+	! intermediate guest-state fetch exists to fault.
+	!
+	! tstate bits are WSR positions (tlu.h): bit9=IE bit10=PRIV
+	! bit12=PEF, asi at [31:24], gl/ccr/cwp zero.  0x1600 + ASI_P.
+	! htstate carries {IBE,RED,PRIV,TLZ} only - ENB is preserved
+	! from the live hpstate across done, which is exactly the
+	! design: live hpstate is 0x804 (ENB+PRIV), done restores the
+	! htstate fields leaving ENB set -> guest runs ENB=1 PRIV=0.
+	! PCONTRACT: t1boot_min.s T_CHANGE_HPRIV uses this exact
+	! wrhpr-htstate/done shape.
+	wrpr	%g0, 1, %tl
+	setx	0x404000, %g1, %l0
+	wrpr	%l0, 0x0, %tpc
+	add	%l0, 4, %l1
+	wrpr	%l1, 0x0, %tnpc
+	setx	0x0000000080001600, %g1, %l2	! asi=0x80<<24 | pef|priv|ie
+	wrpr	%l2, 0x0, %tstate
+	wrhpr	%g0, 0x0, %htstate	! guest: no priv, no red, no tlz
 	mov	0x16, %l1
-	wrpr	%l1, 0x0, %pstate
-	mov	0x800, %l1
-	wrhpr	%l1, %g0, %hpstate	! ENB=1, PRIV=0: guest state
+	wrpr	%l1, 0x0, %pstate	! irrelevant after done, harmless now
 	membar	#Sync
-	jmp	%g2
+	done
 	 nop
-
+	! never reached: done resumes at the kernel entry as guest
 	.text
 	! fw_hvcall(fn, a0..a4): C-callable hypercall trampoline.
 	! Incoming C ABI: o0=fn o1=a0 o2=a1 o3=a2 o4=a3 o5=a4.

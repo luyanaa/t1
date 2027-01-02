@@ -1730,6 +1730,26 @@ module cmp_top;
             if (oscon_open) $fflush(oscon_fd);
             $display("[cmp_top_env] PLATFORM RESET exit=%0d t=%0t - end of simulation",
                      val[31:0], $time);
+            // post-mortem TLB dump (round 63): every boot-experiment
+            // death so far ended here, and the recurring question
+            // 'was the translation ever written?' was previously
+            // unanswerable.  Raw entry dump, decoded offline - the
+            // bench does not interpret internal formats.
+            begin : tlb_postmortem
+              integer te;
+              for (te = 0; te < 64; te = te + 1) begin
+                if (cmp_top.iop.sparc0.ifu.itlb.core.tlb_entry_vld[te])
+                  $display("[TLBPM] ITLB[%0d] vld=1 lock=%b tag=%h data=%h",
+                    te, cmp_top.iop.sparc0.ifu.itlb.core.tlb_entry_locked[te],
+                    cmp_top.iop.sparc0.ifu.itlb.core.tte_tag_ram[te],
+                    cmp_top.iop.sparc0.ifu.itlb.core.tte_data_ram[te]);
+                if (cmp_top.iop.sparc0.lsu.dtlb.core.tlb_entry_vld[te])
+                  $display("[TLBPM] DTLB[%0d] vld=1 lock=%b tag=%h data=%h",
+                    te, cmp_top.iop.sparc0.lsu.dtlb.core.tlb_entry_locked[te],
+                    cmp_top.iop.sparc0.lsu.dtlb.core.tte_tag_ram[te],
+                    cmp_top.iop.sparc0.lsu.dtlb.core.tte_data_ram[te]);
+              end
+            end
             $finish;
           end
         end
