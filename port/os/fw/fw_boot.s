@@ -88,6 +88,29 @@ Power_On_Reset:
 	FW_SLOT_BAD
 
 	! ta 0..7 slots at TBA + 0x2000 + n*0x20 (tt 0x100+n)
+	! --- window traps: uniform-wstate platform fact -------------------
+	! %wstate is written once to 0 at reset and all windows are normal,
+	! so every spill vectors to tt 0x80 (offset 0x1000) and every fill
+	! to tt 0xc0 (offset 0x1800); the other spill/fill slots can never
+	! be selected and stay bad-trap probes.
+	.org 0x1000
+	ba	fw_spill_normal
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	.org 0x1800
+	ba	fw_fill_normal
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
 	.org 0x2000
 	FW_SLOT_BAD
 	.org 0x2020
@@ -123,6 +146,11 @@ fw_start:
 	setx	0xfffff0000000, %l1, %l0
 	wrpr	%l0, %g0, %tba
 
+	! %htba = the hyperprivileged fast-trap table inside the image
+	! (.hvectors section, 32KB-aligned).  VA == PA in this window.
+	setx	fw_htable, %l1, %l0
+	wrhpr	%l0, %g0, %htba
+
 	! stack for the C firmware: the bss-resident fw_stack region,
 	! SPARCv9 stack bias 2047 applied (a 64-bit %sp must be biased).
 	! Keep 16-byte alignment through the bias.
@@ -152,3 +180,249 @@ fw_bad_spin:
 fw_stack:
 	.skip	16384
 fw_stack_top:
+
+! =====================================================================
+! Hyperprivileged fast-trap table (F3).
+!
+! Trap-type model, bench-verified intent: ta N computes tt = 0x100+N;
+! N >= 0x80 is a hyperprivileged software trap vectoring through %htba
+! at HTBA + tt*0x20, so `ta 0x80` lands at HTBA + 0x180*0x20 =
+! HTBA + 0x3000.  Register contract proven in the T1 RTL
+! (tlu_hyperv.v:1035): trap entry INCREMENTS %gl, so the handler sees
+! a fresh global-register set - %g1-%g7 are free scratch on entry and
+! the guest's globals return automatically with `done`.  The %o/%l/%i
+! registers are NOT switched and must be saved/restored by hand.
+! =====================================================================
+
+	.macro HV_PROBE_SLOT
+	rd	%pc, %l0
+	ba	fw_hv_probe
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	.endm
+
+	.macro HV_JUMP_SLOT target
+	ba	\target
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	 nop
+	.endm
+
+	.section .hvectors, "ax"
+	.balign 32768
+	.global fw_htable
+fw_htable:
+	! tt 0x00 .. 0x17f: probe slots (any hit is loud and fatal)
+	.rept 0x180
+	HV_PROBE_SLOT
+	.endr
+	! tt 0x180: `ta 0x80` fast hypercall entry
+	HV_JUMP_SLOT fw_hv_fast_body
+	! tt 0x181 .. 0x1ff: probes
+	.rept 0x7f
+	HV_PROBE_SLOT
+	.endr
+
+	.text
+	! ------------------------------------------------ hv probe ----------
+	! loud witness for unexpected hyperprivileged traps: prints "Hv"
+	! plus the two hex digits of the trap type (pc/0x20 relative to the
+	! table base), then requests platform reset with exit code 0x51.
+fw_hv_probe:
+	setx	0xfff0021000, %l1, %l2
+	mov	0x48, %l3			! 'H'
+	stx	%l3, [%l2]
+	mov	0x76, %l3			! 'v'
+	stx	%l3, [%l2]
+	! tt = (pc - HTBA) >> 5: %l0 is the vector pc inside the table;
+	! extract bits [12:5] as the tt index within our 8KB-spanning table
+	setx	fw_htable, %l1, %l4
+	sub	%l0, %l4, %l0
+	srl	%l0, 5, %l0
+	and	%l0, 0xff, %l0
+	srl	%l0, 4, %l4
+	setx	fw_hexdigits, %l1, %l5
+	ldub	[%l5 + %l4], %l3
+	stx	%l3, [%l2]
+	and	%l0, 0xf, %l4
+	ldub	[%l5 + %l4], %l3
+	stx	%l3, [%l2]
+	mov	0x51, %l3
+	stx	%l3, [%l2 + 0x20]
+fw_hv_probe_spin:
+	ba	fw_hv_probe_spin
+	 nop
+
+	! ------------------------------------------------ hv fast body ----
+	! Contract: entry globals are fresh (GL increment).  Save the shared
+	! o/l/i registers the dispatch path needs, switch to the firmware
+	! stack, call fw_hv_dispatch(fn=%o5, a0..a4 = guest o0..o4) which
+	! returns status in %o0 and writes the secondary result to the
+	! fw_hv_ret1 global.  Restore everything, place status in %o0 and
+	! ret1 in %o1, return with done (resumes at tnpc = ta+4).
+fw_hv_fast_body:
+	setx	fw_hv_save, %g1, %g2
+	stx	%o2, [%g2 + 0x10]
+	stx	%o3, [%g2 + 0x18]
+	stx	%o4, [%g2 + 0x20]
+	stx	%o5, [%g2 + 0x28]
+	stx	%l0, [%g2 + 0x58]
+	stx	%l1, [%g2 + 0x60]
+	stx	%l2, [%g2 + 0x68]
+	stx	%l3, [%g2 + 0x70]
+	stx	%l4, [%g2 + 0x78]
+	stx	%l5, [%g2 + 0x80]
+	stx	%l6, [%g2 + 0x88]
+	stx	%l7, [%g2 + 0x90]
+	stx	%sp, [%g2 + 0x98]
+	! the dispatch arguments: fn + a0..a4 are still live in o5,o0..o4;
+	! marshal BEFORE they get clobbered by the call sequence
+	mov	%o0, %l0			! a0
+	mov	%o1, %l1			! a1
+	mov	%o5, %o0			! fn -> arg0
+	mov	%l0, %o1			! a0 -> arg1
+	mov	%l1, %o2			! a1 -> arg2
+	! o3/o4/o5 already hold a2/a3/a4
+	setx	fw_stack_top, %g1, %l0
+	sub	%l0, 2047, %sp
+	call	fw_hv_dispatch
+	 nop
+	! returns: %o0 = status.  fetch ret1 before restoring registers.
+	setx	fw_hv_ret1, %g1, %l0
+	ldx	[%l0], %l1			! ret1 value
+	mov	%o0, %l0			! status
+	! restore shared state
+	setx	fw_hv_save, %g1, %g2
+	ldx	[%g2 + 0x98], %sp
+	ldx	[%g2 + 0x68], %l2
+	ldx	[%g2 + 0x70], %l3
+	ldx	[%g2 + 0x78], %l4
+	ldx	[%g2 + 0x80], %l5
+	ldx	[%g2 + 0x88], %l6
+	ldx	[%g2 + 0x90], %l7
+	ldx	[%g2 + 0x10], %o2
+	ldx	[%g2 + 0x18], %o3
+	ldx	[%g2 + 0x20], %o4
+	ldx	[%g2 + 0x28], %o5
+	mov	%l0, %o0			! status -> ret0
+	mov	%l1, %o5			! park ret1 in o5 briefly
+	ldx	[%g2 + 0x58], %l0
+	ldx	[%g2 + 0x60], %l1
+	mov	%o5, %o1			! ret1 -> ret1 register
+	done
+	 nop
+
+	.text
+	! ------------------------------------------------ window spill ----
+	! Entered with %cwp already rotated into the window the faulting
+	! save tried to enter - that window still holds the previous frame,
+	! which is what must be spilled.  %sp here is that old frame's
+	! stack pointer, and the v9 ABI reserves 16 doublewords at
+	! [%sp+2047+0..0x78] exactly for this.  Shape copied from the
+	! kernel's proven spill handler (winfixup.S): spill, saved, retry.
+fw_spill_normal:
+	stx	%l0, [%sp + 2047 + 0x00]
+	stx	%l1, [%sp + 2047 + 0x08]
+	stx	%l2, [%sp + 2047 + 0x10]
+	stx	%l3, [%sp + 2047 + 0x18]
+	stx	%l4, [%sp + 2047 + 0x20]
+	stx	%l5, [%sp + 2047 + 0x28]
+	stx	%l6, [%sp + 2047 + 0x30]
+	stx	%l7, [%sp + 2047 + 0x38]
+	stx	%i0, [%sp + 2047 + 0x40]
+	stx	%i1, [%sp + 2047 + 0x48]
+	stx	%i2, [%sp + 2047 + 0x50]
+	stx	%i3, [%sp + 2047 + 0x58]
+	stx	%i4, [%sp + 2047 + 0x60]
+	stx	%i5, [%sp + 2047 + 0x68]
+	stx	%i6, [%sp + 2047 + 0x70]
+	stx	%i7, [%sp + 2047 + 0x78]
+	saved
+	 nop
+	retry
+	 nop
+
+	! ------------------------------------------------ window fill ----
+	! Entered with %cwp already rotated into the window being restored;
+	! its content lives in the ABI spill area of the frame below, whose
+	! stack pointer is the value in the FRAME's own %fp slot... the v9
+	! fill protocol: the restore target frame is the new current one
+	! and the spill area is at its own %sp+2047, which the ABI kept
+	! intact.  Shape mirrors the kernel's fill handlers.
+fw_fill_normal:
+	ldx	[%sp + 2047 + 0x00], %l0
+	ldx	[%sp + 2047 + 0x08], %l1
+	ldx	[%sp + 2047 + 0x10], %l2
+	ldx	[%sp + 2047 + 0x18], %l3
+	ldx	[%sp + 2047 + 0x20], %l4
+	ldx	[%sp + 2047 + 0x28], %l5
+	ldx	[%sp + 2047 + 0x30], %l6
+	ldx	[%sp + 2047 + 0x38], %l7
+	ldx	[%sp + 2047 + 0x40], %i0
+	ldx	[%sp + 2047 + 0x48], %i1
+	ldx	[%sp + 2047 + 0x50], %i2
+	ldx	[%sp + 2047 + 0x58], %i3
+	ldx	[%sp + 2047 + 0x60], %i4
+	ldx	[%sp + 2047 + 0x68], %i5
+	ldx	[%sp + 2047 + 0x70], %i6
+	ldx	[%sp + 2047 + 0x78], %i7
+	restored
+	 nop
+	retry
+	 nop
+
+	.text
+	! fw_boot_kernel(): hand the machine to the kernel, never to return.
+	! The kernel entry contract: %o4 = cif handler, everything else its
+	! own setup.  The firmware stack is left valid because the kernel
+	! uses the incoming %sp for its early prom calls.
+	.global fw_boot_kernel
+fw_boot_kernel:
+	setx	fw_cif_dispatch, %g1, %o4
+	setx	0x404000, %g1, %g2
+	jmp	%g2
+	 nop
+
+	.text
+	! fw_hvcall(fn, a0..a4): C-callable hypercall trampoline.
+	! Incoming C ABI: o0=fn o1=a0 o2=a1 o3=a2 o4=a3 o5=a4.
+	! Hypercall ABI: o5=fn, o0..o4=args.  Marshal then ta 0x80.
+	.global fw_hvcall
+fw_hvcall:
+	mov	%o0, %g1			! fn (entry globals are the guest's - this is
+	mov	%o1, %o0			! a0	  a NORMAL call, not a trap; g1 is a
+	mov	%o5, %g2			! save a4	  scratch risk documented in F3)
+	mov	%o2, %o1			! a1
+	mov	%o3, %o2			! a2
+	mov	%o4, %o3			! a3
+	mov	%g2, %o4			! a4
+	mov	%g1, %o5			! fn
+	ta	0x80
+	setx	fw_last_hvret1, %g1, %g2
+	stx	%o1, [%g2]
+	retl
+	 nop
+
+	.section .data
+fw_hexdigits:
+	.ascii	"0123456789abcdef"
+	.align 8
+	.global fw_hv_ret1
+fw_hv_ret1:
+	.xword 0
+	.global fw_last_hvret1
+fw_last_hvret1:
+	.xword 0
+
+	.section .bss
+	.balign 16
+fw_hv_save:
+	.skip	176

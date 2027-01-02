@@ -17,6 +17,12 @@ SECTIONS
   . = 0xfffff0004000;
   .boot : { *(.boot) }
   .text : { *(.text*) }
+  /* hyperprivileged fast-trap table: 16KB, must sit 32KB-aligned because
+   * %htba masks tt bits below it.  Placed at a fixed address so growing
+   * .text can never push it off alignment (linker error instead). */
+  . = 0xfffff0008000;
+  .hvectors : { *(.hvectors) }
+  . = 0xfffff0010000;
   .data : { *(.data*) *(.rodata*) }
   .bss  : { *(.bss) }
 }

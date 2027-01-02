@@ -22,22 +22,51 @@ extern void *memset(void *, int, size_t);
 /* ------------------------------------------------------------------ */
 #define CON_PAGE 0xfff0021000UL
 #define CON_TXDATA ((volatile u64 *)(CON_PAGE + 0x00))
+#define CON_TXBLK  ((volatile u64 *)(CON_PAGE + 0x40))
+#define CON_TXCNT  ((volatile u64 *)(CON_PAGE + 0x48))
 
 void fw_con_putchar(int c)
 {
 	*CON_TXDATA = (u64)(unsigned char)c;
 }
 
+/* bulk emission: pack up to 8 bytes big-endian into a doubleword and
+ * emit them in one uncached store (CONSOLE_TXBLK device semantics,
+ * OS_MEMMAP.md section 4 extension).  Short tails set TXCNT first so
+ * pad bytes never reach the host stream. */
 void fw_con_write(const char *s, int len)
 {
-	int i;
-	for (i = 0; i < len; i++)
-		fw_con_putchar((unsigned char)s[i]);
+	while (len >= 8) {
+		u64 w = ((u64)(unsigned char)s[0] << 56) |
+			((u64)(unsigned char)s[1] << 48) |
+			((u64)(unsigned char)s[2] << 40) |
+			((u64)(unsigned char)s[3] << 32) |
+			((u64)(unsigned char)s[4] << 24) |
+			((u64)(unsigned char)s[5] << 16) |
+			((u64)(unsigned char)s[6] << 8) |
+			((u64)(unsigned char)s[7]);
+		*CON_TXBLK = w;
+		s += 8;
+		len -= 8;
+	}
+	if (len) {
+		u64 w = 0;
+		int i;
+		*CON_TXCNT = (u64)len;
+		for (i = 0; i < len; i++)
+			w |= (u64)(unsigned char)s[i] << (56 - 8 * i);
+		*CON_TXBLK = w;
+		*CON_TXCNT = 0;
+	}
 }
 
 void fw_con_puts(const char *s)
 {
-	while (*s) fw_con_putchar((unsigned char)*s++);
+	/* length first, then one bulk write: keeps the MMIO transaction
+	 * count at ceil(len/8) instead of len */
+	int len = 0;
+	while (s[len]) len++;
+	fw_con_write(s, len);
 }
 
 static void fw_con_hex(u64 v)
@@ -142,7 +171,11 @@ static struct fw_node n_vmem = {
 static const struct fw_prop cpualias_props[] = {
 	{ "name", "cpu", sizeof("cpu") },
 	{ "device_type", "cpu", sizeof("cpu") },
-	{ "compatible", "sun4v", 6 },
+	/* byte 17 must be the cpu id character: the kernel's head_64.S
+	 * compares the prefix "SUNW,UltraSPARC-T" and reads byte 17 to
+	 * classify the chip - '1' selects SUN4V_CHIP_NIAGARA1, the only
+	 * correct value for T1. */
+	{ "compatible", "SUNW,UltraSPARC-T1", 19 },
 };
 static struct fw_node n_cpualias = {
 	"cpu", 0, 0, 0, cpualias_props,
@@ -396,11 +429,40 @@ void fw_cif_dispatch(u64 *args)
 		 * translation the hardware does not have. */
 		const char *method = (const char *)(unsigned long)A_IN(0);
 		if (!strcmp(method, "translate")) {
-			if (nret) A_OUT(0) = (u64)-1;
+			/* ret1=status ret2=mode ret3=phys.hi ret4=phys.lo
+			 * per the layout the kernel decodes in head_64.S.
+			 * Backed by real TLB content installed by map. */
+			u64 va = A_IN(1);
+			const struct fw_mapping *m = fw_map_lookup(va);
+			if (!m) {
+				if (nret) A_OUT(0) = (u64)-1;
+				return;
+			}
+			if (nret > 0) A_OUT(0) = 0;
+			if (nret > 1) A_OUT(1) = 0;
+			if (nret > 2) A_OUT(2) = 0;
+			if (nret > 3) A_OUT(3) = m->phys | (va & (m->size - 1));
 			return;
 		}
-		if (!strcmp(method, "map") || !strcmp(method, "unmap")) {
-			if (nret) A_OUT(0) = (u64)-1;
+		if (!strcmp(method, "map")) {
+			/* kernel arg order (head_64.S): mode(-1), size,
+			 * vaddr, empty(0), phys_addr after the ihandle -
+			 * i.e. A_IN(1..5) = mode,size,va,x,phys. */
+			u64 size = A_IN(2);
+			u64 va = A_IN(3);
+			u64 phys = A_IN(5);
+			if (fw_map_install(va, phys, size) != 0) {
+				if (nret) A_OUT(0) = (u64)-1;
+				return;
+			}
+			if (nret) A_OUT(0) = 0;
+			return;
+		}
+		if (!strcmp(method, "unmap")) {
+			u64 size = A_IN(1);
+			u64 va = A_IN(2);
+			fw_map_remove(va, size);
+			if (nret) A_OUT(0) = 0;
 			return;
 		}
 		fw_con_puts("OF: unimplemented method '");
@@ -432,8 +494,15 @@ void fw_cif_dispatch(u64 *args)
 		for (;;) ;
 	}
 	if (!strcmp(svc, "SUNW,set-trap-table")) {
-		/* recorded and acknowledged; hypercalls vector through
-		 * %htba independently of the guest %tba by construction */
+		/* real behavior (round-63 F4 extraction, head_64.S:793-810):
+		 * arg1 = trap table VA (sparc64_ttable_tl0), arg2 = the
+		 * kernel's computed physical base.  On this platform the
+		 * kernel image is permanently 1:1 VA==PA, so the VA is a
+		 * valid %tba value both before and after the MMU comes up.
+		 * Hypercalls vector through %htba independently, so the
+		 * firmware survives the kernel taking over %tba. */
+		u64 tba = A_IN(0);
+		__asm__ volatile("wrpr %0, %%g0, %%tba" :: "r"(tba) : "memory");
 		if (nret) A_OUT(0) = 0;
 		return;
 	}

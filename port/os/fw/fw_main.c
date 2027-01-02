@@ -2,11 +2,65 @@
  * asm boot stub once %tba/%hpstate/%sp are set up. */
 #include "fw_of.h"
 
+/* hypercall trampoline: the sun4v calling shape in one instruction
+ * sequence.  fncode in %o5, args in o0..o4, ta 0x80; returns status
+ * in %o0, ret1 in %o1 per the hypervisor ABI. */
+extern unsigned long fw_hvcall(unsigned long fncode, unsigned long a0,
+			       unsigned long a1, unsigned long a2,
+			       unsigned long a3, unsigned long a4);
+/* the trampoline publishes the ret1 register channel here after each
+ * hypercall (single-cpu v1, non-nesting) */
+extern unsigned long fw_last_hvret1;
+
+void fw_hv_selftest(void)
+{
+	unsigned long st;
+
+	fw_con_puts("F3 hv selftest: ");
+
+	/* cons_putchar through the hypercall path */
+	st = fw_hvcall(0x61, 'V', 0, 0, 0, 0);
+	if (st != 0) { fw_con_puts("putchar FAIL\n"); return; }
+
+	/* mach_desc sizing probe: len 0 must return EOK with real_len > 0 */
+	{
+		fw_last_hvret1 = 0;
+		st = fw_hvcall(0x01, 0, 0, 0, 0, 0);
+		if (st != 0) { fw_con_puts("mdesc-probe FAIL\n"); return; }
+		if (fw_last_hvret1 == 0) { fw_con_puts("mdesc-len FAIL\n"); return; }
+		fw_con_puts("mdesc len ok ");
+	}
+
+	/* unimplemented function must return ENOTSUPPORTED, not crash */
+	st = fw_hvcall(0xfe, 0, 0, 0, 0, 0);
+	if (st != 15) { fw_con_puts("unimpl FAIL\n"); return; }
+
+	fw_con_puts("ALL PASS\n");
+}
+
+/* kernel handoff shape (OS_SUN4V_SERVICES.md section 6):
+ * - entry PA/VA 0x404000 (vmlinux HdrS + sparc64_boot, VA==PA 1:1);
+ * - %o4 = the client-interface handler address (fw_cif_dispatch is
+ *   directly ABI-compatible: cell-array pointer in %o0);
+ * - %sp valid with the standard 2047 bias so the boot-time prom-call
+ *   argument arrays can be spilled;
+ * - MMU off; the kernel establishes its own mappings through the
+ *   OF map/translate dance and the mmu hypercall family. */
+extern void fw_boot_kernel(void);	/* fw_boot.s asm entry shim */
+
 void fwmain(void)
 {
-	fw_con_puts("T1-OSFW round63 F2 mini-OF alive\n");
+	fw_con_puts("T1-OSFW round63 F4 alive\n");
+#ifdef FW_SELFTEST
 	fw_of_selftest();
+	fw_hv_selftest();
 	fw_con_puts("fw: requesting platform reset\n");
 	*(volatile u64 *)(0xfff0021000UL + 0x20) = 1;
 	for (;;) ;
+#else
+	fw_con_puts("fw: jumping to kernel at 0x404000\n");
+	fw_boot_kernel();
+	fw_con_puts("fw: kernel returned - impossible\n");
+	for (;;) ;
+#endif
 }

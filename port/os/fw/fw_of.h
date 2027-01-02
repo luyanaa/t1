@@ -30,6 +30,18 @@ struct fw_node {
 extern struct fw_node fw_tree_root;
 extern u32 fw_chosen_stdout_ihandle;
 
+/* firmware memory-management table: OF map/translate/unmap methods and
+ * the mmu hypercalls share the real-TLB backing.  Implemented in fw_hv.c. */
+struct fw_mapping {
+	u64 va;
+	u64 phys;
+	u64 size;
+	int inuse;
+};
+const struct fw_mapping *fw_map_lookup(u64 va);
+int fw_map_install(u64 va, u64 phys, u64 size);
+void fw_map_remove(u64 va, u64 size);
+
 /* client interface dispatch: args = cell array per OF1275 convention.
  * args[0]=service-name-ptr [1]=nargs [2]=nreturns [3..]=in, returns at
  * [3+nargs..]. */

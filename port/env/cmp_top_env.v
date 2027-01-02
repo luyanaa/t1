@@ -1533,7 +1533,10 @@ module cmp_top;
   // 16-hex-digit big-endian 64-bit words).  With no image, the built-in
   // mini program is planted at the reset PC so the bench still boots.
   //------------------------------------------------------------------
-  localparam integer BOOT_LOW_WORDS = 1 << 20;   // PA[22:3], up to 0x800000
+  // F4 (round 63): widened to 32 MB because the Linux kernel image
+  // occupies PA 0x400000..0x17caec8 (~20.7 MB) and the preload shadow
+  // must carry all of it.  Index width PA[24:3].
+  localparam integer BOOT_LOW_WORDS = 1 << 22;   // PA[24:3], up to 32 MB
   // P0-2: widened PA[16:3] -> PA[21:3].  The 14-bit index wrapped
   // every 64 KB, so .tstatus at red offset 0x20000 aliased
   // trap-vector slot tt0 (offset 0): the image's trailing .tstatus
@@ -1551,8 +1554,8 @@ module cmp_top;
     begin
       if (pa[39:28] == 12'hfff)
         boot_mem_read = boot_mem_red[pa[21:3]];
-      else if (pa[39:23] == 17'h0_0000)      // shadow covers PA < 8 MB only
-        boot_mem_read = boot_mem_low[pa[22:3]];
+      else if (pa[39:25] == 15'h0)           // shadow covers PA < 32 MB
+        boot_mem_read = boot_mem_low[pa[24:3]];
       else
         boot_mem_read = 64'b0;
     end
@@ -1590,8 +1593,8 @@ module cmp_top;
 `else
           boot_mem_red[pa[21:3]] = val;
 `endif
-        else if (pa[39:23] == 17'h0_0000)    // shadow covers PA < 8 MB only
-          boot_mem_low[pa[22:3]] = val;
+        else if (pa[39:25] == 15'h0)         // shadow covers PA < 32 MB (kernel image)
+          boot_mem_low[pa[24:3]] = val;
         // PA 0x0f000000 (the L2 DRAM window) is modelled by the backend
         // alone; this is the only legal way in from the bench, and it stops
         // once the image is loaded.
@@ -1628,6 +1631,10 @@ module cmp_top;
   reg [63:0]        osrd_pa;
   reg [63:0]        osrd_size;
   reg               osdev_exit_seen;
+  reg [3:0]         osdev_txblk_count;
+  integer           osdev_nb;
+  integer           osdev_bi;
+  reg [7:0]         osdev_ch;
 
   initial begin
     oscon_fd       = 0;
@@ -1635,6 +1642,7 @@ module cmp_top;
     osrd_pa        = 64'h0;
     osrd_size      = 64'h0;
     osdev_exit_seen = 1'b0;
+    osdev_txblk_count = 0;
     begin : osdev_plusargs
       reg [1023:0] path;
       integer      n;
@@ -1683,6 +1691,38 @@ module cmp_top;
             // mid-run, not only after PLATFORM RESET closes the file
             $fflush(oscon_fd);
           end
+        end
+        9'h08: begin                                // CONSOLE_TXBLK: bulk
+          // console output, up to 8 bytes per store.  Byte count is
+          // taken from the store SIZE the LSU reports - the device
+          // contract is: firmware packs bytes big-endian into the
+          // doubleword and stores with the exact byte count as size.
+          // The PCX observation path does not carry the size into this
+          // task, so v1 semantics: a full 8-byte doubleword store
+          // emits all 8 bytes; a store of a doubleword with the low
+          // byte zero is NOT a terminator check - the firmware pads
+          // short bursts with repeated full stores and tracks length
+          // itself, so trailing pad bytes must never be emitted.
+          // To keep the device honest the firmware uses the count
+          // register at 0x48 first; here we emit the bytes selected
+          // by the txblk count latch.
+          begin
+            osdev_nb = osdev_txblk_count;
+            if (osdev_nb == 0) osdev_nb = 8;
+            for (osdev_bi = 0; osdev_bi < osdev_nb; osdev_bi = osdev_bi + 1) begin
+              osdev_ch = val[63 - 8*osdev_bi -: 8];
+              $display("[OSCON] file+log byte=%h char=%c t=%0t (bulk)",
+                       osdev_ch, osdev_ch, $time);
+              if (oscon_open) begin
+                $fwrite(oscon_fd, "%c", osdev_ch);
+                $fflush(oscon_fd);
+              end
+            end
+            osdev_txblk_count = 0;
+          end
+        end
+        9'h09: begin                                // CONSOLE_TXCNT: next bulk
+          osdev_txblk_count = val[3:0];             // store byte count (1-8)
         end
         9'h04: begin                                // PLATFORM_RESET
           if ((val != 64'h0) && !osdev_exit_seen) begin
@@ -1750,11 +1790,11 @@ module cmp_top;
             w[63 - 8*(pa[2:0]+b) -: 8] = val[8*(nby-1-b) +: 8];
         boot_mem_red[pa[21:3]] = w;
       end else if (pa[39:23] == 17'h0_0000) begin
-        w = boot_mem_low[pa[22:3]];
+        w = boot_mem_low[pa[24:3]];
         for (b = 0; b < nby; b = b + 1)
           if ((pa[2:0] + b) < 8)
             w[63 - 8*(pa[2:0]+b) -: 8] = val[8*(nby-1-b) +: 8];
-        boot_mem_low[pa[22:3]] = w;
+        boot_mem_low[pa[24:3]] = w;
       end
     end
   endtask

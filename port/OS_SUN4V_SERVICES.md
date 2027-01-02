@@ -243,3 +243,83 @@ Memory/VM (memory.c + boot usage): the kernel queries memory layout
    acceptance evidence per ladder stage (single-core -> SMT -> SMP ->
    walker/16-way/VIS2 comparisons), each stage recorded in DIAG_STATUS
    with the kernel log excerpt and the exact image provenance.
+
+## 6. F4 kernel-boot contract extraction (round 63, head_64.S + hypervisor.h)
+
+The following facts were extracted instruction-by-instruction from Linux
+6.12.58 arch/sparc/kernel/head_64.S and arch/sparc/include/asm/hypervisor.h
+while implementing the firmware. They are the authoritative F4 requirements.
+
+### 6.1 The kernel runs HYPERPRIVILEGED on this platform
+
+sun4v_init in head_64.S writes PRIMARY/SECONDARY context directly through
+ASI_MMU (privileged hypervisor ASI operations), and niagara1_patch sets
+tlb_type to hypervisor: Linux on Niagara class IS the hypervisor.  It
+manages its own TLB fills, contexts and trap table at runtime.
+Consequences for the firmware:
+
+- No hypervisor MMU services are needed at runtime (mmu_map/demap etc.
+  are guest-console-only features Linux never uses on Niagara).
+- The firmware's job at boot is: device tree answers, the boot mapping,
+  console hypercalls, and the machine description.  Everything MMU is
+  the kernel's own hardware privilege.
+- The firmware itself also runs hyperprivileged (it must, to write
+  %htba/%hpstate at reset), so the world-switch complexity real
+  hypervisors implement never exists here.  This is the documented
+  simplification in OS_FIRMWARE_ARCH.md section 3.
+
+### 6.2 Kernel probe strings (exact byte contracts)
+
+- root node compatible: the kernel compares the first 5 bytes against
+  "sun4v" (loop at head_64.S:327-337).  Root must answer "sun4v".
+- /cpu node compatible: kernel compares prefix "SUNW,UltraSPARC-T"
+  (17 bytes) then reads byte 17 as the chip-id character; '1' ->
+  SUN4V_CHIP_NIAGARA1.  The /cpu alias node must answer
+  "SUNW,UltraSPARC-T1" (fw_of.c implements exactly this).
+- finddevice("/cpu") singular is probed separately from /cpus.
+
+### 6.3 Boot prom-call sequence (head_64.S order)
+
+1. peer(0) -> root node phandle
+2. getprop(root, "compatible", buf, 64)
+3. call-method("translate", mmu_ihandle, boot_va) and unmap dance for
+   the boot mapping
+4. call-method("map", mmu_ihandle, -1, roundup(ksize,4MB), KERNBASE,
+   0, phys_addr) for the final kernel mapping
+5. finddevice("/chosen"), getprop stdout/mmu/memory ihandles
+6. finddevice("/cpu"), getprop compatible -> chip classification
+7. sun4v_init: direct context register writes (hyperprivileged)
+8. SUNW,set-trap-table(VA, computed_phys): the kernel hands BOTH the
+   virtual address (arg1 = sparc64_ttable_tl0 linked VA) and its own
+   physical computation (arg2 = VA - KERNBASE + kern_base).  Because
+   the boot mapping is 1:1 VA==PA on this platform, writing arg1 into
+   %tba is correct; the arg2 path is the general-case contract and is
+   recorded here for completeness.
+9. jump into startup_64 at KERNBASE
+
+### 6.4 Hypercall ABI corrections made during F3 implementation
+
+- mach_desc (0x01): the machine-description length returns in RET1 of
+  the hypercall itself (hypervisor.h:111-131), both on success and on
+  HV_EINVAL.  len==0 is the documented sizing probe.  There is NO
+  pointer argument for the length - an earlier firmware draft had this
+  wrong and it was corrected before bench validation.
+- ta immediate encoding: `ta N` computes trap type tt = 0x100 + N.
+  N >= 0x80 vectors through %htba (hyperprivileged software traps), so
+  ta 0x80 lands at HTBA + 0x180*0x20 = HTBA + 0x3000.
+- Trap-entry register contract proven in tlu_hyperv.v:1035-1048: trap
+  entry INCREMENTS %gl (the global-register set selector), so the
+  handler sees a fresh %g1-%g7 bank automatically and `done` restores
+  the guest's globals.  Only %o/%l/%i registers are shared and must be
+  saved/restored by hand in the dispatch glue.
+- `done` resumes at tnpc (the instruction after ta), so the hypercall
+  return path needs no tpc adjustment.
+
+### 6.5 mdesc content requirements (from mdesc.c consumers)
+
+- platform node: name + max-cpus (mdesc.c:795-810 reads max-cpus)
+- cpu nodes under /cpus with: id, cpuid, clock-frequency, fwd arc to
+  a cache node; cache nodes need level/type("instn")/size/line-size
+  and a back arc to the cpu (core enumeration walks this pair)
+- memory node with mblock properties: 24-byte big-endian triples
+  (base, size, offset).  RA==PA means offset is always 0 here.

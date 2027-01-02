@@ -30,6 +30,10 @@
 extern const unsigned char fw_mdesc_blob[];
 extern const unsigned int fw_mdesc_blob_len;
 
+/* secondary return cell, written by services that produce one;
+ * the asm glue reads it after the call. */
+extern u64 fw_hv_ret1;
+
 /* real-address memory access helpers: on this platform RA == PA and
  * the firmware runs MMU-off, so direct loads/stores are real accesses.
  * Aligment contract: mach_desc buffer must be 16-byte aligned. */
@@ -52,6 +56,17 @@ u64 fw_hv_cons_putchar(u64 c)
 	return HV_EOK;
 }
 
+/* cons_write(real_buf, len) -> status, bytes-written in ret1 */
+u64 fw_hv_cons_write(u64 buf, u64 len)
+{
+	const unsigned char *p = (const unsigned char *)(unsigned long)buf;
+	u64 i;
+	for (i = 0; i < len; i++)
+		fw_con_putchar(p[i]);
+	fw_hv_ret1 = len;
+	return HV_EOK;
+}
+
 /* cons_getchar() -> status in ret0, char-or-negative in ret1.
  * v1: no input - the device RXDATA valid bit is 0, so report the
  * sun4v "would block" shape: the kernel interprets status!=EOK with
@@ -62,11 +77,13 @@ u64 fw_hv_cons_getchar(u64 *charp)
 	return HV_ENOTSUPPORTED;	/* refined with the RX channel */
 }
 
-/* mach_desc(real_buf, len, &real_len) -> status */
-u64 fw_hv_mach_desc(u64 buf, u64 len, u64 *real_lenp)
+/* mach_desc(real_buf, len) -> status; actual length via fw_hv_ret1.
+ * Contract (hypervisor.h): RET1 carries the actual mdesc size both on
+ * success and on HV_EINVAL; len==0 is the documented sizing probe. */
+u64 fw_hv_mach_desc(u64 buf, u64 len)
 {
-	unsigned long l = fw_mdesc_blob_len;
-	*real_lenp = l;
+	u64 l = fw_mdesc_blob_len;
+	fw_hv_ret1 = l;
 	if (len == 0)
 		return HV_EOK;		/* sizing probe */
 	if (buf & 0xf)
@@ -86,16 +103,322 @@ u64 fw_hv_mach_exit(u64 code)
 	return HV_EOK;
 }
 
-/* central dispatcher: fn in %o5, args a0..a4; ret1 optional via
- * the pointer the asm glue pre-populates.  Returns status; the glue
- * places it in %o0. */
-u64 fw_hv_dispatch(u64 fn, u64 a0, u64 a1, u64 a2, u64 a3, u64 a4, u64 *ret1)
+/* ------------------------------------------------------------------ */
+/* MMU service family.  Format facts proven in the RTL (round 63):
+ *   - the sun4v TTE input format IS the hardware stxa format
+ *     (tlu_mmu_dp.v:635-651 selects it when the access VA bit 10 is 0);
+ *   - page size comes from TTE data bits [2:0] (tlu_mmu_ctl.v:2309-2316:
+ *     0=8K 1=64K 3=4M) - which exactly matches Linux's _PAGE_SZ*_4V
+ *     definitions, so kernel-supplied TTEs are used verbatim;
+ *   - tag register write = VA bits, context in low 13 bits (0 here);
+ *   - ITLB write stxa data,[idx<<3] 0x55, DTLB 0x5d, tag writes via
+ *     VA 0x30 ASI 0x50/0x58 (proven sequence in port/diag/mmu_lock.s);
+ *   - demap ASI 0x57 (I) / 0x5f (D), VA[7:6] type, per mmu_ctx.s header.
+ * ------------------------------------------------------------------ */
+
+static inline void fw_tlb_write_tag(u64 va_ctx, int immu)
 {
+	register u64 tagacc = 0x30;	/* tag-access register VA */
+	if (immu)
+		__asm__ volatile("stxa %0, [%1] 0x50" :: "r"(va_ctx), "r"(tagacc) : "memory");
+	else
+		__asm__ volatile("stxa %0, [%1] 0x58" :: "r"(va_ctx), "r"(tagacc) : "memory");
+}
+
+static inline void fw_tlb_write_data(u64 tte, u64 idx, int immu)
+{
+	u64 entryva = idx << 3;
+	if (immu)
+		__asm__ volatile("stxa %0, [%1] 0x55" :: "r"(tte), "r"(entryva) : "memory");
+	else
+		__asm__ volatile("stxa %0, [%1] 0x5d" :: "r"(tte), "r"(entryva) : "memory");
+}
+
+static inline void fw_tlb_demap_page(u64 va, int immu)
+{
+	/* type 00 by-page at VA[7:6]=0, context selection bits for ctx0
+	 * (nucleus) at VA[5:4]=2 per mmu_ctx.s header; the exact context
+	 * encoding is validated on the bench before kernel use */
+	u64 dva = va | (2UL << 4);
+	if (immu)
+		__asm__ volatile("stxa %%g0, [%0] 0x57" :: "r"(dva) : "memory");
+	else
+		__asm__ volatile("stxa %%g0, [%0] 0x5f" :: "r"(dva) : "memory");
+}
+
+static inline void fw_membar_sync(void)
+{
+	__asm__ volatile("membar #Sync" ::: "memory");
+}
+
+/* permanent mappings: T1 TLBs have 64 entries; allocation descends
+ * from entry 63 so collisions with transient fills (which use hardware
+ * replacement from low entries) are avoided.  Firmware bookkeeping
+ * only - the sun4v 8-permanent maximum is also enforced per the spec. */
+#define FW_PERM_MAX 8
+static struct {
+	u64 va;
+	u64 tte;
+	int inuse;
+} fw_perm[FW_PERM_MAX];
+static int fw_perm_initialized;
+
+u64 fw_hv_mmu_map_perm2(u64 vaddr, u64 tte, u64 flags);
+
+/* mmu_map_perm_addr(vaddr, reserved0, tte, flags) -> status */
+u64 fw_hv_mmu_map_perm(u64 vaddr, u64 rsv, u64 tte, u64 flags)
+{
+	int i, slot = -1;
+	if (rsv != 0)
+		return HV_EINVAL;
+	if ((flags & 0x3) == 0 || (flags & ~0x3UL))
+		return HV_EINVAL;
+	if (!(tte & (1UL << 63)))
+		return HV_EINVAL;	/* V must be set */
+	for (i = 0; i < FW_PERM_MAX; i++) {
+		if (fw_perm[i].inuse && fw_perm[i].va == vaddr)
+			return HV_EINVAL;	/* already mapped */
+		if (!fw_perm[i].inuse && slot < 0)
+			slot = i;
+	}
+	if (slot < 0)
+		return HV_EINVAL;	/* ETOOMANY shape; refined in F4 */
+	return fw_hv_mmu_map_perm2(vaddr, tte, flags);
+}
+
+/* mmu_unmap_perm_addr(vaddr, reserved, flags) -> status */
+u64 fw_hv_mmu_unmap_perm(u64 vaddr, u64 rsv, u64 flags)
+{
+	int i;
+	if (rsv != 0 || (flags & ~0x3UL))
+		return HV_EINVAL;
+	for (i = 0; i < FW_PERM_MAX; i++) {
+		if (fw_perm[i].inuse && fw_perm[i].va == vaddr) {
+			fw_perm[i].inuse = 0;
+			if (flags & 0x1) fw_tlb_demap_page(vaddr, 0);
+			if (flags & 0x2) fw_tlb_demap_page(vaddr, 1);
+			fw_membar_sync();
+			return HV_EOK;
+		}
+	}
+	return HV_EINVAL;
+}
+
+/* mmu_demape_page/all/ctx: v1 implements page demap; demap-all uses the
+ * type-10 encoding.  mmu_enable and tsb configuration hypercalls are
+ * recorded as boot-blockers in the F4 plan but only implemented after
+ * the first kernel attempt shows their exact call shape. */
+
+/* ------------------------------------------------------------------ */
+/* unified memory-management table (round 63 F4).  OF map/translate/
+ * unmap methods and the mmu_* hypercalls both operate through this
+ * table; every entry is backed by real TLB content written through
+ * the proven stxa sequences.  Granularity is 4MB because that is the
+ * largest kernel-exercised page size at boot; hardware entries are
+ * allocated descending from 63.  A range map of size N installs
+ * ceil(N/4MB) granule entries. */
+
+#define FW_MM_GRANULES 16
+#define FW_MM_PGSZ 0x400000UL
+static struct {
+	u64 va;
+	u64 phys;
+	int inuse;
+} fw_mm[FW_MM_GRANULES];
+
+/* TTE construction follows kern_large_tte()'s 4V shape exactly:
+ * VALID | SZ4MB(3) | CP/CV | P | EXEC | W | phys - matching what the
+ * kernel itself locks, so no semantic skew between OF-installed and
+ * hypercall-installed translations. */
+#define FW_TTE_4MB_BASE ((1UL << 63) | 0x400 | 0x200 | 0x100 | 0x80 | 0x40 | 3)
+
+static int fw_mm_alloc_slot(void)
+{
+	int i;
+	for (i = 0; i < FW_MM_GRANULES; i++)
+		if (!fw_mm[i].inuse)
+			return i;
+	return -1;
+}
+
+static void fw_mm_write_tlb(u64 va, u64 phys, int slot)
+{
+	u64 tte = FW_TTE_4MB_BASE | phys;
+	u64 idx = 63 - slot;
+	fw_tlb_write_tag(va, 0);
+	fw_tlb_write_data(tte, idx, 0);
+	fw_tlb_write_tag(va, 1);
+	fw_tlb_write_data(tte, idx, 1);
+	fw_membar_sync();
+}
+
+int fw_map_install(u64 va, u64 phys, u64 size)
+{
+	u64 off;
+	if (size == 0)
+		size = FW_MM_PGSZ;
+	if ((phys | va) & (FW_MM_PGSZ - 1))
+		return -1;
+	for (off = 0; off < size; off += FW_MM_PGSZ) {
+		int slot = fw_mm_alloc_slot();
+		if (slot < 0)
+			return -1;
+		fw_mm[slot].va = va + off;
+		fw_mm[slot].phys = phys + off;
+		fw_mm[slot].inuse = 1;
+		fw_mm_write_tlb(va + off, phys + off, slot);
+	}
+	return 0;
+}
+
+const struct fw_mapping *fw_map_lookup(u64 va)
+{
+	/* the OF-facing lookup type differs from the internal table;
+	 * translate through a static conversion cell */
+	static struct fw_mapping conv;
+	int i;
+	for (i = 0; i < FW_MM_GRANULES; i++) {
+		if (fw_mm[i].inuse &&
+		    va >= fw_mm[i].va && va < fw_mm[i].va + FW_MM_PGSZ) {
+			conv.va = fw_mm[i].va;
+			conv.phys = fw_mm[i].phys;
+			conv.size = FW_MM_PGSZ;
+			conv.inuse = 1;
+			return &conv;
+		}
+	}
+	return 0;
+}
+
+void fw_map_remove(u64 va, u64 size)
+{
+	int i;
+	for (i = 0; i < FW_MM_GRANULES; i++) {
+		if (fw_mm[i].inuse &&
+		    fw_mm[i].va >= va && fw_mm[i].va < va + size) {
+			fw_tlb_demap_page(fw_mm[i].va, 0);
+			fw_tlb_demap_page(fw_mm[i].va, 1);
+			fw_mm[i].inuse = 0;
+		}
+	}
+	fw_membar_sync();
+}
+
+/* demap family.  Hardware encoding proven in mmu_lock.s:122-125:
+ * VA[7:6] selects type (00 page, 01 ctx, 10 all), ASI 0x57 I / 0x5f D. */
+static inline void fw_tlb_demap_all_hw(int immu)
+{
+	register u64 dva = 0x80;
+	if (immu)
+		__asm__ volatile("stxa %%g0, [%0] 0x57" :: "r"(dva) : "memory");
+	else
+		__asm__ volatile("stxa %%g0, [%0] 0x5f" :: "r"(dva) : "memory");
+}
+
+/* mmu_demap_page(flags, va) -> status.
+ * Hypervisor-arg order per hypervisor.h: ARG0=flags ARG1=vaddr. */
+u64 fw_hv_mmu_demap_page(u64 flags, u64 vaddr)
+{
+	if (flags & ~0x3UL)
+		return HV_EINVAL;
+	if (flags & 0x1) fw_tlb_demap_page(vaddr, 0);
+	if (flags & 0x2) fw_tlb_demap_page(vaddr, 1);
+	fw_membar_sync();
+	return HV_EOK;
+}
+
+/* mmu_demape_all(flags): v1 demaps everything EXCEPT firmware-installed
+ * permanent entries, which are restored afterwards.  This matches the
+ * sun4v permanence contract: demap-all must not strip locked kernel
+ * mappings or the kernel dies mid-boot. */
+u64 fw_hv_mmu_demap_all(u64 flags)
+{
+	int i;
+	if (flags & 0x1) fw_tlb_demap_all_hw(0);
+	if (flags & 0x2) fw_tlb_demap_all_hw(1);
+	/* restore firmware-owned granules (they are not hardware-locked) */
+	for (i = 0; i < FW_MM_GRANULES; i++)
+		if (fw_mm[i].inuse)
+			fw_mm_write_tlb(fw_mm[i].va, fw_mm[i].phys, i);
+	fw_membar_sync();
+	return HV_EOK;
+}
+
+/* mmu_tsb_ctx0 / ctxnon0: TSB base registration.  On this platform the
+ * kernel (as hypervisor) fills the TLB itself through its own fast miss
+ * handlers, so registration is bookkeeping: remember and succeed.
+ * Measured-validate: if kernel behavior ever depends on the values,
+ * the failure is loud at the first miss, not silent corruption. */
+static struct { u64 ntsb; u64 pa; int valid; } fw_tsb0, fw_tsbnon0;
+u64 fw_hv_mmu_tsb_ctx0(u64 ntsb, u64 pa)
+{
+	fw_tsb0.ntsb = ntsb; fw_tsb0.pa = pa; fw_tsb0.valid = 1;
+	return HV_EOK;
+}
+u64 fw_hv_mmu_tsb_ctxnon0(u64 ntsb, u64 pa)
+{
+	fw_tsbnon0.ntsb = ntsb; fw_tsbnon0.pa = pa; fw_tsbnon0.valid = 1;
+	return HV_EOK;
+}
+
+/* mmu_enable(va, flag): per hypervisor.h this re-enables the MMU after
+ * certain sequences.  The kernel never lost its MMU on this platform,
+ * so success is the honest answer. */
+u64 fw_hv_mmu_enable(u64 va, u64 flag)
+{
+	return HV_EOK;
+}
+
+/* mmu_map_perm_addr now shares the granule table instead of its own.
+ * Page size comes from the TTE's own bits [2:0] (the hardware input
+ * format, tlu_mmu_ctl.v:2309-2316): the tag write must carry the
+ * size-aligned VA and the bookkeeping records granule coverage. */
+u64 fw_hv_mmu_map_perm2(u64 vaddr, u64 tte, u64 flags)
+{
+	int slot = fw_mm_alloc_slot();
+	u64 phys = tte & 0x000000ffffffe000UL;
+	u64 pgsz;
+	switch (tte & 7) {
+	case 0: pgsz = 0x2000; break;		/* 8K */
+	case 1: pgsz = 0x10000; break;		/* 64K */
+	case 3: pgsz = 0x400000; break;		/* 4M */
+	default: return HV_EINVAL;		/* 256M etc unsupported v1 */
+	}
+	if (slot < 0)
+		return HV_EINVAL;
+	if ((vaddr | phys) & (pgsz - 1))
+		return HV_EINVAL;
+	fw_mm[slot].va = vaddr;
+	fw_mm[slot].phys = phys;
+	fw_mm[slot].inuse = 1;
+	{
+		u64 idx = 63 - slot;
+		if (flags & 0x1) { fw_tlb_write_tag(vaddr, 0); fw_tlb_write_data(tte, idx, 0); }
+		if (flags & 0x2) { fw_tlb_write_tag(vaddr, 1); fw_tlb_write_data(tte, idx, 1); }
+	}
+	fw_membar_sync();
+	return HV_EOK;
+}
+
+/* central dispatcher: fn in %o5, args a0..a4.  Six-argument ABI match
+ * with the asm glue - the ret1 channel goes through the global, never
+ * through a seventh register.  Returns status; glue places it in %o0. */
+u64 fw_hv_dispatch(u64 fn, u64 a0, u64 a1, u64 a2, u64 a3, u64 a4)
+{
+	fw_hv_ret1 = 0;
 	switch (fn) {
 	case 0x00: return fw_hv_mach_exit(a0);
-	case 0x01: return fw_hv_mach_desc(a0, a1, (u64 *)(unsigned long)a2);
-	case 0x60: return fw_hv_cons_getchar(ret1);
+	case 0x01: return fw_hv_mach_desc(a0, a1);
+	case 0x20: return fw_hv_mmu_tsb_ctx0(a0, a1);
+	case 0x21: return fw_hv_mmu_tsb_ctxnon0(a0, a1);
+	case 0x22: return fw_hv_mmu_demap_page(a0, a1);
+	case 0x24: return fw_hv_mmu_demap_all(a0);
+	case 0x25: return fw_hv_mmu_map_perm(a0, a1, a2, a3);
+	case 0x27: return fw_hv_mmu_enable(a0, a1);
+	case 0x28: return fw_hv_mmu_unmap_perm(a0, a1, a2);
+	case 0x60: return fw_hv_cons_getchar(&fw_hv_ret1);
 	case 0x61: return fw_hv_cons_putchar(a0);
+	case 0x63: return fw_hv_cons_write(a0, a1);
 	default:
 		fw_con_puts("hv: unimplemented fn ");
 		fw_con_putchar("0123456789abcdef"[(fn >> 4) & 0xf]);
