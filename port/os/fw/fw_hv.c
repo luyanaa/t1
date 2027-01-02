@@ -137,7 +137,15 @@ static inline void fw_tlb_write_tag(u64 va_ctx, int immu)
 
 static inline void fw_tlb_write_data(u64 tte, u64 idx, int immu)
 {
-	u64 entryva = idx << 3;
+	/* sun4v TTE format select: tlu_mmu_ctl.v:2311-2316 selects the
+	 * sun4v field layout (size bits [2:0], CP bit 10, CV bit 9,
+	 * E bit 11, P bit 8, W bit 6, L bit 61) when the TLB-write VA
+	 * bit 10 is SET; bit10 clear means sun4u layout (size at
+	 * [62:61]+bit48), which would silently decode kernel-shape TTEs
+	 * as 8K pages.  Index decode is VA[8:3] (line 1426) so bit 10
+	 * is a pure format select, never an index bit.  All entries
+	 * written through this path carry sun4v-format TTEs. */
+	u64 entryva = (idx << 3) | 0x400;
 	if (immu)
 		__asm__ volatile("stxa %0, [%1] 0x55" :: "r"(tte), "r"(entryva) : "memory");
 	else
@@ -247,7 +255,13 @@ struct fw_mm_ent fw_mm_pub[FW_MM_GRANULES];
  * VALID | SZ4MB(3) | CP/CV | P | EXEC | W | phys - matching what the
  * kernel itself locks, so no semantic skew between OF-installed and
  * hypercall-installed translations. */
-#define FW_TTE_4MB_BASE ((1UL << 63) | 0x400 | 0x200 | 0x100 | 0x80 | 0x40 | 3)
+/* bit decode verified against the RTL extractors (tlu_mmu_dp.v:635-651):
+ * sun4v format: V=63 NFO=62 L=61 E=11 CP=10 CV=9 P=8 W=6 size[2:0],
+ * EXEC (kernel bit 7) is a software bookkeeping bit - hardware has
+ * no execute permission in the TTE.  Firmware-owned entries carry
+ * L=1 so demap-all spares them; demap-all then restores them is
+ * belt-and-braces on top of the hardware behavior. */
+#define FW_TTE_4MB_BASE ((1UL << 63) | (1UL << 61) | 0x400 | 0x200 | 0x100 | 0x80 | 0x40 | 3)
 
 static int fw_mm_alloc_slot(void)
 {
@@ -438,8 +452,10 @@ u64 fw_hv_mmu_map_perm2(u64 vaddr, u64 tte, u64 flags)
 	{
 		u64 idx = 63 - slot;
 		/* permanence is a hardware property on T1: without the L
-		 * bit (bit 6, _PAGE_L) any indexed entry is a replacement
-		 * victim under TLB pressure, and evicting the kernel's
+		 * bit (bit 61 in sun4v format - NOT the sun4u bit-6
+		 * position, which collides with sun4v W) any indexed
+		 * entry is a replacement victim under TLB pressure, and
+		 * evicting the kernel's
 		 * locked-image translations is fatal - the miss handler
 		 * cannot refill them because those mappings never exist
 		 * in the page tables.  The kernel's hypervisor-mode TTE
@@ -448,7 +464,7 @@ u64 fw_hv_mmu_map_perm2(u64 vaddr, u64 tte, u64 flags)
 		 * adds it here.  Hardware demap-all spares L=1 entries
 		 * (mmu_lock.s evidence), which is exactly the sun4v
 		 * permanence contract. */
-		tte |= (1UL << 6);
+		tte |= (1UL << 61);
 		if (flags & 0x1) { fw_tlb_write_tag(vaddr, 0); fw_tlb_write_data(tte, idx, 0); }
 		if (flags & 0x2) { fw_tlb_write_tag(vaddr, 1); fw_tlb_write_data(tte, idx, 1); }
 	}

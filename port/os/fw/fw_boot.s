@@ -510,6 +510,23 @@ fw_boot_kernel:
 	setx	fw_cif_cached, %g1, %l0
 	ldx	[%l0], %o4
 	setx	0x404000, %g1, %g2
+	! sun4v handoff contract correction (round-63 head_64.S audit):
+	! the kernel NEVER enables the MMU or caches itself on the sun4v
+	! path - BRANCH_IF_SUN4V jumps straight from the chip-detect to
+	! context setup.  Translation must be ACTIVE at kernel entry
+	! with identity mappings, which is exactly what the OF seeded
+	! granules + locked firmware/copy entries provide.  Without this
+	! enable the kernel would execute uncached at memory speed for
+	! every fetch, costing days of sim wall time, and the TSB walk
+	! machinery would never engage.  LSU CR bits (lsu_dctl.v:1791):
+	! b0=icache b1=dcache b2=immu b3=dmmu - enable everything.
+	! Coverage at this point: kernel granule 0x400000 (entry PC +
+	! all head code), RED window 4MB lock (firmware body), hv copy
+	! granule lock.  The kernel maps its remaining extent through
+	! the OF map path before executing beyond granule 0.
+	mov	0xf, %l1
+	stxa	%l1, [%g0] 0x45
+	membar	#Sync
 	jmp	%g2
 	 nop
 
