@@ -78,32 +78,27 @@ void fwmain(void)
 		 * dominant boot-iteration wall cost. */
 		fw_map_install(0x400000UL, 0x400000UL, 0x400000UL);
 	}
-	/* round-63 perf-correctness: hypervisor service code relocates into
-	 * cacheable DRAM.  Live failure evidence (kboot14): the first
-	 * kernel window spill entered fw_spill_normal correctly, but every
-	 * uncached RED-window instruction fetch costs ~1500 sim-ticks and
-	 * kernel boot invokes thousands of window fills/spills - the boot
-	 * would not finish in any feasible wall time.  The image layout is
-	 * branch-relative within .boot/.text/.hvectors (verified by
-	 * inspection: all intra-service control flow is pc-relative; only
-	 * data references are absolute, and data stays in the RED copy),
-	 * so a flat copy of [0x4000, 0xa000) - boot+text+hvectors - is a
-	 * valid service body.  %htba repoints at copy+0x4000 (the hvectors
-	 * region inside the copy), the CIF pointer becomes copy-based, and
-	 * translations for the copy page are locked next to the RED lock.
-	 * Copy target PA 0x8000000 (128MB boundary, 32KB-aligned):
-	 * deliberately OUTSIDE the mdesc memblock (128MB @ PA0) so the
-	 * kernel's allocator can never collide with hypervisor memory -
-	 * exactly how real sun4v hypervisor memory is carved out of the
-	 * machine description.  Sparse memory serves it physically. */
+	/* round-63 perf-correctness: hypervisor service code runs from a
+	 * cacheable DRAM copy.  Live failure evidence (kboot14): the
+	 * first kernel window spill entered fw_spill_normal correctly,
+	 * but every uncached RED-window instruction fetch costs ~1500
+	 * sim-ticks and kernel boot invokes thousands of fills/spills -
+	 * boot unfinishable in any feasible wall time.  The image layout
+	 * is branch-relative within .boot/.text/.hvectors (inspection
+	 * verified); absolute references are data-only and data stays
+	 * behind in the RED copy, so the flat copy is a valid service
+	 * body.  The copy itself is BENCH-PRELOADED (+hv_copy in
+	 * cmp_top_env): the kboot16 runtime memcpy measured minutes of
+	 * wall time for 24KB of uncached-executed copy loop, and its
+	 * 0x6000 length never even covered the hypercall entry slot
+	 * (tt 0x180 at table offset 0x3000).  Copy base PA 0x8004000:
+	 * the hvectors copy then lands at 0x8008000 with the 32KB
+	 * alignment %htba requires; deliberately OUTSIDE the mdesc
+	 * memblock (128MB @ PA0) exactly like real sun4v hypervisor
+	 * memory carved out of the machine description. */
 	{
-		extern void *memcpy(void *, const void *, unsigned long);
 		extern void fw_relocate_hv(unsigned long htba);
-		memcpy((void *)0x8000000UL, (const void *)0xfffff0004000UL,
-		       0x6000UL);
-		/* the jump slots and hypercall glue are branch-internal;
-		 * only %htba and the CIF base move. */
-		fw_relocate_hv(0x8000000UL + 0x4000UL);
+		fw_relocate_hv(0x8004000UL + 0x4000UL);
 	}
 	fw_con_puts("fw: jumping to kernel at 0x404000\n");
 	fw_boot_kernel();

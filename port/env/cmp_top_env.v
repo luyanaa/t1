@@ -2022,6 +2022,40 @@ module cmp_top;
     end
     if ($value$plusargs("boot_mem=%s", boot_mem_path))
       boot_load_image(boot_mem_path);
+    // round-63 hv-copy preload (+hv_copy): the firmware re-vectors its
+    // hypervisor service image (RED offsets 0x4000..0xBFFF: boot+text+
+    // hvectors, 32 KB) into cacheable DRAM at PA 0x8004000 before the
+    // kernel handoff.  Copying those bytes AT RUNTIME would execute
+    // uncached in the RED window at ~1500 sim-ticks per fetch quantum
+    // (kboot16 evidence: the memcpy alone cost minutes of wall time and
+    // was still unfinished).  Preloading is exact and free: the source
+    // bytes already sit in boot_mem_red after boot_load_image (red idx
+    // = PA[21:3], image offset 0x4000 -> idx 0x800).  ECC is computed
+    // in-model with the same bit-identical function the dense-image
+    // spot-check uses, so no sidecar plumbing is needed for 512 lines.
+    // Copy base 0x8004000 places the hvectors copy at 0x8008000, which
+    // is the 32KB alignment %htba requires (the hvectors sit at image
+    // offset 0x4000, so copying at the granule base 0x8000000 would
+    // have put the table at the misaligned 0x8004000 - latent bug in
+    // the first runtime-copy draft).
+    if ($test$plusargs("hv_copy")) begin : hv_copy_preload
+      integer hl;
+      reg [511:0] hline;
+      reg [39:0]  hpa;
+      for (hl = 0; hl < 512; hl = hl + 1) begin
+        hline = {boot_mem_red[19'h800 + hl*8 + 0],
+                 boot_mem_red[19'h800 + hl*8 + 1],
+                 boot_mem_red[19'h800 + hl*8 + 2],
+                 boot_mem_red[19'h800 + hl*8 + 3],
+                 boot_mem_red[19'h800 + hl*8 + 4],
+                 boot_mem_red[19'h800 + hl*8 + 5],
+                 boot_mem_red[19'h800 + hl*8 + 6],
+                 boot_mem_red[19'h800 + hl*8 + 7]};
+        hpa = 40'h0008004000 + (hl << 6);
+        u_dram_be.preload_line_ecc(hpa, hline, fw_dense_ecc_check(hline));
+      end
+      $display("[cmp_top_env] hv-copy: 32KB service image preloaded at PA 0x8004000 t=%0t", $time);
+    end
 
     // R14 RAS victims, +ras_inject-gated (inert without the plusarg -
     // no frozen lane passes it).  Order is load-bearing: preload the

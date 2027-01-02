@@ -465,16 +465,17 @@ fw_relocate_hv:
 	! %htba = copy base + 0x4000 (argument), must be 32KB-aligned
 	wrhpr	%o0, %g0, %htba
 	! CIF handler: fw_cif_dispatch lives at image offset
-	! (fw_cif_dispatch - 0xfffff0004000); copy base = 0x8000000.
-	! pa_copy_of(sym) = sym - 0xfffff0004000 + 0x8000000
+	! (fw_cif_dispatch - 0xfffff0004000); copy base = 0x8004000.
+	! pa_copy_of(sym) = sym - 0xfffff0004000 + 0x8004000
 	setx	fw_cif_dispatch, %g1, %l0
 	setx	0xfffff0004000, %g1, %l1
 	sub	%l0, %l1, %l0
-	setx	0x8000000, %g1, %l1
+	setx	0x8004000, %g1, %l1
 	add	%l0, %l1, %l0
 	setx	fw_cif_cached, %g1, %l2
 	stx	%l0, [%l2]
-	! locked identity TLB entries for the copy 4MB granule 0x8000000:
+	! locked identity TLB entries for the copy 4MB granule 0x8000000
+	! (covers the copy body at 0x8004000..0x800c000):
 	! TTE shape mirrors the RED lock (valid, 4MB, cp/cv, priv+exec+w,
 	! lock bit) - cacheable bits set, which is the point of the copy.
 	mov	0x30, %l3
