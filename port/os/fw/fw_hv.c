@@ -186,7 +186,14 @@ u64 fw_hv_mmu_map_perm2(u64 vaddr, u64 tte, u64 flags);
 /* unified memory-management table, defined in the F4 section below;
  * forward-declared here because unmap_perm (earlier in the file)
  * searches it. */
-#define FW_MM_GRANULES 16
+/* capacity covers the full initial identity seed: the sun4v model has
+ * no separate guest-real/machine physical split on this platform, so
+ * the entire memblock must be translated before the MMU goes on - the
+ * kernel's very first memblock allocation (page tables, TSBs) lands
+ * outside the kernel image proper, and any access there without an
+ * existing translation misses unrecoverably (the S4 walker is a
+ * separate later milestone).  128MB / 4MB = 32 granules + slack. */
+#define FW_MM_GRANULES 40
 struct fw_mm_ent { u64 va; u64 phys; int inuse; };
 extern struct fw_mm_ent fw_mm_pub[FW_MM_GRANULES];
 

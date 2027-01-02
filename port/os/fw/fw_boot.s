@@ -524,6 +524,17 @@ fw_boot_kernel:
 	! all head code), RED window 4MB lock (firmware body), hv copy
 	! granule lock.  The kernel maps its remaining extent through
 	! the OF map path before executing beyond granule 0.
+	! Context zeroing before enable: TLB tags written by the firmware
+	! carry context 0, so the active primary context must BE 0 from
+	! the first translated access.  Reset values are not guaranteed;
+	! the kernel only writes the context registers several hundred
+	! instructions into its own boot.  ASI 0x21 VA 8 = primary,
+	! VA 0x10 = secondary (proven shape from mmu_ctx.s:85-88).
+	mov	8, %l1
+	stxa	%g0, [%l1] 0x21
+	mov	0x10, %l1
+	stxa	%g0, [%l1] 0x21
+	membar	#Sync
 	mov	0xf, %l1
 	stxa	%l1, [%g0] 0x45
 	membar	#Sync

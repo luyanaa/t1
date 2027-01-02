@@ -68,15 +68,25 @@ void fwmain(void)
 	 * client; the kernel replaces them with its own locked entries
 	 * as it comes up. */
 	{
-		/* ONE granule suffices: the kernel translate()s only its own
-		 * PC (inside the first granule), reads phys_lo for the 4MB
-		 * base, then map()s KERNBASE..roundup(ksize) itself - those
-		 * merge onto this entry and extend the table.  Everything
-		 * before MMU-enable is physical access anyway, so no other
-		 * translation needs to pre-exist.  This cuts the seeding
-		 * cost ~6x, and uncached firmware execution time is the
-		 * dominant boot-iteration wall cost. */
-		fw_map_install(0x400000UL, 0x400000UL, 0x400000UL);
+		/* the boot contract is that the kernel's ENTIRE image extent
+		 * is already translated at entry: head_64.S translate()s
+		 * only its own PC to DISCOVER the existing mapping base,
+		 * but execution roams the whole image (data + text span
+		 * ~20MB) long before the map() sequence completes.  The
+		 * kboot19 one-granule experiment died at tt 0x05 (ITLB
+		 * miss) immediately after entry - live evidence that the
+		 * single granule was insufficient.  Six 4MB granules
+		 * cover the kernel image end 0x17caec8 with margin; the
+		 * kernel's own map() calls merge onto these entries. */
+		int gsi;
+		/* seed the FULL memblock identity-mapped (32 x 4MB): not
+		 * just the kernel image - every memblock allocation the
+		 * kernel makes before its own translations exist must
+		 * resolve.  See FW_MM_GRANULES sizing comment. */
+		for (gsi = 0; gsi < 32; gsi++)
+			fw_map_install((u64)gsi * 0x400000UL,
+			               (u64)gsi * 0x400000UL,
+			               0x400000UL);
 	}
 	/* round-63 perf-correctness: hypervisor service code runs from a
 	 * cacheable DRAM copy.  Live failure evidence (kboot14): the
