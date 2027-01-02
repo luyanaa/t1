@@ -249,8 +249,25 @@ fw_stack_top:
 	.balign 32768
 	.global fw_htable
 fw_htable:
-	! tt 0x00 .. 0x17f: probe slots (any hit is loud and fatal)
-	.rept 0x180
+	! tt 0x00 .. 0x7f: probe slots (any hit is loud and fatal)
+	.rept 0x80
+	HV_PROBE_SLOT
+	.endr
+	! tt 0x80: hyperprivileged window spill, normal.  The kernel runs
+	! hyperprivileged on this platform (sun4v contract), so EVERY
+	! kernel window spill/fill vectors here, not into the kernel's
+	! own %tba table - servicing them is a core hypervisor duty.
+	! Uniform-wstate platform fact applies in the hyper table too:
+	! %wstate stays 0, so only the tt 0x80/0xc0 slots are reachable.
+	HV_JUMP_SLOT fw_spill_normal
+	! tt 0x81 .. 0xbf: probes (unreachable with uniform wstate)
+	.rept 0x3f
+	HV_PROBE_SLOT
+	.endr
+	! tt 0xc0: hyperprivileged window fill, normal
+	HV_JUMP_SLOT fw_fill_normal
+	! tt 0xc1 .. 0x17f: probes
+	.rept 0xbf
 	HV_PROBE_SLOT
 	.endr
 	! tt 0x180: `ta 0x80` fast hypercall entry

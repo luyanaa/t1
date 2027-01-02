@@ -68,11 +68,15 @@ void fwmain(void)
 	 * client; the kernel replaces them with its own locked entries
 	 * as it comes up. */
 	{
-		int gsi;
-		for (gsi = 0; gsi < 6; gsi++)
-			fw_map_install(0x400000UL + (u64)gsi * 0x400000UL,
-			               0x400000UL + (u64)gsi * 0x400000UL,
-			               0x400000UL);
+		/* ONE granule suffices: the kernel translate()s only its own
+		 * PC (inside the first granule), reads phys_lo for the 4MB
+		 * base, then map()s KERNBASE..roundup(ksize) itself - those
+		 * merge onto this entry and extend the table.  Everything
+		 * before MMU-enable is physical access anyway, so no other
+		 * translation needs to pre-exist.  This cuts the seeding
+		 * cost ~6x, and uncached firmware execution time is the
+		 * dominant boot-iteration wall cost. */
+		fw_map_install(0x400000UL, 0x400000UL, 0x400000UL);
 	}
 	fw_con_puts("fw: jumping to kernel at 0x404000\n");
 	fw_boot_kernel();
