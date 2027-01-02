@@ -306,9 +306,14 @@ fw_hv_probe:
 	stx	%l3, [%l2]
 	mov	0x76, %l3			! 'v'
 	stx	%l3, [%l2]
-	! tt = (pc - HTBA) >> 5: %l0 is the vector pc inside the table;
-	! extract bits [12:5] as the tt index within our 8KB-spanning table
-	setx	fw_htable, %l1, %l4
+	! tt = (pc - HTBA) >> 5: %l0 is the vector pc inside the table.
+	! MUST read the live %htba, not the fw_htable symbol: after
+	! fw_relocate_hv the table runs from the cacheable copy at
+	! 0x8008000, and subtracting the RED-window symbol would print
+	! garbage trap types exactly when the probe is needed most.
+	! (%htba is 32KB-aligned by construction so its low bits are zero;
+	! no masking is needed or even encodable - sparc simm13 is +-4096.)
+	rdhpr	%htba, %l4
 	sub	%l0, %l4, %l0
 	srl	%l0, 5, %l0
 	and	%l0, 0xff, %l0
