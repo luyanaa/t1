@@ -454,8 +454,55 @@ fw_fill_normal:
 	! own setup.  The firmware stack is left valid because the kernel
 	! uses the incoming %sp for its early prom calls.
 	.global fw_boot_kernel
+	! fw_relocate_hv(copy_htba): after fwmain memcpy'd the service image
+	! to cacheable DRAM.  Repoints %htba at the copy, patches the CIF
+	! handler cell to the copy-based address, and installs LOCKED
+	! 4MB identity translations covering the copy page (kernel demap-all
+	! spares L=1; without them the first hypercall after MMU-enable
+	! would imiss in the hypervisor's own service code).
+	.global fw_relocate_hv
+fw_relocate_hv:
+	! %htba = copy base + 0x4000 (argument), must be 32KB-aligned
+	wrhpr	%o0, %g0, %htba
+	! CIF handler: fw_cif_dispatch lives at image offset
+	! (fw_cif_dispatch - 0xfffff0004000); copy base = 0x8000000.
+	! pa_copy_of(sym) = sym - 0xfffff0004000 + 0x8000000
+	setx	fw_cif_dispatch, %g1, %l0
+	setx	0xfffff0004000, %g1, %l1
+	sub	%l0, %l1, %l0
+	setx	0x8000000, %g1, %l1
+	add	%l0, %l1, %l0
+	setx	fw_cif_cached, %g1, %l2
+	stx	%l0, [%l2]
+	! locked identity TLB entries for the copy 4MB granule 0x8000000:
+	! TTE shape mirrors the RED lock (valid, 4MB, cp/cv, priv+exec+w,
+	! lock bit) - cacheable bits set, which is the point of the copy.
+	mov	0x30, %l3
+	setx	0x0000000001800000, %l4, %l5
+	stxa	%l5, [%l3] 0x50		! ITLB tag
+	setx	0xe000000008000042, %l4, %l6	! TTE: valid+4M+cpcv+pew+L
+	mov	8, %l0				! entry 1: indexed write VA = idx<<3
+	stxa	%l6, [%l0] 0x55		! ITLB entry 1 (entry 0 = RED lock)
+	setx	0x0000000001800000, %l4, %l5
+	stxa	%l5, [%l3] 0x58		! DTLB tag
+	mov	8, %l0
+	stxa	%l6, [%l0] 0x5d		! DTLB entry 1
+	membar	#Sync
+	retl
+	 nop
+
+	.section .data
+	.global fw_cif_cached
+fw_cif_cached:
+	.xword 0
+	.text
+
 fw_boot_kernel:
-	setx	fw_cif_dispatch, %g1, %o4
+	! the kernel's prom vector is the COPY-based dispatcher address
+	! (fw_relocate_hv patched the cell); falling back to the RED copy
+	! only matters pre-relocation, which the boot flow never does.
+	setx	fw_cif_cached, %g1, %l0
+	ldx	[%l0], %o4
 	setx	0x404000, %g1, %g2
 	jmp	%g2
 	 nop

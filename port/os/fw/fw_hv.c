@@ -437,6 +437,18 @@ u64 fw_hv_mmu_map_perm2(u64 vaddr, u64 tte, u64 flags)
 	fw_mm[slot].inuse = 1;
 	{
 		u64 idx = 63 - slot;
+		/* permanence is a hardware property on T1: without the L
+		 * bit (bit 6, _PAGE_L) any indexed entry is a replacement
+		 * victim under TLB pressure, and evicting the kernel's
+		 * locked-image translations is fatal - the miss handler
+		 * cannot refill them because those mappings never exist
+		 * in the page tables.  The kernel's hypervisor-mode TTE
+		 * intentionally carries no L (kern_large_tte: the 4V form
+		 * delegates permanence to the hypervisor), so firmware
+		 * adds it here.  Hardware demap-all spares L=1 entries
+		 * (mmu_lock.s evidence), which is exactly the sun4v
+		 * permanence contract. */
+		tte |= (1UL << 6);
 		if (flags & 0x1) { fw_tlb_write_tag(vaddr, 0); fw_tlb_write_data(tte, idx, 0); }
 		if (flags & 0x2) { fw_tlb_write_tag(vaddr, 1); fw_tlb_write_data(tte, idx, 1); }
 	}
