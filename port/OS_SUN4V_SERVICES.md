@@ -189,6 +189,51 @@ fetched through a hypercall:
   - platform/console identity nodes feed /chosen and the sunhv
     console binding.
 
+### 4.6 OF1275 client-interface service inventory (F2 spec, extracted round 63)
+
+Call shape (proven at cif.S/console_64.c/tree_64.c): ordinary `call` to
+the handler address passed in %o4 at kernel entry; %o0 = pointer to a
+cell array [0]=service-name-ptr [1]=nargs [2]=nreturns [3..]=input
+args, results written into the trailing cells.  String arguments are
+passed by kernel-memory pointer.  The handler runs in the caller's
+context (boot-phase contract, OS_FIRMWARE_ARCH.md section 3).
+
+Device-tree navigation and properties (tree_64.c):
+  "peer"(1,1) "child"(1,1) "parent"(1,1) - node handles, phandle is a
+  firmware-chosen nonzero cookie; "finddevice"(1,1) - path string in,
+  phandle out; "getproplen"(2,1); "getprop"(4,1) - node,propname,
+  buffer,bufsize in / length out; "nextprop"(3,1) - iterate property
+  names; "setprop"(4,1); "instance-to-package"(1,1);
+  "instance-to-path"(3,1); "test"(1,1) - service existence probe,
+  the kernel uses it to detect optional methods.
+
+Console (console_64.c): "write"(3,1) - ihandle,buf,len in / written
+  out.  The stdout ihandle comes from /chosen "stdout" property
+  (prom_stdout, init_64.c:39).  v1: one console device node; its
+  instance handle is static, write emits bytes into the platform
+  console MMIO page - the kernel's prom_printf and early console both
+  flow through exactly this one service.
+
+Control/boot (misc_64.c): "exit"(0,0), "boot"(1,0), "enter"(0,0),
+  "interpret"(1,1) (Forth command evaluation - v1 returns failure for
+  everything; the kernel only uses it on non-critical paths),
+  "SUNW,power-off"(0,0).  CPU control: "SUNW,start-cpu"(3,0),
+  "SUNW,start-cpu-by-cpuid"(3,0), "SUNW,stop-self"(0,0),
+  "SUNW,stop-cpu-by-cpuid"(1,0), "SUNW,idle-self"/"SUNW,sleep-self" -
+  the SMP ladder stage implements these against the parked-thread
+  handshake; the v1 single-cpu machine description makes them
+  unreachable in the first boot.
+  "SUNW,set-trap-table" (proven in head_64.S) - installs the OS trap
+  table, v1 records and acknowledges; the T1's own trap architecture
+  is hyperprivileged-clean because hypercalls vector through %htba
+  independently of the guest %tba.
+
+Memory/VM (memory.c + boot usage): the kernel queries memory layout
+  through the device tree "memory" nodes / "reg" properties and calls
+  "map"/"unmap" only on paths an identity-mapped boot can stub -
+  extraction shows no map/unmap on the boot critical path before the
+  kernel installs its own trap table and takes over the MMU.
+
 ## 5. Validation strategy
 
 1. unit: firmware self-test hyperpriv-calls each implemented service

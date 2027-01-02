@@ -1600,6 +1600,104 @@ module cmp_top;
     end
   endtask
 
+  // ----------------------------------------------------------------
+  // OS platform device layer (round 63+, C6; OS_MEMMAP.md section 4).
+  // The platform MMIO page 0xfff0021000 (red page index 0xfff0021 in
+  // pa[39:12]) carries bench-answered device registers instead of
+  // shadow memory.  Always-on: no legacy diag accesses this page (the
+  // DIAG verdict sink is one page below at 0xfff0020000), so existing
+  // lanes are bit-identical.
+  //
+  //   offset 0x00 CONSOLE_TXDATA  store: byte emitted to the host
+  //                               console stream (+oscon=path file,
+  //                               and a tagged sim-log line)
+  //   offset 0x08 CONSOLE_TXSTAT  load: bit0 = ready (always 1)
+  //   offset 0x10 CONSOLE_RXDATA  load: bit8 valid + byte (v1: empty)
+  //   offset 0x18 CONSOLE_RXSTAT  load: bit0 = input pending (v1: 0)
+  //   offset 0x20 PLATFORM_RESET  store nonzero: end the simulation,
+  //                               value[31:0] is the exit code
+  //   offset 0x28 TICK_HZ         load: nominal tick frequency constant
+  //   offset 0x30/0x38 RAMDISK    load: +osrd_pa/+osrd_size mirrors
+  //
+  // Access granularity is the LSU doubleword (8B); the subword byte
+  // value is read from val[7:0], the lane the LSU replication leaves
+  // the stored byte in for every size (scb_record proven idiom).
+  localparam [27:0] OSDEV_PAGE = 28'hfff0021;
+  integer           oscon_fd;
+  reg               oscon_open;
+  reg [63:0]        osrd_pa;
+  reg [63:0]        osrd_size;
+  reg               osdev_exit_seen;
+
+  initial begin
+    oscon_fd       = 0;
+    oscon_open     = 1'b0;
+    osrd_pa        = 64'h0;
+    osrd_size      = 64'h0;
+    osdev_exit_seen = 1'b0;
+    begin : osdev_plusargs
+      reg [1023:0] path;
+      integer      n;
+      if ($value$plusargs("oscon=%s", path)) begin
+        // strip the trailing padding spaces of the fixed reg
+        n = 1024;
+        while ((n > 0) && (path[8*n-1 -: 8] == 8'h00)) n = n - 1;
+        oscon_fd = $fopen(path, "w");
+        if (oscon_fd != 0) begin
+          oscon_open = 1'b1;
+          $display("[cmp_top_env] oscon: host console stream -> %0s", path);
+        end else
+          $display("[cmp_top_env] oscon: ERROR cannot open %0s", path);
+      end
+      if (!$value$plusargs("osrd_pa=%h", osrd_pa))   osrd_pa   = 64'h0;
+      if (!$value$plusargs("osrd_size=%h", osrd_size)) osrd_size = 64'h0;
+    end
+  end
+
+  function [63:0] osdev_read;
+    input [39:0] pa;
+    begin
+      case (pa[11:3])
+        9'h01:  osdev_read = 64'h1;                 // TXSTAT: always ready
+        9'h02:  osdev_read = 64'h0;                 // RXDATA: empty (bit8=0)
+        9'h03:  osdev_read = 64'h0;                 // RXSTAT: nothing pending
+        9'h05:  osdev_read = 64'd1000000000;        // TICK_HZ nominal 1 GHz
+        9'h06:  osdev_read = osrd_pa;               // RAMDISK_PA
+        9'h07:  osdev_read = osrd_size;             // RAMDISK_SIZE
+        default: osdev_read = 64'h0;
+      endcase
+    end
+  endfunction
+
+  task osdev_store;
+    input [39:0] pa;
+    input [63:0] val;
+    begin
+      case (pa[11:3])
+        9'h00: begin                                // CONSOLE_TXDATA
+          $display("[OSCON] %0s byte=%h char=%c t=%0t",
+                   oscon_open ? "file+log" : "log-only", val[7:0], val[7:0], $time);
+          if (oscon_open) begin
+            $fwrite(oscon_fd, "%c", val[7:0]);
+            // per-byte flush: console progress must be observable
+            // mid-run, not only after PLATFORM RESET closes the file
+            $fflush(oscon_fd);
+          end
+        end
+        9'h04: begin                                // PLATFORM_RESET
+          if ((val != 64'h0) && !osdev_exit_seen) begin
+            osdev_exit_seen = 1'b1;
+            if (oscon_open) $fflush(oscon_fd);
+            $display("[cmp_top_env] PLATFORM RESET exit=%0d t=%0t - end of simulation",
+                     val[31:0], $time);
+            $finish;
+          end
+        end
+        default: ;                                  // other offsets: plain device memory
+      endcase
+    end
+  endtask
+
   // IO device memory (PA[39]=1) is a bench fiction: it must never be
   // mirrored into the cached backing store.
   // P0-2: size-aware byte merge.  The PCX carries the store size
@@ -1923,6 +2021,11 @@ module cmp_top;
         mmio_shadow_write(pa, data, sz);
       else
         scb_record(pa, data, sz);   // observe only: the L2 line is untouched
+      // OS platform device page (C6): side effects in addition to the
+      // shadow write.  The shadow write itself is harmless device-memory
+      // state and keeps mmio byte-merge observability.
+      if (pa[39:12] == OSDEV_PAGE)
+        osdev_store(pa, data);
       // Standard T1 diag verdict word (same convention as port/tb/tb_diag.v):
       // one-hot TID in the low 32 bits, fail code in the upper 32 bits
       // (zero => good trap).
@@ -4686,8 +4789,15 @@ end
       // (tb_lsu_protocol.v, R3.5 P0-1).  An 8B load at pa[3]=0 reads
       // p[127:64], at pa[3]=1 reads p[63:0]: fill both lanes so either
       // word alignment returns the right data.
-      p[127:64] = boot_mem_read(pa);
-      p[63:0]   = boot_mem_read(pa);
+      if (pa[39:12] == OSDEV_PAGE) begin
+        // OS platform device registers (C6) shadow the mmio memory for
+        // this one page.
+        p[127:64] = osdev_read(pa);
+        p[63:0]   = osdev_read(pa);
+      end else begin
+        p[127:64] = boot_mem_read(pa);
+        p[63:0]   = boot_mem_read(pa);
+      end
       q_mk_load = p;
     end
   endfunction
