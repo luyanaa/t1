@@ -8,6 +8,7 @@
  * the navigation/dispatch machinery here is content-independent.
  */
 #include "fw_of.h"
+#include "fw_phys.h"
 
 typedef unsigned long size_t;
 extern size_t strlen(const char *);
@@ -58,6 +59,60 @@ void fw_con_write(const char *s, int len)
 		*CON_TXBLK = w;
 		*CON_TXCNT = 0;
 	}
+}
+
+/* physical-memory input twin of fw_con_write: the source bytes live in
+ * GUEST memory at real addresses (hypercall/CIF contract).  Same bulk
+ * emission path; byte loads go through ASI 0x14. */
+void fw_con_write_phys(u64 pa, int len)
+{
+	while (len >= 8) {
+		u64 w = (fw_phys_ld1(pa)     << 56) |
+			(fw_phys_ld1(pa + 1) << 48) |
+			(fw_phys_ld1(pa + 2) << 40) |
+			(fw_phys_ld1(pa + 3) << 32) |
+			(fw_phys_ld1(pa + 4) << 24) |
+			(fw_phys_ld1(pa + 5) << 16) |
+			(fw_phys_ld1(pa + 6) << 8)  |
+			(fw_phys_ld1(pa + 7));
+		*CON_TXBLK = w;
+		pa += 8;
+		len -= 8;
+	}
+	if (len) {
+		u64 w = 0;
+		int i;
+		*CON_TXCNT = (u64)len;
+		for (i = 0; i < len; i++)
+			w |= fw_phys_ld1(pa + i) << (56 - 8 * i);
+		*CON_TXBLK = w;
+		*CON_TXCNT = 0;
+	}
+}
+
+/* guest-string helpers: CIF service names and string arguments are
+ * NUL-terminated strings in guest memory at real addresses.  Copied
+ * into bounded local buffers - malformed input truncates, never
+ * overruns. */
+static void fw_phys_readstr(u64 pa, char *dst, int cap)
+{
+	int i = 0;
+	while (i < cap - 1) {
+		unsigned long long c = fw_phys_ld1(pa + i);
+		dst[i] = (char)c;
+		if (!c) return;
+		i++;
+	}
+	dst[i] = 0;
+}
+
+static int fw_lstr_eq(const char *a, const char *b)
+{
+	while (*a && *b) {
+		if (*a != *b) return 0;
+		a++; b++;
+	}
+	return *a == *b;
 }
 
 void fw_con_puts(const char *s)
@@ -326,113 +381,149 @@ static int tree_inited = 0;
 
 void fw_cif_dispatch(u64 *args)
 {
-	const char *svc = (const char *)(unsigned long)args[0];
-	u64 nargs = args[1];
-	u64 nret = args[2];
-	u32 ph;
-	struct fw_node *n;
-	const struct fw_prop *p;
+	/* PHYSICAL marshaling (round-63 boot-contract fix): the kernel
+	 * hands over the REAL address of the p1275 cell array; the array,
+	 * the service string, and every buffer it points at live in guest
+	 * memory.  All of it is read/written through ASI 0x14 - virtual
+	 * access would either miss (the kernel's nucleus/primary context
+	 * need not translate firmware addresses) or alias.  Before the MMU
+	 * comes up VA==PA anyway, so this is correct in every boot phase.
+	 *
+	 * Layout (OF1275 client interface): cell0 = service name address,
+	 * cell1 = nargs, cell2 = nret, then nargs argument cells followed
+	 * by nret result cells. */
+	u64 pa = (u64)(unsigned long)args;
+	u64 nargs, nret;
+	u64 in[12];
+	char svc[96];
+	int i;
+
+	fw_phys_readstr(fw_phys_ld8(pa), svc, sizeof(svc));
+	nargs = fw_phys_ld8(pa + 8);
+	nret  = fw_phys_ld8(pa + 16);
+	if (nargs > 12) nargs = 12;
+	for (i = 0; i < (int)nargs; i++)
+		in[i] = fw_phys_ld8(pa + 24 + i * 8);
 
 	if (!tree_inited) { fw_tree_init(); tree_inited = 1; }
 
-	if (!strcmp(svc, "peer")) {
+#define FW_AIN(i)   (in[(i)])
+#define FW_AOUT(i,v) fw_phys_st8(pa + 24 + (nargs + (i)) * 8, (u64)(v))
+
+	{
+	u32 ph;
+	struct fw_node *n;
+	const struct fw_prop *p;
+	char s1[96], s2[96];
+
+	if (fw_lstr_eq(svc, "peer")) {
 		/* peer(node): sibling of node, or root child iteration:
 		 * peer(0) = root node per OF1275 */
-		if (A_IN(0) == 0) {
-			A_OUT(0) = fw_tree_root.phandle;
+		if (FW_AIN(0) == 0) {
+			FW_AOUT(0, fw_tree_root.phandle);
 			return;
 		}
-		n = fw_node_by_phandle((u32)A_IN(0));
-		A_OUT(0) = (n && n->sibling) ? n->sibling->phandle : 0;
+		n = fw_node_by_phandle((u32)FW_AIN(0));
+		FW_AOUT(0, (n && n->sibling) ? n->sibling->phandle : 0);
 		return;
 	}
-	if (!strcmp(svc, "child")) {
-		n = fw_node_by_phandle((u32)A_IN(0));
-		A_OUT(0) = (n && n->child) ? n->child->phandle : 0;
+	if (fw_lstr_eq(svc, "child")) {
+		n = fw_node_by_phandle((u32)FW_AIN(0));
+		FW_AOUT(0, (n && n->child) ? n->child->phandle : 0);
 		return;
 	}
-	if (!strcmp(svc, "parent")) {
-		n = fw_node_by_phandle((u32)A_IN(0));
-		A_OUT(0) = (n && n->parent) ? n->parent->phandle : 0;
+	if (fw_lstr_eq(svc, "parent")) {
+		n = fw_node_by_phandle((u32)FW_AIN(0));
+		FW_AOUT(0, (n && n->parent) ? n->parent->phandle : 0);
 		return;
 	}
-	if (!strcmp(svc, "finddevice")) {
-		n = fw_finddevice((const char *)(unsigned long)A_IN(0));
-		A_OUT(0) = n ? n->phandle : (u64)-1;
+	if (fw_lstr_eq(svc, "finddevice")) {
+		fw_phys_readstr(FW_AIN(0), s1, sizeof(s1));
+		n = fw_finddevice(s1);
+		FW_AOUT(0, n ? n->phandle : (u64)-1);
 		return;
 	}
-	if (!strcmp(svc, "getproplen")) {
-		n = fw_node_by_phandle((u32)A_IN(0));
-		if (!n) { A_OUT(0) = (u64)-1; return; }
-		p = fw_find_prop(n, (const char *)(unsigned long)A_IN(1));
-		A_OUT(0) = p ? p->len : (u64)-1;
+	if (fw_lstr_eq(svc, "getproplen")) {
+		n = fw_node_by_phandle((u32)FW_AIN(0));
+		if (!n) { FW_AOUT(0, (u64)-1); return; }
+		fw_phys_readstr(FW_AIN(1), s1, sizeof(s1));
+		p = fw_find_prop(n, s1);
+		FW_AOUT(0, p ? p->len : (u64)-1);
 		return;
 	}
-	if (!strcmp(svc, "getprop")) {
-		n = fw_node_by_phandle((u32)A_IN(0));
-		if (!n) { A_OUT(0) = (u64)-1; return; }
-		p = fw_find_prop(n, (const char *)(unsigned long)A_IN(1));
-		if (!p || p->len > (u32)A_IN(3)) { A_OUT(0) = (u64)-1; return; }
-		memcpy((void *)(unsigned long)A_IN(2), p->data, p->len);
-		A_OUT(0) = p->len;
+	if (fw_lstr_eq(svc, "getprop")) {
+		u32 k;
+		n = fw_node_by_phandle((u32)FW_AIN(0));
+		if (!n) { FW_AOUT(0, (u64)-1); return; }
+		fw_phys_readstr(FW_AIN(1), s1, sizeof(s1));
+		p = fw_find_prop(n, s1);
+		if (!p || p->len > (u32)FW_AIN(3)) { FW_AOUT(0, (u64)-1); return; }
+		for (k = 0; k < p->len; k++)
+			fw_phys_st1(FW_AIN(2) + k, ((const unsigned char *)p->data)[k]);
+		FW_AOUT(0, p->len);
 		return;
 	}
-	if (!strcmp(svc, "nextprop")) {
+	if (fw_lstr_eq(svc, "nextprop")) {
 		/* nextprop(node, prevname, buf): name after prevname;
 		 * prevname empty/0-string => first property */
-		u32 i;
-		const char *prev = (const char *)(unsigned long)A_IN(1);
-		char *buf = (char *)(unsigned long)A_IN(2);
-		n = fw_node_by_phandle((u32)A_IN(0));
-		if (!n) { A_OUT(0) = (u64)-1; return; }
-		if (!prev || !prev[0]) {
-			if (n->nprops) { strcpy(buf, n->props[0].name); A_OUT(0) = 1; }
-			else { buf[0] = 0; A_OUT(0) = 0; }
-			return;
-		}
-		for (i = 0; i < n->nprops; i++) {
-			if (!strcmp(n->props[i].name, prev)) {
-				if (i + 1 < n->nprops) {
-					strcpy(buf, n->props[i + 1].name);
-					A_OUT(0) = 1;
-				} else {
-					buf[0] = 0;
-					A_OUT(0) = 0;
+		u32 pi, k;
+		const char *outname = 0;
+		n = fw_node_by_phandle((u32)FW_AIN(0));
+		if (!n) { FW_AOUT(0, (u64)-1); return; }
+		fw_phys_readstr(FW_AIN(1), s1, sizeof(s1));
+		if (!s1[0]) {
+			if (n->nprops) outname = n->props[0].name;
+		} else {
+			for (pi = 0; pi < n->nprops; pi++) {
+				if (!strcmp(n->props[pi].name, s1)) {
+					if (pi + 1 < n->nprops)
+						outname = n->props[pi + 1].name;
+					break;
 				}
-				return;
 			}
 		}
-		A_OUT(0) = (u64)-1;
+		if (outname) {
+			for (k = 0; outname[k]; k++)
+				fw_phys_st1(FW_AIN(2) + k, outname[k]);
+			fw_phys_st1(FW_AIN(2) + k, 0);
+			FW_AOUT(0, 1);
+		} else {
+			fw_phys_st1(FW_AIN(2), 0);
+			FW_AOUT(0, 0);
+		}
 		return;
 	}
-	if (!strcmp(svc, "write")) {
-		/* write(ihandle, buf, len) -> written */
-		u32 ih = (u32)A_IN(0);
+	if (fw_lstr_eq(svc, "write")) {
+		/* write(ihandle, buf, len) -> written; buf is guest memory */
+		u32 ih = (u32)FW_AIN(0);
 		if ((ih >> 8) == n_console.phandle) {
-			fw_con_write((const char *)(unsigned long)A_IN(1), (int)A_IN(2));
-			A_OUT(0) = A_IN(2);
+			fw_con_write_phys(FW_AIN(1), (int)FW_AIN(2));
+			FW_AOUT(0, FW_AIN(2));
 		} else {
-			A_OUT(0) = (u64)-1;
+			FW_AOUT(0, (u64)-1);
 		}
 		return;
 	}
-	if (!strcmp(svc, "instance-to-package")) {
-		u32 ih = (u32)A_IN(0);
-		A_OUT(0) = ih >> 8;
+	if (fw_lstr_eq(svc, "instance-to-package")) {
+		u32 ih = (u32)FW_AIN(0);
+		FW_AOUT(0, ih >> 8);
 		return;
 	}
-	if (!strcmp(svc, "instance-to-path")) {
+	if (fw_lstr_eq(svc, "instance-to-path")) {
 		/* instance-to-path(ihandle, buf, len): v1 console only */
-		u32 ih = (u32)A_IN(0);
-		if ((ih >> 8) == n_console.phandle && A_IN(2) >= sizeof("/console")) {
-			strcpy((char *)(unsigned long)A_IN(1), "/console");
-			A_OUT(0) = sizeof("/console") - 1;
+		static const char cpath[] = "/console";
+		u32 ih = (u32)FW_AIN(0);
+		u32 k;
+		if ((ih >> 8) == n_console.phandle && FW_AIN(2) >= sizeof(cpath)) {
+			for (k = 0; k < sizeof(cpath); k++)
+				fw_phys_st1(FW_AIN(1) + k, cpath[k]);
+			FW_AOUT(0, sizeof(cpath) - 1);
 		} else {
-			A_OUT(0) = (u64)-1;
+			FW_AOUT(0, (u64)-1);
 		}
 		return;
 	}
-	if (!strcmp(svc, "call-method")) {
+	if (fw_lstr_eq(svc, "call-method")) {
 		/* call-method(method, ihandle, arg1..argN) - v1 implements the
 		 * mmu-instance method subset the kernel boot path uses
 		 * (OS_SUN4V_SERVICES.md 4.6).  Memory management on this
@@ -441,73 +532,73 @@ void fw_cif_dispatch(u64 *args)
 		 * "translate"/"unmap" follow.  F4 implements the TLB writes;
 		 * until then methods report failure honestly - never fake a
 		 * translation the hardware does not have. */
-		const char *method = (const char *)(unsigned long)A_IN(0);
-		if (!strcmp(method, "translate")) {
+		fw_phys_readstr(FW_AIN(0), s1, sizeof(s1));
+		if (fw_lstr_eq(s1, "translate")) {
 			/* ret1=status ret2=mode ret3=phys.hi ret4=phys.lo
 			 * per the layout the kernel decodes in head_64.S.
 			 * Backed by real TLB content installed by map. */
-			u64 va = A_IN(1);
+			u64 va = FW_AIN(1);
 			const struct fw_mapping *m = fw_map_lookup(va);
 			if (!m) {
-				if (nret) A_OUT(0) = (u64)-1;
+				if (nret) FW_AOUT(0, (u64)-1);
 				return;
 			}
-			if (nret > 0) A_OUT(0) = 0;
-			if (nret > 1) A_OUT(1) = 0;
-			if (nret > 2) A_OUT(2) = 0;
-			if (nret > 3) A_OUT(3) = m->phys | (va & (m->size - 1));
+			if (nret > 0) FW_AOUT(0, 0);
+			if (nret > 1) FW_AOUT(1, 0);
+			if (nret > 2) FW_AOUT(2, 0);
+			if (nret > 3) FW_AOUT(3, m->phys | (va & (m->size - 1)));
 			return;
 		}
-		if (!strcmp(method, "map")) {
+		if (fw_lstr_eq(s1, "map")) {
 			/* kernel arg order (head_64.S): mode(-1), size,
 			 * vaddr, empty(0), phys_addr after the ihandle -
 			 * i.e. A_IN(1..5) = mode,size,va,x,phys. */
-			u64 size = A_IN(2);
-			u64 va = A_IN(3);
-			u64 phys = A_IN(5);
+			u64 size = FW_AIN(2);
+			u64 va = FW_AIN(3);
+			u64 phys = FW_AIN(5);
 			if (fw_map_install(va, phys, size) != 0) {
-				if (nret) A_OUT(0) = (u64)-1;
+				if (nret) FW_AOUT(0, (u64)-1);
 				return;
 			}
-			if (nret) A_OUT(0) = 0;
+			if (nret) FW_AOUT(0, 0);
 			return;
 		}
-		if (!strcmp(method, "unmap")) {
-			u64 size = A_IN(1);
-			u64 va = A_IN(2);
+		if (fw_lstr_eq(s1, "unmap")) {
+			u64 size = FW_AIN(1);
+			u64 va = FW_AIN(2);
 			fw_map_remove(va, size);
-			if (nret) A_OUT(0) = 0;
+			if (nret) FW_AOUT(0, 0);
 			return;
 		}
 		fw_con_puts("OF: unimplemented method '");
-		fw_con_puts(method);
+		fw_con_puts(s1);
 		fw_con_puts("'\n");
-		if (nret) A_OUT(0) = (u64)-1;
+		if (nret) FW_AOUT(0, (u64)-1);
 		return;
 	}
-	if (!strcmp(svc, "test")) {
+	if (fw_lstr_eq(svc, "test")) {
 		/* test(name): service exists? v1 implemented set */
-		const char *q = (const char *)(unsigned long)A_IN(0);
 		static const char *const known[] = {
 			"peer", "child", "parent", "finddevice", "getproplen",
 			"getprop", "nextprop", "write", "instance-to-package",
 			"instance-to-path", "exit", "boot", "SUNW,set-trap-table",
 			"call-method", "test", 0
 		};
-		int i;
-		for (i = 0; known[i]; i++)
-			if (!strcmp(q, known[i])) { A_OUT(0) = 0; return; }
-		A_OUT(0) = (u64)-1;
+		int ki;
+		fw_phys_readstr(FW_AIN(0), s1, sizeof(s1));
+		for (ki = 0; known[ki]; ki++)
+			if (!strcmp(s1, known[ki])) { FW_AOUT(0, 0); return; }
+		FW_AOUT(0, (u64)-1);
 		return;
 	}
-	if (!strcmp(svc, "exit") || !strcmp(svc, "boot") ||
-	    !strcmp(svc, "SUNW,power-off")) {
+	if (fw_lstr_eq(svc, "exit") || fw_lstr_eq(svc, "boot") ||
+	    fw_lstr_eq(svc, "SUNW,power-off")) {
 		volatile u64 *rst = (volatile u64 *)(CON_PAGE + 0x20);
 		fw_con_puts("\nOF exit/boot requested\n");
 		*rst = 0x42;
 		for (;;) ;
 	}
-	if (!strcmp(svc, "SUNW,set-trap-table")) {
+	if (fw_lstr_eq(svc, "SUNW,set-trap-table")) {
 		/* real behavior (round-63 F4 extraction, head_64.S:793-810):
 		 * arg1 = trap table VA (sparc64_ttable_tl0), arg2 = the
 		 * kernel's computed physical base.  On this platform the
@@ -515,9 +606,9 @@ void fw_cif_dispatch(u64 *args)
 		 * valid %tba value both before and after the MMU comes up.
 		 * Hypercalls vector through %htba independently, so the
 		 * firmware survives the kernel taking over %tba. */
-		u64 tba = A_IN(0);
+		u64 tba = FW_AIN(0);
 		__asm__ volatile("wrpr %0, %%g0, %%tba" :: "r"(tba) : "memory");
-		if (nret) A_OUT(0) = 0;
+		if (nret) FW_AOUT(0, 0);
 		return;
 	}
 
@@ -526,7 +617,10 @@ void fw_cif_dispatch(u64 *args)
 	fw_con_puts("OF: unimplemented service '");
 	fw_con_puts(svc);
 	fw_con_puts("'\n");
-	if (nret) A_OUT(0) = (u64)-1;
+	if (nret) FW_AOUT(0, (u64)-1);
+	(void)s2;
+	(void)ph;
+	}
 }
 
 /* ------------------------------------------------------------------ */

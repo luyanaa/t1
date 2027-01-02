@@ -463,6 +463,44 @@ fw_hvcall:
 	retl
 	 nop
 
+	! ------------------------------------------------ phys access -----
+	! ASI 0x14 (ASI_PHYS_USE_EC) primitives: translation-bypassing
+	! physical memory access, proven on T1 in mmu_ctx.s:330-331 and
+	! mmu_ra.s:15.  These are the ONLY correct way for the firmware to
+	! touch guest memory: hypercall/CIF arguments carry REAL addresses,
+	! and by the time they are used the kernel's own MMU context is
+	! active, so virtual access through the firmware's context either
+	! misses or aliases.  Widths follow the SPARCv9 alternate-space
+	! load/store forms; access is big-endian, matching guest memory.
+	.text
+	.global fw_phys_ld1
+fw_phys_ld1:
+	retl
+	 lduba	[%o0] 0x14, %o0
+	.global fw_phys_ld4
+fw_phys_ld4:
+	retl
+	 lduwa	[%o0] 0x14, %o0
+	.global fw_phys_ld8
+fw_phys_ld8:
+	retl
+	 ldxa	[%o0] 0x14, %o0
+	.global fw_phys_st1
+fw_phys_st1:
+	stba	%o1, [%o0] 0x14
+	retl
+	 nop
+	.global fw_phys_st4
+fw_phys_st4:
+	sta	%o1, [%o0] 0x14
+	retl
+	 nop
+	.global fw_phys_st8
+fw_phys_st8:
+	stxa	%o1, [%o0] 0x14
+	retl
+	 nop
+
 	.section .data
 fw_hexdigits:
 	.ascii	"0123456789abcdef"

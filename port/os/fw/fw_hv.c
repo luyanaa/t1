@@ -16,6 +16,7 @@
  *   error protocol: unimplemented -> HV_ENOTSUPPORTED(15) family.
  */
 #include "fw_of.h"
+#include "fw_phys.h"
 
 /* error codes from arch/sparc/include/asm/hypervisor.h */
 /* truth-checked against arch/sparc/include/asm/hypervisor.h:61-74 */
@@ -40,12 +41,17 @@ extern u64 fw_hv_ret1;
 /* real-address memory access helpers: on this platform RA == PA and
  * the firmware runs MMU-off, so direct loads/stores are real accesses.
  * Aligment contract: mach_desc buffer must be 16-byte aligned. */
+/* Hypervisor memory-access contract (round-63 boot-contract fix):
+ * every guest-address argument is a REAL address, and the accesses
+ * happen with the kernel's MMU context live.  All guest memory is
+ * therefore read/written through ASI 0x14 (physical, translation-
+ * bypassing, proven on T1 in mmu_ctx.s:330).  The word-oriented forms
+ * additionally serve the alignment-friendly bulk paths. */
 static void fw_hv_copy_to_real(u64 real_dst, const unsigned char *src, u64 len)
 {
-	unsigned char *d = (unsigned char *)(unsigned long)real_dst;
 	u64 i;
 	for (i = 0; i < len; i++)
-		d[i] = src[i];
+		fw_phys_st1(real_dst + i, src[i]);
 }
 
 /* service implementations, called from the asm trap glue with the
@@ -65,7 +71,8 @@ u64 fw_hv_cons_putchar(u64 c)
  * the dominant wall-time term. */
 u64 fw_hv_cons_write(u64 buf, u64 len)
 {
-	fw_con_write((const char *)(unsigned long)buf, (int)len);
+	extern void fw_con_write_phys(u64 pa, int len);
+	fw_con_write_phys(buf, (int)len);
 	fw_hv_ret1 = len;
 	return HV_EOK;
 }
@@ -168,6 +175,13 @@ static int fw_perm_initialized;
 
 u64 fw_hv_mmu_map_perm2(u64 vaddr, u64 tte, u64 flags);
 
+/* unified memory-management table, defined in the F4 section below;
+ * forward-declared here because unmap_perm (earlier in the file)
+ * searches it. */
+#define FW_MM_GRANULES 16
+struct fw_mm_ent { u64 va; u64 phys; int inuse; };
+extern struct fw_mm_ent fw_mm_pub[FW_MM_GRANULES];
+
 /* mmu_map_perm_addr(vaddr, reserved0, tte, flags) -> status */
 u64 fw_hv_mmu_map_perm(u64 vaddr, u64 rsv, u64 tte, u64 flags)
 {
@@ -195,9 +209,13 @@ u64 fw_hv_mmu_unmap_perm(u64 vaddr, u64 rsv, u64 flags)
 	int i;
 	if (rsv != 0 || (flags & ~0x3UL))
 		return HV_EINVAL;
-	for (i = 0; i < FW_PERM_MAX; i++) {
-		if (fw_perm[i].inuse && fw_perm[i].va == vaddr) {
-			fw_perm[i].inuse = 0;
+	/* searches the unified fw_mm table: the same table map_perm2
+	 * populates.  An earlier draft searched the retired fw_perm array,
+	 * which made every unmap a spurious EINVAL.  Uses fw_mm_pub
+	 * directly: the fw_mm macro alias is defined later in the file. */
+	for (i = 0; i < FW_MM_GRANULES; i++) {
+		if (fw_mm_pub[i].inuse && fw_mm_pub[i].va == vaddr) {
+			fw_mm_pub[i].inuse = 0;
 			if (flags & 0x1) fw_tlb_demap_page(vaddr, 0);
 			if (flags & 0x2) fw_tlb_demap_page(vaddr, 1);
 			fw_membar_sync();
@@ -221,13 +239,9 @@ u64 fw_hv_mmu_unmap_perm(u64 vaddr, u64 rsv, u64 flags)
  * allocated descending from 63.  A range map of size N installs
  * ceil(N/4MB) granule entries. */
 
-#define FW_MM_GRANULES 16
 #define FW_MM_PGSZ 0x400000UL
-static struct {
-	u64 va;
-	u64 phys;
-	int inuse;
-} fw_mm[FW_MM_GRANULES];
+#define fw_mm fw_mm_pub
+struct fw_mm_ent fw_mm_pub[FW_MM_GRANULES];
 
 /* TTE construction follows kern_large_tte()'s 4V shape exactly:
  * VALID | SZ4MB(3) | CP/CV | P | EXEC | W | phys - matching what the
@@ -318,25 +332,38 @@ static inline void fw_tlb_demap_all_hw(int immu)
 		__asm__ volatile("stxa %%g0, [%0] 0x5f" :: "r"(dva) : "memory");
 }
 
-/* mmu_demap_page(flags, va) -> status.
- * Hypervisor-arg order per hypervisor.h: ARG0=flags ARG1=vaddr. */
-u64 fw_hv_mmu_demap_page(u64 flags, u64 vaddr)
+/* mmu_demap_page(res0, res1, vaddr, ctx, flags) -> status.
+ * ABI per hypervisor.h:675-685: vaddr in ARG2, context in ARG3,
+ * flags in ARG4.  The context-select encoding for the hardware demap
+ * matches VA[5:4] of the demap address (mmu_ctx.s:15-16); ctx 0 means
+ * nucleus context.  v1 implements ctx-0 demaps (the only ones the
+ * kernel boot path issues) and rejects others loudly. */
+u64 fw_hv_mmu_demap_page(u64 res0, u64 res1, u64 vaddr, u64 ctx, u64 flags)
 {
+	if (res0 || res1)
+		return HV_ENOTSUPPORTED;
 	if (flags & ~0x3UL)
 		return HV_EINVAL;
+	if (ctx != 0)
+		return HV_ENOTSUPPORTED;
 	if (flags & 0x1) fw_tlb_demap_page(vaddr, 0);
 	if (flags & 0x2) fw_tlb_demap_page(vaddr, 1);
 	fw_membar_sync();
 	return HV_EOK;
 }
 
-/* mmu_demape_all(flags): v1 demaps everything EXCEPT firmware-installed
- * permanent entries, which are restored afterwards.  This matches the
- * sun4v permanence contract: demap-all must not strip locked kernel
- * mappings or the kernel dies mid-boot. */
-u64 fw_hv_mmu_demap_all(u64 flags)
+/* mmu_demap_all(res0, res1, flags): ABI per hypervisor.h - flags in
+ * ARG2.  v1 demaps everything EXCEPT firmware-installed permanent
+ * entries, which are restored afterwards.  This matches the sun4v
+ * permanence contract: demap-all must not strip locked kernel
+ * mappings or the kernel dies mid-boot.  Hardware additionally spares
+ * L=1 entries itself (mmu_lock.s evidence), so the firmware's own
+ * locked RED identities survive independent of the restore pass. */
+u64 fw_hv_mmu_demap_all(u64 res0, u64 res1, u64 flags)
 {
 	int i;
+	if (res0 || res1)
+		return HV_ENOTSUPPORTED;
 	if (flags & 0x1) fw_tlb_demap_all_hw(0);
 	if (flags & 0x2) fw_tlb_demap_all_hw(1);
 	/* restore firmware-owned granules (they are not hardware-locked) */
@@ -484,8 +511,8 @@ u64 fw_hv_dispatch(u64 fn, u64 a0, u64 a1, u64 a2, u64 a3, u64 a4)
 	case 0x01: return fw_hv_mach_desc(a0, a1);
 	case 0x20: return fw_hv_mmu_tsb_ctx0(a0, a1);
 	case 0x21: return fw_hv_mmu_tsb_ctxnon0(a0, a1);
-	case 0x22: return fw_hv_mmu_demap_page(a0, a1);
-	case 0x24: return fw_hv_mmu_demap_all(a0);
+	case 0x22: return fw_hv_mmu_demap_page(a0, a1, a2, a3, a4);
+	case 0x24: return fw_hv_mmu_demap_all(a0, a1, a2);
 	case 0x25: return fw_hv_mmu_map_perm(a0, a1, a2, a3);
 	case 0x27: return fw_hv_mmu_enable(a0, a1);
 	case 0x28: return fw_hv_mmu_unmap_perm(a0, a1, a2);
