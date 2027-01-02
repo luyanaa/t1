@@ -597,6 +597,18 @@ fw_boot_kernel:
 	mov	0xf, %l1
 	stxa	%l1, [%g0] 0x45
 	membar	#Sync
+	! sun4v execution-state handoff (round-63): the guest kernel runs
+	! PRIVILEGED but NOT hyperprivileged - hpstate PRIV clears while
+	! ENB stays set, so every future kernel trap (window spill/fill,
+	! TLB miss) vectors to %htba hypervisor service instead of %tba.
+	! pstate carries the OF entry contract (head_64.S:541): PRIV(bit1)
+	! + PEF(bit4) + IE(bit2).  Order matters: wrpr pstate is legal at
+	! either state, but wrhpr must execute while still hyperprivileged.
+	mov	0x16, %l1
+	wrpr	%l1, 0x0, %pstate
+	mov	0x800, %l1
+	wrhpr	%l1, %g0, %hpstate	! ENB=1, PRIV=0: guest state
+	membar	#Sync
 	jmp	%g2
 	 nop
 
